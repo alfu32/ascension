@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Sphere planets for drawing: the scene description, the globe geometry, chunk meshes and
 //! the ray cast behind picking. Nothing here touches raylib.
 //!

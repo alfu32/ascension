@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! When music plays (task 133, `docs/music.md` "In the game"). Two planners, pure and driven by
 //! the time since they began, so tests run them over hours in a moment:
 //!

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! A world with a single surface behaves exactly as before several bodies existed: the
 //! flat and sphere scenarios reach the same entities, positions, hit points, orders and
 //! kills as the code before the change (values recorded from it; only the state hash

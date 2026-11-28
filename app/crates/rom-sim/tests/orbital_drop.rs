@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Orbital drop (task 169): infantry aboard a ship in orbit are dropped onto visible free land
 //! of the planet below, within `space.drop_range` of the point under the ship; they fall for
 //! `space.drop_ticks`, in reach of anti-air and planetary defences. Refused without the

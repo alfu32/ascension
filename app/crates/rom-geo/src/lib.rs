@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Integer cube-sphere geometry, independent of rules, simulation and rendering.
 
 use std::sync::OnceLock;

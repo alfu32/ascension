@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Windows (MSVC): raylib defines `CloseWindow` and `ShowCursor`, which user32
 //! (linked through GPUI's `windows` crate) also exports. Let the linker keep the
 //! first definition instead of failing with LNK2005; raylib's own calls resolve

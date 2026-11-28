@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 146: a nuclear reactor yields energy in the automation age and becomes the fusion plant
 //! when its owner reaches the fusion age; saved while the advance is under way, the loaded
 //! world carries on to the same state.

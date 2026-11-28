@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The game server: one match per process. A hub thread owns the lobby, the seats and the
 //! leader `MatchCore`, and steps the match at its speed; one thread per connection carries
 //! frames between its socket and the hub. `GET <path>status` answers JSON; `<path>ws` is the

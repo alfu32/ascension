@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """0. Ancient, interlude: a drone with a single reed pipe that now and then plays the call,
 far off, with long silences between. Six fragments, each whole on its own."""
 from common import Score, phrase

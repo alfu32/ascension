@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 117: how a match ends, the players' counters and their history.
 
 use crate::{

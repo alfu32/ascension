@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Check the baked sounds and draw contact sheets of their spectrograms.
 
 For every .ogg: decoded peak (clipping), loudness (silence), leading silence, and for loops

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Market trading (task 107): a player with a completed market buys and sells lots of the
 //! tradeable resources for the market's currency. Prices are per player: each lot bought
 //! raises the price of its resource, each lot sold lowers it, and the price drifts back to

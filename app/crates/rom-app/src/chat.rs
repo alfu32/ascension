@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! In-game chat (task 94): the channels, the log, the keyboard input and the seam network play
 //! will use.
 //!

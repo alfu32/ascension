@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 159: the economy pace travels in the match settings to the world, to a follower and to
 //! the report.
 

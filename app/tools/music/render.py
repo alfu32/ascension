@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Render a General MIDI score with recorded orchestral samples.
 
     python3 render.py <score.mid> <out.wav> <samples-dir>

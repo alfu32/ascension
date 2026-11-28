@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! First contact, the planet-wide survey and the capitals each player knows (task 130). Every
 //! scenario runs twice and must end in the same state hash.
 use rom_geo::CubeSurface;

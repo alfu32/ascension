@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Write each unit's and building's sounds into the rules: the `et_sound` rows of db/seed.sql.
 
     python3 tools/sounds/seed.py           (from app/) rewrite the generated block

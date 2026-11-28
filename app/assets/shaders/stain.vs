@@ -1,4 +1,5 @@
 #version 330
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 // Stains on the ground (task 80). Soot vertices are copies of the terrain's own: they are drawn
 // a hair nearer the eye than the ground (along the view ray, so nothing moves on screen) and
 // write no depth. Debris pieces settle into the ground as the stain fades. texcoord: game

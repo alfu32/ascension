@@ -1,3 +1,4 @@
+-- Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 -- unit.recon_drone@information: Recon drone (mesh.recon_drone_information)
 -- One composed model; loaded after seed.sql by `rom build-rules` and the game.
 -- Edit here or in Meshcraft: docs/models-in-meshcraft.md.

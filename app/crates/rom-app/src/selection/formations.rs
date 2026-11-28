@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Formations from the command card (task 143): the formation a selection's group orders name,
 //! its page on the Order tab and its hotkeys (Alt+1 to Alt+9). The simulation lays the group out
 //! (`rom-sim`, `formation.rs`); here the person picks the shape.

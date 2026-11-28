@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The `rom fight-matrix` subcommand: every strength has an answer.
 //!
 //! The owner's rule (2026-11-16): a unit or armed building that outranges and beats a target

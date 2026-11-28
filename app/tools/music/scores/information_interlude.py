@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """7. Information, interlude: soft string ripples and a single synth bell playing the hook, its
 rhythm changed each time. Eight fragments."""
 from common import Score, chord, phrase

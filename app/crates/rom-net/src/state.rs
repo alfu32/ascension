@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! A server's state folder: `server.db` (SQLite: key and seat-token digests, seats, the match
 //! setup, the current save's name) and `saves/`. It is the server's own bookkeeping, not the
 //! game database: no rules or simulation state live here.

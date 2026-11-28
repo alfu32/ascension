@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The sea lift (task 167) on a hand-built strait: a computer player whose main army knows an
 //! enemy city it cannot walk to trains a sea transport, carries the army over and puts it ashore
 //! on the enemy's coast; the same match twice gives equal hashes.

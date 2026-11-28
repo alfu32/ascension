@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Per-player fog of war with exact viewer counts and remembered buildings, kept per
 //! surface: what a player sees or remembers on one body says nothing about another.
 

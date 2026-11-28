@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The tick routine shared by every way of playing: a leader runs the match and journals what
 //! changed the world; a follower applies the journal and stays identical.
 //!

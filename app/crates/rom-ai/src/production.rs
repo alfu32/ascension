@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The production manager: keeps the army share, picks unit types from what the player can
 //! make and what the enemies it has seen are weak to, and chooses the rally point.
 

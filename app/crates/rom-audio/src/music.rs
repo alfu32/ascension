@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The music (task 133): the pieces of `app/assets/music/`, embedded, and the player that
 //! streams them. A piece is decoded as it plays, a few thousand frames ahead, never whole: the
 //! 49 minutes of music would take about 500 MB decoded. One piece plays at a time; a new one

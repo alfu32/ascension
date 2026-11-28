@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 85: a follower fed the leader's journals stays identical to the leader, tick for tick.
 
 use rom_match::{

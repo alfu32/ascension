@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! City and fort shields (task 157): the Missile Shield shoots down explosive projectiles thrown
 //! at what a city covers, the Laser Shield bullets too, the Energy Shield's pool takes damage to
 //! what it covers before hit points and recharges from energy while not hit, and only the city

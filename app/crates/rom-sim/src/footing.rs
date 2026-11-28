@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 172: a unit whose type changes (a line upgrade, an age's new look, a call-up or a stand-
 //! down) or whose owner changes (a conversion) is never left where it cannot stand: a cavalry
 //! unit in a forest that becomes an armoured car, a swimming worker called up as militia that

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 147: fortification lines with gates, and minefields.
 
 use crate::{Command, EntityId, MapGrid, Player, PlayerId, Pos, Sighting, SimError, World};

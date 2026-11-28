@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The `rom ai-match` subcommand: a headless match in which every player is a computer.
 
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc, time::Instant};

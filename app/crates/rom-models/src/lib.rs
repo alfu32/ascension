@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Building and unit models as files: one SQL file per model (`db/models/`), the rules turned
 //! into kit part lists, Meshcraft export and import (`.octd`), the briefs written beside each
 //! export, and the lock on approved models. Used by `rom model …` and the launcher alike.

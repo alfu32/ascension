@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Link, Automation Age (the complete work only): from the interlude back to the canon's last E♭.
 
 The theme's ending begins with everyone on one E♭; in the game it comes straight out of the

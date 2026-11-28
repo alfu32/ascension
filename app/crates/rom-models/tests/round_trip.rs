@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Export to Meshcraft and import back: every kit shape, includes and free-form parts come back
 //! as the same rows; free-form objects become custom parts; approved models stay locked;
 //! export-all covers every model the art plan expects.

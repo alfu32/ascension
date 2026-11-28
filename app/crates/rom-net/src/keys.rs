@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! One-time keys and seat tokens (`app/docs/network.md`, "Keys and seats"): random bytes from
 //! the operating system, shown in base32, stored only as SHA-256 digests.
 

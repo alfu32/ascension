@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Computer players for the simulation.
 //!
 //! A [`Brain`] plays one player. It perceives the world through the simulation's public

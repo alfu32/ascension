@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Swimming (task 168): a unit tagged `swimmer` crosses the water tagged `shallow` once its
 //! stat `swim` is above zero, at that percentage of its speed, and fires from it only while
 //! its stat `swim_fire` is. It walks with a path class of its own, its movement class's grid

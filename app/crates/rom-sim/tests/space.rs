@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! System-space scenarios use the same movement, income, combat and fog as planets.
 use rom_geo::CubeSurface;
 use rom_rules::{BodyKind, Rules, build_rules_db};

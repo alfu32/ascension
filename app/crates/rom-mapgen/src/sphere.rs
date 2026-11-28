@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! One seamless planet, sampled and populated before play.
 
 use rom_geo::{CubeSurface, SPHERE_SCALE, SurfacePos, Tile, latitude_mdeg};

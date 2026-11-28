@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Voice lines spoken by Kokoro-82M (Apache-2.0), run once at authoring time.
 
 Every unit type's own lines come from plan.json (assign.py): text, voice, speed and processing.

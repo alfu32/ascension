@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The mixer: one-shot voices with priorities and limits, looping slots with cross-fades, the
 //! categories of the Sound settings (task 133), ducking under the voices and alerts and under an
 //! age's theme, the music channel, and a master with a limiter. Pure and single-threaded: the

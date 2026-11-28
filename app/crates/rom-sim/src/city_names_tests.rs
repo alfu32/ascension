@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 144: cities named from their nation's list, and renamed by their owner.
 
 use crate::{Command, EntityId, MapGrid, Player, PlayerId, Pos, RENAME_CITY, SimError, World};

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The universe a world belongs to: star systems, bodies and routes, passed in as plain
 //! data, and the habitable surfaces generated so far. Surfaces of bodies that are not
 //! generated yet are added during the match with [`World::add_surface`].

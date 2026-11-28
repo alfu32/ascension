@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """3. Gunpowder, interlude: viols in slow imitation, the theme passed from voice to voice like a
 round sung far away; sometimes a lone cornett plays the call. Six fragments."""
 from common import Score, phrase

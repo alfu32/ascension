@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 # Windows installers from the portable zip: an MSI (WiX; Program Files, Start-menu
 # shortcut, uninstall entry) and an MSIX with the reserved Microsoft Store identity.
 # Both are signed, and test-installed, when ASCENSION_PFX_B64 / ASCENSION_PFX_PASSWORD

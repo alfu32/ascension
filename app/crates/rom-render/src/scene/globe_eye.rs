@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Where the globe is seen from: the planet camera itself, or the one camera of the continuous
 //! zoom carried into the planet frame when the space camera decides the picture.
 

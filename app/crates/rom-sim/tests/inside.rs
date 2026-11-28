@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Workers inside a gather building: listed, hidden from enemies, released by an order, and out
 //! again when given another order. Every scenario runs twice and compares state hashes.
 

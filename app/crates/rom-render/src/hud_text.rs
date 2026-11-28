@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! HUD text: a glyph atlas baked with `fontdue` from the bundled DejaVu Sans Bold, plus
 //! measuring and layout with left, centre and right alignment.
 //!

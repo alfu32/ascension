@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 76: a computer player with everything researched and no material rival left ascends,
 //! then descends again after `ascension.ai_descend_ticks` and plays on from its opening book.
 //! Run twice with equal hashes.

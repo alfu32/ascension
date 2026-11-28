@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The naval manager (task 97). Where an enemy can be reached by water from the home shore
 //! (its ships seen on the same sea, or its buildings within a warship's reach of it), the player
 //! keeps a small navy: `sea.navy_share_pct` of the military target, up to twice that when the

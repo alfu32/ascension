@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Every harvesting building stands inside a city's economic radius and inside its owner's
 //! borders, whichever way it is placed; run twice for equal state hashes.
 

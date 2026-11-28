@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! SQLite decoding; no database values escape into the plain model.
 use crate::{RulesError, model::*};
 use rusqlite::{Connection, Row};

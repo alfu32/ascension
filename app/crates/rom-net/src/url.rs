@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! A server's address as people type it, and the WebSocket address it gives:
 //! `http://host[:port][/path]` → `ws://…/ws`, `https://host[/path]` → `wss://…/ws`.
 

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Stains on the ground where buildings and units were destroyed (task 80), as vertex data for
 //! the two stain meshes made before play: soot, ash and churned earth laid over the land tiles
 //! under a stain (copies of the terrain's own triangles, so they follow the relief exactly; the

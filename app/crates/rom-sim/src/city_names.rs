@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 144: cities have names. A new city (a site included) takes the first name of its
 //! owner's list that no city in the match carries; the list is the `city` pool of the
 //! player's starting nation (`faction_name`), or of the first faction up its ladder that has

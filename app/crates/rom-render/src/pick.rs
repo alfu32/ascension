@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Picking: the ray through the cursor, terrain and entity hit tests, box selection and HUD
 //! hit tests, plus the state machine that turns pointer input into [`PickEvent`]s.
 //!

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The rules' sounds (task 125) resolved to the embedded files once per match: each type's
 //! sound per event, the ambience beds and what a unit says to each order.
 

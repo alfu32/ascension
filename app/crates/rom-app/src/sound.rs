@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Sound in the game (task 125): the audio engine of the process, the player's Sound settings
 //! (the mixer's categories since task 133), the director that turns what happens into sounds,
 //! and the music of the launcher and the match (task 133). Presentation only: nothing here feeds

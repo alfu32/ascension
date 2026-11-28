@@ -1,4 +1,5 @@
 #version 330
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 // Land: map colours far out, the material programs up close (the host of the material
 // library, after meshcraft's procedural.fs). `detail` follows the camera distance; each
 // fragment also loses detail with its own distance from the eye.

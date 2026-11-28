@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Scripts bundled with the game (task 112): setups a match may start with (`--script`), such
 //! as a rich start in any age or a big battle. Their sources are `app/assets/scripts/*.txt`,
 //! embedded here; the launcher writes them beside its settings file so a game can read them.

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Charted routes, jump charges and jump inhibitors (task 70).
 //!
 //! A player knows a route once one of its ships has flown it or a research revealed it; a

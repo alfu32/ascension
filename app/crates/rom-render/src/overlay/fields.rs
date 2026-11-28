@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Energy fields between shield emitters (task 156), built into the overlay geometry from the HUD
 //! snapshot with the shield domes' glass (task 157): a translucent wall standing on the ground
 //! along the line from one emitter to the next, the colour of the domes, brighter toward its

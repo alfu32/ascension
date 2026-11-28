@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The art plan as `docs/art-direction.md` writes it: the signature of each building, the era
 //! families with their materials and the ages they cover, the budgets, the team-colour and
 //! scale rules. Read from the document so the briefs say what the document says.

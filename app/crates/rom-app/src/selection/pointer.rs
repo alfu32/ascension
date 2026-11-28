@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! What the pointer rests on (task 151): the side of the hovered entity, its line of help, the
 //! order a right click on it would give, and the flash on the target of an order just given.
 //! The right click and the badge share one decision ([`Controller::right_order`]), so the badge

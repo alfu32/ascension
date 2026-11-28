@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The space manager, from the first age whose map scale reaches beyond the planet:
 //! ships keep station at resource bodies so they pay, warships escort the claims, contest
 //! the enemy's and strike enemy orbits, and transports carry builders and troops to other

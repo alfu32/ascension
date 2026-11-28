@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Pairwise separation of overlapping ground units, one small push per tick.
 
 use crate::{

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 156: shield emitters, their energy field and the shield gate.
 
 use crate::{Command, EntityId, MapGrid, Player, PlayerId, Pos, SimError, World};

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Model pictures for the palette (task 91): the CPU half. The render thread draws each model
 //! [`SUPERSAMPLE`] times larger than its icon; here the picture is filtered down and given the
 //! HUD's icon treatment, a dark outline like the one round every vector icon, so models sit

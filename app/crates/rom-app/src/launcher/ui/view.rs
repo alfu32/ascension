@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The launcher's screens drawn in the game's look (task 112): home, the four forms and the
 //! advanced launcher. Every piece comes from `crate::style`.
 

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Scenario tests: the same match twice, and a brain restored in the middle of one.
 
 mod common;

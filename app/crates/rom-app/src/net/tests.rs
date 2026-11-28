@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! A network match in one process (task 88): the game server of `rom-net` on loopback, and two
 //! of the application's follower simulation threads joined to it, the host's playing a script
 //! whose clicks go through the order sink to the server.

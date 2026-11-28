@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Per-period income rates and exact fractional tick payments.
 
 use crate::{EntityId, PlayerId, World};

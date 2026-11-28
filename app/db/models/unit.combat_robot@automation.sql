@@ -1,3 +1,4 @@
+-- Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 -- unit.combat_robot@automation: Combat robot (mesh.combat_robot_automation)
 -- One composed model; loaded after seed.sql by `rom build-rules` and the game.
 -- Edit here or in Meshcraft: docs/models-in-meshcraft.md.

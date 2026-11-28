@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Buildings that lift off (task 170) on a hand-built field: a computer player in the Spacefaring
 //! age with its barracks's lift-off engines has two cities far apart; an enemy army stands beside
 //! the barracks of the western one. The barracks lifts off and lands beside the eastern city,

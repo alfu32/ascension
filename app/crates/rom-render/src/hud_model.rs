@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Plain interface data the simulation thread publishes for the selection, the command palette,
 //! the production queue and the world overlays. No behaviour: the render thread only draws it.
 

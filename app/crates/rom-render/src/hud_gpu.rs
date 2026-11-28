@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! GPU resources owned exclusively by the render thread.
 use crate::capitals::ScreenEmblem;
 use crate::hud::{HudOverlay, HudPainter, HudSnapshot, HudTexture, Portrait};

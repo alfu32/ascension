@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Facts derived once from the rules: upgrade lines, who harvests what, what unlocks what.
 //!
 //! Everything here comes from component rows, effects and prerequisites; no definition is

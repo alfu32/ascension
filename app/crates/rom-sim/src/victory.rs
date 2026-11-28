@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Match options, player defeat and team victory timers.
 
 use crate::{PlayerId, SimError, World};

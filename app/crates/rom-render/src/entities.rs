@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Entity snapshots, their interpolation and the instance data for drawing them.
 //!
 //! Everything here is plain data and arithmetic so it can be tested without a GPU. The render

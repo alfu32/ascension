@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Invasions of other worlds (task 173). An enemy world the player knows (a remembered enemy
 //! building on a habitable planet in reach, other than its home) is weighed like a ground
 //! target: its cities, capitals first, by price over the danger around them, and over the jumps

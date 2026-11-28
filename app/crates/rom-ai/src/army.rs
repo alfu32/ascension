@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The military manager: armies with roles (home guard, main army, raiders, scouts), the
 //! choice of targets from what the brain has seen, attack when strong enough, retreat when
 //! beaten, defence of the cities, siege for buildings and formations on the approach.

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Aircraft (task 123): jets and bombers come out of the airfield landed, take off before they
 //! fly or fight, land on open ground or an own airfield, are ground targets that cannot fire
 //! while they are down, and settle back when a take-off is called off. Every scenario runs twice

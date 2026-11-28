@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Seeded headless scenarios for the command-line runner and benchmarks.
 
 use crate::{

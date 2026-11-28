@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Writes a CPU-only preview of the complete match HUD.
 use rom_render::hud::HudPainter;
 use rom_render::hud_layout::HudLayout;

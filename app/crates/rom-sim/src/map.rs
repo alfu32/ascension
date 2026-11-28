@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Bounds-checked row-major terrain storage. A cube sphere stores its six faces as
 //! one strip, `n` wide and `6n` tall, in the surface's dense tile order.
 

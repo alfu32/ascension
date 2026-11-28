@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Write cues.json from the scores' markers.
 
     python3 cues.py <scores-dir> <out.json>

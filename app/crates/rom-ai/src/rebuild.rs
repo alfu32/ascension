@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Putting back what was lost (task 152): a building the player had and lost — a producer,
 //! the spaceport, a library, a unique — is wished for again by the construction manager's own
 //! scores, and goes up where it stood when that ground is still free.

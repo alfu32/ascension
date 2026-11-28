@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Little-endian LEB128 run-length coding for grids and bit sets.
 
 use crate::SaveError;

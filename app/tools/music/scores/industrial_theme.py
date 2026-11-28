@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """5. Industrial: steam, rail and plenty (the accepted sketch, re-scored).
 
 The Enlightenment's last phrase is quoted, softly, with its Alberti figure. A train pulls away:

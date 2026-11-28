@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The world scene: terrain, sea, star field and markers, plus the optional stress-test boxes.
 //!
 //! Without a terrain it falls back to the original proof scene (a grid ground).

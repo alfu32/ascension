@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Hear one sound: `cargo run -p rom-audio --example play -- <sound> [gain]`.
 //! Without arguments it lists the sound names. Loops (`ambient.`, `.moving`, `.active`) play for
 //! four seconds; one-shots play to their end. A piece of music (`title`, `ancient.theme`, task

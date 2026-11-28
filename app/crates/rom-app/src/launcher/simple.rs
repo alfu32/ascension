@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The simple launcher's four forms, window-independent: each one fills the same advanced
 //! [`Form`] (and so the same `Options`) that the command line gives.
 

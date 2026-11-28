@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 use super::*;
 
 fn directions() -> impl Iterator<Item = (i32, i32)> {

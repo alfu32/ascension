@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Per-player statistics and their history for the match report (task 117): counters updated
 //! where the event happens, peaks and ages after every tick, and one sample per player every
 //! `stats.history_period_ticks`. Integers only, in player id order; hashed and saved.

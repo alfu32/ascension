@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The universe as the renderer needs it: plain data for the star map and the star systems, and
 //! the layouts that place them in the system frame and the star-map frame. Nothing here touches
 //! raylib.

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Stable identifiers and read-only entity views.
 
 use crate::{Order, Pos};

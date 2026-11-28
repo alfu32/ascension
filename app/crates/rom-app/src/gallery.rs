@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Review tools for composed models (`app/docs/art-direction.md`): the gallery of models on
 //! plain ground (`--gallery`), one model from four sides (`--model`, `--parts`), the manifest
 //! (`--gallery-manifest`) and the lock on approved models (`app/docs/art/approved.toml`).

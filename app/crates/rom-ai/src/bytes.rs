@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Little-endian byte encoding for the saved memory of a computer player.
 
 use crate::AiError;

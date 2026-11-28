@@ -1,4 +1,5 @@
 #version 330
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 // Composed models: the part's program over its two colours in the model's own frame (so the
 // pattern sits still on a turning unit), owner colour on team faces, the baked contact shade,
 // lit and shadowed like the terrain objects. A model under construction shows only what lies

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 117: the match report of a short match with one person and two computer players.
 
 use rom_match::{Aspect, ContentRequest, MapKind, MatchReport, MatchSettings, PLAYER_ONE};

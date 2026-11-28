@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Free-form part geometry (`shape = 'custom'`): triangles modelled outside the kit, kept in a
 //! small text file per part (`app/assets/models/<model id>/<part>.mesh`) and baked like any
 //! other part.

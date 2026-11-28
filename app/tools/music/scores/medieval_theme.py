@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """2. Medieval: faith and the castle.
 
 Chant in organum with a bell; a shawm dance over a hurdy-gurdy drone (the violins and a flute

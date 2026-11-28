@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Ships, claims and transits in space: the plain data the simulation publishes, where each of
 //! them stands in the system frame and the star-map frame, and picking among them. Nothing here
 //! touches raylib.

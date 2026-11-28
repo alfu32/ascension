@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The lock on the approved kit models (task 177): the models made in code from the part kit
 //! (the drop pod of task 174, the lift engine of task 170) are not in the model book, so
 //! `docs/art/approved.toml` does not cover them. Each approved one is listed here with the

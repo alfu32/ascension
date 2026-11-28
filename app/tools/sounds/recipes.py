@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Recipes for each unit's and building's own sounds (see assign.py and plan.json).
 
 A recipe takes a seeded random generator `r` and the parameters assign.py derived from the

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 86: the server binary builds without window libraries and, unless asked, without TLS
 //! (on the VPS nginx terminates TLS).
 

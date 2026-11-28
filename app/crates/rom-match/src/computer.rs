@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Computer players in a match: a `rom_ai::Brain` for every player that no person plays.
 //!
 //! The brains live with the match's leader. Each tick, before the world steps, every brain is

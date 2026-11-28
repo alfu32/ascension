@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The lock on approved models: `docs/art/approved.toml` names each approved model id with the
 //! fingerprint of its baked geometry; a model whose fingerprint changes is no longer the one
 //! the owner signed off.

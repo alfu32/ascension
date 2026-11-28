@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """13. Galactic Empires: the finale, and ascension.
 
 The strings answer Abundance's unfinished question (B♭ B♭, B♭ B♭ E♭ E♭) and the whole orchestra

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Formations (task 143): one player's orders of one tick that name a formation and share a goal
 //! lay the group out about it, ranks facing the way it goes, close fighters in front of ranged
 //! and support members. Each scenario runs twice from the same start and must end alike.

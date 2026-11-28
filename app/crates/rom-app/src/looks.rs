@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! How the rules say the world looks up close: `material`, `mesh`, `mesh_part` and
 //! `entity_visual` rows turned into the plain [`SceneLooks`] the renderer takes, and the
 //! [`ModelBook`] that picks each entity's composed model by its owner's faction and age.

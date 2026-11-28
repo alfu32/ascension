@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 169: jetpacks. A jump needs the research and waits for its cooldown; it crosses a wall
 //! but not a standing shield field; anti-air hits a unit in the air. Every scenario runs twice
 //! and compares state hashes.

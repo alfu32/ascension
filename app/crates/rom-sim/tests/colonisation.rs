@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Free colonisation: from the age whose `free_colonisation` flag is set, a player may found a
 //! city anywhere that is not inside another player's territory; earlier, only inside own borders.
 

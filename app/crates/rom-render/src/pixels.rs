@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Pixel conversion between raylib's read-back layout and the UI's image layout.
 
 /// Converts bottom-up RGBA rows (raylib read-back) into top-down BGRA rows (GPUI).

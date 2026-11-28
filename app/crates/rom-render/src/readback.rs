@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Asynchronous read-back of the render target through pixel pack buffers and fences.
 //!
 //! After a frame is drawn its pixels are copied on the GPU into one buffer of a small ring and a

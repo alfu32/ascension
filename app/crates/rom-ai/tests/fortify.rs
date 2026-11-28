@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 147b: a computer player that knows where its enemy lives lays one short line with a
 //! gate across the way from there, turned along the line, clear of its own town; once mines
 //! can be laid it puts a small minefield before the gate. The same match runs alike twice.

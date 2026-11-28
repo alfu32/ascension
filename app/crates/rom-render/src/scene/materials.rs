@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The GPU side of the material library: the land, water and object shaders built from the
 //! files in `assets/shaders`, their per-planet and per-frame uniforms, and the baked feature
 //! objects (uploaded once, then drawn instanced from the chunks in view).

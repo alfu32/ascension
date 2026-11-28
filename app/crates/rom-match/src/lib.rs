@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! One match core for the app and the server (task 85).
 //!
 //! Everything about a match that is not drawing: the rules built from the embedded data, the

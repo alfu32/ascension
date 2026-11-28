@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The game's look for its GPUI windows (task 112): the launcher, the lobby and the server
 //! window draw every panel, button and choice through this module, so none is styled ad hoc.
 //!

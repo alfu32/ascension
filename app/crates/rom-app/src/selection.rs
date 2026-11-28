@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The simulation thread's side of interaction: the selection, control groups, the command
 //! palette and build placement. It turns pick events from the render thread into commands for
 //! player one, and describes the result as plain data for the HUD snapshot.

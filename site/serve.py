@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """The public site's web server (task 135): serves site/dist as uploaded to the server's home.
 
 Runs as the server user's systemd service `ascension-site.service` on 127.0.0.1 only; nginx

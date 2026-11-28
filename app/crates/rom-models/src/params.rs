@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The flat JSON objects of `params` columns: read keeping each value's text, so a row written
 //! back with unchanged values is unchanged, and written in a fixed style.
 

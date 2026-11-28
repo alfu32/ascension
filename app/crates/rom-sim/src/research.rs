@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Research exclusion checks and completed technology effects.
 
 use crate::{EntityId, PlayerId, SimError, World};

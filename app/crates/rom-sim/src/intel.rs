@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! What each player knows of the others (task 130): first contact, the planet-wide survey of
 //! buildings, and every capital known at the level research and sight give.
 

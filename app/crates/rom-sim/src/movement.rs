@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Walking: the straight-line fast path, path requests, delivery, and waypoint following.
 
 use crate::{

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 170: buildings that lift off. Lift-off needs the line's engines, which open in the
 //! Spacefaring age; a building lands only where its footprint passes the placement check; its
 //! queue pauses in the air and resumes on the ground; units under a landing are moved out;

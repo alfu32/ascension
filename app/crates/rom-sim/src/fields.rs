@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 156: shield emitters. An emitter is a fortification (a segment or a gate) whose type has
 //! an `et_field_emitter` row. From the tile at its forward end (its footprint's end along its
 //! facing) its field runs along the facing over at most `gap` tiles to the nearest standing

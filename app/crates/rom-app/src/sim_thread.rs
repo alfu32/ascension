@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The simulation thread: owns the `World`, steps it at a fixed rate, publishes render
 //! snapshots and accepts commands.
 

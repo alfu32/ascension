@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 85: the match core is built without any graphics crate, so a server builds it alone.
 
 use std::collections::{BTreeMap, BTreeSet};

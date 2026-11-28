@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 use rom_geo::{CubeSurface, SPHERE_SCALE, SurfacePos, latitude_mdeg};
 use rom_mapgen::{SpherePlanet, SphereRequest, expand_planet, generate_sphere};
 use rom_rules::{FeaturePattern, Layer, RegionKind, Rules, build_rules_db};

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! City names as the person sees them (task 144): over the cities on the shown surface, on the
 //! minimap's tooltip, and the rename field on the selection panel.
 

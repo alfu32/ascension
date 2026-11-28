@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """The complete work, "Ascension: Music of the Ages", and its release package.
 
     python3 album.py <work-dir> <release-dir> [--samples DIR] [--plan] [--check DIR]   (from app/)

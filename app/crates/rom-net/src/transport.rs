@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! WebSocket plumbing shared by the server and the client. One thread per connection reads
 //! with a short timeout and, between reads, writes whatever is queued for it, so a blocking
 //! socket serves both directions without an async runtime.

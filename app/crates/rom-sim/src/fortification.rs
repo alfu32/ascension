@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 147: fortification lines and minefields.
 //!
 //! A line (a palisade, a wall, a defensive line) is laid along a dragged polyline as one-tile

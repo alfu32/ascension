@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! What the pointer rests on in the world (task 151): the side of the hovered entity, the order
 //! a right click on it gives, and the flash on the target of an order just given. The
 //! simulation thread names them in the HUD snapshot; the render thread draws them only while

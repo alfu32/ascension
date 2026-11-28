@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Projectiles you can see (task 95): what each weapon throws flies from the shooter's muzzle to
 //! its target over the time the simulation gives it (task 102: the weapon's `projectile_speed`,
 //! data; nothing here has a speed of its own), along a line or an arc, turned along its way, and

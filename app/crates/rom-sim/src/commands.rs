@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The commands of task 142: `delete` (an own unit or building leaves the match at once; a
 //! construction site refunds its price for the work not done) and `attack_ground` (weapons that
 //! throw a projectile fire at a point on the ground until stopped).

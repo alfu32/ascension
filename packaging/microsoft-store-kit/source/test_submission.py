@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Store kit checks: python3 -m unittest discover -s packaging/microsoft-store-kit/source -p 'test_*.py'
 
 The import checks need only the standard library; rebuilding the import needs Pillow."""

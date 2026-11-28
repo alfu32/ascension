@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Movement-class cost grids, line-of-sight checks, and integer A* spread over ticks.
 
 use crate::geometry::{Geometry, Tile};

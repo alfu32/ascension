@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root. -->
 <!-- Ascension MSI (WiX 5): Program Files install, Start-menu shortcut, uninstall entry.
      package.ps1 passes Version, Stage (the unpacked portable payload) and Icon. -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">

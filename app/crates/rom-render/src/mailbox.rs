@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! One-slot latest-frame mailbox between the render thread and the UI.
 
 use std::sync::{Arc, Mutex, PoisonError};

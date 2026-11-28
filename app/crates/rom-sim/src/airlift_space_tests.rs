@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 170b: buildings that lift off travel through their star system from the Starfaring age
 //! and jump to other stars from the Age of Galactic War. Their reach is the stat `lift_reach`;
 //! they land on another planet only where their owner has a city or nobody has one; they jump

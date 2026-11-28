@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 [Unit]
 Description=Ascension public site (site/serve.py on 127.0.0.1:18090), behind nginx at https://ascension-euw-1.duckdns.org/
 After=network.target

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Pictures of the palette's build, train and research buttons (task 91), chosen from data and
 //! never from keys (rule 2): a building or unit shows its own model in the player's current
 //! look; a technology shows what it does: the new type's model with an upward chevron for an

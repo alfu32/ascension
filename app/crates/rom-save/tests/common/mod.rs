@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Shared scenario helpers: rules, the save and load check, and a small universe.
 #![allow(dead_code)]
 

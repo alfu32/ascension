@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """13. Galactic Empires, interlude: low strings and horns in a slow, majestic version of the
 theme, with fragments of the earlier ages' colours drifting through, like a memory. Six fragments."""
 from common import Score, chord, phrase, root

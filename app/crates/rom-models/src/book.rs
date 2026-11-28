@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The composed models of the rules: `material`, `mesh`, `mesh_part` and `entity_visual` rows
 //! turned into the part lists the kit bakes. Shapes and programs are named by the rows; no
 //! definition key is looked at here except the ones the rows themselves name.

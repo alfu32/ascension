@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Orbit camera for sphere planets: pure maths, no window.
 //!
 //! The planet is centred on the origin with y up. The camera looks at a point on the sea-level

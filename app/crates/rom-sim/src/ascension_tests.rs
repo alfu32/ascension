@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 76: the ascension project, ascending, descending and ascending again, each run twice
 //! with equal state hashes.
 

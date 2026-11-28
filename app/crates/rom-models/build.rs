@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Embeds the model files (`db/models/**/*.sql`, `assets/models/**/*.mesh`) so the game carries
 //! them as it carries the seed.
 

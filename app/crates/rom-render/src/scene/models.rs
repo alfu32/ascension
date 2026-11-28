@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The GPU side of composed models: the baked near and far meshes of every model, the model
 //! shader, and each frame's instances (owner colour in the spare matrix cells, activity and
 //! phase in the last), drawn instanced per model with the near or far mesh by distance. Sites

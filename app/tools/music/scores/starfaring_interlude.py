@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """10. Starfaring, interlude: a wordless choir humming the theme very softly, far apart from a
 solo violin's call. Six fragments."""
 from common import Score, phrase

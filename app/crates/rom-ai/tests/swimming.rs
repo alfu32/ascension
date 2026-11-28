@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Swimming (task 168) on a hand-built island: a computer player in the Industrial age whose only
 //! forest stands on an island across six tiles of shallow water, too far from the home shore for a
 //! camp there to reach it, researches the swimming its dock offers and sends citizens across to

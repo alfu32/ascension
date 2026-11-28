@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Day and night on a sphere planet: the directional light that represents the sun orbits the
 //! planet orb once every `day_ticks` simulation ticks, and the shading rule that keeps the night
 //! side readable. Pure maths: no window, no GPU.

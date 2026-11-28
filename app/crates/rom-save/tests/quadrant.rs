@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 99: a Quadrant universe, whose system space costs little until it is used, runs the
 //! same twice and survives a save round trip; its untouched systems write almost nothing.
 

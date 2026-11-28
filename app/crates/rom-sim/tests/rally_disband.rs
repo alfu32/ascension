@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Rally points (`set_rally`), disbanding (`disband`) and granted handicaps.
 
 use rom_rules::{DefId, Rules, build_rules_db};

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 # Publish site/dist/ to the server, atomically (task 135).
 #
 #   site/deploy.sh             build if site/dist/ is missing, upload, switch

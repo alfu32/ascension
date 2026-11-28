@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! System planes, fixed body markers, presence income and route transit.
 
 use crate::{

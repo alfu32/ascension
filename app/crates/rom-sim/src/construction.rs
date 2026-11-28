@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Tile-aligned placement and cooperative construction work.
 
 use crate::{EntityId, Order, OrderStatus, PlayerId, Pos, SimError, World};

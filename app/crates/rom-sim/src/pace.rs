@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The economy's pace (setup options, task 159): the share of every income drawn from the world
 //! a player receives, and how long every research takes. The research option is shown as a
 //! speed (task 166): 25 % speed is 400 % of every research's time.

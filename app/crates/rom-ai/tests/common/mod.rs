@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Shared setup of the scenario tests: the seeded rules, a generated one-world map, and a
 //! start like the application's (a city, five builders, 500 of every base resource).
 #![allow(dead_code)]

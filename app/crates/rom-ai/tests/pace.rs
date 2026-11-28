@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 166: computer players at a slow economy (the setup's gathering rate, which every
 //! player sees) and in the automated ages. A lost scout is not replaced at once when a scout
 //! costs many minutes of income; workers no site can employ leave the match beyond a few

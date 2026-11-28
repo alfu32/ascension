@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Headless city capture and capital elimination scenario.
 
 use rom_geo::CubeSurface;

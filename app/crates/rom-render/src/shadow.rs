@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Fitting the orthographic light camera of the shadow map to the part of the surface in view.
 //! Pure maths: no window, no GPU.
 

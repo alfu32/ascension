@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! `rom serve`, `rom keys` and `rom client`: network play from the command line (task 86,
 //! `app/docs/network.md`).
 

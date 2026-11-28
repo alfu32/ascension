@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Geosynchronous orbit (task 68). A ship or craft in a planet's orbit holds over one ground
 //! point; ordered to move, attack, patrol or land within that orbit, its ground point travels
 //! along a great circle at the unit's own speed and it never descends on its way.

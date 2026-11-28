@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Window-independent form, argument generation and configuration storage.
 
 use std::collections::BTreeMap;

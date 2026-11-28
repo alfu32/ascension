@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Units leave buildings: ships appear on water beside a dock (never stuck on land, never stuck
 //! at 100 % in the queue), and builders are never shut inside a building they stand on.
 //! Every scenario runs twice and compares state hashes.

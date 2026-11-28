@@ -1,4 +1,5 @@
 #version 330
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 // Grass blades (task 83): Meshcraft's parametric grass program `meshcraft.grass.v1` (its
 // procedural.vs, generation "blades") on the ground triangles around the eye. One domain entry
 // is one land triangle and the first of its candidates; instance i draws candidate

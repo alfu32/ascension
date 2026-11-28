@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """5. Industrial, interlude: a distant train whistle playing the two notes, and a cello line
 from the Romantic statement, very soft. Six fragments."""
 from common import Score, chord, phrase, root

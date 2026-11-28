@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Write every piece's General MIDI score.
 
     python3 scores/build.py <out-dir> [stem ...]

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """4. Enlightenment, interlude: a string quartet plays the theme in a slow minuet, as if from
 another room (soft, dark, distant). Seven fragments of eight bars in 3/4, minor and major."""
 from common import Score, chord, phrase, root

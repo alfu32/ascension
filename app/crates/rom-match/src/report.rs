@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The match report (task 117): the players ranked across several aspects, their history over
 //! game time and the facts of the match, read from a world. The app shows it, the server writes
 //! it as `report.json` and `rom report` prints it.

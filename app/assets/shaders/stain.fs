@@ -1,4 +1,5 @@
 #version 330
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 // Stains on the ground (task 80): soot darkest at the centre, ash flecks and churned earth
 // towards a ragged rim that varies with each stain's seed, lit by the day and night and the
 // shadows like the ground (the soot's light comes from its vertices, the corners of the tiles

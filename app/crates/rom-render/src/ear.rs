@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Where the listener is (task 125): the planet camera as the sound of the game needs it. The
 //! render thread publishes one each frame while a planet is in view; the simulation thread
 //! places sounds with it and reads the ground under the view for the ambience.

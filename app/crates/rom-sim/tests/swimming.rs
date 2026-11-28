@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Swimming (task 168): citizens cross shallow water after the dock's Swimming, foot infantry
 //! after the barracks' Combat Swimming; deep water stays closed, vehicles never swim, a path
 //! takes a short walk round before a long swim, a swimming citizen neither works nor fights and

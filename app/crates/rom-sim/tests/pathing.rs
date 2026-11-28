@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Path search, path following, group moves and local avoidance.
 
 use rom_rules::{DefId, Rules, build_rules_db};

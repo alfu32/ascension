@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Sight and defences that fire (task 68): sight technologies widen the fog of war, an armed
 //! building fires while it trains or researches, and a range upgrade makes a tower see and hit
 //! further. Each scenario runs twice from the same start and must end in the same state.

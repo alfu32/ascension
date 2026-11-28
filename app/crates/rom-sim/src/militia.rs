@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 141: workers called up as militia (`call_up`) and stood down again (`stand_down`), at
 //! once and for nothing, while they stand on their owner's territory. Which worker becomes which
 //! militia is data (`et_call_up` and the two upgrade lines); the unit keeps its id and place,

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 use rom_rules::{
     ActiveSources, ClaimMode, Condition, Context, DefId, Layer, ModifierOp, Owned, RegionKind,
     Rules, RulesError, StarRegion, TechEffectKind, TechKind, build_rules_db,

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The zoom levels beyond a system (task 162): the cluster view, the quadrant view and the
 //! galaxy view, and where each system stands in them. Pure maths: no window, no GPU.
 //!

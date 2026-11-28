@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Formations the computer player marches, fights and holds in (task 153).
 //!
 //! The choice is made per order from the `formation` rows: their shape, `rank_ratio_pct`,

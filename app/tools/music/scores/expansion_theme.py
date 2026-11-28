@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """11. Expansion: colonies, fleets and trade lanes.
 
 A rolling ostinato (the trade lanes) carries a confident march statement of the theme in the full

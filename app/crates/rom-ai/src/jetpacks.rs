@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Jetpacks and orbital drop (task 169). Researches that teach a jump (stat `jump_range`) or a
 //! drop from orbit (stat `orbital_drop`) are weighed at a fixed worth, not by the size of their
 //! modifiers. A soldier that can jump uses it when attacking: when something it cannot walk

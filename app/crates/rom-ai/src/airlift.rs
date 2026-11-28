@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Buildings that lift off (task 170). A computer player lifts a production building (one that
 //! trains units) only when it is under siege: enemy fighters it has seen lately stand near it
 //! and outweigh its own fighters there, and another of its cities stands clear of enemies: on

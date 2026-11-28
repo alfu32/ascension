@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Start-up content: rules built in memory, a generated map, and its conversion to a render scene.
 
 use std::collections::BTreeMap;

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Network play (task 86, `app/docs/network.md`): the protocol both ends speak, the game
 //! server (one match per process: lobby, one-time keys, seat tokens, a leader stepping at the
 //! match speed and relaying every tick's journal), and the client side (a connection, a

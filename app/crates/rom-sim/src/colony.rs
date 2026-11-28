@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Automated colonies (task 73): cities outside the city limit whose governor (in `rom-ai`)
 //! keeps sites standing in their area through ordinary orders; the switch that pauses a
 //! governor; the wealth a colony adds.

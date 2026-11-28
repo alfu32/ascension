@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Exploring other worlds (task 173) in a small universe: a computer player of the Starfaring
 //! age keeps a scout ship looking over the planets of its system, nearest first, before the
 //! systems along its routes; an enemy city it sees there is remembered across a save; and an

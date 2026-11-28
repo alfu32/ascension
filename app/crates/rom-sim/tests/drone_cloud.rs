@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Drone operators (tasks 120 and 128): one infantry unit whose square grid of kamikaze drones
 //! hovers over it, flies ahead of it and deploys on its target, sends one drone per enemy, is
 //! replenished by the operator, and loses one drone per hit from weapons that hit the air while

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Orbital combat (task 58): craft trained at an airfield climb to orbit by themselves and fight
 //! there, bombers strike the ground from orbit, craft ride a carrier to another system and launch
 //! there, and ground batteries fire on what orbits above them. Every scenario runs twice and

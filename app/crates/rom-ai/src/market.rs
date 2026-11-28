@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The market manager (task 107): a computer player with a market sells what it holds far
 //! more of than it needs and buys what its plans lacked, through the same `buy` and `sell`
 //! orders and at the same prices as anyone. The thresholds are profile weights (`market.*`).

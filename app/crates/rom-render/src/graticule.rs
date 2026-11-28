@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Latitude and longitude lines of a sphere planet: the equator, the prime meridian, the tropics
 //! and the polar circles, on the globe and on the equirectangular minimap. Pure maths.
 

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! What the model review screens add to a flat scene: a fixed light, every model at full
 //! detail, labels at points of the world, part outlines, and a sheet of several views.
 

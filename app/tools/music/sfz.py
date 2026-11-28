@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """A small reader for the SFZ files of the VSCO 2 library (only the opcodes those files use)."""
 import re
 

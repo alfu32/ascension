@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 165: a gate put into a standing line takes the place of the segments under it.
 
 use crate::geometry::Tile;

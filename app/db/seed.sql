@@ -1,3 +1,4 @@
+-- Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 -- Rise of Man — game rules and generated content. Load after schema.sql.
 PRAGMA foreign_keys = ON;
 BEGIN;

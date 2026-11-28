@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The GPU side of the grass blades (task 83): the grass shader, one dynamic buffer of domain
 //! entries uploaded whenever [`GrassState`] rebuilds its field, and four instanced draws of one
 //! blade each (Meshcraft's blade path, its eighteen vertices drawn from eight shared corners;

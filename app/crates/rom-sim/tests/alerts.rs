@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Alerts (task 118): a city under attack, foreign ships jumping into a watched system, and the
 //! ages of the jump detector and the jump inhibitor. Every scenario runs twice and must end in
 //! the same state hash.

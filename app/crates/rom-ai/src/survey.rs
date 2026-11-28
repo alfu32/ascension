@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The space scout (task 173). From the first age whose map scale reaches beyond its planet, a
 //! computer player keeps one cheap ship looking over the other worlds: the planets of its own
 //! system first, the nearest first, then, once it may jump, the systems along its routes, those

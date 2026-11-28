@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Rotorcraft (task 119): helicopters and the hovering craft that replace them are aircraft that
 //! hold a point in the air, hit the ground only, and are answered by anti-air. Every scenario
 //! runs twice and compares state hashes.

@@ -1,4 +1,5 @@
 #version 330
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 // The sea. Far out: the map colour lit from the radial normal with a soft highlight. Up close:
 // the water program (after meshcraft's water.fs) — the shallow and deep materials blended by
 // depth, moving ripples, sky reflection by Fresnel, a sun glint and foam along the coast.

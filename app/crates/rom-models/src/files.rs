@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The model files: one SQL file per model in `db/models/` (shared sub-assemblies in
 //! `db/models/shared/`, the materials models wear in `db/models/materials.sql`) and the
 //! geometry of free-form parts in `assets/models/`. They load after the seed, in a fixed order:

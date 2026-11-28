@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Commands and the bounded-lifetime order book.
 
 use crate::{EntityId, PlayerId, Pos};
