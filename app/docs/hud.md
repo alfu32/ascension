@@ -315,9 +315,9 @@ beneath it.
 Turned at true size (task 177). Only a line piece (a building with an `et_fortification` or
 `et_field_emitter` row: segments, gates, field emitters) is stretched by √2 on a diagonal; every
 other building turned 45° is drawn at its true size, centred on its footprint, and its ghost
-the same. Its footprint stays the square of its longer side (`turned_footprint`), which the
-turned corners overreach: a turned 4 × 4 barracks model reaches 2.55 tiles from its centre
-against the square's 2.
+the same. Its footprint is the square its turned corners reach (task 179, `turned_footprint`):
+side ceil((w + h) / √2), so a turned 4 × 4 barracks reserves 6 × 6 and its ghost shows that
+square round the barracks drawn at 4 × 4; a line piece keeps the square of its longer side.
 
 Lift off and Land (issue #181, task 177). The Order tab's Lift off (also Take off and Climb to
 orbit) shows `icons/cmd_lift_off`, a craft rising off the ground on its plumes between two

@@ -356,7 +356,7 @@ fn a_turned_barracks_keeps_its_facing_and_turned_footprint() {
     let site = w.entities().find(|e| e.type_id == barracks).unwrap();
     assert_eq!(site.facing, 45, "the order's facing, snapped");
     let et = &w.rules.entity_types[&barracks];
-    let (across, down) = crate::turned_footprint(et.footprint_w, et.footprint_h, site.facing);
+    let (across, down) = crate::turned_footprint(et, site.facing);
     let (x0, y0) = (
         i64::from(site.pos.x) - across * 500,
         i64::from(site.pos.y) - down * 500,

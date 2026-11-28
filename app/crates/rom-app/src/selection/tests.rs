@@ -4592,6 +4592,63 @@ fn only_line_pieces_stretch_on_a_diagonal_and_the_ghost_says_so() {
     assert_eq!((ghost.facing, ghost.line_piece), (45, true));
 }
 
+/// Task 179: a barracks turned 45 degrees reserves a square of six tiles, the square its turned
+/// corners reach; its ghost, and the landing ghost of one in the air, show that square around
+/// the centre the site takes, with the barracks drawn at its true four tiles inside it.
+#[test]
+fn the_turned_ghost_shows_the_square_the_building_reserves() {
+    let (mut fx, barracks, _) = wall_fixture("age.ancient", &["tech.military.1"], "bld.barracks");
+    let et = fx.rules.entity_types[&barracks].clone();
+    hover_at(&mut fx, 24.2, 27.7);
+    key_with(&mut fx, 'r', false);
+    let ghost = fx.hud_snapshot().placement.unwrap();
+    assert_eq!(
+        (ghost.facing, ghost.width, ghost.height, ghost.size),
+        (45, 6, 6, (4, 4))
+    );
+    assert_eq!(
+        (i64::from(ghost.width), i64::from(ghost.height)),
+        rom_sim::turned_footprint(&et, 45)
+    );
+    assert_eq!(ghost.valid, Some(true));
+    fx.ctl.handle(
+        &mut fx.world,
+        PickEvent::Click {
+            world_point: (24.2, 27.7),
+            surface: flat_surface((24.2, 27.7)),
+            entity: None,
+            modifiers: Modifiers::default(),
+            double: false,
+            on_screen: Vec::new(),
+            place: false,
+        },
+    );
+    fx.step(1);
+    let site = fx
+        .world
+        .entities()
+        .find(|e| e.type_id == barracks)
+        .expect("barracks site");
+    assert_eq!(
+        (site.pos.x, site.pos.y, site.facing),
+        (ghost.x, ghost.y, 45),
+        "the site stands where its ghost stood"
+    );
+    // A barracks in the air lands turned on the same square.
+    let flying = fx
+        .world
+        .place_for_setup(barracks, PLAYER, at(34, 14))
+        .expect("barracks");
+    fx.ctl.placement = Some(Placement::landing(flying, &et, 45));
+    hover_at(&mut fx, 34.2, 33.7);
+    let ghost = fx.hud_snapshot().placement.unwrap();
+    assert_eq!(
+        (ghost.facing, ghost.width, ghost.height, ghost.size),
+        (45, 6, 6, (4, 4))
+    );
+    assert_eq!((ghost.x, ghost.y), (34_000, 34_000));
+}
+
 #[test]
 fn a_gate_ghost_snaps_onto_an_own_diagonal_wall_and_goes_into_it() {
     let (mut fx, gate, _) = wall_fixture("age.classical", &[], "bld.wall_gate");

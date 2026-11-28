@@ -589,8 +589,8 @@ fn a_gate_turns_its_footprint_with_its_facing() {
     // Facings snap to multiples of 45 degrees, and so does what construct is given.
     assert_eq!(crate::snap_facing(100), 90);
     assert_eq!(crate::snap_facing(340), 0);
-    assert_eq!(crate::turned_footprint(3, 1, 270), (1, 3));
-    assert_eq!(crate::turned_footprint(3, 1, 135), (3, 3));
+    assert_eq!(crate::turned_size(3, 1, 270, true), (1, 3));
+    assert_eq!(crate::turned_size(3, 1, 135, true), (3, 3));
     // Its own team walks through every tile of a turned gate; the enemy through none.
     for g in [across, diagonal] {
         let p = w.entity(g).unwrap().pos;

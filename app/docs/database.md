@@ -2960,7 +2960,11 @@ interface, the drawing of joined segments and the computer player's use of them 
   `Order::facing`, hashed when not 0), the site and the building keep it, and so do the fog's
   memory of a building (`RememberedBuilding::facing`) and a wreck. The footprint turns with it
   (`rom_sim::turned_footprint`): a quarter turn swaps the sides, a diagonal covers the square of
-  the longer side. Every use of a building's footprint takes its facing (placement and overlap,
+  the longer side. (Task 179: that square stays for line pieces, types with an
+  `et_fortification` or `et_field_emitter` row, so a diagonal line joins corner to corner; any
+  other building on a diagonal reserves the square its turned corners reach, of side
+  ceil((w + h) / √2): 4 × 4 → 6, 7 × 7 → 10, 8 × 8 → 12. Derived from type and facing, never
+  stored: saves need no migration.) Every use of a building's footprint takes its facing (placement and overlap,
   path occupancy and gates, approach, reach). The **gates are 3 × 1** (`GATE_WIDTH` in the
   generator; validation allows a gate of an odd width, one tile deep, segments and mines stay
   one tile): `World::line_sites` centres a gate on the line's tile nearest its point where the

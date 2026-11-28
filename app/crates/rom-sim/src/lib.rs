@@ -74,7 +74,7 @@ pub use ascension::AscensionProject;
 pub use capture::CaptureCountdown;
 pub use city_names::{RENAME_CITY, clean_city_name};
 pub use combat::{BLAST_MEMORY_TICKS, Blast, Wreck};
-pub use construction::{snap_facing, turned_footprint};
+pub use construction::{diagonal_side, is_line_piece, snap_facing, turned_footprint, turned_size};
 pub use drones::{Cloud, Joining, TURN_PER_TICK};
 pub use entity::{Entity, EntityId, Player, PlayerId};
 pub use fields::FieldLink;
@@ -516,5 +516,7 @@ mod militia_tests;
 mod support_tests;
 #[cfg(test)]
 mod tally_tests;
+#[cfg(test)]
+mod turned_footprint_tests;
 #[cfg(test)]
 mod victory_tests;
