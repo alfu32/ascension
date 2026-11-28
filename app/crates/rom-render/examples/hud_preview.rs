@@ -154,6 +154,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             facing_deg: 0.0,
             hp_frac: 1.0,
             building: i % 8 == 0,
+            line_piece: false,
             footprint: (1, 1),
             radius: 0.3,
             carrying: false,

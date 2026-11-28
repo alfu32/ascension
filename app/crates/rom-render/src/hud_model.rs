@@ -619,6 +619,9 @@ pub struct HudPlacement {
     pub facing: u16,
     /// The footprint before it turns, along and across the facing, in tiles.
     pub size: (u8, u8),
+    /// A piece of a fortification or field line, stretched on a diagonal as its model is
+    /// (task 177; [`crate::EntityView::line_piece`]).
+    pub line_piece: bool,
 }
 
 /// Wealth totals for the economy data tab.

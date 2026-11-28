@@ -274,3 +274,7 @@ and on the review page; use them in instructions.
    recorded in `app/docs/art/approved.toml`; a test fails if it changes, so
    later work cannot silently alter what was signed off. Changing an approved
    model means updating its fingerprint deliberately, with the owner's say.
+   Kit models made in code rather than in the model book (the drop pod
+   `kit.drop_pod*` and the lift engine `kit.lift_engine`, task 177) are locked
+   the same way in `APPROVED_KIT` in `crates/rom-kit/src/lock.rs`, guarded by
+   its test `approved_kit_models_are_unchanged`.

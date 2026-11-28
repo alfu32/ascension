@@ -3272,7 +3272,8 @@ impl Controller {
                     "Lift off"
                 }
                 .into();
-                button.icon = "icons/cmd_guard".into();
+                // Issue #181: a craft rising off the ground, not a shield.
+                button.icon = "icons/cmd_lift_off".into();
             }
             Action::Land => {
                 let landing = self.placement.as_ref().is_some_and(|p| p.landing.is_some());
@@ -3282,7 +3283,7 @@ impl Controller {
                     "Land"
                 }
                 .into();
-                button.icon = "icons/cmd_hold".into();
+                button.icon = "icons/cmd_land".into();
                 button.armed = self.land_pick || landing;
             }
             Action::Patrol => {
@@ -4676,6 +4677,9 @@ impl Controller {
                         p.footprint.0.clamp(1, 255) as u8,
                         p.footprint.1.clamp(1, 255) as u8,
                     ),
+                    line_piece: rules
+                        .entity_type(p.def)
+                        .is_some_and(crate::sim_thread::line_piece),
                 })
             });
         let city_selected = own.iter().any(|e| {

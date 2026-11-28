@@ -1297,6 +1297,7 @@ mod tests {
             facing_deg: 0.0,
             hp_frac: 1.0,
             building: false,
+            line_piece: false,
             footprint: (1, 1),
             radius: 0.3,
             carrying: false,

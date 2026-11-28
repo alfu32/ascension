@@ -818,8 +818,24 @@ pub(crate) fn draw_space_minimap(
     );
 }
 
-/// Four pips next to the minimap, one per level: the current one lit, the others dim, and the
-/// levels beyond the zoom cap hollow.
+/// The pip of each level of [`Level::ALL`] beside the minimap view `view`, centred on its height,
+/// the farthest level on top and the closest at the bottom: each level and its pip's rectangle.
+fn level_pips(view: Rect, scale: f32) -> [(Level, Rect); Level::ALL.len()] {
+    let side = 11.0 * scale;
+    let gap = 7.0 * scale;
+    let x = view.right() + 12.0 * scale;
+    let count = Level::ALL.len();
+    let total = count as f32 * side + (count - 1) as f32 * gap;
+    let top = view.y + (view.h - total) / 2.0;
+    std::array::from_fn(|i| {
+        let above = count - 1 - i;
+        let y = top + above as f32 * (side + gap);
+        (Level::ALL[i], Rect::new(x, y, side, side))
+    })
+}
+
+/// One pip next to the minimap per level: the current one lit, the others dim, and the levels
+/// beyond the zoom cap hollow.
 pub(crate) fn draw_level_pips(
     d: &mut impl RaylibDraw,
     layout: &HudLayout,
@@ -827,15 +843,8 @@ pub(crate) fn draw_level_pips(
     cap: Level,
 ) {
     let view = layout.rect(Region::MinimapView);
-    let side = 11.0 * layout.scale;
-    let gap = 7.0 * layout.scale;
-    let x = view.right() + 12.0 * layout.scale;
-    let total = 4.0 * side + 3.0 * gap;
-    let top = view.y + (view.h - total) / 2.0;
-    for (i, pip) in Level::ALL.into_iter().enumerate() {
-        // The farthest level on top, the closest at the bottom.
-        let y = top + (3 - i) as f32 * (side + gap);
-        let rect = Rectangle::new(x, y, side, side);
+    for (pip, r) in level_pips(view, layout.scale) {
+        let rect = Rectangle::new(r.x, r.y, r.w, r.h);
         let beyond = pip > cap.max(Level::Globe);
         if pip == level {
             d.draw_rectangle_rec(rect, Color::new(240, 200, 90, 255));
@@ -845,5 +854,36 @@ pub(crate) fn draw_level_pips(
             d.draw_rectangle_rec(rect, Color::new(90, 100, 120, 220));
         }
         d.draw_rectangle_lines_ex(rect, 1.0, Color::new(10, 12, 18, 255));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Task 177: the pips were laid out for four levels, so the fifth and sixth (quadrant and
+    /// galaxy, task 162) took `3 - i` below zero: a panic in a debug build, a pip far off screen
+    /// in a release. Now every level of the zoom has its pip, all within the minimap's height.
+    #[test]
+    fn every_level_has_a_pip_beside_the_minimap() {
+        for scale in [0.5, 1.0, 2.0] {
+            // The minimap view as the layout gives it at this scale (design 690, 690, 240 × 190).
+            let view = Rect::new(690.0 * scale, 690.0 * scale, 240.0 * scale, 190.0 * scale);
+            let pips = level_pips(view, scale);
+            assert_eq!(pips.map(|(level, _)| level), Level::ALL);
+            let side = 11.0 * scale;
+            for (i, (_, r)) in pips.iter().enumerate() {
+                assert_eq!((r.w, r.h), (side, side));
+                assert_eq!(r.x, view.right() + 12.0 * scale);
+                assert!(r.y >= view.y && r.bottom() <= view.bottom(), "{i}: {r:?}");
+            }
+            // The farthest level on top, the closest at the bottom, evenly spaced and centred.
+            let step = 18.0 * scale;
+            for pair in pips.windows(2) {
+                assert!((pair[0].1.y - pair[1].1.y - step).abs() < 1e-3);
+            }
+            let (top, bottom) = (pips[5].1.y, pips[0].1.bottom());
+            assert!(((top - view.y) - (view.bottom() - bottom)).abs() < 1e-3);
+        }
     }
 }

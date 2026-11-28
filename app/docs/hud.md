@@ -312,6 +312,19 @@ Esc stops", "Press G to drop a gate · release to build", "Drag to lay gates · 
 wall to put one in", "R turns it"), with the line's count and price, or why the ghost is red,
 beneath it.
 
+Turned at true size (task 177). Only a line piece (a building with an `et_fortification` or
+`et_field_emitter` row: segments, gates, field emitters) is stretched by √2 on a diagonal; every
+other building turned 45° is drawn at its true size, centred on its footprint, and its ghost
+the same. Its footprint stays the square of its longer side (`turned_footprint`), which the
+turned corners overreach: a turned 4 × 4 barracks model reaches 2.55 tiles from its centre
+against the square's 2.
+
+Lift off and Land (issue #181, task 177). The Order tab's Lift off (also Take off and Climb to
+orbit) shows `icons/cmd_lift_off`, a craft rising off the ground on its plumes between two
+upward arrows; Land shows `icons/cmd_land`, the craft coming down onto a pad between two
+downward arrows. They serve buildings with lift-off engines, ships and aircraft alike
+(`docs/img/177-lift-land-icons.png`).
+
 The CPU HUD preview includes all five button states and a sample research
 overview. It uses the same artwork and quad composition as the GPU HUD:
 `cargo run -p rom-render --example hud_preview -- docs/img/hud-states-preview.png 1672 941`.

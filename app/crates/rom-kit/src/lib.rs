@@ -5,6 +5,7 @@
 pub mod custom;
 pub mod engines;
 pub mod kit;
+pub mod lock;
 pub mod material;
 pub mod models;
 pub mod pods;

@@ -250,6 +250,7 @@ fn place(
             cloud: grid_of(rules, entry, x, z),
             hp_frac: 1.0,
             building,
+            line_piece: et.is_some_and(crate::sim_thread::line_piece),
             footprint: et.map_or((1, 1), |t| (clamp(t.footprint_w), clamp(t.footprint_h))),
             radius: et.map_or(0.25, |t| t.radius as f32 / 1000.0),
             carrying: false,
