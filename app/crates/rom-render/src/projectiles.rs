@@ -1397,6 +1397,7 @@ mod tests {
             cloud: None,
             hp_frac: 1.0,
             building: false,
+            line_piece: false,
             footprint: (1, 1),
             radius: 0.4,
             carrying: false,

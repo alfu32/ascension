@@ -6,7 +6,7 @@
 //! upload; shadows keep the models at rest.
 
 use super::*;
-use crate::entities::{EntityView, Footing, entity_frame, heading_of};
+use crate::entities::{EntityView, Footing, GroundFrame, entity_frame, heading_of};
 use crate::models::{ModelLook, ModelMesh, bake_model};
 use crate::rig::{Activity, POSE_SAMPLES, Rig};
 
@@ -136,20 +136,44 @@ fn placed_scale(t: &Matrix) -> f32 {
     (t.m0 * t.m0 + t.m1 * t.m1 + t.m2 * t.m2).sqrt()
 }
 
-/// How many times its own size a model whose longest extent across or deep is `own` tiles is
-/// drawn when its view gives it the extent `size` (`ModelRef::size`); 1 when either is empty.
-/// How much a building facing `facing_deg` is stretched along its x (task 147): a model that
-/// spans its tiles along x spans the diagonal of their square when turned by 45 degrees, so a
-/// diagonal wall's segments meet.
-pub(crate) fn diagonal_stretch(facing_deg: f32) -> f32 {
+/// How much a building facing `facing_deg` is stretched along its x (task 147): a line piece
+/// (`line_piece`, a wall segment, gate or field emitter) that spans its tiles along x spans the
+/// diagonal of their square when turned by 45 degrees, so a diagonal wall's segments meet. Any
+/// other building turns at its true size (task 177).
+pub(crate) fn diagonal_stretch(facing_deg: f32, line_piece: bool) -> f32 {
     let octant = (facing_deg.rem_euclid(360.0) / 45.0).round() as i32;
-    if octant % 2 == 1 {
+    if line_piece && octant % 2 == 1 {
         std::f32::consts::SQRT_2
     } else {
         1.0
     }
 }
 
+/// The x and z axes a model is drawn with on `frame`. Buildings turn with their facing (task
+/// 147: a wall runs along its line, its model's x along the facing), a line piece stretched on a
+/// diagonal; units face their heading with the model's front (+z).
+pub(crate) fn model_axes(view: &EntityView, frame: &GroundFrame) -> ([f32; 3], [f32; 3]) {
+    if view.building {
+        let along = diagonal_stretch(view.facing_deg, view.line_piece);
+        let x = heading_of(frame, view.facing_deg);
+        (
+            x.map(|v| v * along),
+            heading_of(frame, view.facing_deg + 90.0),
+        )
+    } else {
+        let h = heading_of(frame, view.facing_deg);
+        let u = frame.up;
+        let x = [
+            u[1] * h[2] - u[2] * h[1],
+            u[2] * h[0] - u[0] * h[2],
+            u[0] * h[1] - u[1] * h[0],
+        ];
+        (x, h)
+    }
+}
+
+/// How many times its own size a model whose longest extent across or deep is `own` tiles is
+/// drawn when its view gives it the extent `size` (`ModelRef::size`); 1 when either is empty.
 pub(crate) fn drawn_factor(own: f32, size: [f32; 3]) -> f32 {
     let drawn = size[0].max(size[2]);
     if own > 0.0 && drawn > 0.0 && (drawn - own).abs() > own * 1e-4 {
@@ -430,25 +454,7 @@ impl ModelGpu {
                 continue;
             };
             let frame = entity_frame(view, ground);
-            // Buildings turn with their facing (task 147: a wall runs along its line, its model's
-            // x along the facing); units face their heading with the model's front (+z).
-            let (x_axis, z_axis) = if view.building {
-                let along = diagonal_stretch(view.facing_deg);
-                let x = heading_of(&frame, view.facing_deg);
-                (
-                    x.map(|v| v * along),
-                    heading_of(&frame, view.facing_deg + 90.0),
-                )
-            } else {
-                let h = heading_of(&frame, view.facing_deg);
-                let u = frame.up;
-                let x = [
-                    u[1] * h[2] - u[2] * h[1],
-                    u[2] * h[0] - u[0] * h[2],
-                    u[0] * h[1] - u[1] * h[0],
-                ];
-                (x, h)
-            };
+            let (x_axis, z_axis) = model_axes(view, &frame);
             // Drawn at the size the view gives it: a ship above a planet is drawn larger than
             // true (`scale_ship_view`), and its pick box, health bar and hull use that size too.
             let s = meshes.scale * drawn_factor(meshes.extent * meshes.scale, model.size);

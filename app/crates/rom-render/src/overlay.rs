@@ -156,7 +156,8 @@ impl OverlayGeometry {
     }
 
     /// A building's outline as a translucent box over its footprint, turned `turn` degrees
-    /// clockwise (task 165) and stretched along its x on a diagonal as the model is.
+    /// clockwise (task 165); a line piece is stretched along its x on a diagonal as its model is,
+    /// any other building keeps its true size (task 177).
     fn building_ghost(
         &mut self,
         o: Origin,
@@ -171,11 +172,7 @@ impl OverlayGeometry {
         let mut tint = rgba(owner_color(view.owner));
         tint[3] = 48;
         let (sin, cos) = turn.to_radians().sin_cos();
-        let stretch = if turn == 0.0 {
-            1.0
-        } else {
-            crate::scene::diagonal_stretch(turn)
-        };
+        let stretch = crate::scene::diagonal_stretch(turn, view.line_piece);
         let at = |x: f32, y: f32, lift: f32| {
             let x = x * stretch;
             o.at(x * cos - y * sin, x * sin + y * cos, lift)
@@ -658,7 +655,8 @@ pub fn build_overlays_on(
             continue;
         }
         let (sin, cos) = f32::from(site.facing).to_radians().sin_cos();
-        let stretch = crate::scene::diagonal_stretch(f32::from(site.facing));
+        // Every site of a dragged line with a length is a piece of a fortification line.
+        let stretch = crate::scene::diagonal_stretch(f32::from(site.facing), true);
         let half = f32::from(site.length) / 2.0 * stretch;
         let mut pane = rgba(owner_color(site.owner));
         pane[3] = 70;
@@ -727,6 +725,7 @@ pub fn build_overlays_on(
             facing_deg: 0.0,
             hp_frac: 1.0,
             building: true,
+            line_piece: p.line_piece,
             footprint: p.size,
             radius: 0.0,
             carrying: false,
@@ -776,6 +775,7 @@ mod tests {
             facing_deg: 0.0,
             hp_frac: 0.6,
             building: false,
+            line_piece: false,
             footprint: (1, 1),
             radius: 0.3,
             carrying: false,
@@ -851,6 +851,7 @@ mod tests {
         let slope = |x: f32, y: f32| x * 0.1 + y * 0.05;
         let city = EntityView {
             building: true,
+            line_piece: false,
             footprint: (7, 7),
             x: 26.0,
             y: 1.0,
@@ -887,6 +888,7 @@ mod tests {
                 valid: Some(true),
                 facing: 0,
                 size: (4, 2),
+                line_piece: false,
             }),
             ..HudSnapshot::default()
         };
@@ -910,6 +912,7 @@ mod tests {
         // At zero construction work, sites get the same full-height ghost and dashed contour.
         let site = EntityView {
             building: true,
+            line_piece: false,
             footprint: (4, 2),
             kind: 3,
             x: 20.0,
@@ -1026,6 +1029,7 @@ mod tests {
                 valid: Some(true),
                 facing: 0,
                 size: (7, 7),
+                line_piece: false,
             }),
             city_radii: vec![crate::HudCityRadius {
                 face: 2,
@@ -1111,6 +1115,7 @@ mod tests {
                 valid: Some(true),
                 facing: 0,
                 size: (3, 2),
+                line_piece: false,
             }),
             ..HudSnapshot::default()
         };
@@ -1124,6 +1129,94 @@ mod tests {
         build_overlays(&[], &|_, _| 0.0, &hud, 0.0, &mut out);
         let red = out.tris[0].colour;
         assert!(red[0] > red[1]);
+    }
+
+    /// Task 177: a barracks turned 45 degrees keeps its true size, a wall segment turned so is
+    /// stretched to span its tiles corner to corner, and the ghost reaches as far along its
+    /// facing as the model it stands for is drawn.
+    #[test]
+    fn a_turned_ghost_is_stretched_only_for_a_line_piece_as_its_model_is() {
+        let reach = |size: (u8, u8), line_piece: bool| {
+            let hud = HudSnapshot {
+                placement: Some(HudPlacement {
+                    face: 0,
+                    width: size.0.max(size.1),
+                    height: size.0.max(size.1),
+                    x: 20_000,
+                    y: 30_000,
+                    kind: 3,
+                    owner: 1,
+                    valid: Some(true),
+                    facing: 45,
+                    size,
+                    line_piece,
+                }),
+                ..HudSnapshot::default()
+            };
+            let mut out = OverlayGeometry::default();
+            build_overlays(&[], &|_, _| 0.0, &hud, 0.0, &mut out);
+            let (along, across) = (
+                [std::f32::consts::FRAC_1_SQRT_2; 2],
+                [
+                    -std::f32::consts::FRAC_1_SQRT_2,
+                    std::f32::consts::FRAC_1_SQRT_2,
+                ],
+            );
+            let ghost = out.tris.iter().filter(|t| t.colour[3] == 48);
+            let points: Vec<(f32, f32)> = ghost
+                .flat_map(|t| t.v)
+                .map(|p| (p[0] - 20.0, p[2] - 30.0))
+                .collect();
+            let most = |axis: [f32; 2]| {
+                points
+                    .iter()
+                    .map(|p| (p.0 * axis[0] + p.1 * axis[1]).abs())
+                    .fold(0.0_f32, f32::max)
+            };
+            (most(along), most(across))
+        };
+        // The model of each, drawn on flat ground facing 45 degrees.
+        let frame = crate::entities::GroundFrame {
+            origin: [0.0; 3],
+            ex: [1.0, 0.0, 0.0],
+            up: [0.0, 1.0, 0.0],
+            ey: [0.0, 0.0, 1.0],
+        };
+        let drawn = |line_piece: bool| {
+            let view = EntityView {
+                building: true,
+                line_piece,
+                facing_deg: 45.0,
+                ..unit(1)
+            };
+            let (x, z) = crate::scene::model_axes(&view, &frame);
+            let length = |v: [f32; 3]| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+            (length(x), length(z))
+        };
+        // A 4 by 4 barracks: unstretched, 2 tiles from its centre each way, as its model.
+        let (along, across) = reach((4, 4), false);
+        assert!(
+            (along - 2.0).abs() < 1e-3 && (across - 2.0).abs() < 1e-3,
+            "{along} {across}"
+        );
+        let (x, z) = drawn(false);
+        assert!((x - 1.0).abs() < 1e-5 && (z - 1.0).abs() < 1e-5, "{x} {z}");
+        assert!((along - 2.0 * x).abs() < 1e-3);
+        // A 1 by 1 wall segment: √2 along its line, as its model, so it meets its neighbours.
+        let (along, across) = reach((1, 1), true);
+        let root2 = std::f32::consts::SQRT_2;
+        assert!((along - root2 / 2.0).abs() < 1e-3, "{along}");
+        assert!((across - 0.5).abs() < 1e-3, "{across}");
+        let (x, z) = drawn(true);
+        assert!(
+            (x - root2).abs() < 1e-5 && (z - 1.0).abs() < 1e-5,
+            "{x} {z}"
+        );
+        assert!((along - 0.5 * x).abs() < 1e-3);
+        // Square on: neither is stretched.
+        assert_eq!(crate::scene::diagonal_stretch(90.0, true), 1.0);
+        assert_eq!(crate::scene::diagonal_stretch(135.0, false), 1.0);
+        assert_eq!(crate::scene::diagonal_stretch(315.0, true), root2);
     }
 
     #[test]

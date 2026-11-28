@@ -135,6 +135,10 @@ pub struct EntityView {
     pub hp_frac: f32,
     /// True for buildings (drawn as boxes covering the footprint).
     pub building: bool,
+    /// A piece of a fortification or field line (task 177): on a diagonal it is stretched by
+    /// √2 along its x, so it spans its tiles corner to corner and meets its neighbours. Every
+    /// other building turns at its true size.
+    pub line_piece: bool,
     /// Footprint in tiles.
     pub footprint: (u8, u8),
     /// Collision radius in tiles.
@@ -1531,6 +1535,7 @@ mod tests {
             facing_deg: facing,
             hp_frac: 1.0,
             building: false,
+            line_piece: false,
             footprint: (1, 1),
             radius: 0.25,
             carrying: false,

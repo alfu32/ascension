@@ -3667,7 +3667,7 @@ fn aircraft_land_with_the_land_pick_and_take_off() {
     let land = fx.hud_snapshot().palette.unwrap().buttons;
     assert!(
         land.iter()
-            .any(|b| b.slot == 6 && b.armed && b.name == "Land")
+            .any(|b| b.slot == 6 && b.armed && b.name == "Land" && b.icon == "icons/cmd_land")
     );
     assert!(fx.hud_snapshot().help.contains("airfield"));
     fx.ground_click();
@@ -3682,7 +3682,11 @@ fn aircraft_land_with_the_land_pick_and_take_off() {
         "landed: nothing to land"
     );
     let buttons = fx.hud_snapshot().palette.unwrap().buttons;
-    assert!(buttons.iter().any(|b| b.slot == 5 && b.name == "Take off"));
+    assert!(
+        buttons
+            .iter()
+            .any(|b| b.slot == 5 && b.name == "Take off" && b.icon == "icons/cmd_lift_off")
+    );
     fx.hud(HudRegionKind::CommandSlot, 5, PointerButton::Left, false);
     fx.step(ticks + 1);
     assert!(!fx.world.is_grounded(id));
@@ -4554,6 +4558,39 @@ fn the_ghost_turns_with_r_shift_r_and_ctrl_wheel_and_the_order_carries_it() {
     );
 }
 
+/// Task 177: only a line piece (a fortification or a field emitter, read from its components)
+/// is stretched on a diagonal; a barracks turned 45 degrees and its ghost keep their true size,
+/// a gate ghost snapped onto a diagonal wall stretches as the gate will be drawn.
+#[test]
+fn only_line_pieces_stretch_on_a_diagonal_and_the_ghost_says_so() {
+    let rules = crate::terrain::load_rules().expect("rules");
+    let piece = |key: &str| {
+        crate::sim_thread::line_piece(rules.entity_type(rules.id_of(key).unwrap()).unwrap())
+    };
+    for key in [
+        "bld.stone_wall",
+        "bld.wall_gate",
+        "bld.palisade",
+        "bld.shield_emitter",
+        "bld.shield_gate",
+    ] {
+        assert!(piece(key), "{key} is a line piece");
+    }
+    for key in ["bld.barracks", "bld.city", "bld.temple"] {
+        assert!(!piece(key), "{key} turns at its true size");
+    }
+    let (mut fx, _, _) = wall_fixture("age.ancient", &["tech.military.1"], "bld.barracks");
+    hover_at(&mut fx, 24.2, 27.7);
+    key_with(&mut fx, 'r', false);
+    let ghost = fx.hud_snapshot().placement.unwrap();
+    assert_eq!((ghost.facing, ghost.line_piece), (45, false));
+    let (mut fx, _, _) = wall_fixture("age.classical", &[], "bld.wall_gate");
+    lay_wall(&mut fx, "bld.stone_wall", &[at(14, 24), at(22, 32)]);
+    hover_at(&mut fx, 18.9, 28.2);
+    let ghost = fx.hud_snapshot().placement.unwrap();
+    assert_eq!((ghost.facing, ghost.line_piece), (45, true));
+}
+
 #[test]
 fn a_gate_ghost_snaps_onto_an_own_diagonal_wall_and_goes_into_it() {
     let (mut fx, gate, _) = wall_fixture("age.classical", &[], "bld.wall_gate");
@@ -4816,6 +4853,20 @@ fn a_building_lifts_off_flies_and_lands_through_the_palette() {
     fx.hud(HudRegionKind::PaletteTab, 1, PointerButton::Left, false);
     let (_, actions) = fx.ctl.palette(&fx.world).unwrap();
     assert!(actions.contains(&(5, Action::Lift)));
+    // Issue #181: Lift off and Land show a craft rising and coming down, not a shield.
+    let icon = |fx: &Fx, slot: usize| {
+        fx.hud_snapshot()
+            .palette
+            .unwrap()
+            .buttons
+            .iter()
+            .find(|b| b.slot == slot)
+            .map(|b| (b.name.clone(), b.icon.clone()))
+    };
+    assert_eq!(
+        icon(&fx, 5),
+        Some(("Lift off".to_owned(), "icons/cmd_lift_off".to_owned()))
+    );
     fx.hud(HudRegionKind::CommandSlot, 5, PointerButton::Left, false);
     fx.step(2);
     assert!(fx.world.airborne(barracks));
@@ -4823,6 +4874,13 @@ fn a_building_lifts_off_flies_and_lands_through_the_palette() {
     let (palette, actions) = fx.ctl.palette(&fx.world).unwrap();
     assert_eq!(palette.tab, PaletteTab::Order);
     assert!(actions.contains(&(6, Action::Land)));
+    assert_eq!(
+        icon(&fx, 6),
+        Some((
+            "Land: pick where it comes down".to_owned(),
+            "icons/cmd_land".to_owned()
+        ))
+    );
     fx.rclick(None, (36.5, 20.5), false);
     fx.step(1);
     assert_eq!(

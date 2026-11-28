@@ -251,6 +251,14 @@ pub const SOURCES: &[(&str, &str)] = &[
         include_str!("../../../assets/hud/icons/cmd_drop.svg"),
     ),
     (
+        "icons/cmd_lift_off",
+        include_str!("../../../assets/hud/icons/cmd_lift_off.svg"),
+    ),
+    (
+        "icons/cmd_land",
+        include_str!("../../../assets/hud/icons/cmd_land.svg"),
+    ),
+    (
         "icons/cmd_cancel",
         include_str!("../../../assets/hud/icons/cmd_cancel.svg"),
     ),
@@ -1036,6 +1044,8 @@ mod tests {
             "cmd_repair",
             "cmd_build",
             "cmd_cancel",
+            "cmd_lift_off",
+            "cmd_land",
             "age_0",
             "age_1",
             "age_2",

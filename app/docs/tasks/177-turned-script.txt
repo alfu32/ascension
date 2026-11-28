@@ -1,0 +1,44 @@
+# Task 177: three barracks built at 0, 45 and 90 degrees beside a diagonal stone wall. The wall
+# is dragged north-west to south-east of the city, then the barracks are armed from the
+# military page and placed with Shift, R turning the ghost 45 degrees before the second and
+# again before the third: the first west of the wall, the second (45 degrees) along its far
+# side, the third east of it. The game runs fast until all four are built: the wall's segments
+# stretch along the diagonal to meet, the turned barracks keeps its true size.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1600x900 \
+#     --script app/docs/tasks/177-turned-script.txt --after 25 \
+#     --screenshot app/docs/img/177-turned-buildings.png
+0 grant-age age.medieval
+0 grant-tech tech.age.classical
+0 grant-tech tech.age.medieval
+0 grant-tech tech.military.1
+0 grant res.timber 5000
+0 grant res.metal 3000
+0 grant res.food 3000
+5 box builders
+8 hud tab 0
+10 hud arrow 1
+11 hud arrow 1
+12 hud slot 2
+20 brush-down @-4,3
+24 brush-move @0,7
+30 brush-move @6,13
+32 brush-up
+34 escape
+36 box builders
+38 hud tab 0
+40 hud arrow 1
+41 hud arrow 1
+42 hud arrow 1
+44 hud slot 0
+46 hover @-7,6
+48 click @-7,6 shift
+50 key r
+52 hover @1,12
+54 click @1,12 shift
+56 key r
+58 hover @8,8
+60 click @8,8 shift
+62 escape
+64 speed 1000
+2400 speed 100
+2402 cam wheel 2 960,560

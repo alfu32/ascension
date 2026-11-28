@@ -1186,6 +1186,7 @@ mod tests {
             facing_deg: facing,
             hp_frac: 1.0,
             building: true,
+            line_piece: false,
             footprint,
             radius: 2.0,
             under_construction: None,

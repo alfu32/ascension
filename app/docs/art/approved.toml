@@ -3,6 +3,8 @@
 # `approved_models_are_unchanged` (rom-app) fails, listing every changed id, when an approved
 # model's geometry changes. Add a line when the owner approves a model; change a fingerprint
 # only with the owner's say-so. See docs/art-direction.md, "How models are reviewed".
+# Kit models made in code (`kit.drop_pod*`, `kit.lift_engine`) are not in the model book; their
+# lock is `APPROVED_KIT` in crates/rom-kit/src/lock.rs (task 177).
 [models]
 "bld.airfield@automation" = "a0f78b66afac72b5"
 "bld.airfield@industrial" = "7102f638e8713d95"

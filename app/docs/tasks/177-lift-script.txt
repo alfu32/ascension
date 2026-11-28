@@ -1,0 +1,13 @@
+# Issue #181 (task 177): the Lift off and Land buttons. A barracks with its lift-off engines is
+# selected and its Order tab opened: Lift off shows a craft rising off the ground. Run with
+# --after 2 for that picture; the lines from tick 60 lift it, and with --after 6 the Order tab
+# of the building in the air shows Land, a craft coming down onto a pad.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1600x900 \
+#     --script app/docs/tasks/177-lift-script.txt --after 2 --screenshot <file>
+0 grant-age age.starfaring
+0 grant-tech tech.lift_engines.barracks
+0 place 1 bld.barracks @9,0
+5 producers
+10 hud tab 1
+60 hud slot 5
+80 hud tab 1
