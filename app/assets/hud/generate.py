@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Writes the HUD vector artwork (chrome/*.svg and icons/*.svg) next to this file.
 
 This script is the authored source; the generated SVG files are committed and embedded.
@@ -19,11 +20,14 @@ CYAN = "#3fd0ff"
 NAVY0, NAVY1, SLOT, LINE = "#0c1118", "#141b24", "#0a0e14", "#2a3340"
 OUT = "#2e1e0a"
 
+# The copyright notice, the first line of every generated file (task 178).
+NOTICE = "<!-- Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root. -->\n"
+
 
 def write(folder, name, width, height, body, defs="", view=None):
     os.makedirs(os.path.join(HERE, folder), exist_ok=True)
     view = view or f"0 0 {width} {height}"
-    text = (
+    text = NOTICE + (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
         f'viewBox="{view}">\n<defs>\n{defs}</defs>\n{body}</svg>\n'
     )

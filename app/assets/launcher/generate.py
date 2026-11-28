@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Writes the launcher's frame artwork (chrome/*.svg) next to this file (task 112).
 
 The frames are built with the in-match HUD's own helpers (`app/assets/hud/generate.py`: bevel,
@@ -27,7 +28,7 @@ GOLD_PLATE = """<linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
 
 
 def write(name, width, height, body, defs=hud.CHROME_DEFS):
-    text = (
+    text = hud.NOTICE + (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
         f'viewBox="0 0 {width} {height}">\n<defs>\n{defs}</defs>\n{body}</svg>\n'
     )
