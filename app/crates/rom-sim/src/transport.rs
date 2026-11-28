@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Carrying units in ships: boarding at a spaceport or beside a landed ship, landing on open
 //! ground below an orbit, unloading, and lifting off again; at sea (task 167), boarding from the
 //! shore beside a ship and stepping ashore from it onto land in reach.

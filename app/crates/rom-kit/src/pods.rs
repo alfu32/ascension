@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Drop pods (task 174): the capsule a unit falls from orbit in and lands with. Like the lift
 //! engines of task 170 it is a kit model of its own, drawn by the renderer in place of the
 //! falling unit and, after the impact, where it struck; no entity has it.

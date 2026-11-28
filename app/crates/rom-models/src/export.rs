@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Export to Meshcraft: every model as `<model id>.octd` (each part its own object at its place,
 //! with the geometry the game bakes, the game material as the face material and the part's
 //! settings as custom properties; includes as prototypes with instances; the far version as a

@@ -1,4 +1,5 @@
 #version 330
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 // Grass blades (task 83), after Meshcraft's procedural.fs: the blade's flat normal from the
 // screen derivatives, seen from either side, lit by the light that represents the sun as the
 // ground is (terrainLight: day, night and the shadow map). The blade normal leans towards the

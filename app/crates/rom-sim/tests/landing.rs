@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Landing a big ship (task 72): a landed ship covers the tiles within its landing radius
 //! (`et_movement.landing_radius`, the hull the planet view draws). The owner's rule
 //! (2026-11-17): that ground may not hold a building or a mountain; it may be forest; it may be

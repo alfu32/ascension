@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Ships fight back (task 154): an armed ship idle or holding a station, in orbit or in a
 //! system's space, answers an enemy that strikes it at once and without orders; a ship in orbit
 //! leaves it to close on an enemy in the system's space that outranges it, then goes back; hold

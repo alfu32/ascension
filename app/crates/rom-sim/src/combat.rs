@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Integer combat resolution, projectile delivery, and end-of-tick deaths.
 
 use crate::{Command, EntityId, Order, OrderStatus, PlayerId, Pos, SimError, World};

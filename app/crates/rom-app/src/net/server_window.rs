@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The server window (task 88, "Run a server"): a game server without a game, and a GPUI window
 //! that shows its address, the keys to hand out (Copy, Add a key), the seats and their states,
 //! the match's tick and speed, and the server's log, with Start now, Pause, Resume, Speed, Save

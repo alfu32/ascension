@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The shadow pass: depth seen from the light that represents the sun, packed into RGB of an
 //! ordinary 2048² render target, over the part of the surface in view. The lit shaders read it
 //! back with 3 × 3 percentage-closer filtering (see [`crate::sun::glsl_lighting`]).

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Save files in the player's save folder: where they live, what the app stores beside the
 //! world, listing them from their headers (without loading the rules) and writing them.
 //!

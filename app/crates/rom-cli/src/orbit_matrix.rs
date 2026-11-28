@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The orbit rows of `rom fight-matrix` (task 75): ships and craft that bombard the ground from
 //! orbit, the ground batteries that fire up at them, and how many volleys of one ship level a
 //! town of its age.

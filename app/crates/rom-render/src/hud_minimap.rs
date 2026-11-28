@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Minimap helpers: terrain colours, the map image, and the camera footprint on the ground.
 //! Pure functions; the render thread uploads and draws the results.
 

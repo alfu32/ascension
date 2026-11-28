@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! What a computer player remembers between thoughts, and its byte form.
 //!
 //! Everything a later decision depends on lives here, so a brain restored from these bytes

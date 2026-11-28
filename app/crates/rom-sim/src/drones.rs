@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Drone grids (tasks 120 and 128): a unit whose type has an `et_drone_cloud` row is the operator
 //! of a grid of kamikaze drones. Operator and grid are one unit: only the operator has hit points,
 //! and the grid is part of its state ([`Cloud`]: where it is, which way it faces, which slots hold

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The ascension (task 76). A computer player starts the ascension project once everything at
 //! its library is researched and it either faces defeat (the military manager's own measure)
 //! or has nothing left to gain (no material rival is left); ascended, it descends again after

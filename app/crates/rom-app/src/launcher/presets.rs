@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Match presets (task 112): a name, a line, an icon, a picture and the Play form's fields they
 //! set. The bundled presets are `app/assets/launcher/presets.json`; the person's own are kept in
 //! the launcher's settings; both export to and import from a file in the same format:

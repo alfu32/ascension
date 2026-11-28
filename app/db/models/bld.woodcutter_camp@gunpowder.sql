@@ -1,3 +1,4 @@
+-- Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 -- bld.woodcutter_camp@gunpowder: Early modern woodcutter's camp (mesh.woodcutter_camp_gunpowder)
 -- One composed model; loaded after seed.sql by `rom build-rules` and the game.
 -- Edit here or in Meshcraft: docs/models-in-meshcraft.md.

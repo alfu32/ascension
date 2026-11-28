@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """12. Abundance: when nothing costs anything.
 
 A lush pastoral in 6/8. The theme is sung by the woodwinds in turn (flute, oboe, clarinet, then

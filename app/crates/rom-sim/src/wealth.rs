@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Carried node custody and city-to-city trade deliveries.
 use crate::construction::footprint;
 use crate::movement::Walk;

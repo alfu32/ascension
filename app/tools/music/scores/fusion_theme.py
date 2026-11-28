@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """9. Fusion: the sun on earth.
 
 The fifth B♭ → E♭ is the step from the third harmonic to the second, so the theme lives inside

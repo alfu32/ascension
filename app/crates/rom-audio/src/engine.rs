@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The audio thread: opens the output device, decodes each sound the first time it is asked for
 //! and passes the game's commands on to the mixer in the device's callback. The music has a
 //! thread of its own (task 133) that streams the pieces into blocks the callback mixes in. Calls

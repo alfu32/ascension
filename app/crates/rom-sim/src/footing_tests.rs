@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 172: buildings in forests (foot, air and research only) and units never stuck after
 //! their type changes. Every scenario runs twice and compares state hashes.
 

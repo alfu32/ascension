@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Portable archive: ascension-X.Y.Z-<target>.tar.gz (or .zip on Windows) with
 both binaries (rise-of-man, rom), the README, licences, the icon (and on Linux
 the desktop entry), and a file manifest. The binaries carry everything the game

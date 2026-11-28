@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """The album cover, 3000 x 3000 px, from the game's own vector art.
 
     python3 cover.py <out-dir>        writes cover.svg, cover.png and cover.jpg

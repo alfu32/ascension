@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Import from Meshcraft: an edited `.octd` becomes the model's SQL file again. Objects with
 //! game properties come back as kit parts (their place, turn and scale turned into `x y z yaw
 //! pitch roll` and sizes; edited properties win), objects without a `shape` as free-form

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Save, load and carry on: every scenario must hash the same after the load and after
 //! more ticks as the world it was saved from.
 

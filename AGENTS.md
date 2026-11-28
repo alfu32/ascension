@@ -129,6 +129,7 @@ dependencies. Premium content for the commercial edition never goes into this re
 - Errors as typed enums (`thiserror`) in libraries; `anyhow` only in binaries.
 - No `unsafe` outside `rom-render` and `rom-app`; each use carries a one-line reason.
 - Tests live beside the code; scenario tests under `tests/`.
+- Every new source file starts with the copyright notice (`scripts/release/check_headers.py --fix`).
 
 ## Versioning and commits
 

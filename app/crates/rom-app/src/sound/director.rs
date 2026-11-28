@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The director (task 125): on the simulation thread, beside the snapshots, it turns what the
 //! person does and what happens in view into sounds. It reads the world and never changes it.
 //!

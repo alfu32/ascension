@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Jetpacks (task 169) on a hand-built field: a computer player in the Spacefaring age with
 //! jetpacks and a band of marines attacks an enemy city walled in all round; its soldiers find
 //! no way in on foot and jump the wall. The same match twice gives equal hashes.

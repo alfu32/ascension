@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Rules of the ascension (task 76): which technologies ascend, when one may be researched and
 //! what a player is given when it descends again.
 

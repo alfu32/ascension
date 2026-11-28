@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The rules built from the embedded data, and the map, planet or universe a match is played on.
 
 use std::sync::Arc;

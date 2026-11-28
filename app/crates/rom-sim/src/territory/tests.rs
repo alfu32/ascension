@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 use crate::{Command, EntityId, MapGrid, Player, PlayerId, Pos, SimError, SimRng, World};
 use rom_rules::{DefId, Rules, build_rules_db};
 use std::{collections::BTreeMap, sync::Arc};

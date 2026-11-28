@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 use std::sync::Arc;
 
 use rom_rules::{DefId, OrderTarget, Rules, build_rules_db};

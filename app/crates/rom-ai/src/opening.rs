@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The opening book: the profile's ordered steps, followed until they run out or a city
 //! is attacked.
 //!

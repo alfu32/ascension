@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The in-match menu: resume, save game, load game, quit. It is a GPUI overlay on the world
 //! view (the in-match HUD itself is drawn by raylib); opening it holds the simulation.
 

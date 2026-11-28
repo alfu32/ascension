@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """0. Ancient: the first cities. A call across the fields.
 
 A reed pipe calls B♭ B♭, a distant voice answers B♭ → E♭, over a drone on E♭ in the low

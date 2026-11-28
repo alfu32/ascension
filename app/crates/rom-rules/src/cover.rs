@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 172: ground cover a building may stand in, derived from the rules so new content follows
 //! by itself. A cover terrain is ground that is not buildable, that a walking movement class
 //! enters and that a gather site draws from as its node (a forest and its timber). A building

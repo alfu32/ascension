@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """11. Expansion, interlude: the colony variations heard one at a time, far apart: a solo flute
 dance, a distant work song, the violins' lament. Eight fragments."""
 from common import Score, chord, phrase, root

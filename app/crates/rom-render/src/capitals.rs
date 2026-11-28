@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Capital markers (task 131): the emblem, a crowned star from the HUD's icon set tinted with
 //! the owner's colour, drawn on the 2D batch over the finished picture like the health bars,
 //! so nothing in the world hides it. Over a capital city on the ground it keeps one size on

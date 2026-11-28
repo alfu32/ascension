@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Orders a player needs besides walking and fighting: exploring, patrolling, guarding,
 //! combat stances as orders, razing own buildings and keeping a formation to its slowest
 //! member's pace; the report of accepted orders that failed while they ran; and terrain

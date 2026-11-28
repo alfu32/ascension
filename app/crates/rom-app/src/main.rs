@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Rise of Man desktop shell: a GPUI window that shows the offscreen world view.
 
 // Release builds on Windows open no console window beside the game.

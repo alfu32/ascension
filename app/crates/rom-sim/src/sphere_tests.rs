@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Incremental spatial structures on a cube sphere against brute-force recomputation.
 
 use crate::{Command, EntityId, Player, PlayerId, Pos, SimRng, World};

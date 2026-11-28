@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! City and fort shields (task 157). A building whose type has an `et_shield` row holds a shield
 //! once its owner's researches raise its entity stats: `intercept.<damage class>` shoots down that
 //! share of the projectiles of the class thrown at whatever of its owner's it covers, and

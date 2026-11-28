@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The capitals the person knows, as the views draw them (task 131): from
 //! [`World::known_capitals`], each at the level it is known and nothing finer. A capital known
 //! by its system marks the system on the star map; by its planet, the planet in the system view

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The part kit: one generator per [`Shape`], each painting flat-shaded faces of its part in
 //! the part's own frame (base centre on the origin, x along its length, y up, front towards +z).
 //! Surface detail comes from the material programs, not from geometry: a shape emits only its

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Lift engines (task 170): the parts a building in the air is drawn with under it. A locked
 //! building model never changes; the engines are a model of their own, drawn below it.
 

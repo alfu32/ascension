@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The material a part wears: a shader program of the material library and its colours.
 
 /// A shader program of the material library; the number is the id the shaders switch on.

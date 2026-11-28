@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Continuous zoom across the presentation levels: surface and globe (the planet), star system,
 //! and beyond a system the cluster, quadrant and galaxy views (task 162, [`crate::galaxy`]).
 //!

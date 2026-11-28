@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Embedded symbols used by the form widgets; no runtime asset directory is needed.
 
 use std::borrow::Cow;

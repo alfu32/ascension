@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Instanced mesh drawing with instance buffers that live as long as the render thread (task 121).
 //!
 //! raylib's `DrawMeshInstanced` makes a vertex buffer for the transforms on every call, points

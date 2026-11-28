@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Automated colonies (task 73): outside the city limit, building their own sites within
 //! their area up to the caps in data, adding wealth, and the governor switch; every scenario
 //! runs twice for equal state hashes.

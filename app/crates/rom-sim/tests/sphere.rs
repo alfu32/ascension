@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Scenarios on a cube-sphere planet: walking, path search, facing, combat and battles
 //! across face edges, building footprints, and determinism.
 

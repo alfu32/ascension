@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 use rom_rules::{DefId, Rules, build_rules_db};
 use rom_sim::{
     Command, EntityId, Income, MapGrid, OrderStatus, Player, PlayerId, Pos, SimError, World,

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! National borders from territory emitters, and city membership of buildings.
 
 use crate::geometry::{Geometry, Tile};

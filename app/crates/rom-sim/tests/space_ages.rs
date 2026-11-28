@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The space ages split by distance (task 155): a fusion-age player builds a spaceport, trains a
 //! space probe, a space frigate and a transport, and founds a colony on another planet of its
 //! own star system; a jump to another star is refused until the research of the starfaring age

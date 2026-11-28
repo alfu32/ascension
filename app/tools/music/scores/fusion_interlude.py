@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """9. Fusion, interlude: a low E♭ in the basses with overtones slowly coming and going, and a solo
 viola playing the theme every so often. Six fragments."""
 from common import Score, phrase

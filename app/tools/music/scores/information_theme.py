@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """7. Information: the network and the custom (the accepted sketch, re-scored).
 
 Rippling minimalist strings. The theme stated plainly over them; then a four-bar hook over a pop

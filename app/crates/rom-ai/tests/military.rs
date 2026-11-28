@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The military manager on the small hand-built world: taking a city it knows, waiting
 //! for the attack ratio, retreating when beaten (only where the difficulty allows it),
 //! answering intruders, scouting and formations (task 153: chosen by their rows and laid out

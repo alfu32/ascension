@@ -1,3 +1,4 @@
+-- Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 -- bld.wall_gate@gunpowder: Ravelin gate (mesh.wall_gate_gunpowder)
 -- One composed model; loaded after seed.sql by `rom build-rules` and the game.
 -- Edit here or in Meshcraft: docs/models-in-meshcraft.md.

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 use super::*;
 use crate::{MapGrid, Player};
 use rom_rules::{Rules, build_rules_db};

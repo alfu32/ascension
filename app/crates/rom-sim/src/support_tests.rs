@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 140: support units heal and repair, supply cancels attrition, and builders mend
 //! buildings for free and never stand idle while own building work is left nearby.
 

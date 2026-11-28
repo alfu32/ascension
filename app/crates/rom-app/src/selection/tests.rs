@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 use super::*;
 use rom_render::{PickEvent, SurfacePos, flat_surface};
 use rom_rules::Rules;

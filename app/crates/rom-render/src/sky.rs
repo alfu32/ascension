@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The sky seen from near the surface: blue by day, a short dusk, then navy and black with the
 //! stars, and the blend into black space as the camera climbs. Pure maths: no window, no GPU.
 //!

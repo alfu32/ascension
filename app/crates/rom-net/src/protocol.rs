@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The messages both ends speak (`app/docs/network.md`, "Protocol"): JSON in WebSocket text
 //! frames, one object per frame tagged by `type`; a snapshot's save file follows its
 //! [`ServerMessage::Snapshot`] as one binary frame.

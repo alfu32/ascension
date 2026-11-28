@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 # Re-make every sound in app/assets/sounds/ from the rules, the recipes and the voice model.
 #
 #   PYTHON=<venv>/bin/python tools/sounds/bake.sh [work-dir]      (run from app/)

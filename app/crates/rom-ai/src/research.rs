@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The research manager: the way to the next age first, then whatever improves the most.
 
 use crate::{

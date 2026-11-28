@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Store-associated MSIX manifest (AppxManifest.xml) with the reserved
 Microsoft Store identity in packaging/windows/store-identity.json.
 packaging/windows/package.ps1 packs and (when the signing secrets exist)

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Computer players: `rom_match::computer`, where the match's leader runs them.
 
 pub use rom_match::computer::*;

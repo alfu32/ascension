@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Formations (task 143): where each member of a group ends up when one player's orders of one
 //! tick name a formation and share a goal. The ranks face the direction of travel, close fighters
 //! in front and ranged and support members behind when the formation's `ranged_behind` says so.

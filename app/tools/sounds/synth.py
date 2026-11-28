@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Generated game sounds: ambience, activity, weapons, work, interface, and the recipes' building blocks.
 
 Every sound is made from noise, oscillators and filters with a fixed seed, so the same script

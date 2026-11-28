@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The launcher's Models group: export every model for Meshcraft and import an edited one,
 //! with the same code as `rom model export-all` and `rom model import`, on the model files of
 //! the source tree this game was built from.

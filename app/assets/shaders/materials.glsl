@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 // The material library: one function per program. Each returns the albedo and a relief
 // height in tiles at world point `p`. `a` and `b` are the material's two colours, `s` its
 // pattern size in tiles and `px` the width of a pixel in tiles there.

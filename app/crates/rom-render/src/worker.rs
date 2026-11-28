@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The render thread and the bridge other threads use to talk to it.
 
 use std::cell::Cell;

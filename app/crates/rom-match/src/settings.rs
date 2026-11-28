@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! A match's whole setup as plain data, and the one way to build it: the app, `rom serve` and
 //! every follower build the same world from the same settings.
 

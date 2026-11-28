@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The client side: a [`Connection`] to a server, a [`Follower`] that builds the match and
 //! applies the leader's turns, and [`run_client`], the headless client of `rom client` and the
 //! tests (with a computer player for its seat when asked).

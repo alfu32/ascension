@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Aircraft (task 123): jets, biplanes and bombers that fly in the air above their planet, land
 //! on open ground (beside an own airfield, when one is picked), and take off again. They never reach orbit: that stays the
 //! orbital craft's (`climb_ticks`).

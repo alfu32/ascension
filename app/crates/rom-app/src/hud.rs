@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Convert player one's world state to plain interface data, without graphics calls.
 use crate::sim_thread::TICKS_PER_SECOND;
 use rom_render::{

@@ -1,4 +1,5 @@
 #version 330
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 // Land chunks. The vertex colour is the map colour already darkened by fog of war and tinted
 // by borders; texcoord.x carries the unshaded map colour packed as r*65536 + g*256 + b, so the
 // shade can be applied to the material colours too. Seven material weights ride in

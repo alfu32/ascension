@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Bundle the game's sound files into a few sprites for the review page (task 124).
 
 The page may hold at most 511 published files, so each unit or building type gets one Ogg

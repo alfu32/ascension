@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 102: a projectile takes its flight time. The simulation computes the landing tick when
 //! it fires (`distance × tick rate / projectile_speed`, data) and applies the damage then; a beam
 //! still hits the tick it fires.

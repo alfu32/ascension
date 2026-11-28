@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """The star catalogue: real stars at their real places (docs/database.md "Star catalogue").
 
 Sources (primary; acknowledgements in docs/database.md):

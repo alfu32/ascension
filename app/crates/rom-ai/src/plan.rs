@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! One thought's working state: the view, the orders written so far, the money left, and
 //! the wishes the managers put forward.
 

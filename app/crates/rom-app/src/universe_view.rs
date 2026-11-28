@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The generated universe as the render thread draws it, and the zoom limit by age.
 
 use rom_mapgen::Universe;

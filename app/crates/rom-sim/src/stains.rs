@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Marks left on the ground where buildings and units were destroyed (task 80): soot, ash and
 //! churned earth the views draw, fading over `world.stain_days` days of `world.day_ticks`.
 //! Match state (hashed and saved) so a loaded match looks the same; nothing in the simulation

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Plan every unit's and building's own sounds from the rules database.
 
 Reads the rules (schema + seed + models loaded into SQLite, see AGENTS.md) and writes

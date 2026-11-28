@@ -1,4 +1,5 @@
 #version 330
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 // Baked feature objects up close: the part's program over its baked colour, snow above the
 // snow line on upward faces, lit and shadowed like the ground. The objects fade in and out
 // with the material level of detail by a screen-door pattern.

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Militia (task 152): when an own city is raided, workers inside its economic radius are called
 //! up in proportion to the threat, held at that city (never enlisted in an army), and stood
 //! down once its borders have been quiet for a while. Nothing here names a definition: who can

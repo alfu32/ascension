@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 86: a server and headless clients over loopback sockets, in one process.
 
 use std::net::TcpStream;

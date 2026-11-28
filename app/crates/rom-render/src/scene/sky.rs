@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The sky dome behind the terrain, the fading star field and the atmosphere halo around
 //! habitable planets. The colours come from [`crate::sky`]; this draws them.
 

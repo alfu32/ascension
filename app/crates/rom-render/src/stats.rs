@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Frame timing statistics over a sliding one-second window.
 
 use std::collections::VecDeque;

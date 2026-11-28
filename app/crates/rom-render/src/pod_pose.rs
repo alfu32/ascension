@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Drop pods (task 174): how the pod model of `rom_kit::pods` is posed while it falls and after
 //! it lands. Falling, it is drawn in place of the unit, white-hot shield down, turning slowly,
 //! larger high up so it reads from the sky; landed, it stands in its crater, its petals fold

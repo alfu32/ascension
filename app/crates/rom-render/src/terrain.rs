@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Terrain description and the pure functions that turn it into mesh data.
 //!
 //! Nothing here touches raylib, so every function can be tested without a window.

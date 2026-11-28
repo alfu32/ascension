@@ -1,4 +1,5 @@
 #version 330
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 // Composed models (buildings and units), instanced. The vertex colour carries the material's
 // main colour and, in alpha, its program id plus 128 on faces that wear the owner's colour; the
 // tangent carries the second colour and the baked contact shade; the first texture coordinate

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Surface materials per tile and per vertex: which material each land tile wears up close
 //! (beaches included) and the vertex attributes that carry the blend to the terrain shader.
 //! Nothing here touches raylib.

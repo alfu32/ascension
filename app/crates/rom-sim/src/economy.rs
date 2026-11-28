@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Resource accounting, ramp counters, and submission checks.
 
 use crate::{Command, EntityId, Order, PlayerId, SimError, World};

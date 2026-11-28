@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! What terrains, feature objects and buildings look like up close: plain data taken from the
 //! rules' `material`, `mesh` and `entity_visual` rows, handed to the render thread once per
 //! planet or map. Programs and generators are chosen by the rows' `program` and `generator`

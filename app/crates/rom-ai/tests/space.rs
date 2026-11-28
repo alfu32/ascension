@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The space manager in a small universe: a player of the age of expansion with a city and
 //! a spaceport claims the resource bodies of its system with its ships, and carries a
 //! builder to the other planet of the system to found a colony there.

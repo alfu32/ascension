@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The market manager (task 107): a computer player with a market and far more food than it
 //! needs sells some for wealth through ordinary `sell` orders, stops when the price falls too
 //! low, and plays the same twice.

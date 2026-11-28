@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Application start-up: render thread, GPUI window, clean shutdown.
 
 use std::process::ExitCode;

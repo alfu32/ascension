@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! `rom replay-hash`: a leader with computer players in every seat, replayed by a follower fed
 //! its journals; the hashes are compared every 100 ticks and the final one printed. The same
 //! command on two machines (x86_64 here, aarch64 on the server) must print the same line.

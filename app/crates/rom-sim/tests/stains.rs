@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Stains on the ground (task 80): what is destroyed on a planet leaves a mark sized by its
 //! stature; what boards a transport and what is shot down in orbit leaves none. Every scenario
 //! runs twice and compares state hashes.

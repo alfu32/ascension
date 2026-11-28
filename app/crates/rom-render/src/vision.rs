@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! What the player may see: a compact per-tile visibility and territory map published by the
 //! simulation thread, and the pure shading maths that turns it into darker meshes and a
 //! darker minimap. Nothing here touches raylib.

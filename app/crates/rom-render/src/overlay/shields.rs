@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Energy Shield domes (task 157), built into the overlay geometry from the HUD snapshot: a
 //! translucent dome over what a city or a fort covers, as bright as its pool is full and
 //! shimmering slowly, with a brighter rim on the ground, high enough to clear the building under

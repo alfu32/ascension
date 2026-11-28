@@ -1,3 +1,4 @@
+-- Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 -- The materials composed models wear (programs: rom-render/src/looks.rs; params:
 -- colour, colour_alt, scale). Loaded first of the model files.
 INSERT INTO def(kind,key,name) VALUES

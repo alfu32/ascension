@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 use crate::{
     Command, Elimination, EntityId, MapGrid, MatchOptions, Outcome, Player, PlayerId, PlayerStatus,
     Pos, SimError, World,

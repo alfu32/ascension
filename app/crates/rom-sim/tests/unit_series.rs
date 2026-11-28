@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 92: warships of different classes are built side by side, the stable becomes the vehicle
 //! plant and the siege workshop the factory by a research that keeps their queues and rally
 //! points, and a building upgraded that way leaves the build menu unless people work it.

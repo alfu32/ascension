@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Where to build: candidate tiles around own cities, filtered cheaply against what the
 //! player knows, then confirmed with the simulation's own placement preview.
 

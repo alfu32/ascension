@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Build and verify the Partner Center folder import for Ascension (Store ID 9PHHR2KQKVJ2).
 
     python3 packaging/microsoft-store-kit/source/render_artwork.py     # artwork (cairosvg)

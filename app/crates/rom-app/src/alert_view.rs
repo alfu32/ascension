@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Alerts as the person sees them (task 118): the event line ("Ostia is under attack",
 //! "Foreign ships entered the Sol system: 3 ships of Romans (2)"), the pulsing marker on the
 //! minimap and on the star map, the ships an arrival reveals, and what Backspace flies to.

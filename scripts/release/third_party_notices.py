@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Writes THIRD-PARTY-NOTICES.md: the third-party components the game ships, with their licences.
 
     python3 -I scripts/release/third_party_notices.py [--check]

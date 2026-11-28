@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Carrying units in ships (task 54): boarding at a spaceport or beside a landed ship, travel,
 //! landing on open ground of another planet, unloading, founding a city there and fighting
 //! there. Every scenario runs twice and compares state hashes.

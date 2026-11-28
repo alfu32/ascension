@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The `--demo` script: a driver that only submits orders so there is something to watch.
 //!
 //! Every player sends one builder to construct the first gather-site building it can afford

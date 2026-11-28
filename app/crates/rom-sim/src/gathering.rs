@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Gather-site capacity, worker assignment, and delayed automatic orders.
 
 use crate::construction::footprint;

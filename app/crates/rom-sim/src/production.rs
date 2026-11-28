@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Shared queue scheduling and population-gated unit completion.
 
 use crate::{EntityId, Order, OrderStatus, Pos, World, movement::Walk};

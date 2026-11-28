@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The hub: the one thread that owns the lobby, the seats, the connections' queues and the
 //! leader. Every event is handled here in arrival order, and the match steps here between
 //! events, so nothing is shared and nothing races.

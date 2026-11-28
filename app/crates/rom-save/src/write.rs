@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Writing a snapshot into the PART B tables.
 
 use crate::{AiStates, Controller, FORMAT, MatchInfo, SaveError, Seat, codec, part_b};

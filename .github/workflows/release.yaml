@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 # Release at a version tag (no `v` prefix, equal to `version` in app/Cargo.toml):
 # pushing the tag starts it, or `gh workflow run release.yaml --ref X.Y.Z`.
 # Started on a branch (workflow_dispatch), it builds and checks everything and
@@ -75,6 +76,9 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - name: Copyright notices
+        working-directory: .
+        run: python3 -I scripts/release/check_headers.py
       - name: Release script and Store kit tests
         working-directory: .
         run: |

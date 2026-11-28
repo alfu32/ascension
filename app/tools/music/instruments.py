@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """The instruments the renderer plays, and the sample sets they come from.
 
 Two CC0 libraries by the same studio, pinned to fixed commits (README.md):

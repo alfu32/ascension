@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """8. Automation, interlude: a soft ostinato in pizzicato and harp, perfectly regular, with the
 cello's line returning every so often, far behind. Seven fragments."""
 from common import PIZZ, Score, phrase

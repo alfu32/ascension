@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The `rom duel` subcommand: two computer players fight seeded matches with the victory
 //! rules on, and the result is a win-rate table.
 //!

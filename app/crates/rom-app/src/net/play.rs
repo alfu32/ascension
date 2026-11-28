@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The client's half of a network match, on the simulation thread (task 88,
 //! `app/docs/network.md`): it follows the server's turns, sends the person's orders, camera
 //! visits, chat, pause and speed, reports the world's hash, reloads from snapshots, rejoins with

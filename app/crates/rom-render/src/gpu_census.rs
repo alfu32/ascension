@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! A count of the live GL objects of the render thread's context, by kind, with their sizes
 //! (task 121). It asks GL itself, so it sees every object whoever made it: raylib's wrappers,
 //! raw `rlgl` calls and the read-back buffers alike.

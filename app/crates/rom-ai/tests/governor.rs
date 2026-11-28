@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The governor of an automated colony (task 73): it keeps its sites standing up to the caps
 //! in data, inside the colony's area, through ordinary orders; it rebuilds what is lost,
 //! stops while paused, says what it waits for, and runs the same twice. A brain in the

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """6. Modern, 1905–1968: mass production (the accepted v2 sketch, re-scored).
 
 A bare low unison states the theme, slow. A snare enters alone, quietly. A grim E♭-minor march

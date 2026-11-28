@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Strategy-view camera and the input rules that move it.
 
 /// Ground half-width seen per unit of eye distance looking straight down.

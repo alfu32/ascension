@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Composed models: buildings and units built from named parts (`mesh_part` rows), baked once
 //! before play into a near and a far mesh. A part is one shape of the kit in [`crate::kit`],
 //! placed in the model's frame (x east, y up, z south; tiles; origin on the ground at the

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Feature objects baked before the first tick: forest canopies, forest edges with trunks, rock
 //! massifs and crop rows. Each generator builds a few small variant meshes from its `mesh` row's
 //! parameters and the map seed; the feature tiles then get one instance each (a transform on

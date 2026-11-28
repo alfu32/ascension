@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Decoding the embedded Ogg Vorbis files into memory: each on first use, or all at once.
 
 use std::io::Cursor;

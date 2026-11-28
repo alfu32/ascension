@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The lobby side of a network match (task 88): join a server (or start one and join it, the
 //! integrated host), keep the lobby's state for the window, and when the server starts the
 //! match, build it, show it and hand it to a follower simulation thread.

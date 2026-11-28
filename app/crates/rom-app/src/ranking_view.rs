@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The live rankings and the age on the top bar (task 160): every player's colour, name, age,
 //! score and the parts of its score, read from the score the match report uses
 //! ([`World::score`], [`World::score_parts`]). Only public facts: what the report shows.

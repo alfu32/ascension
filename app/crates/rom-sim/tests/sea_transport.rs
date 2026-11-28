@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Sea transports (task 167): land units board a ship from the shore beside it, sail across
 //! water they cannot walk over and step ashore on another coast; a full ship refuses more, ships
 //! and aircraft never board, and the units aboard are lost with a sunk ship. Every scenario runs

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Satellites fight for the orbit over their planet (task 134): a satellite's weapon reaches
 //! what orbits its planet within its reach along the orbit, ground point to ground point, and
 //! nothing on the ground; it shoots a space probe down in a few seconds, and two satellites

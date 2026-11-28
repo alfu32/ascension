@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Ships in orbit (task 68): a ship holds over one ground point, moves and patrols within its
 //! orbit, lands straight down, takes troops aboard only on the ground; a freighter trades
 //! between cities of two planets; a satellite sees most of the horizon and never leaves its

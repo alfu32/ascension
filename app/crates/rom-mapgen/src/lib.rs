@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Deterministic flat, cube-sphere and universe generation, with integer value
 //! noise, player starts and rule-driven features.
 

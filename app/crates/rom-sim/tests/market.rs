@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Market trading (task 107): buying and selling lots at per-player prices that step with
 //! each lot, drift back over time and keep a spread between buying and selling.
 

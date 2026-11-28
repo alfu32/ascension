@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Render the game world and match interface.
 //!
 //! Every raylib object lives on the render thread started by [`RenderWorker`].

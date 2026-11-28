@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! `rom model …`: the model files and Meshcraft round trip (docs/models-in-meshcraft.md).
 
 use std::path::PathBuf;

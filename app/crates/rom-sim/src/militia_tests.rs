@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 141: citizens called up as militia and stood down again.
 
 use crate::{Command, EntityId, MapGrid, Player, PlayerId, Pos, SimError, World};

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Build an AppImage (+ zsync) from the release binaries.
 
     (cd app && cargo build --release --locked -p rom-app -p rom-cli)

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Semantic checks beyond SQLite's structural constraints.
 
 use std::{collections::BTreeMap, fmt};

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! GPUI projection of the launcher form. Child games own their graphics threads.
 
 use std::collections::BTreeMap;

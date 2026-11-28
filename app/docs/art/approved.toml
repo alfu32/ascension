@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 # Approved models: model id = fingerprint of its baked near and far geometry, as printed by
 # `rise-of-man --gallery-manifest <file.json>` ("fingerprint"). The test
 # `approved_models_are_unchanged` (rom-app) fails, listing every changed id, when an approved

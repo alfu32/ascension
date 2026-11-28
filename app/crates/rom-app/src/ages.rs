@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The ages as the game tells them (task 133): each age's subtitle, story and music, read by
 //! ordinal from `assets/text/ages.toml` (kept in step with `docs/ages-story.md`), and the
 //! new-age dialog the HUD draws from them and the rules.

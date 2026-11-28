@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Plain, ordered rules data loaded from PART A.
 use std::collections::{BTreeMap, BTreeSet};
 /// Stable definition identifier; also the index in `Rules::definitions`.

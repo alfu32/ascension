@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! What a definition does or is, in plain words (task 160): the lines a hovered research,
 //! upgrade, build or train button shows. Written once, from data: modifier rows, technology
 //! effects, prerequisites and a type's own stats. Targets are named by their type or tag from

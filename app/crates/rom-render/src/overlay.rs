@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Geometry for the world overlays: selection rings and outlines, order markers and the building placement footprint. Plain lines and triangles in
 //! world space, built from snapshots; the scene draws them after the entities. They stand on
 //! any [`Footing`], a flat map or a sphere, so rings, outlines and the placement grid follow

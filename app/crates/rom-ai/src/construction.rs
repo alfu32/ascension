@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The construction manager: buildings other than gather sites, valued by what they
 //! produce, research or unlock, and new cities when the limit allows.
 

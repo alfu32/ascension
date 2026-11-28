@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Drawing the continuous zoom as one picture through one camera: the sky, the star map, the
 //! anchored system and the loaded globe, far to near, each in its own depth range.
 //!

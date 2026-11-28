@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Space as the interface sees it: the plane of a system in orbit-radius units, what is
 //! published for the render thread, and the event lines for ships and claims.
 

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! `--bench`: run the world view for a fixed time and print one line of timings.
 
 use std::sync::Arc;

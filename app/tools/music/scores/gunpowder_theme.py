@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """3. Gunpowder: the first age of discovery.
 
 Out of the Medieval darkness a single viol holds the low E♭ and the theme rises in imitation,

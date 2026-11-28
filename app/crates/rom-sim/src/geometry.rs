@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Surface geometry: the one place that knows whether the map is a flat row-major grid
 //! or a cube sphere of six square faces. Every measurement, step and iteration of space
 //! in the simulation goes through here.

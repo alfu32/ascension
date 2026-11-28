@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The lobby window (task 88): the seats with their names, races or nations, ready and
 //! connection; this seat's choice and Ready; the chat; for the host, the keys to hand out and
 //! Start now. When the server starts the match, the match window opens and the lobby closes.

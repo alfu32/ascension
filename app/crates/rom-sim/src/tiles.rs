@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! A per-tile layer stored in chunks, each kept only once a tile in it is written (task 99).
 //! System space is open space everywhere and mostly never visited, so its layers hold one
 //! value and the few chunks around what was seen or built there; a layer reads the same

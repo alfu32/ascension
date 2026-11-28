@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! What a script does to a match before its first tick (test setups): ages, grants, test
 //! scenes, ships, colonies. Script lines that run during play are inputs, not setup.
 

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! One camera, nested frames.
 //!
 //! The continuous zoom has one perspective camera: one eye, one direction, one up. It is

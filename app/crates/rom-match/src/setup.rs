@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Builds the simulation world from the rules and a generated map, planet or universe.
 //!
 //! Types are chosen by their component rows (a territory marked as a city, a builder

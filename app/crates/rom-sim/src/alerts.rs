@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Alerts (task 118): a player's city or army under attack, and foreign ships jumping into a
 //! star system it watches with a jump detector; since task 167 also a carrier lost with units
 //! aboard.

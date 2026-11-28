@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The match report (task 117), drawn by GPUI: the facts of the match, the players ranked in
 //! every aspect, and a line chart per aspect over game time. The in-match menu shows it from
 //! the end dialog; the launcher shows it for a saved game.

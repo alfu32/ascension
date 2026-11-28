@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! `rom report <save-or-server.db>`: the match report as text (task 117): the players ranked
 //! across the report's aspects and the facts of the match. A server's `server.db` (or its state
 //! folder) is read through its latest save, with the seats' names.

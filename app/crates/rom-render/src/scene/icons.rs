@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Model pictures for the palette (task 91) and the selection's portraits (task 145): the GPU
 //! half. The uploaded models are drawn side by side into one strip, each filling a square cell,
 //! through an orthographic camera at a fixed three-quarter view, in the review gallery's light

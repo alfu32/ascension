@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Model SQL files: the rows of one model (its `mesh` definition, parts and visual rows), of a
 //! shared sub-assembly, or of the materials models wear, read from a rules database and
 //! written in one fixed style, so a file written back with the same rows is the same file.
@@ -9,6 +10,10 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::ModelError;
 use crate::files::{MATERIALS_FILE, SHARED_DIR};
+
+/// The copyright notice, the first line of every model file (task 178).
+pub const NOTICE: &str =
+    "-- Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.\n";
 
 /// One `mesh_part` row, materials named by key.
 #[derive(Clone, Debug, PartialEq)]
@@ -134,7 +139,7 @@ impl ModelRows {
     /// The SQL of this model's file.
     pub fn to_sql(&self) -> String {
         let m = &self.mesh;
-        let mut out = String::new();
+        let mut out = String::from(NOTICE);
         let title = match self.visuals.first() {
             Some(visual) => format!("{}: {} ({})", visual_id(visual), m.name, m.key),
             None => format!("{}: {} (shared sub-assembly)", m.key, m.name),
@@ -278,7 +283,8 @@ impl ModelRows {
 
 /// The materials file: the definitions and rows of `materials`, in order.
 pub fn materials_sql(materials: &[MaterialRow]) -> String {
-    let mut out = String::from(
+    let mut out = String::from(NOTICE);
+    out.push_str(
         "-- The materials composed models wear (programs: rom-render/src/looks.rs; params:\n\
          -- colour, colour_alt, scale). Loaded first of the model files.\n",
     );

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The `rom first-attack` subcommand: how soon, and with how many units, a computer player
 //! of each difficulty first goes for a person's town.
 //!

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Bring a rendered piece to its loudness target and encode it as Ogg Vorbis.
 
     python3 master.py <in.wav> <out.ogg> <target LUFS>

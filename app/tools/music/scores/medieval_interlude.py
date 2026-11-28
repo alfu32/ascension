@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """2. Medieval, interlude: a distant bell on E♭, and once in a while the theme in a single
 chanting voice, as if heard through a church wall. Six fragments."""
 from common import Score, phrase

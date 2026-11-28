@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! HUD layout: the rectangles of `docs/hud.md` in design space, the uniform scale and the
 //! anchoring rules that turn them into screen rectangles. Pure functions, no drawing.
 

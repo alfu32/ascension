@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Charted routes, charged jumps, jump inhibitors and interstellar trade (task 70). Every
 //! scenario runs twice and must end in the same state hash.
 use rom_geo::CubeSurface;

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Derived indexes that let price, limit and placement checks avoid scanning every entity.
 //!
 //! None of this is simulation state: everything follows from the entities and is rebuilt

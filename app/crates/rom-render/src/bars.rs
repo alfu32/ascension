@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Health bars drawn on the 2D batch: one coloured segment and one dark segment side by side,
 //! in whole pixels, over the finished 3D picture. Nothing is drawn under or over anything else,
 //! so there is nothing to fight in the depth buffer, and bars are never shaded or shadowed.

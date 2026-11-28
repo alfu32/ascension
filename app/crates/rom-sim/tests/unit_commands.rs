@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The commands of task 142: `delete` (a construction site refunds the work not done, a queue
 //! comes back, workers inside leave), `attack_ground` (weapons that throw a projectile fire at
 //! a point) and a spaceport's rally point for the ships it launches. Each scenario runs twice

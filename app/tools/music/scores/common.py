@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Shared by every score: the theme, note text, the orchestra's parts in score order, tempo maps,
 dynamics, cue markers, and the General MIDI writer.
 

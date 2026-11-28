@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 # Re-make the game's music in app/assets/music/ from the scores and the fetched samples.
 #
 #   PYTHON=<venv>/bin/python SAMPLES=<samples-dir> tools/music/bake.sh <work-dir> [stem ...]   (from app/)

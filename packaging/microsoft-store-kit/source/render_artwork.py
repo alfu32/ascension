@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Render the Store artwork PNGs from the game's own emblem (packaging/ascension.svg,
 drawn from app/assets/hud/chrome/emblem.svg) and HUD colours. Requires cairosvg."""
 from pathlib import Path

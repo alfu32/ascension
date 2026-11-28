@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The naval manager (task 97) on a hand-built strait: both sides train warships, the class
 //! chosen against enemy line ships is one that beats them at equal cost, the same sea match
 //! twice gives equal hashes, and a seeded sea duel report (ignored; run by hand).

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The governor of an automated colony (task 73): it keeps the sites its colony type names
 //! (`et_colony_site`, up to each cap) standing in the colony's area. It places each on the
 //! best free spot, rebuilds what is destroyed, finishes what is left unfinished and pays

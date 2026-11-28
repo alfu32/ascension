@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Generate the content catalogue described in docs/content.md (stdlib only)."""
 import argparse
 import sys
@@ -11,6 +12,8 @@ from stars import cluster_summary, curation_summary, star_sql  # noqa: E402
 SEED = Path(__file__).resolve().parents[1] / 'seed.sql'
 BEGIN = '-- BEGIN GENERATED CONTENT'
 END = '-- END GENERATED CONTENT'
+# The copyright notice, the seed's first line (task 178).
+NOTICE = '-- Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.\n'
 AGES = 'ancient classical medieval gunpowder enlightenment industrial modern information automation fusion starfaring expansion abundance galactic federation'.split()
 # Ages whose name is not their key (task 146, owner 2026-11-23: "the information age should be
 # called the freedom age"; task 155, owner 2026-11-25: "i'd rename it spacefaring age and the
@@ -1873,6 +1876,8 @@ def main():
     before, rest = original.split(BEGIN, 1)
     _, after = rest.split(END, 1)
     expected = before + generate() + after
+    if not expected.startswith(NOTICE):
+        expected = NOTICE + expected
     if args.check:
         if SEED.read_text() != expected:
             parser.exit(1, 'seed.sql differs: run python3 db/content/generate.py\n')

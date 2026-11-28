@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Orders added for computer players (task 65): `explore`, `patrol`, `guard`, `stance`,
 //! `raze`, formation pace, the report of failed orders and terrain reachability. Each runs
 //! twice from the same start and must end in the same state.

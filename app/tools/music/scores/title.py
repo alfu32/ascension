@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Main title: the heroic statement of the theme, re-scored for orchestra.
 
 From the accepted sketch: the bare statement, the melody over galloping strings, the bridge, the

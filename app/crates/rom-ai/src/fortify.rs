@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Fortification lines and minefields (task 147b). Once enemy soldiers have come inside a
 //! town's borders, the town is given one short line across the way they came, beyond its
 //! economic radius, with a gate in the middle: a line open at both ends, clear of every own

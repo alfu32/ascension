@@ -1,4 +1,5 @@
 #version 330
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 // Baked feature objects and crop rows, instanced. The vertex alpha is the program id of the
 // part; foliage and crops sway with the wind, more towards their tops. The instance
 // transform's spare cells (m3, m7, m11) carry its tint: fog of war times a variation.

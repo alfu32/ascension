@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Motion of composed models. Baking a model records its joints: the limbs of a figure, the
 //! legs, neck and tail of a beast, wheels, oars, a floating hull, a part that swings when its
 //! unit attacks. Each joint turns about a pivot in the model frame and carries its children.

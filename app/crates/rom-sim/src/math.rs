@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Integer geometry in milli-tiles.
 
 use crate::BodyId;

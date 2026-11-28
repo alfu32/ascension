@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """4. Enlightenment: reason against darkness (the accepted v2 sketch, re-scored).
 
 A dark E♭-minor opening: the theme in a low unison, slow. Minor chords, then the dominant whose

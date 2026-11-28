@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! `--script`: replay pick events on the simulation thread, one per line with a tick number, so
 //! a screenshot can show a selection, an open palette or a placement preview without a mouse.
 //!

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """12. Abundance, interlude: harp and flute, the theme slowly and always resolved; once in a long
 while it stops on the B♭ and waits. Seven fragments."""
 from common import Score, chord, phrase, root

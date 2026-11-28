@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The managers on a small hand-built world: economy, opening book, construction and
 //! research, production, the difficulty limits and what the brain is allowed to see.
 

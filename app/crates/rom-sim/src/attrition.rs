@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Staggered enemy-territory damage with exact income-period remainders.
 
 use crate::{EntityId, PlayerId, World};

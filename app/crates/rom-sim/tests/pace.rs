@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 159: the economy's pace. The gathering rate scales every income drawn from the world,
 //! with remainders carried; the research time stretches every research; unit speed, build and
 //! training times stay as they are. Each scenario runs twice to the same hash.

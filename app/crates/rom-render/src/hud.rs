@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Plain HUD snapshots and shared composition for GPU drawing and CPU previews.
 
 use std::collections::BTreeMap;

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! A universe: star systems on a star map, the bodies on their orbits and the
 //! routes between systems. The systems are a region of the real star catalogue
 //! (`rom_rules::Star`), in 3D, chosen by the map style's `star_region`: the stars nearest

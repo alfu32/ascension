@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Vector artwork atlas: every SVG of `assets/hud/` rasterised with `resvg` at the current HUD
 //! scale and packed into one RGBA image with a name → rectangle table.
 //!

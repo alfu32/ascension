@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! One body's playing surface: its terrain and shape, and the grids and indexes the
 //! simulation keeps for it. Nothing on one surface ever reaches another.
 

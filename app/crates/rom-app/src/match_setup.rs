@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Match setup: `rom_match::setup`, shared with the server (task 85).
 
 pub use rom_match::setup::*;

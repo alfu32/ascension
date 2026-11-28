@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Fortification lines and minefields by dragging (task 147b). With a segment type armed
 //! (a building with an `et_fortification` row that is no gate) a press on the ground starts a
 //! line and the drag draws it, site by site, along the ground; G or a right click while

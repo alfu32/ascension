@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Bombardment effects (task 75), built into the overlay geometry from the HUD snapshot: the
 //! flash, light column, secondary bursts, shockwave, fireball and debris of a blast, a scorch
 //! that hands over to the stains of what it destroyed (task 80), buildings that collapse when

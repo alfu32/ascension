@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The sea rows of `rom fight-matrix` (task 92): warships on the water, and what stands or flies
 //! on the shore beside it.
 //!

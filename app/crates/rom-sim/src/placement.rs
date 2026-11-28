@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Placement rules, city spacing, the player city limit and per-city limits.
 
 use crate::construction::footprint;

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Owned simulation state and the fixed tick pipeline.
 
 use crate::{

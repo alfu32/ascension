@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Pack a strict-confinement Snap (core24 base, mesa-2404 GPU content):
 ascension_<version>_<arch>.snap plus a .sha256 sidecar. Snap Store name:
 packaging/snapstore.

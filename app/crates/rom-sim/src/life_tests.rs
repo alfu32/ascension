@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 77: bringing a moon to life, painting it stroke by stroke, saving and restoring in the
 //! middle of the painting and descending on it, each run twice with equal state hashes.
 

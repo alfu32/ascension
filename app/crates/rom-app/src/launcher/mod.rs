@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Owner launcher: rules-backed forms and independent game processes.
 
 mod assets;

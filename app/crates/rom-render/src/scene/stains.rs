@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The GPU side of the stains (task 80): two meshes made before play with room for every stain
 //! in view, the soot drawn over the ground without writing depth and the debris as solid
 //! pieces, both with the stain shader. Their buffers are rewritten only when the stains in view

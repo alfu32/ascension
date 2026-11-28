@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 // Ascension public site: one piece of music at a time, and the catalogue's sound buttons.
 "use strict";
 document.documentElement.classList.add("js");

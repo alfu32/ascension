@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Sound for Ascension: the generated sounds and the music embedded in the binary, a small
 //! mixer and an audio thread that feeds the output device.
 //!

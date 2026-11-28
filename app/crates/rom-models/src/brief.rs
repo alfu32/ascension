@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The brief beside each exported model (`<model id>.md`): what the entity is and does in the
 //! game (read from the rules), the art plan for its look, its parts and its review status.
 

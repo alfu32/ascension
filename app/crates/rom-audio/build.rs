@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Writes the sound table: every `.ogg` in `app/assets/sounds/`, sorted by name, embedded with
 //! `include_bytes!` and keyed by its file name without the extension; and the music table: every
 //! `.ogg` in `app/assets/music/` the same way, with the cue sheet `cues.json` (task 133).

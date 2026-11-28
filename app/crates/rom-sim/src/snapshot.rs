@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The complete simulation state as plain data: [`World::snapshot`] exports it and
 //! [`World::restore`] rebuilds a world from it and the rules.
 //!

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Bring every sound to a common loudness before encoding (owner's review: "not too violent").
 
 Loudness is measured with the K-weighting of ITU-R BS.1770 (a high shelf and a high-pass), without

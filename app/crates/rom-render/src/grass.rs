@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Grass blades near the camera (task 83): Meshcraft's parametric grass program
 //! (`meshcraft.grass.v1`, generation "blades") grown on the ground triangles around the eye,
 //! with the parameter values of the owner's material (density 480, height 0.25, width 0.1,

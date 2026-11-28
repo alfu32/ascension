@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """1. Classical, interlude: the lyre alone with the drone, the theme's two notes plucked and
 left to ring. Eight fragments."""
 from common import Score, phrase

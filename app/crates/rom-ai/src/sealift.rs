@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The sea lift (task 167): a main army that knows enemy buildings on its own planet but can
 //! walk to none of them (they stand on an island, or on another continent) is carried over by
 //! sea transports trained at the dock. The transports wait at the harbour, the main army boards

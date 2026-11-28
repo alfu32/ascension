@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Four-by-four tile buckets per face, with ordered membership.
 
 use crate::{EntityId, Pos, geometry::Geometry};

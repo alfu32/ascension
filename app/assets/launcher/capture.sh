@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 # Remakes the launcher's pictures of the game (task 112) with the game's own screenshot mode.
 # Run from app/ after `cargo build --release --locked -p rom-app`:  bash assets/launcher/capture.sh
 # Every run ends itself (--screenshot, --no-hud), one at a time under a 6 GB cap (Sector and

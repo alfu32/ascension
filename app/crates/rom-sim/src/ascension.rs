@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The ascension (task 76): a player that has researched everything at the library may run the
 //! ascension project there; when it completes, the player's possessions leave the material
 //! plane and the player lives on as ascended, outside every victory and defeat check, until it

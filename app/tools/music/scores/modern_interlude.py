@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """6. Modern, interlude: a low string chorale of the theme, soft and slow, in E♭ minor, with a
 muffled snare far off. Six fragments."""
 from common import Score, at, parse, phrase, satb

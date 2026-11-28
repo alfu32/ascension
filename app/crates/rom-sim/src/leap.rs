@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Jetpacks and orbital drop (task 169). A unit tagged `jumper` with a positive `jump_range`
 //! stat jumps (order `jump`): it walks until the point lies within that range, then flies
 //! there in a straight line over walls, water, cliffs and units, and lands on free land; it

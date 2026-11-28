@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! One world holding several planets: entities on different bodies never meet, orders
 //! do not reach across bodies, vision and borders are kept per body, and surfaces can be
 //! added during a match without losing determinism.

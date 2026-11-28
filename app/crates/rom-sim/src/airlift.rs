@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Buildings that lift off (task 170). A finished building whose `lift_off` stat is above 0 (its
 //! line's Lift-off Engines researched) lifts off (order `lift_off`): it leaves the ground, its
 //! footprint, its borders and its place among the buildings, and rises for

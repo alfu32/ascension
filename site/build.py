@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Build the public site of Ascension into site/dist/ (tasks 135 and 136).
 
     python3 site/build.py [--binary app/target/release/rise-of-man] [--cache site/cache]

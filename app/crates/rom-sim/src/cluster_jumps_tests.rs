@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 163: jumps between star clusters open with the galactic map-scale tier (rank 3). Before
 //! it a ship jumps only between the systems of its own cluster; the paths keep to it and a route
 //! plan into another cluster stops at the cluster's edge. Each scenario runs twice with equal

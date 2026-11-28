@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Meshcraft project files (`.octd`, schema 17 JSON) as far as models need them: prototypes
 //! (named objects) with triangle faces and edges, instances placed by an origin and three axes,
 //! a material catalogue (`meshcraftMaterials`, faces naming one by `meshcraftMaterialId`), and

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! A save is refused when it does not belong to the rules, or is damaged.
 
 mod common;

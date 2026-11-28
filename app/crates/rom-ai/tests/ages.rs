@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Every profile, alone on a generated world, runs a civilisation: it reaches the third
 //! age within one game hour and the simulation hardly ever refuses an order.
 

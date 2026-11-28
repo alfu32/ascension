@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The embedded sound set: every file in app/assets/sounds is in the table and decodes.
 
 use rom_audio::{

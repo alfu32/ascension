@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Orbital craft (task 58): units that climb from their planet's surface to its orbit by
 //! themselves, fight there, come back down into the air, and leave that planet only aboard a
 //! carrier, which launches them into the orbit it holds.

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Click-to-response time (task 108): from a button press to the first frame shown by the window
 //! that was drawn after the simulation answered the pick the press made. One press is followed
 //! at a time; presses made while one is followed are not counted.

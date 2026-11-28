@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The `rom mapgen` subcommand.
 
 use std::{collections::BTreeMap, fs, path::PathBuf};

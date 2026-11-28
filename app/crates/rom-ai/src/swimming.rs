@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Swimming (task 168): a research that teaches swimming (a modifier on the stat `swim`) is
 //! worth its price only where shallow water parts the player from land it wants: land within
 //! its cities' reach that its workers cannot walk to, or a remembered enemy building its

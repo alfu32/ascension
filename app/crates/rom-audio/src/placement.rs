@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Where a sound is heard: a gain and a stereo pan, computed by the caller.
 
 /// How loud and where left–right a sound plays. Gain 1 is the file's own level; pan −1 is fully

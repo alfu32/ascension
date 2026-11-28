@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! One computer player: its profile, its difficulty limits, its memory and the thought
 //! that turns what it perceives into orders.
 

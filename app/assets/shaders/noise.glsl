@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 // Noise and relief helpers shared by the material programs (after meshcraft's
 // patterns.glsl). Patterns are sampled in world space, in tiles.
 float hash13(vec3 p) {

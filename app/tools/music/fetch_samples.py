@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Download the sample files the renderer uses and check them against samples.lock.
 
     python3 fetch_samples.py <samples-dir>                 fetch what is missing, verify everything

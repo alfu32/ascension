@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The match report of a network match (task 117): as JSON for `report.json` and `/status`,
 //! and read back from a server's state folder for `rom report`.
 

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Save and load a match: one SQLite file per save in the PART B tables of
 //! `db/schema.sql`, written and read between ticks.
 //!

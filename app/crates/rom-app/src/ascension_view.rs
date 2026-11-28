@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! What the person sees of the ascension (task 76): the event lines when a player starts the
 //! project, ascends or descends, the countdowns at the top of the screen, on the star map and in
 //! the diplomacy tab, the notice to the last material power, and the celestial home's panel with

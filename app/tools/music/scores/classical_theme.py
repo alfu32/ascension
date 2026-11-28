@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """1. Classical: the city becomes a state. E♭ Dorian, lyre, reed, drone, low horn.
 
 The accepted sketch, re-scored: the lyre states the theme bare; the reed (oboe) answers with the

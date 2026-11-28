@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Bringing life (task 77): every resource body was given a dormant surface before play (a cube
 //! of barren ground); an ascended player may bring the body to life, which retires its resource
 //! node and makes it a habitable planet, and then paint that planet's land, water, heights,

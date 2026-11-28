@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """8. Automation: the machines take over the work.
 
 The Information age's climbing arpeggio becomes a process: the strings run it as a perfect,

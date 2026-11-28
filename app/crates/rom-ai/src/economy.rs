@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The economy manager: how many workers each resource should have, the gather sites and
 //! workers that takes, and sending idle hands to work.
 

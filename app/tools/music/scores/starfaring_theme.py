@@ -1,3 +1,4 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """10. Starfaring: the second age of discovery.
 
 Silence; then from very far away the Gunpowder age's call and answer returns between two groups

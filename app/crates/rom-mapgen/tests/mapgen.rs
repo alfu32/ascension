@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 use rom_mapgen::{GeneratedMap, MapGenError, MapRequest, RegionKind, generate};
 use rom_rules::{DefId, FeaturePattern, Layer, Rules, build_rules_db};
 use rom_sim::Pos;

@@ -1,3 +1,4 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Perception: what the player has and what it is allowed to know, gathered once per
 //! thought through the simulation's public queries.
 
