@@ -9,19 +9,49 @@ pub fn snap_facing(facing: u16) -> u16 {
     ((u32::from(facing % 360) + 22) / 45 * 45 % 360) as u16
 }
 
-/// A footprint of `w` by `h` tiles turned to `facing` (task 147), as tiles across and down: a
-/// quarter turn swaps the sides, a diagonal covers the square of the longer side.
-pub fn turned_footprint(w: i64, h: i64, facing: u16) -> (i64, i64) {
+/// Whether a building of type `et` is a piece of a fortification or field line (task 177): read
+/// from its components, never its key.
+pub fn is_line_piece(et: &EntityType) -> bool {
+    et.fortification.is_some() || et.field_emitter.is_some()
+}
+
+/// The side of the square a `w` by `h` rectangle turned 45 degrees covers, ceil((w + h) / √2),
+/// in integers: the smallest `n` with 2n² ≥ (w + h)² (task 179).
+pub fn diagonal_side(w: i64, h: i64) -> i64 {
+    let sum = w.max(0) + h.max(0);
+    // 0.7 · sum is below sum / √2, so the count starts at or below the answer.
+    let mut side = sum * 7 / 10;
+    while 2 * side * side < sum * sum {
+        side += 1;
+    }
+    side
+}
+
+/// A footprint of `w` by `h` tiles turned to `facing` (tasks 147, 179), as tiles across and
+/// down: a quarter turn swaps the sides; on a diagonal an ordinary building covers the square
+/// its turned corners reach, and a line piece the square of its longer side, so that pieces
+/// along a diagonal line join corner to corner.
+pub fn turned_size(w: i64, h: i64, facing: u16, line_piece: bool) -> (i64, i64) {
     match snap_facing(facing) / 45 % 4 {
         0 => (w, h),
         2 => (h, w),
-        _ => (w.max(h), w.max(h)),
+        _ if line_piece => (w.max(h), w.max(h)),
+        _ => {
+            let side = diagonal_side(w, h);
+            (side, side)
+        }
     }
+}
+
+/// The footprint of a building of type `et` turned to `facing`, as tiles across and down: the
+/// ground it reserves for placement, blocking and paths ([`turned_size`]).
+pub fn turned_footprint(et: &EntityType, facing: u16) -> (i64, i64) {
+    turned_size(et.footprint_w, et.footprint_h, facing, is_line_piece(et))
 }
 
 /// The bounds of a building of type `et` centred at `pos` and facing `facing`.
 pub(crate) fn footprint(et: &EntityType, pos: Pos, facing: u16) -> [i64; 4] {
-    let (w, h) = turned_footprint(et.footprint_w, et.footprint_h, facing);
+    let (w, h) = turned_footprint(et, facing);
     let x = i64::from(pos.x);
     let y = i64::from(pos.y);
     [x - w * 500, y - h * 500, x + w * 500, y + h * 500]
@@ -57,7 +87,7 @@ impl World {
             ((i64::from(coordinate) - size * 500 + 500).div_euclid(1000) * 1000 + size * 500) as i32
         };
         let requested = pos;
-        let (w, h) = turned_footprint(et.footprint_w, et.footprint_h, facing);
+        let (w, h) = turned_footprint(et, facing);
         let pos = Pos {
             x: snap(pos.x, w),
             y: snap(pos.y, h),

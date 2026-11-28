@@ -321,8 +321,13 @@ impl World {
             .values()
             .filter(|et| et.class == rom_rules::EntityClass::Building)
             .fold((0, 0), |(w, h), et| {
-                // A building may face any way (task 147): its longer side may run either way.
-                let side = et.footprint_w.max(et.footprint_h).max(0);
+                // A building may face any way (task 147): its longer side may run either way,
+                // and turned 45 degrees it reserves a wider square (task 179).
+                let side = et
+                    .footprint_w
+                    .max(et.footprint_h)
+                    .max(crate::construction::turned_footprint(et, 45).0)
+                    .max(0);
                 (w.max(side), h.max(side))
             });
         let max_leash = Self::max_leash_of(&rules);

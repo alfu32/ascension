@@ -219,6 +219,9 @@ pub struct ViewCtx {
 struct Placement {
     def: DefId,
     footprint: (i64, i64),
+    /// A piece of a fortification or field line: on a diagonal it reserves the square of its
+    /// longer side, any other building the square its turned corners reach (task 179).
+    line_piece: bool,
     centre: Option<Pos>,
     valid: Option<bool>,
     dirty: bool,
@@ -241,6 +244,7 @@ impl Placement {
         Self {
             def,
             footprint: (et.footprint_w, et.footprint_h),
+            line_piece: rom_sim::is_line_piece(et),
             centre: None,
             valid: None,
             dirty: false,
@@ -1583,7 +1587,7 @@ impl Controller {
             .filter_map(|w| {
                 let et = rules.entity_type(w.type_id)?;
                 // Turned with the building (task 147).
-                let (fw, fh) = rom_sim::turned_footprint(et.footprint_w, et.footprint_h, w.facing);
+                let (fw, fh) = rom_sim::turned_footprint(et, w.facing);
                 let (fw, fh) = (fw.clamp(1, 255), fh.clamp(1, 255));
                 // The plain box height the views give a building of this footprint and kind; the
                 // simulation thread puts the height of its model in its place.
@@ -3723,7 +3727,7 @@ impl Controller {
         {
             return Some((centre, Some(facing)));
         }
-        let (w, h) = rom_sim::turned_footprint(p.footprint.0, p.footprint.1, p.facing);
+        let (w, h) = rom_sim::turned_size(p.footprint.0, p.footprint.1, p.facing, p.line_piece);
         Some((
             Pos {
                 x: snap(at.x, w),
@@ -4663,7 +4667,8 @@ impl Controller {
             .filter(|_| self.line.is_none())
             .and_then(|p| {
                 let facing = p.shown_facing();
-                let (w, h) = rom_sim::turned_footprint(p.footprint.0, p.footprint.1, facing);
+                let (w, h) =
+                    rom_sim::turned_size(p.footprint.0, p.footprint.1, facing, p.line_piece);
                 p.centre.map(|c| HudPlacement {
                     face: c.face,
                     width: w.clamp(1, 255) as u8,
@@ -4678,9 +4683,7 @@ impl Controller {
                         p.footprint.0.clamp(1, 255) as u8,
                         p.footprint.1.clamp(1, 255) as u8,
                     ),
-                    line_piece: rules
-                        .entity_type(p.def)
-                        .is_some_and(crate::sim_thread::line_piece),
+                    line_piece: p.line_piece,
                 })
             });
         let city_selected = own.iter().any(|e| {

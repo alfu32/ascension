@@ -2574,12 +2574,13 @@ pub fn travel_ticks(
 /// Whether a building of type `et` is a piece of a fortification or field line, stretched
 /// along a diagonal to meet its neighbours (task 177); read from its components, never its key.
 pub(crate) fn line_piece(et: &rom_rules::EntityType) -> bool {
-    et.fortification.is_some() || et.field_emitter.is_some()
+    rom_sim::is_line_piece(et)
 }
 
-/// A building's footprint as drawn: turned with its facing (task 147).
+/// A building's footprint as drawn: the ground it reserves, turned with its facing (tasks 147,
+/// 179).
 fn turned_view(et: &rom_rules::EntityType, facing: u16, clamp_u8: &dyn Fn(i64) -> u8) -> (u8, u8) {
-    let (w, h) = rom_sim::turned_footprint(et.footprint_w, et.footprint_h, facing);
+    let (w, h) = rom_sim::turned_footprint(et, facing);
     (clamp_u8(w), clamp_u8(h))
 }
 

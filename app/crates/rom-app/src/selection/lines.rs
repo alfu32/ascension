@@ -118,7 +118,7 @@ impl Controller {
             })
             .find(|e| {
                 let et = &rules.entity_types[&e.type_id];
-                let (w, h) = rom_sim::turned_footprint(et.footprint_w, et.footprint_h, e.facing);
+                let (w, h) = rom_sim::turned_footprint(et, e.facing);
                 (i64::from(at.x) - i64::from(e.pos.x)).abs() <= w * 500
                     && (i64::from(at.y) - i64::from(e.pos.y)).abs() <= h * 500
             })
@@ -166,7 +166,7 @@ impl Controller {
             .iter()
             .map(|s| {
                 let et = &rules.entity_types[&s.subject];
-                let (w, h) = rom_sim::turned_footprint(et.footprint_w, et.footprint_h, s.facing);
+                let (w, h) = rom_sim::turned_footprint(et, s.facing);
                 let gate = et.fortification.as_ref().is_some_and(|f| f.gate);
                 HudLineSite {
                     face: s.pos.face,

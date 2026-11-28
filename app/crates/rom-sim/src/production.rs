@@ -236,8 +236,7 @@ impl World {
         }
         let entity = self.entity(producer).expect("producer");
         let et = &self.rules.entity_types[&entity.type_id];
-        let (w, h) =
-            crate::construction::turned_footprint(et.footprint_w, et.footprint_h, entity.facing);
+        let (w, h) = crate::construction::turned_footprint(et, entity.facing);
         let (across, down) = (w * 500 + 1, h * 500 + 1);
         let bounds = crate::construction::footprint(et, entity.pos, entity.facing);
         // The gate side first: just outside the footprint's right, left, bottom or top edge;
