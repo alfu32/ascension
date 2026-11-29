@@ -896,7 +896,7 @@ pub(crate) fn command(plan: &mut Plan<'_>, memory: &mut Memory, cmd: &Command<'_
     }
     if memory
         .intruded_since
-        .is_some_and(|since| tick < since + cmd.difficulty.reaction_ticks.max(0) as u64)
+        .is_some_and(|since| tick < since + crate::brain::reaction_wait(cmd.difficulty))
     {
         intruder = None;
     }

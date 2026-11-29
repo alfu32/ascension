@@ -352,9 +352,12 @@ impl Economy {
 }
 
 /// The ticks between demand updates and worker moves for a difficulty: `PACE_TICKS`, or
-/// twice its reaction time when that is longer (a slow mind rebalances late).
+/// twice its reaction time or its decision time when that is longer (a slow mind rebalances
+/// late).
 pub(crate) fn pace(difficulty: &rom_rules::AiDifficulty) -> u64 {
-    PACE_TICKS.max(2 * difficulty.reaction_ticks.max(0) as u64)
+    PACE_TICKS
+        .max(2 * difficulty.reaction_ticks.max(0) as u64)
+        .max(difficulty.decision_ticks.max(0) as u64)
 }
 
 /// Every `pace` ticks, keeps part of the old demand and adds what this thought could not

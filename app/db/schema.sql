@@ -976,7 +976,10 @@ CREATE TABLE ai_difficulty (
   rank  INTEGER NOT NULL UNIQUE,
   think_interval_ticks INTEGER NOT NULL,  -- how often the planner runs
   orders_per_minute    INTEGER NOT NULL,  -- action budget
-  reaction_ticks       INTEGER NOT NULL,  -- delay before responding to a new threat
+  reaction_ticks       INTEGER NOT NULL,  -- from a new threat to the answer, noticing included
+  -- Task 182: ticks between a construction, research, age advance or new city becoming
+  -- affordable and the order for it; each decision draws a seeded spread of +-50 %.
+  decision_ticks       INTEGER NOT NULL DEFAULT 0 CHECK (decision_ticks >= 0),
   mistake_pct          INTEGER NOT NULL DEFAULT 0, -- chance to pick the 2nd-best option
   uses_formations      INTEGER NOT NULL DEFAULT 1,
   uses_abilities       INTEGER NOT NULL DEFAULT 1,

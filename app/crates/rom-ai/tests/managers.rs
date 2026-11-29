@@ -246,9 +246,12 @@ fn difficulty_limits_thoughts_and_orders() {
         }
         world.step();
     }
-    // One thought per think interval.
+    // One thought per think interval, the first once the start has been taken in (the
+    // reaction time, less the interval it takes to notice; task 182).
     let stats = brains[0].stats();
-    assert_eq!(stats.thinks, 3600 / slow.think_interval_ticks as u64);
+    let interval = slow.think_interval_ticks as u64;
+    let first = 1 + (slow.reaction_ticks as u64).saturating_sub(interval);
+    assert_eq!(stats.thinks, (3600 - first).div_ceil(interval));
     assert!(!issued.is_empty());
     // In any minute, no more orders than the budget and its small reserve allow.
     let per_minute = slow.orders_per_minute as usize;

@@ -95,6 +95,8 @@ pub(crate) fn settle(steps: &[AiOpeningStep], memory: &mut Memory, outcome: Outc
         Outcome::Ordered => false,
         Outcome::Unaffordable => !step.blocking,
         Outcome::Impossible => tick.saturating_sub(memory.opening_since) >= PATIENCE_TICKS,
+        // Paid for and being decided on: the step waits for the decision.
+        Outcome::Deciding => false,
     };
     if skip {
         memory.opening_seq += 1;

@@ -8,7 +8,7 @@ use crate::{
     view::View,
 };
 use rom_rules::{DefId, LimitScope, ProductionMode, ResourceKind};
-use rom_sim::{Command, Entity, EntityId, Pos};
+use rom_sim::{Command, Entity, EntityId, Pos, SimRng};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Orders a producer may hold before more training is queued on it.
@@ -66,7 +66,13 @@ pub(crate) enum Outcome {
     Unaffordable,
     /// It cannot be done now for a reason other than money.
     Impossible,
+    /// It can be paid, and the brain is making up its mind (task 182): its price is kept.
+    Deciding,
 }
+
+/// What a group order is told: units given the same order in one thought are one click, as a
+/// person box-selects them.
+type GroupKey = (String, Option<DefId>, Option<EntityId>, Option<Pos>);
 
 /// The state of one thought.
 pub(crate) struct Plan<'a> {
@@ -79,6 +85,16 @@ pub(crate) struct Plan<'a> {
     pub out: Vec<Command>,
     /// Orders the budget still allows.
     pub orders_left: i64,
+    /// Orders charged to the budget in this thought: one per click (task 182).
+    pub charged: i64,
+    /// The orders given to a group of units in this thought, each charged once.
+    groups: Vec<GroupKey>,
+    /// Ticks from a purchase becoming affordable to its order (`ai_difficulty.decision_ticks`).
+    pub decision_ticks: u64,
+    /// The tick of the previous thought: a decision continues only if it was affordable then.
+    pub last_thought: u64,
+    /// Subjects whose price this thought keeps while it decides on them.
+    held: BTreeSet<DefId>,
     /// What the unaffordable wishes lacked, per resource.
     pub shortfall: BTreeMap<DefId, i64>,
     reservations: usize,
@@ -105,6 +121,11 @@ impl<'a> Plan<'a> {
             searched: false,
             out: Vec::new(),
             orders_left,
+            charged: 0,
+            groups: Vec::new(),
+            decision_ticks: 0,
+            last_thought: 0,
+            held: BTreeSet::new(),
             shortfall: BTreeMap::new(),
             reservations: 0,
             started: 0,
@@ -160,6 +181,9 @@ impl<'a> Plan<'a> {
     }
 
     /// Writes an order if the budget allows; the executor is busy for the rest of the thought.
+    /// Every order costs one from the budget, except that units which are neither workers nor
+    /// builders given the very order another such unit got in this thought join its group:
+    /// one click for a box-selected army, one for each worker or queued unit (task 182).
     pub fn order(
         &mut self,
         executor: EntityId,
@@ -168,10 +192,47 @@ impl<'a> Plan<'a> {
         target_entity: Option<EntityId>,
         target_pos: Option<Pos>,
     ) -> bool {
-        if self.orders_left <= 0 {
-            return false;
+        let grouped = self
+            .groupable(executor)
+            .then(|| (kind.to_string(), subject, target_entity, target_pos));
+        let joins = grouped
+            .as_ref()
+            .is_some_and(|key| self.groups.contains(key));
+        if !joins {
+            if self.orders_left <= 0 {
+                return false;
+            }
+            self.orders_left -= 1;
+            self.charged += 1;
+            if let Some(key) = grouped {
+                self.groups.push(key);
+            }
         }
-        self.orders_left -= 1;
+        self.push(executor, kind, subject, target_entity, target_pos);
+        true
+    }
+
+    /// Writes an order that is part of the click before it, as the further stretches of a
+    /// line dragged out for one builder are (task 182): it costs nothing more.
+    pub(crate) fn order_along(
+        &mut self,
+        executor: EntityId,
+        kind: &str,
+        subject: Option<DefId>,
+        target_entity: Option<EntityId>,
+        target_pos: Option<Pos>,
+    ) {
+        self.push(executor, kind, subject, target_entity, target_pos);
+    }
+
+    fn push(
+        &mut self,
+        executor: EntityId,
+        kind: &str,
+        subject: Option<DefId>,
+        target_entity: Option<EntityId>,
+        target_pos: Option<Pos>,
+    ) {
         self.view.busy.insert(executor);
         self.out.push(Command {
             player: self.view.me,
@@ -184,7 +245,54 @@ impl<'a> Plan<'a> {
             text: None,
             facing: None,
         });
-        true
+    }
+
+    /// Whether an executor's order may join a group order: a unit that moves and neither
+    /// gathers nor builds.
+    fn groupable(&self, executor: EntityId) -> bool {
+        self.view
+            .world
+            .entity(executor)
+            .and_then(|e| self.view.rules.entity_types.get(&e.type_id))
+            .is_some_and(|et| {
+                et.movement.is_some() && et.harvester.is_empty() && et.builder.is_none()
+            })
+    }
+
+    /// Whether the brain has made up its mind to buy `subject`, which it can pay now (task
+    /// 182). The first thought that finds it affordable draws when the order may be given:
+    /// `decision_ticks` with a seeded spread of ±50 %; a thought that found it unaffordable, or
+    /// did not look, starts the decision again. Until then its price is kept from cheaper
+    /// wishes, as a person keeps the money for what he is about to buy.
+    pub(crate) fn decided(
+        &mut self,
+        subject: DefId,
+        price: &[(DefId, i64)],
+        memory: &mut Memory,
+        rng: &mut SimRng,
+    ) -> bool {
+        let tick = self.view.tick;
+        let ongoing = memory
+            .decisions
+            .get(&subject.0)
+            .filter(|(_, seen)| *seen >= self.last_thought && *seen <= tick)
+            .map(|(ready, _)| *ready);
+        let ready = ongoing.unwrap_or_else(|| {
+            let d = self.decision_ticks;
+            if d == 0 {
+                tick
+            } else {
+                tick + d * u64::from(50 + rng.range(0, 101)) / 100
+            }
+        });
+        memory.decisions.insert(subject.0, (ready, tick));
+        if tick >= ready {
+            return true;
+        }
+        if self.held.insert(subject) {
+            self.pay(price);
+        }
+        false
     }
 
     /// The price of a definition now; what this thought already bought is in the view's
@@ -236,10 +344,11 @@ impl<'a> Plan<'a> {
         }
     }
 
-    /// Tries to turn a wish into an order.
-    pub fn serve(&mut self, wish: &Wish, memory: &mut Memory) -> Outcome {
+    /// Tries to turn a wish into an order. Purchases the brain decides on are looked at even
+    /// when the budget is spent, so a decision goes on while the hands are busy.
+    pub fn serve(&mut self, wish: &Wish, memory: &mut Memory, rng: &mut SimRng) -> Outcome {
         let subject = wish.act.subject();
-        if self.orders_left <= 0
+        if (self.orders_left <= 0 && matches!(wish.act, Act::Train(_)))
             || memory
                 .blocked
                 .get(&subject.0)
@@ -250,10 +359,10 @@ impl<'a> Plan<'a> {
         }
         match wish.act {
             Act::Train(unit) => self.train(unit, wish.reserve),
-            Act::Research(tech) => self.research(tech, wish.reserve),
-            Act::Construct(building) => self.construct(building, wish, memory),
-            Act::Line(segment) => crate::fortify::lay_line(self, memory, segment),
-            Act::Minefield(mine) => crate::fortify::lay_mines(self, memory, mine),
+            Act::Research(tech) => self.research(tech, wish.reserve, memory, rng),
+            Act::Construct(building) => self.construct(building, wish, memory, rng),
+            Act::Line(segment) => crate::fortify::lay_line(self, memory, segment, rng),
+            Act::Minefield(mine) => crate::fortify::lay_mines(self, memory, mine, rng),
         }
     }
 
@@ -313,7 +422,13 @@ impl<'a> Plan<'a> {
         Outcome::Ordered
     }
 
-    fn research(&mut self, tech: DefId, reserve: bool) -> Outcome {
+    fn research(
+        &mut self,
+        tech: DefId,
+        reserve: bool,
+        memory: &mut Memory,
+        rng: &mut SimRng,
+    ) -> Outcome {
         let Some(row) = self.view.rules.techs.get(&tech) else {
             return Outcome::Impossible;
         };
@@ -356,9 +471,13 @@ impl<'a> Plan<'a> {
             self.lack(&price, reserve);
             return Outcome::Unaffordable;
         }
+        if !self.decided(tech, &price, memory, rng) {
+            return Outcome::Deciding;
+        }
         if !self.order(producer, "research", Some(tech), None, None) {
             return Outcome::Impossible;
         }
+        memory.decisions.remove(&tech.0);
         self.out.last_mut().expect("order written").queue = true;
         self.pay(&price);
         self.view.researching.insert(tech);
@@ -384,7 +503,13 @@ impl<'a> Plan<'a> {
             .collect()
     }
 
-    fn construct(&mut self, building: DefId, wish: &Wish, memory: &mut Memory) -> Outcome {
+    fn construct(
+        &mut self,
+        building: DefId,
+        wish: &Wish,
+        memory: &mut Memory,
+        rng: &mut SimRng,
+    ) -> Outcome {
         let situation = site_situation(&self.view);
         if memory.no_site.get(&building.0) == Some(&situation)
             || self.view.obsolete(building)
@@ -408,7 +533,10 @@ impl<'a> Plan<'a> {
             self.lack(&price, wish.reserve);
             return Outcome::Unaffordable;
         }
-        if self.searched {
+        if !self.decided(building, &price, memory, rng) {
+            return Outcome::Deciding;
+        }
+        if self.searched || self.orders_left <= 0 {
             return Outcome::Impossible;
         }
         let ground = self.ground.get_or_insert_with(|| {
@@ -483,6 +611,7 @@ impl<'a> Plan<'a> {
         if !self.order(builder, "construct", Some(building), None, Some(site)) {
             return Outcome::Impossible;
         }
+        memory.decisions.remove(&building.0);
         self.pay(&price);
         if let Some(ground) = &mut self.ground {
             ground.plan(&self.view, building, site);
