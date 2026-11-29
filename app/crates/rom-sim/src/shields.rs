@@ -294,22 +294,17 @@ impl World {
 
     /// Recharges the pools (task 157), shields in id order, each once in its recharge period:
     /// a pool not hit for its delay gains its share of the full pool, paid from its owner's
-    /// store; a shield without a pool now loses its row.
+    /// store; a shield without a pool now loses its row. Only shields on a map take part.
     pub(crate) fn recharge_shields(&mut self) {
         if self.shield.types.is_empty() {
             return;
         }
+        // The type index also holds what is between two systems (a building that lifted off,
+        // task 170b): it is on no map, and its shield neither works nor recharges there.
+        let types = &self.shield.types;
         let mut ids: Vec<EntityId> = self
-            .shield
-            .types
-            .iter()
-            .flat_map(|t| {
-                self.types
-                    .by_type
-                    .iter()
-                    .filter(move |((_, type_id), _)| type_id == t)
-                    .flat_map(|(_, ids)| ids.iter().copied())
-            })
+            .entities_of_types(|t| types.contains(&t))
+            .map(|e| e.id)
             .collect();
         ids.sort_unstable();
         // Rows of shields gone or out of work go.
