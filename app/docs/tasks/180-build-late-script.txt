@@ -1,0 +1,17 @@
+# Task 180: the fortification page of a citizen's BUILD tab in the Modern age with everything up
+# to it researched: the superseded palisade, its gate, the stone wall and the wall gate leave no
+# hole; the page's buildings are packed from the first slot in the data's order. Use:
+# env -u WAYLAND_DISPLAY target/release/rise-of-man --seed 1 --age 6 --size 1280x800 \
+#   --script docs/tasks/180-build-late-script.txt --screenshot docs/img/180-build-late.png --after 4
+0 research-all 1
+0 grant res.food 100000
+0 grant res.timber 100000
+0 grant res.metal 100000
+0 grant res.wealth 100000
+0 grant res.knowledge 100000
+0 grant res.oil 100000
+0 grant res.energy 100000
+5 box builders
+6 hud tab 0
+8 hud arrow 1
+9 hud arrow 1

@@ -107,6 +107,28 @@ const STANCE_BEHAVIORS: [&str; 4] = ["aggressive", "defensive", "stand_ground", 
 /// A named palette page and its (slot, product) entries.
 type PageRows = (String, Vec<(usize, DefId)>);
 
+/// Sorted rows packed into pages of fifteen from slot 0: the first page is named `first`, the
+/// next ones `{more} 2`, `{more} 3` and so on.
+fn pack(rows: &[&rom_rules::Production], first: &str, more: &str) -> Vec<PageRows> {
+    rows.chunks(15)
+        .enumerate()
+        .map(|(n, chunk)| {
+            (
+                if n == 0 {
+                    first.to_owned()
+                } else {
+                    format!("{more} {}", n + 1)
+                },
+                chunk
+                    .iter()
+                    .enumerate()
+                    .map(|(slot, row)| (slot, row.product_def_id))
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
 /// Whether a technology is a cell of the research grid: a track level or an age advance.
 fn is_grid_tech(rules: &Rules, def: DefId) -> bool {
     rules.techs.get(&def).is_some_and(|t| {
@@ -2728,6 +2750,8 @@ impl Controller {
                     .into_iter()
                     .flatten()
                     .any(|r| r.mode == mode && is_grid_tech(rules, r.product_def_id));
+            let packed =
+                mode == ProductionMode::Train || (mode == ProductionMode::Research && !grid);
             let mut by_page: BTreeMap<String, Vec<&rom_rules::Production>> = BTreeMap::new();
             for row in rules.production.get(&type_id).into_iter().flatten() {
                 if row.mode != mode {
@@ -2752,7 +2776,8 @@ impl Controller {
                 {
                     continue;
                 }
-                let page = if mode == ProductionMode::Research && !grid {
+                // Research outside the grid and every train row share one packed list (task 180).
+                let page = if packed {
                     String::new()
                 } else {
                     row.ui_page.clone()
@@ -2762,6 +2787,19 @@ impl Controller {
             let mut pages = Vec::new();
             for (name, mut rows) in by_page {
                 rows.sort_by_key(|r| (r.ui_row, r.ui_col, r.product_def_id));
+                if mode == ProductionMode::Train {
+                    // The data's pages in their order, then (a stable sort) row, column and id;
+                    // no slot is kept for a unit hidden as obsolete or not yet unlocked.
+                    rows.sort_by(|a, b| a.ui_page.cmp(&b.ui_page));
+                    pages.extend(pack(&rows, "Train", "Train"));
+                    continue;
+                }
+                if mode == ProductionMode::Construct {
+                    // Each build page keeps its name and packs its shown buildings from slot 0;
+                    // a superseded building leaves no hole (task 180).
+                    pages.extend(pack(&rows, &name, &name));
+                    continue;
+                }
                 if mode == ProductionMode::Research && !grid {
                     rows.sort_by_key(|r| {
                         let tech = &rules.techs[&r.product_def_id];
@@ -2779,20 +2817,7 @@ impl Controller {
                             r.product_def_id,
                         )
                     });
-                    for (n, chunk) in rows.chunks(15).enumerate() {
-                        pages.push((
-                            if n == 0 {
-                                String::new()
-                            } else {
-                                format!("Research {}", n + 1)
-                            },
-                            chunk
-                                .iter()
-                                .enumerate()
-                                .map(|(slot, row)| (slot, row.product_def_id))
-                                .collect(),
-                        ));
-                    }
+                    pages.extend(pack(&rows, "", "Research"));
                     continue;
                 }
                 let mut slots: Vec<Vec<Option<DefId>>> = Vec::new();

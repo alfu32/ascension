@@ -17,5 +17,5 @@
 10 hud arrow 1
 11 hud arrow 1
 12 hud arrow 1
-14 hud slot 7
+14 hud slot 6
 18 hover @-4,-11

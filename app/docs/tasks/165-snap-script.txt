@@ -13,7 +13,7 @@
 8 hud tab 0
 10 hud arrow 1
 11 hud arrow 1
-12 hud slot 2
+12 hud slot 0
 20 brush-down @-4,3
 24 brush-move @0,7
 30 brush-move @6,13
@@ -25,6 +25,6 @@
 1804 hud tab 0
 1806 hud arrow 1
 1807 hud arrow 1
-1808 hud slot 3
+1808 hud slot 1
 1812 hover @1,8
 1790 cam wheel 4 800,430
