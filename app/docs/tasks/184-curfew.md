@@ -33,10 +33,37 @@ in UTC."
 - The switch follows the clock even while the match is paused.
 - After a load, the leader sends the current state at once.
 
-**The HUD.**
-- During curfew, a line under the top bar: "Curfew until Tue 07:00 UTC — no attacks".
-- Ten minutes before a curfew starts, a notice: "Curfew starts at 22:00 UTC".
-- The match setup summary and the match report list the roster.
+**The HUD.** Owner, 2026-11-29 (verbatim): "curfew should also be clearly displayed on the
+game screen ( maybe on the top part of the HUD ), it should display the start time and end time
+of the current curfew period and maybe also the time remaiing from the curfew, when not in
+curfew it should display the upcoming curfew time and the time remaining. curfew start and end
+should be announced also by sound both 5 minutes before and at the start time."
+
+- **A curfew panel in the top part of the HUD**, shown whenever the match has a roster. It is
+  part of the HUD's vector artwork, in the same style (`docs/hud.md`).
+  - **During curfew:** it is clearly marked as on, with the period's start and end and the time
+    left, for example "CURFEW · Tue 22:00 – Wed 07:00 UTC · 3 h 12 min left".
+  - **Outside curfew:** "Next curfew · Tue 22:00 – Wed 07:00 UTC · in 5 h 40 min".
+  - Times are in UTC. The time left counts in hours and minutes, and in minutes and seconds
+    under ten minutes.
+  - It does not cover the top bar's resources or the rankings.
+- **Sound.** A curfew sound plays 5 minutes before a curfew starts, at the start, 5 minutes
+  before it ends and at the end, each time with a text notice:
+  - "Curfew starts in 5 minutes";
+  - "Curfew has started — no attacks until 07:00 UTC";
+  - "Curfew ends in 5 minutes";
+  - "Curfew is over".
+- **Sound files.** Use the game's existing sound system (`rom-audio`, the event-sound rows).
+  The start and the end have two distinct sounds, and the 5-minute warnings use the same two,
+  quieter. Author new sounds, or pick existing ones that fit, under the licence rules in
+  AGENTS.md.
+- **The clock and the warnings.**
+  - The countdown and the warnings come from the roster and the UTC clock on each player's
+    machine: they are presentation, not simulation.
+  - The switch itself is still the host's journalled order.
+  - If the clocks differ, the HUD shows the state the match is in and the next change the
+    roster predicts.
+- **Elsewhere.** The match setup summary and the match report list the roster.
 
 ## Where
 
@@ -44,8 +71,8 @@ in UTC."
 - `rom-match`: the leader compares the roster with the clock; parsing the roster is pure, with
   tests.
 - `rom-net`: the option and the order in the protocol.
-- `rom-app`: the setup form, the lobby and the HUD line (or `rom-render` if the HUD line is
-  drawn there).
+- `rom-app` and `rom-render`: the setup form, the lobby, the HUD curfew panel. `rom-audio`
+  and the sound data: the curfew sounds.
 - `rom-cli`: `--curfew "<roster>"` for the dedicated host.
 - The server controller (`~/ascension-admin`) is the orchestrator's part after release.
 
@@ -66,8 +93,9 @@ in UTC."
     - gathering and moving continue;
   - after curfew ends, attacks work again;
   - a computer player submits no attack during curfew;
-  - the leader's clock decision (given UTC instants) switches at the right minute.
+  - the leader's clock decision (given UTC instants) switches at the right minute;
+  - the panel text and the four sound cues fire at the right instants (given UTC instants).
 - **Screenshots** `docs/img/184-*.png`, each opened with Read:
   - the setup form with a roster;
-  - the HUD line during curfew.
+  - the curfew panel during a curfew, and outside one with the countdown to the next.
 - Report as AGENTS.md says.
