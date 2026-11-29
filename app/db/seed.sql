@@ -394,13 +394,17 @@ INSERT INTO ai_profile_weight VALUES
 -- fewer hands at work. Task 78: easy leaves a town alone for 45 minutes (was 10) and
 -- easiest for 48 (was 30): their economies no longer stall, so their armies are ready
 -- sooner, and the grace keeps their first waves as late as in 0.0.67, easiest's last.
-INSERT INTO ai_difficulty(key,name,rank,think_interval_ticks,orders_per_minute,reaction_ticks,mistake_pct,uses_formations,uses_abilities,retreats,income_bonus_pct,sees_all,grace_ticks,first_wave_max,wave_growth_per_hour,army_vs_enemy_pct,economy_pct) VALUES
- ('easiest','Easiest',0,100,20,600,30,0,0,0,0,0,57600,5,10,40,50),
- ('easy','Easy',1,60,40,300,20,0,0,1,0,0,54000,8,20,80,80),
- ('moderate','Moderate',2,40,80,60,10,1,1,1,0,0,3600,0,0,0,100),
- ('tough','Tough',3,20,160,30,3,1,1,1,0,0,0,0,0,0,100),
- ('tougher','Tougher',4,10,300,10,0,1,1,1,0,0,0,0,0,0,100),
- ('toughest','Toughest',5,10,300,10,0,1,1,1,25,0,0,0,0,0,100);
+-- Task 182: a human pace. think_interval_ticks, orders_per_minute (game time),
+-- reaction_ticks (a new threat to the answer) and decision_ticks (affordable to ordered,
+-- +-50 %): easiest about 10 orders a minute, 8-10 s and 11-34 s, slightly slower than a
+-- beginner; toughest 300, 5 ticks and under a second, the fastest human hands.
+INSERT INTO ai_difficulty(key,name,rank,think_interval_ticks,orders_per_minute,reaction_ticks,decision_ticks,mistake_pct,uses_formations,uses_abilities,retreats,income_bonus_pct,sees_all,grace_ticks,first_wave_max,wave_growth_per_hour,army_vs_enemy_pct,economy_pct) VALUES
+ ('easiest','Easiest',0,40,10,200,450,30,0,0,0,0,0,57600,5,10,40,50),
+ ('easy','Easy',1,20,20,100,230,20,0,0,1,0,0,54000,8,20,80,80),
+ ('moderate','Moderate',2,20,40,50,120,10,1,1,1,0,0,3600,0,0,0,100),
+ ('tough','Tough',3,10,80,25,60,3,1,1,1,0,0,0,0,0,0,100),
+ ('tougher','Tougher',4,5,150,10,30,0,1,1,1,0,0,0,0,0,0,100),
+ ('toughest','Toughest',5,5,300,5,12,0,1,1,1,25,0,0,0,0,0,100);
 
 INSERT INTO def(kind,key,name) VALUES ('victory','win.conquest','Conquest'), ('victory','win.territory','Territory');
 INSERT INTO victory(id,rule,threshold,timer_ticks)

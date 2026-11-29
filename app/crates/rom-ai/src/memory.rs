@@ -19,10 +19,11 @@ use std::collections::{BTreeMap, BTreeSet};
 /// clock, without the measured defences, the enemy peak and the rally moves (task 67);
 /// version 4 ends after the rally moves, without the buildings standing and lost, the militia
 /// and the raided cities (task 152); version 5 ends after the raided cities, without the worlds
-/// surveyed (task 173). All still read. The navy (task 97) is one more role code in the same
+/// surveyed (task 173); version 6 ends after the worlds surveyed, without the purchases being
+/// decided on (task 182). All still read. The navy (task 97) is one more role code in the same
 /// layout, and so are the units of the sea lift (task 167), whose transports' errands are one
 /// more job code, and the space scout and the troops sent to another world (task 173).
-pub(crate) const VERSION: u32 = 6;
+pub(crate) const VERSION: u32 = 7;
 
 /// What an army is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -275,6 +276,9 @@ pub(crate) struct Memory {
     pub raids: BTreeMap<u32, Raid>,
     /// Worlds the space scout has looked over, by body id, and the tick it finished (task 173).
     pub surveyed: BTreeMap<u32, u64>,
+    /// Purchases being decided on (task 182), by subject: the tick the order may be given and
+    /// the last thought that found it affordable.
+    pub decisions: BTreeMap<u32, (u64, u64)>,
 }
 
 fn put_pos(w: &mut Writer, pos: Pos) {
@@ -415,6 +419,10 @@ impl Memory {
             w.u64(raid.last);
         });
         put_map(&mut w, &self.surveyed, |w, tick| w.u64(*tick));
+        put_map(&mut w, &self.decisions, |w, (ready, seen)| {
+            w.u64(*ready);
+            w.u64(*seen);
+        });
         w.0
     }
 
@@ -554,6 +562,10 @@ impl Memory {
         if version >= 6 {
             surveyed = get_map(&mut r, |r| r.u64())?;
         }
+        let mut decisions = BTreeMap::new();
+        if version >= 7 {
+            decisions = get_map(&mut r, |r| Ok((r.u64()?, r.u64()?)))?;
+        }
         if !r.is_done() {
             return Err(AiError::CorruptState);
         }
@@ -592,6 +604,7 @@ impl Memory {
             militia,
             raids,
             surveyed,
+            decisions,
         })
     }
 }
@@ -686,14 +699,23 @@ mod tests {
             )]
             .into(),
             surveyed: [(5, 7_000)].into(),
+            decisions: [(12, (900, 860))].into(),
         }
     }
 
-    /// The sample as the fifth layout wrote it: without what task 173 added.
+    /// The sample as the sixth layout wrote it: without what task 182 added.
+    fn before_182() -> Memory {
+        Memory {
+            decisions: BTreeMap::new(),
+            ..sample()
+        }
+    }
+
+    /// The sample as the fifth layout wrote it: without what tasks 173 and 182 added.
     fn before_173() -> Memory {
         Memory {
             surveyed: BTreeMap::new(),
-            ..sample()
+            ..before_182()
         }
     }
 
@@ -710,8 +732,10 @@ mod tests {
 
     /// Bytes of the four empty collections task 152 appended, and the one task 173 did.
     const EMPTY_152: usize = 4 * 4 + EMPTY_173;
-    /// Bytes of the empty collection task 173 appended.
-    const EMPTY_173: usize = 4;
+    /// Bytes of the empty collection task 173 appended, and the one task 182 did.
+    const EMPTY_173: usize = 4 + EMPTY_182;
+    /// Bytes of the empty collection task 182 appended.
+    const EMPTY_182: usize = 4;
 
     #[test]
     fn memory_survives_its_byte_form() {
@@ -794,6 +818,16 @@ mod tests {
         // Version 5 ended after the raided cities; the worlds surveyed follow them.
         bytes.truncate(bytes.len() - EMPTY_173);
         bytes[..4].copy_from_slice(&5_u32.to_le_bytes());
+        assert_eq!(Memory::from_bytes(&bytes).unwrap(), memory);
+    }
+
+    #[test]
+    fn the_sixth_layout_still_reads() {
+        let memory = before_182();
+        let mut bytes = memory.to_bytes();
+        // Version 6 ended after the worlds surveyed; the purchases being decided follow them.
+        bytes.truncate(bytes.len() - EMPTY_182);
+        bytes[..4].copy_from_slice(&6_u32.to_le_bytes());
         assert_eq!(Memory::from_bytes(&bytes).unwrap(), memory);
     }
 

@@ -640,7 +640,12 @@ pub(crate) fn fly(
             || o.kind == "travel"
             || o.kind == "launch"
     });
-    if busy || view.busy.contains(&ship.id) {
+    // A ship still on the ground and not landed there (a new one being launched) takes no
+    // orbit or journey yet: the simulation would refuse it, and a fleet setting off would
+    // count it among its ships (task 182).
+    let grounded =
+        view.world.system_space(ship.pos.body).is_none() && !view.world.is_landed(ship.id);
+    if busy || grounded || view.busy.contains(&ship.id) {
         return false;
     }
     if here == there {

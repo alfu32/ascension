@@ -28,6 +28,27 @@ const BOXED_TICKS: u64 = 1200;
 const BOXED_REACH: u64 = 12_000;
 /// Ticks after the last sign of an attack before the alarm ends.
 const ALARM_TICKS: u64 = 2400;
+/// The most order credit a brain holds, in ticks of its budget (task 182): a burst of five
+/// seconds' orders, and at least one order. A new brain starts with it.
+const BURST_TICKS: i64 = 100;
+
+/// The order credit a difficulty holds at most: `BURST_TICKS` of its budget, at least one
+/// order (`minute` credit).
+fn credit_cap(difficulty: &AiDifficulty, minute: i64) -> i64 {
+    (difficulty.orders_per_minute.max(0) * BURST_TICKS).max(minute)
+}
+
+/// Ticks a brain waits after first seeing a new threat before it answers (task 182):
+/// `reaction_ticks` counts the time it takes to notice, up to one think interval, too.
+pub(crate) fn reaction_wait(difficulty: &AiDifficulty) -> u64 {
+    (difficulty.reaction_ticks.max(0) as u64)
+        .saturating_sub(difficulty.think_interval_ticks.max(1) as u64)
+}
+
+/// Credit of one order: a minute of ticks, from the rules' tick rate.
+fn minute_of(rules: &Rules) -> i64 {
+    (rules.constant("sim.ticks_per_second").unwrap_or(20).max(1) * 60).max(1)
+}
 
 /// The persistent form of a brain: the columns of `player_ai_state`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -130,9 +151,11 @@ impl Brain {
         let interval = difficulty.think_interval_ticks.max(1) as u64;
         let memory = Memory {
             rng: match_seed ^ STREAM ^ u64::from(player.0).wrapping_mul(0x9e37_79b9_7f4a_7c15),
-            // Players think on different ticks so their work does not pile up on one.
-            next_think: u64::from(player.0) % interval,
-            credit: difficulty.orders_per_minute.max(0) * 300,
+            // Players think on different ticks so their work does not pile up on one; the start
+            // of the match is a new event, answered after the reaction time (task 182).
+            next_think: u64::from(player.0) % interval + reaction_wait(&difficulty),
+            // No more than a few seconds' orders at the start either (task 182).
+            credit: difficulty.orders_per_minute.max(0) * BURST_TICKS,
             ..Memory::default()
         };
         Ok(Self {
@@ -327,10 +350,21 @@ impl Brain {
         }
         let d = &self.difficulty;
         self.memory.next_think = tick + d.think_interval_ticks.max(1) as u64;
+        // The order budget: `orders_per_minute` of credit per tick, a minute of ticks per order.
+        let minute = minute_of(world.rules());
+        let rate = d.orders_per_minute.max(0);
+        let last_thought = self.memory.credit_tick;
+        let elapsed = tick.saturating_sub(self.memory.credit_tick) as i64;
+        self.memory.credit = (self.memory.credit + rate * elapsed).min(credit_cap(d, minute));
+        self.memory.credit_tick = tick;
         // An ascended player has nothing material to run; it descends after a while and starts
         // again from its opening book (task 76). The match goes on after a victory.
         match world.player_status(self.player) {
             Some(rom_sim::PlayerStatus::Ascended) => {
+                // Descending is an order like any other.
+                if self.memory.credit < minute {
+                    return Vec::new();
+                }
                 let m = &self.memory;
                 self.memory = Memory {
                     rng: m.rng,
@@ -340,9 +374,12 @@ impl Brain {
                     stats: m.stats,
                     ..Memory::default()
                 };
-                return crate::ascension::descend(world, self.player)
+                let orders: Vec<Command> = crate::ascension::descend(world, self.player)
                     .into_iter()
                     .collect();
+                self.memory.credit -= orders.len() as i64 * minute;
+                self.memory.stats.orders += orders.len() as u64;
+                return orders;
             }
             Some(rom_sim::PlayerStatus::Playing | rom_sim::PlayerStatus::Won) => {}
             _ => return Vec::new(),
@@ -354,19 +391,6 @@ impl Brain {
         memory.stats.thinks += 1;
         let mut rng = SimRng::new(memory.rng);
 
-        // The order budget: `orders_per_minute` of credit per tick, a minute of ticks per order.
-        let minute = (world
-            .rules()
-            .constant("sim.ticks_per_second")
-            .unwrap_or(20)
-            .max(1)
-            * 60)
-            .max(1);
-        let rate = d.orders_per_minute.max(0);
-        let last_thought = memory.credit_tick;
-        let elapsed = tick.saturating_sub(memory.credit_tick) as i64;
-        memory.credit = (memory.credit + rate * elapsed).min(rate * minute / 4 + minute);
-        memory.credit_tick = tick;
         let allowed = memory.credit / minute;
 
         // Perception of others: memory of enemies, and whether a city is under attack.
@@ -400,7 +424,7 @@ impl Brain {
         // It takes the reaction time before the alarm changes anything.
         let alarmed = memory
             .alarm_tick
-            .is_some_and(|t| tick.saturating_sub(t) >= d.reaction_ticks.max(0) as u64);
+            .is_some_and(|t| tick.saturating_sub(t) >= reaction_wait(d));
         if alarmed {
             memory.opening_done = true;
         }
@@ -421,6 +445,8 @@ impl Brain {
         // Buildings lost since the last thought are put back (task 152).
         rebuild::notice(&view, memory);
         let mut plan = Plan::new(view, allowed, memory);
+        plan.decision_ticks = d.decision_ticks.max(0) as u64;
+        plan.last_thought = last_thought;
         if let Some(at) = boxed_at {
             unbox(&mut plan, memory, at);
         }
@@ -483,10 +509,15 @@ impl Brain {
         };
         // A raided city calls up its workers before anything else is ordered (task 152).
         militia::command(&mut plan, memory, d, &hurt);
-        // Under attack, or with an army on the march, the armies take their orders first:
-        // a wave sent off a few units a thought arrives piecemeal and is lost. Marching takes
-        // at most two thirds of the budget, so training and the workers go on.
+        // Under attack, with intruders to answer once the reaction time has passed, or with
+        // an army on the march, the armies take their orders first: a wave sent off a few
+        // units a thought arrives piecemeal and is lost, and a slow mind with a few orders a
+        // minute would answer intruders only after its building (task 182). Marching takes at
+        // most two thirds of the budget, so training and the workers go on.
         let marching = alarmed
+            || memory
+                .intruded_since
+                .is_some_and(|since| tick >= since + reaction_wait(d))
             || memory.armies.iter().any(|(role, a)| {
                 !matches!(
                     role,
@@ -501,7 +532,7 @@ impl Brain {
             plan.orders_left += all - share;
         }
         for wish in &wishes {
-            let outcome = plan.serve(wish, memory);
+            let outcome = plan.serve(wish, memory, &mut rng);
             if wish.opening {
                 opening::settle(&self.opening, memory, outcome, tick);
             }
@@ -532,9 +563,10 @@ impl Brain {
             }
         }
 
-        let orders = plan.out.len() as i64;
-        memory.credit -= orders * minute;
-        memory.stats.orders += orders as u64;
+        // Decisions not looked at in this thought start again when next they can be paid.
+        memory.decisions.retain(|_, (_, seen)| *seen == tick);
+        memory.credit -= plan.charged * minute;
+        memory.stats.orders += plan.out.len() as u64;
         memory.rng = rng.state();
         plan.out
     }

@@ -126,7 +126,7 @@ pub(crate) fn command(
         .raids
         .retain(|city, raid| threats.contains_key(city) && tick < raid.last + STAND_DOWN_TICKS);
 
-    let reaction = difficulty.reaction_ticks.max(0) as u64;
+    let reaction = crate::brain::reaction_wait(difficulty);
     let fighters = army::fighters(&plan.view);
     for city in &cities {
         let Some(raid) = memory.raids.get(&city.id.0).copied() else {

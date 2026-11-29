@@ -2463,8 +2463,10 @@ pub struct AiDifficulty {
     pub think_interval_ticks: i64,
     /// The `orders_per_minute` column.
     pub orders_per_minute: i64,
-    /// The `reaction_ticks` column.
+    /// The `reaction_ticks` column: from a new threat to the answer, noticing included.
     pub reaction_ticks: i64,
+    /// The `decision_ticks` column: from a purchase becoming affordable to the order, ±50 %.
+    pub decision_ticks: i64,
     /// The `mistake_pct` column.
     pub mistake_pct: i64,
     /// The `uses_formations` column.

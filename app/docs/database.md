@@ -3771,3 +3771,27 @@ after every other definition, so earlier ids stay.
   (`tasks/170b-landing-script.txt`: the barracks, come down from that planet's orbit, settling
   beside the colony's city after Land and a click on that planet). The scripts gained `orbit home`
   and the live point `touchdownN`.
+
+## Computer players at a human pace (task 182)
+
+- **`ai_difficulty.decision_ticks`** (new, `INTEGER NOT NULL DEFAULT 0`, `>= 0`): the ticks
+  between a construction, a research, an age advance or a new city becoming affordable and the
+  computer player's order for it. Each decision draws a seeded spread of ±50 % from the brain's
+  own random generator; 0 orders at once. Loaded as `AiDifficulty::decision_ticks`.
+- **`reaction_ticks`** now counts the whole time from a new threat to the answer, the up to one
+  think interval it takes to notice it included (the brain waits `reaction_ticks −
+  think_interval_ticks` after first seeing it).
+- **Seed values** (game time, 20 ticks a second):
+
+| Difficulty | think_interval_ticks | orders_per_minute | reaction_ticks | decision_ticks |
+| --- | --- | --- | --- | --- |
+| easiest | 40 (was 100) | 10 (was 20) | 200 (was 600) | 450 |
+| easy | 20 (was 60) | 20 (was 40) | 100 (was 300) | 230 |
+| moderate | 20 (was 40) | 40 (was 80) | 50 (was 60) | 120 |
+| tough | 10 (was 20) | 80 (was 160) | 25 (was 30) | 60 |
+| tougher | 5 (was 10) | 150 (was 300) | 10 | 30 |
+| toughest | 5 (was 10) | 300 | 5 (was 10) | 12 |
+
+- No other table changed; the computer player's saved memory (`player_ai_state.data`) is layout
+  version 7 (the purchases being decided on). The rules fingerprint changes with the column.
+- **Computer players**: `docs/computer-player.md`, "A human pace (task 182)".
