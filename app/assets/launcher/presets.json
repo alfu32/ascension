@@ -106,8 +106,8 @@
       }
     },
     {
-      "name": "Week - about 5 days",
-      "line": "Two people and two computers, gathering 2 %, research speed 5 %: about 5 days.",
+      "name": "Week - about 3 days",
+      "line": "Two people and two computers, gathering 2 %, research speed 5 %: about 3 days.",
       "icon": "research",
       "picture": "tiles/custom",
       "mode": "host",
@@ -118,8 +118,8 @@
       }
     },
     {
-      "name": "Two weeks - about 12 days",
-      "line": "Two people and two computers, gathering 1 %, research speed 5 %: about 12 days.",
+      "name": "Two weeks - about 6 days",
+      "line": "Two people and two computers, gathering 1 %, research speed 5 %: about 6 days.",
       "icon": "pic_house",
       "picture": "tiles/demo",
       "mode": "host",
@@ -130,8 +130,8 @@
       }
     },
     {
-      "name": "A month - about 4 weeks",
-      "line": "Two people and two computers, gathering 1 %, research speed 1 %: about 4 weeks.",
+      "name": "A month - about 6 days",
+      "line": "Two people and two computers, gathering 1 %, research speed 1 %: about 6 days.",
       "icon": "pic_wonder",
       "picture": "tiles/space",
       "mode": "host",

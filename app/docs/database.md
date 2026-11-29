@@ -2282,6 +2282,23 @@ research speed it added, and 100 % / 100 % again (the same as before the task to
 | 25 % / 25 % | 465 601 (ordinal 13) | 6.5 h | task 159 |
 | 10 % / 10 % | 1 101 841 (ordinal 13) | 15.3 h | task 159 |
 | 2 % / 5 % | 8 479 521 (ordinal 13) | 117.8 h, about 4.9 days | task 159 |
+| 100 % / 100 % | 146 849 | 2.0 h | task 183 |
+| 50 % / 50 % | 265 057 | 3.7 h | task 183 |
+| 25 % / 25 % | 564 513 | 7.8 h | task 183 |
+| 10 % / 10 % | 1 110 600 (trace every 600 ticks) | 15.4 h | task 183 |
+| 2 % / 5 % | 5 169 600 (trace every 7 200 ticks) | 71.8 h, about 3 days | task 183 |
+| 1 % / 5 % | about 10.2 million, scaled | about 141 h, about 6 days | task 183 |
+| 1 % / 1 % | about 10.7 million, scaled | about 149 h, about 6 days | task 183 |
+
+Task 183 measured again with the computer players of tasks 166 to 182 (the 2 % / 5 % match is
+now 39 % shorter than task 159's) and calibrated its slow-game presets on these rows. The 1 %
+rows are scaled, not run to the end: 1 % / 5 % ran to age 7 and 1 % / 1 % to age 8 (`--trace
+7200`), and each age came at a steady multiple of the 2 % / 5 % match's: 1.94 to 1.99 times at
+1 % / 5 % (ages 1 to 7; mean 1.97), 2.04 to 2.13 times at 1 % / 1 % (ages 1 to 8; mean 2.08).
+The 2 % / 5 % total times those means gives the rows. Halving the income doubles the way; a
+hundredth of the research speed adds only 5 % to 8 % over a twentieth, as gathering is still the
+brake. The late ages at 1 % / 1 % are the least sure: their six age advances alone take 24 h of
+research at that speed, against the 39 h the scaling gives them.
 
 Resources are the brake: ten times the research speed saves this computer only 8 % of the way
 (prices are unchanged), and a fifth of it costs 39 %. At 2 % the first ages are the slow ones (the classical age at 7.7 h, the eighth at

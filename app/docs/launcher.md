@@ -39,12 +39,14 @@ line repeats it:
 | Long evening - about 3.5 h | 50 % | 50 % |
 | All day - about 6.5 h | 25 % | 25 % |
 | Weekend - about 15 h | 10 % | 10 % |
-| Week - about 5 days | 2 % | 5 % |
-| Two weeks - about 12 days | 1 % | 5 % |
-| A month - about 4 weeks | 1 % | 1 % |
+| Week - about 3 days | 2 % | 5 % |
+| Two weeks - about 6 days | 1 % | 5 % |
+| A month - about 6 days | 1 % | 1 % |
 
-The length is the game time a computer player takes to reach the last age at that pace
-(task 159's calibration; the 1 % rows measured in task 183). Play keeps the person's own race
+The length is the game time one `balanced:moderate` computer alone takes to reach the last age
+at that pace (`docs/database.md`, the calibration table; measured again in task 183). The
+owner's names came before the measurement: at 1 % research the brake is still gathering, so
+Two weeks and A month both take about six days, and Week about three. Play keeps the person's own race
 and name. A preset sets only the forms' match fields; the Play form's **Save as preset** adds
 the person's own tile (kept in `launcher.json` under `play_presets`; × removes it). The file
 format, for export, import and the bundled set alike:
