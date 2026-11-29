@@ -49,7 +49,8 @@ different ticks. One thought:
 2. **Wishes.** Every manager puts forward scored purchases: train a unit,
    research a technology, construct a building.
 3. **Serving.** Wishes are served from the highest score down while money and
-   the order budget last. A wish worth saving for (the opening's blocking
+   the order budget last. A construction or research it can pay is ordered only after the
+   difficulty's decision time (task 182); meanwhile its price is kept. A wish worth saving for (the opening's blocking
    step, the way to the next age, the first site of a resource) keeps its
    price aside so cheaper wishes cannot starve it; one such reservation at a
    time. What could not be paid becomes *demand* per resource.
@@ -122,7 +123,8 @@ Scores (higher first):
   ground are trained. Traders are trained up to the route limit once two own
   cities stand a route apart.
 - **Difficulty** — think interval; an order budget (`orders_per_minute`,
-  with a quarter of a minute in reserve); reaction delay; `mistake_pct` (the
+  at most five seconds of it in reserve, at least one order; one per click, see "A human pace
+  (task 182)"); reaction time; decision time (`decision_ticks`); `mistake_pct` (the
   runner-up technology, unit or wish is taken, and the main army may set off
   for a city before it can take it); `retreats`; `uses_formations`;
   `sees_all`.
@@ -1972,3 +1974,116 @@ sea lift's search (where the searching transport sails, the soldier it takes alo
 decided a duel. `rom fight-matrix`: `strengths=305 unanswered=0`. `rom playthrough --seed 1` (the
 simulation's own bot): `hash=18de088ac92ec4b0`, ascension `ascended_tick=64731
 hash=d75f72f81ad7b944`, as on main.
+
+## A human pace (task 182)
+
+The owner (2026-11-29): even on easiest the computer built, researched and expanded "maybe even
+instantaneously"; easiest should be slightly below a beginner, toughest on par with the fastest
+human reactions.
+
+**What was measured.** `rom-ai/tests/human_pace.rs` logs every order a brain submits with its
+tick and counts *clicks*: an order, with the same order given in one thought to several units
+that move and neither gather nor build counted once (a box-select), and the further stretches of a
+line one builder lays counted with its first. For every construction and research it measures the
+delay since the player could last pay for it without a break (price met and unlocked, sampled
+every five ticks and before every thought). The table below is one computer player (`balanced`)
+alone on seed 7 of the generated one-world map for 40 game minutes, run twice to the same hash
+(`PACE_MINUTES=40 cargo test -p rom-ai --release --test human_pace -- --ignored --nocapture`).
+The medians count things that were affordable long before the brain wanted them; the minimum is
+the decision.
+
+| Difficulty | Clicks/min | Most clicks in 1 s | in 10 s | First click | Clicks in first 10 s | Build delay min / median | Research delay min / median |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| easiest, before | 8.9 | 5 | 6 | 0.1 s | 5 | 0.1 s / 3.5 s | 0.0 s / 2.8 s |
+| easiest, after | 6.0 | 1 | 2 | 8.1 s | 1 | 15.1 s / 161.8 s | 16.0 s / 29.8 s |
+| easy, before | 14.5 | 5 | 14 | 0.1 s | 12 | 0.1 s / 2.0 s | 0.1 s / 1.8 s |
+| easy, after | 12.0 | 1 | 4 | 4.0 s | 2 | 7.0 s / 113.3 s | 6.0 s / 15.6 s |
+| moderate, before | 19.3 | 5 | 15 | 0.1 s | 12 | 0.0 s / 1.6 s | 0.1 s / 1.1 s |
+| moderate, after | 18.6 | 3 | 10 | 1.6 s | 3 | 4.0 s / 20.3 s | 4.3 s / 7.0 s |
+| tough, before | 24.1 | 4 | 21 | 0.1 s | 12 | 0.1 s / 0.8 s | 0.0 s / 0.3 s |
+| tough, after | 21.8 | 5 | 19 | 0.8 s | 4 | 1.8 s / 4.5 s | 1.8 s / 3.8 s |
+| tougher, before | 38.6 | 7 | 39 | 0.1 s | 13 | 0.0 s / 0.3 s | 0.0 s / 0.3 s |
+| tougher, after | 36.1 | 6 | 36 | 0.3 s | 7 | 1.0 s / 8.3 s | 1.0 s / 1.5 s |
+| toughest, before | 33.8 | 7 | 51 | 0.1 s | 13 | 0.0 s / 0.3 s | 0.0 s / 0.3 s |
+| toughest, after | 46.2 | 9 | 56 | 0.1 s | 9 | 0.5 s / 1.1 s | 0.5 s / 0.8 s |
+
+**What was found.**
+
+- **No manager went around the budget**: every order goes through `Plan::order`. The one exception
+  was the descent of an ascended player, now charged too.
+- **The opening credit and the reserve were bursts.** A new brain started with 15 seconds of its
+  budget and could hold 15 seconds and one order: easiest gave five orders on its first thought
+  (tick 2) and every level five to thirteen in the first ten seconds.
+- **Purchases came at the instant they could be paid.** At every level, easiest included, the
+  shortest delay between being able to pay for a building or a technology and ordering it was
+  0–0.1 s; the median was one thought.
+- **A large share of every budget went on armies,** one order per unit: an attack-move of 21
+  units cost 21 orders in one thought (the busiest seconds of moderate and up), so a level with a
+  small budget could not move an army and one with a large budget looked like 25 actions a second.
+- The budget itself rarely bound on average (a lone player had little to do): easiest used 9 of
+  its 20 orders a minute, moderate 19 clicks of 80.
+
+**What changed.**
+
+- **Every order costs a click** (`Plan::order`, `Plan::charged`): one per worker, per queued unit,
+  per construction, per research; units that move and neither gather nor build given the same
+  order in one thought are one click (a box-select); a fortification line costs one click per
+  builder (`Plan::order_along` for its further stretches). The credit spent is the clicks, not the
+  orders.
+- **Bursts of at most five seconds**: the credit holds at most `orders_per_minute × 100` ticks
+  (and at least one order), and a new brain starts with that (`BURST_TICKS`).
+- **The start is an event**: a brain first thinks after its reaction time.
+- **Decision time** (`ai_difficulty.decision_ticks`): a construction, research, age advance, new
+  city, fortification line or minefield the brain can pay is ordered only `decision_ticks` (a
+  seeded spread of ±50 %, drawn from the brain's own generator) after the first thought that
+  found it affordable, while every thought since did (`Plan::decided`, `Memory::decisions`, saved,
+  layout version 7). Until then its price is kept from cheaper wishes, as a person keeps the money
+  for what he is about to buy; an opening step waits for its decision (`Outcome::Deciding`). The
+  decision goes on while the budget is spent.
+- **Reaction time includes noticing**: `reaction_ticks` is from a new threat to the answer; the
+  brain waits `reaction_ticks − think_interval_ticks` after first seeing it (`reaction_wait`), for
+  the alarm, the armies' answer to intruders and the militia. Once that wait is over the armies
+  take their orders first (as under attack), so a slow mind does not answer intruders only after
+  its building.
+- The economy's pace (worker moves between resources) is at least the decision time.
+- A new ship still on the ground is not sent on a journey (the simulation refused it; with the
+  fleet cheaper to move it was counted among a fleet setting off).
+- **Values** (`db/seed.sql`, game time):
+
+| Difficulty | Think every | Orders a minute | Reaction | Decision (±50 %) |
+| --- | --- | --- | --- | --- |
+| easiest | 2 s (was 5) | 10 (was 20) | 10 s (was 30) | 22.5 s: 11–34 s |
+| easy | 1 s (was 3) | 20 (was 40) | 5 s (was 15) | 11.5 s: 6–17 s |
+| moderate | 1 s (was 2) | 40 (was 80) | 2.5 s (was 3) | 6 s: 3–9 s |
+| tough | 0.5 s (was 1) | 80 (was 160) | 1.25 s (was 1.5) | 3 s: 1.5–4.5 s |
+| tougher | 0.25 s (was 0.5) | 150 (was 300) | 0.5 s | 1.5 s: 0.75–2.25 s |
+| toughest | 0.25 s (was 0.5) | 300 | 5 ticks (was 10) | 0.6 s: 0.3–0.9 s |
+
+  The answer to intruders now comes 8–10 s after they appear at easiest (it waited 30 s since
+  task 67, more than a beginner) and within 5 ticks at toughest. The grace and wave settings are
+  unchanged: the duel and `rom first-attack` below show they still hold.
+
+**Tests** (`rom-ai/tests/human_pace.rs`, each scenario run twice to the same hash):
+`easiest_keeps_within_its_budget` (easiest against moderate for ten game minutes: the replayed
+credit never goes below zero, at most ten clicks a minute, never two within three seconds, the
+first after the reaction time), `nothing_is_bought_before_it_is_decided` (easiest, moderate,
+toughest: no construction or research ordered sooner than half its decision time after it could
+be paid), `toughest_answers_within_five_ticks` (intruders appearing at every offset in its thinking
+are answered within five ticks; easiest answers in 8–10 s). On the old code the first and the last
+fail (an opening burst; toughest answered after 10 ticks).
+
+**Strength order.** `rom duel --profiles balanced:moderate,balanced:easiest --seeds 1..20 --jobs 2`:
+before 20–0, mean tick 46 393; after 19–0 with one draw (seed 9), mean tick 48 775 (decided
+matches: every seed but 9 won by moderate). Seed 9, traced: moderate's first attack failed
+(tick 24 000), its militia were lost answering raids, and from tick 48 000 it was left with food
+and timber below a citizen's price, its age research (`tech.science.2`) keeping the food it had
+and its remaining hands scholars that gather only knowledge; it gave no order for the rest of the
+match while easiest reached age 5. That stall is the economy's (a reservation with nobody left to
+gather what it waits for), not the pace; the pace only changed the course of the war.
+`rom first-attack --seeds 1..8 --difficulties easiest,easy,moderate` (first wave earliest / mean,
+first building hit earliest / mean): easiest 48:01 / 53:18 and 48:30 / 52:47 before, 48:19 / 52:07
+and 48:32 / 51:35 after; easy 45:01 / 45:01 and 45:00 / 45:24 before, 45:01 / 45:01 and 45:10 /
+45:23 after; moderate 16:35 / 22:44 and 23:13 / 25:20 before, 20:00 / 22:21 and 16:43 / 26:43
+after. The graces still decide when the low levels come, so they stay.
+`rom playthrough --seed 1` (the simulation's own bot, no computer player): `hash=18de088ac92ec4b0`,
+ascension `ascended_tick=64731 hash=d75f72f81ad7b944`, unchanged.

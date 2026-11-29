@@ -83,14 +83,15 @@ fn scout_again(gather_rate: u32) -> (u64, u64, Vec<u8>) {
 
 /// At the default pace a lost scout is replaced by the next fresh unit at once; at a 25 %
 /// gathering rate, where it costs four times the minutes of income, it waits three times
-/// `SCOUT_WAIT_TICKS` (3600) first.
+/// `SCOUT_WAIT_TICKS` (3600) first, then takes the next unit trained (at a human pace, task 182,
+/// within a minute).
 #[test]
 fn a_lost_scout_waits_at_a_slow_economy() {
     let (at_default, _, _) = scout_again(100);
     assert!(at_default <= 200, "replaced at once: {at_default}");
     let slow = scout_again(25);
     assert!(
-        (3 * 3600..3 * 3600 + 400).contains(&slow.0),
+        (3 * 3600..3 * 3600 + 1200).contains(&slow.0),
         "waits for its income: {}",
         slow.0
     );

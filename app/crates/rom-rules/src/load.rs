@@ -1346,6 +1346,7 @@ fn load_ai_difficulty(conn: &Connection) -> Result<Vec<AiDifficulty>, RulesError
             think_interval_ticks: row.get("think_interval_ticks")?,
             orders_per_minute: row.get("orders_per_minute")?,
             reaction_ticks: row.get("reaction_ticks")?,
+            decision_ticks: row.get("decision_ticks")?,
             mistake_pct: row.get("mistake_pct")?,
             uses_formations: boolean(row, "uses_formations", "ai_difficulty", &identity)?,
             uses_abilities: boolean(row, "uses_abilities", "ai_difficulty", &identity)?,

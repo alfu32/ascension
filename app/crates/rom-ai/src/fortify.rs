@@ -14,7 +14,7 @@ use crate::{
     view::{City, View},
 };
 use rom_rules::{DefId, ProductionMode};
-use rom_sim::{EntityId, LineSite, Pos, integer_sqrt};
+use rom_sim::{EntityId, LineSite, Pos, SimRng, integer_sqrt};
 
 /// Score of a town's line: below every building the construction manager wants, above
 /// nothing at all; the profile's defence share adds to it.
@@ -268,7 +268,13 @@ fn mine_sites(
 }
 
 /// Lays the first wanting town's line (`Work::Line`, of `def` segments) or minefield.
-fn lay(plan: &mut Plan<'_>, memory: &mut Memory, def: DefId, work: Work) -> Outcome {
+fn lay(
+    plan: &mut Plan<'_>,
+    memory: &mut Memory,
+    def: DefId,
+    work: Work,
+    rng: &mut SimRng,
+) -> Outcome {
     let Some((city, way)) = town(&plan.view, memory, work) else {
         return Outcome::Impossible;
     };
@@ -295,8 +301,8 @@ fn lay(plan: &mut Plan<'_>, memory: &mut Memory, def: DefId, work: Work) -> Outc
         plan.lack(&price, false);
         return Outcome::Unaffordable;
     }
-    if plan.orders_left < sites.len() as i64 {
-        return Outcome::Impossible;
+    if !plan.decided(def, &price, memory, rng) {
+        return Outcome::Deciding;
     }
     let first = sites[0].pos;
     let mut builders: Vec<(bool, u64, EntityId)> = plan
@@ -313,30 +319,29 @@ fn lay(plan: &mut Plan<'_>, memory: &mut Memory, def: DefId, work: Work) -> Outc
         .collect();
     builders.sort();
     builders.truncate(LINE_BUILDERS);
-    if builders.is_empty() {
+    // One click a builder: its stretch is dragged out at once (task 182).
+    let chunk = sites.len().div_ceil(builders.len().max(1));
+    if builders.is_empty() || plan.orders_left < sites.len().div_ceil(chunk) as i64 {
         return Outcome::Impossible;
     }
     // The builders take the line in order, one stretch each.
-    for (n, chunk) in sites
-        .chunks(sites.len().div_ceil(builders.len()))
-        .enumerate()
-    {
+    for (n, chunk) in sites.chunks(chunk).enumerate() {
         let builder = builders[n].2;
         for (k, site) in chunk.iter().enumerate() {
-            if !plan.order(
-                builder,
-                "construct",
-                Some(site.subject),
-                None,
-                Some(site.pos),
-            ) {
-                return Outcome::Impossible;
+            let (subject, pos) = (Some(site.subject), Some(site.pos));
+            if k == 0 {
+                if !plan.order(builder, "construct", subject, None, pos) {
+                    return Outcome::Impossible;
+                }
+            } else {
+                plan.order_along(builder, "construct", subject, None, pos);
             }
             let command = plan.out.last_mut().expect("order written");
             command.queue = k > 0;
             command.facing = Some(site.facing);
         }
     }
+    memory.decisions.remove(&def.0);
     plan.pay(&price);
     plan.view.note_planned(def);
     plan.started += 1;
@@ -344,11 +349,21 @@ fn lay(plan: &mut Plan<'_>, memory: &mut Memory, def: DefId, work: Work) -> Outc
 }
 
 /// Serves `Act::Line`.
-pub(crate) fn lay_line(plan: &mut Plan<'_>, memory: &mut Memory, segment: DefId) -> Outcome {
-    lay(plan, memory, segment, Work::Line)
+pub(crate) fn lay_line(
+    plan: &mut Plan<'_>,
+    memory: &mut Memory,
+    segment: DefId,
+    rng: &mut SimRng,
+) -> Outcome {
+    lay(plan, memory, segment, Work::Line, rng)
 }
 
 /// Serves `Act::Minefield`.
-pub(crate) fn lay_mines(plan: &mut Plan<'_>, memory: &mut Memory, mine: DefId) -> Outcome {
-    lay(plan, memory, mine, Work::Mines)
+pub(crate) fn lay_mines(
+    plan: &mut Plan<'_>,
+    memory: &mut Memory,
+    mine: DefId,
+    rng: &mut SimRng,
+) -> Outcome {
+    lay(plan, memory, mine, Work::Mines, rng)
 }
