@@ -10,7 +10,7 @@ use rom_mapgen::{
 use rom_rules::{DefId, ResourceKind, Rules};
 use rom_sim::{BodyId, CityArea, EconomyPace, MatchOptions, Player, PlayerId, Pos, World};
 
-const USAGE: &str = "usage: rom ai-match --db <rules.db> --seed <n> --players <profile[:difficulty],...> --ticks <n> [--universe] [--trace <ticks>] [--city-area <on|off>] [--gather-rate <100|50|25|10|5|2>] [--research-speed <1000|500|200|100|50|25|20|10|5>] [--style <map style key>] [--start-age <age key>]";
+const USAGE: &str = "usage: rom ai-match --db <rules.db> --seed <n> --players <profile[:difficulty],...> --ticks <n> [--universe] [--trace <ticks>] [--city-area <on|off>] [--gather-rate <100|50|25|10|5|2|1>] [--research-speed <1000|500|200|100|50|25|20|10|5|1>] [--style <map style key>] [--start-age <age key>]";
 /// Builders each player starts with, as in the application.
 const BUILDERS: usize = 5;
 /// Amount of every base resource each player starts with, as in the application.
@@ -1051,19 +1051,24 @@ pub fn parse_city_area(text: &str) -> Result<CityArea, String> {
     CityArea::parse(text).ok_or_else(|| format!("--city-area expects on or off, got {text:?}"))
 }
 
-/// Reads `--gather-rate <pct>` (task 159): one of 100, 50, 25, 10, 5 or 2.
+/// Reads `--gather-rate <pct>` (tasks 159, 183): one of [`EconomyPace::GATHER_RATES`], 100 to 1.
 pub fn parse_gather_rate(text: &str) -> Result<u32, String> {
     EconomyPace::parse_gather_rate(text).ok_or_else(|| {
-        format!("--gather-rate expects one of 100, 50, 25, 10, 5 or 2 (percent), got {text:?}")
+        format!(
+            "--gather-rate expects one of {} (percent), got {text:?}",
+            EconomyPace::gather_rate_choices()
+        )
     })
 }
 
-/// Reads `--research-speed <pct>` (tasks 159, 166): one of 1000, 500, 200, 100, 50, 25, 20, 10 or 5, and gives the research time
-/// it stands for (25 → 400).
+/// Reads `--research-speed <pct>` (tasks 159, 166, 183): one of
+/// [`EconomyPace::RESEARCH_SPEEDS`], 1000 to 1, and gives the research time it stands for
+/// (25 → 400, 1 → 10 000).
 pub fn parse_research_speed(text: &str) -> Result<u32, String> {
     EconomyPace::parse_research_speed(text).ok_or_else(|| {
         format!(
-            "--research-speed expects one of 1000, 500, 200, 100, 50, 25, 20, 10 or 5 (percent), got {text:?}"
+            "--research-speed expects one of {} (percent), got {text:?}",
+            EconomyPace::research_speed_choices()
         )
     })
 }
@@ -1316,6 +1321,19 @@ mod tests {
             assert_eq!(p.space.left_home, None);
             assert_eq!(p.space.clusters.len(), 1);
         }
+    }
+
+    /// Task 183: every command that takes the pace (`ai-match`, `duel`, `replay`, `serve`)
+    /// accepts 1 % gathering and 1 % research speed.
+    #[test]
+    fn the_slowest_pace_parses() {
+        assert_eq!(parse_gather_rate("1"), Ok(1));
+        assert_eq!(parse_research_speed("1"), Ok(10_000));
+        assert_eq!(parse_research_speed("5"), Ok(2000));
+        let refused = parse_gather_rate("3").unwrap_err();
+        assert!(refused.contains("100, 50, 25, 10, 5, 2 or 1"), "{refused}");
+        let refused = parse_research_speed("2").unwrap_err();
+        assert!(refused.contains("10, 5 or 1"), "{refused}");
     }
 
     #[test]

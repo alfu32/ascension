@@ -2217,11 +2217,13 @@ Pictures: `img/158-setup-city-area.png` (the Play form), `img/158-farm-outside-c
 
 **The economy's pace as setup options (task 159, owner 2026-11-25).**
 `rom_sim::MatchOptions::pace` (`EconomyPace { gather_rate, research_time }`, percent; set with
-`World::set_pace` before the first tick). **Gathering rate** 100 (default), 50, 25, 10, 5 or 2.
+`World::set_pace` before the first tick). **Gathering rate** 100 (default), 50, 25, 10, 5, 2 or 1
+(task 183 added 1, owner 2026-11-29).
 **Research speed** (task 166, owner 2026-11-26; task 159 called it research time) in percent of
-the normal speed, lower being slower: 1000, 500, 200, 100 (default), 50, 25, 20, 10 or 5, listed
-in that order on the Play, Host and Server forms. Inside, the simulation and saves keep the
-research *time*, `10 000 / speed` exactly: 10, 20, 50, 100, 200, 400, 500, 1000 or 2000
+the normal speed, lower being slower: 1000, 500, 200, 100 (default), 50, 25, 20, 10, 5 or 1
+(task 183), listed in that order on the Play, Host and Server forms. Inside, the simulation and
+saves keep the research *time*, `10 000 / speed` exactly: 10, 20, 50, 100, 200, 400, 500, 1000,
+2000 or 10 000
 (`EconomyPace::RESEARCH_SPEEDS` and `RESEARCH_TIMES`, `research_speed()`,
 `parse_research_speed`). Values outside the lists are refused (`SimError::InvalidOptions`, and
 at every parser). `--gather-rate <pct>` and `--research-speed <pct>` on the game, `rom duel`,
@@ -2244,12 +2246,16 @@ and `research_speed`.
   market trades, ascension descent resources, costs, unit speed, combat, build and training
   times, deposits.
 - *Remainders.* What falls below one unit stays, in hundredths, in `gather_remainders` per
-  player and resource (removed at zero; hashed and saved), so 2 % of a trickle still adds up.
+  player and resource (removed at zero; hashed and saved), so 2 % of a trickle still adds up,
+  and at 1 % (task 183) a worker's 10 a period pays one unit every tenth period: over any run
+  exactly a hundredth, give or take the remainder below one unit.
   At 100 % nothing is scaled and no remainder is kept.
 - *Research time* (100 / research speed) multiplies `production_duration` of every research
   after its `research_time` modifiers, age advances included, and the ascension's duration.
   Prices are unchanged, so at 200, 500 and 1000 % speed resources become the brake. Off the
-  default a research takes at least one tick (`EconomyPace::research_ticks`).
+  default a research takes at least one tick (`EconomyPace::research_ticks`). At 1 % speed
+  (task 183) a research takes exactly a hundred times its time; the product is taken in 128 bits
+  and capped, so no research time overflows.
 - *Shown rates.* `World::income` gives `effective` and `trade` at the gathering rate (the HUD's
   +N, the computer players' view), as do `trade_routes`, `trade_offer` and `body_yield`; the
   HUD scales the commerce cap it shows beside the rate alike. `BodyYield::per_period` is in
@@ -2276,6 +2282,23 @@ research speed it added, and 100 % / 100 % again (the same as before the task to
 | 25 % / 25 % | 465 601 (ordinal 13) | 6.5 h | task 159 |
 | 10 % / 10 % | 1 101 841 (ordinal 13) | 15.3 h | task 159 |
 | 2 % / 5 % | 8 479 521 (ordinal 13) | 117.8 h, about 4.9 days | task 159 |
+| 100 % / 100 % | 146 849 | 2.0 h | task 183 |
+| 50 % / 50 % | 265 057 | 3.7 h | task 183 |
+| 25 % / 25 % | 564 513 | 7.8 h | task 183 |
+| 10 % / 10 % | 1 110 600 (trace every 600 ticks) | 15.4 h | task 183 |
+| 2 % / 5 % | 5 169 600 (trace every 7 200 ticks) | 71.8 h, about 3 days | task 183 |
+| 1 % / 5 % | about 10.2 million, scaled | about 141 h, about 6 days | task 183 |
+| 1 % / 1 % | about 10.7 million, scaled | about 149 h, about 6 days | task 183 |
+
+Task 183 measured again with the computer players of tasks 166 to 182 (the 2 % / 5 % match is
+now 39 % shorter than task 159's) and calibrated its slow-game presets on these rows. The 1 %
+rows are scaled, not run to the end: 1 % / 5 % ran to age 7 and 1 % / 1 % to age 8 (`--trace
+7200`), and each age came at a steady multiple of the 2 % / 5 % match's: 1.94 to 1.99 times at
+1 % / 5 % (ages 1 to 7; mean 1.97), 2.04 to 2.13 times at 1 % / 1 % (ages 1 to 8; mean 2.08).
+The 2 % / 5 % total times those means gives the rows. Halving the income doubles the way; a
+hundredth of the research speed adds only 5 % to 8 % over a twentieth, as gathering is still the
+brake. The late ages at 1 % / 1 % are the least sure: their six age advances alone take 24 h of
+research at that speed, against the 39 h the scaling gives them.
 
 Resources are the brake: ten times the research speed saves this computer only 8 % of the way
 (prices are unchanged), and a fifth of it costs 39 %. At 2 % the first ages are the slow ones (the classical age at 7.7 h, the eighth at
@@ -2335,7 +2358,11 @@ back. No SQL runs in `rom-sim`.
   drop"). Formats 13 to 25 load with nobody in the air.
 - **Economy pace of task 159 (format 24).** `match.gather_rate`, `match.research_time` and
   `gather_remainder(player_id, resource_id, remainder)` (hundredths, 1 to 99). Files written
-  before format 24 have none of them and are refused (owner: no conversion).
+  before format 24 have none of them and are refused (owner: no conversion). The columns'
+  `CHECK` lists follow `EconomyPace::GATHER_RATES` and `RESEARCH_TIMES`: task 183 widened them
+  to the research times of task 166 (10, 20, 50, 500), which until then could not be saved, and
+  to 1 % gathering and a research time of 10 000 %. The format is unchanged: older files hold
+  values of the narrower lists.
 - **City area option of task 158 (format 22).** `match.city_area` (`on` or `off`). Formats 13
   to 21 load with `on`, the rule they were played under.
 - **City names of task 144 (format 20).** `city.name` (see "City names"). Formats 13 to 19

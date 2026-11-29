@@ -58,8 +58,8 @@ controls! {
     ("style", 0, "", "The map's size, how much of the galaxy the match takes: Planet, Solar, Cluster, Sector, Quadrant or Galaxy (the zoom's cluster, quadrant and galaxy views are something else). None chosen: Cluster.", false),
     ("start-placement", 0, "", "Where players start in a universe: separate home worlds (default), or players of different races together on as few home planets as fairness allows. Ignored on flat maps and single planets.", false),
     ("city-area", 0, "on", "City area limits building: on, farms, mines and the other buildings of a city stand inside a city's area (its ring); off, anywhere inside your borders. The area still grows with the city's buildings and is what a city's shield covers.", false),
-    ("gather-rate", 0, "100", "Gathering rate, percent: 100, 50, 25, 10, 5 or 2. Every income drawn from the world (gatherers, farms and other yields, claimed resource bodies, trade deliveries) arrives at this share; units, combat, build and training times and costs are unchanged.", false),
-    ("research-speed", 0, "100", "Research speed, percent of the normal speed: 1000, 500, 200, 100, 50, 25, 20, 10 or 5; lower is slower. Every research, age advances included, takes 100 / speed of its time (25 %: four times as long); prices are unchanged.", false),
+    ("gather-rate", 0, "100", "Gathering rate, percent: 100, 50, 25, 10, 5, 2 or 1. Every income drawn from the world (gatherers, farms and other yields, claimed resource bodies, trade deliveries) arrives at this share; units, combat, build and training times and costs are unchanged.", false),
+    ("research-speed", 0, "100", "Research speed, percent of the normal speed: 1000, 500, 200, 100, 50, 25, 20, 10, 5 or 1; lower is slower. Every research, age advances included, takes 100 / speed of its time (25 %: four times as long); prices are unchanged.", false),
     ("seed", 0, "1", "Map seed (unsigned integer). Random chooses a fresh seed.", false),
     ("players", 0, "4", "Number of players, at least 1; factions override this count.", false),
     ("factions", 0, "", "One faction per player, in selection order; blank uses the default mix.", false),
@@ -322,8 +322,13 @@ pub(super) const PRESETS: [(&str, &str, &str); 6] = [
     ),
 ];
 
+/// The difficulty of the computers the Play workflows start with (owner, task 183); the command
+/// line's own default stays [`crate::computer::DEFAULT_SPEC`].
+pub(super) const WORKFLOW_DIFFICULTY: &str = "easiest";
+
 /// Fills a workflow from parser defaults, the rules' one-planet style (`planet`: one planet
-/// every player shares) and their first composed model.
+/// every player shares) and their first composed model. The Play workflows set every computer
+/// slot to [`WORKFLOW_DIFFICULTY`].
 pub(super) fn preset(index: usize, first_model: Option<&str>, planet: &str) -> Form {
     let mut form = Form::default();
     let pairs: &[(&str, &str)] = match index {
@@ -336,6 +341,12 @@ pub(super) fn preset(index: usize, first_model: Option<&str>, planet: &str) -> F
     };
     for &(key, value) in pairs {
         form.set(key, value);
+    }
+    if index < 2 {
+        let profile = crate::computer::DEFAULT_SPEC.0;
+        for slot in 0..form.computer_slots() {
+            form.set_computer(slot, profile, WORKFLOW_DIFFICULTY);
+        }
     }
     form
 }
@@ -549,11 +560,17 @@ mod tests {
         for (index, (name, _, _)) in PRESETS.iter().enumerate() {
             let form = preset(index, models.first_model(), "map.one_world");
             let mut expected = args::Options::default();
+            // Task 183: the Play workflows' computers play at easiest.
+            let easiest = || vec![crate::computer::Spec::parse("balanced:easiest").unwrap(); 3];
             match index {
-                0 => expected.universe = true,
+                0 => {
+                    expected.universe = true;
+                    expected.ai = easiest();
+                }
                 1 => {
                     expected.universe = true;
                     expected.style = Some("map.one_world".into());
+                    expected.ai = easiest();
                 }
                 2 => {
                     expected.universe = true;

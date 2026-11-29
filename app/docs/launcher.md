@@ -18,27 +18,53 @@ of the game, an icon, a name and one line each. Click a tile to choose it, doubl
 it at once. **Host a game**, **Join a game**, **Run a server**, **Advanced …** and **Quit** sit
 on one plain row beneath. **Import …** and **Export …** read and write a presets file.
 
-**Presets.** The bundled tiles are `assets/launcher/presets.json`: Quick match (Planet, one easy
-opponent), Classic (Cluster, three moderate), Galactic war (Quadrant, seven tougher), Start in
-space (Cluster, the Spacefaring Age, with that age's rich-start script), Sandbox (the last age,
-everything researched, plenty of all, no opponents), Peaceful build (no opponents), Big battle
-(the 200-against-200 script, one opponent) and Watch the computers (four computers on one
-planet, you watch). Play keeps the person's own race and name. A preset sets only the Play
-form's match fields; the Play form's **Save as preset** adds the person's own tile (kept in
-`launcher.json` under `play_presets`; × removes it). The file format, for export, import and
-the bundled set alike:
+**Presets.** The bundled tiles are `assets/launcher/presets.json`: Quick match (Planet, one
+opponent), Classic (Cluster, three), Galactic war (Quadrant, seven), Start in space (Cluster,
+the Spacefaring Age, with that age's rich-start script), Sandbox (the last age, everything
+researched, plenty of all, no opponents), Peaceful build (no opponents), Big battle (the
+200-against-200 script, one opponent) and Watch the computers (four computers on one planet,
+you watch). Every bundled preset's computers play at **easiest** (owner, task 183), and so do
+the forms' unless the person chooses another difficulty, and those of the advanced launcher's
+Play and Play on one planet workflows; a person's own saved presets keep theirs. The command
+line's default stays `balanced:moderate`.
+
+**Slow games (task 183, owner 2026-11-29).** Five more tiles host a match (`"mode": "host"`:
+Play on the home screen starts **Host a game**, Change … opens that form): two people (you and
+one remote player) and two balanced computers at easiest on a Cluster, the first age, game
+speed 100; a dropped person pauses the match for 300 s, then a computer holds the seat; autosave
+every 5 minutes. Each is named with its estimated length, as the server's presets are, and its
+line repeats it:
+
+| Tile | Gathering | Research speed |
+| --- | --- | --- |
+| Long evening - about 3.5 h | 50 % | 50 % |
+| All day - about 8 h | 25 % | 25 % |
+| Weekend - about 15 h | 10 % | 10 % |
+| Three days - about 3 days | 2 % | 5 % |
+| Week - about 6 days | 1 % | 1 % |
+
+The length is the game time one `balanced:moderate` computer alone takes to reach the last age
+at that pace (`docs/database.md`, the calibration table; measured in task 183, which named the
+tiles from it). 1 % gathering at 5 % research speed takes about as long as at 1 %, gathering
+being the brake, so it has no tile of its own. Play keeps the person's own race
+and name. A preset sets only the forms' match fields; the Play form's **Save as preset** adds
+the person's own tile (kept in `launcher.json` under `play_presets`; × removes it). The file
+format, for export, import and the bundled set alike:
 
 ```json
 { "format": "rise-of-man presets 1",
   "presets": [
     { "name": "Classic", "line": "A cluster of stars, three opponents.",
       "icon": "tab_political", "picture": "tiles/classic",
-      "fields": { "style": "map.many_worlds", "opponents": "3", "difficulty": "moderate" } } ] }
+      "fields": { "style": "map.many_worlds", "opponents": "3", "difficulty": "easiest" } } ] }
 ```
 
 `fields` may hold `style`, `opponents`, `difficulty`, `placement`, `city_area` (`on` or `off`,
-task 158), `gather_rate` and `research_speed` (percent, tasks 159 and 166), `seed`, `speed`, `age` (an
-ordinal), `script` (a bundled script's name, or a file) and `watch`; anything else is refused.
+task 158), `gather_rate` and `research_speed` (percent, tasks 159, 166 and 183), `seed`, `speed`,
+`age` (an ordinal), `script` (a bundled script's name, or a file) and `watch`, and for a hosted
+or served match `remote`, `humans`, `computers`, `drop`, `wait` (seconds) and `autosave`
+(minutes); anything else is refused. `mode` is optional: `play` (the default), `host` or
+`serve`, the form the tile starts.
 `icon` names a HUD icon (`assets/hud/icons/`), `picture` a launcher capture (`tiles/<name>`,
 `maps/<style key>`); an imported preset without one shows a generic picture. Import skips a
 preset whose name is already a tile.
@@ -58,13 +84,14 @@ lines (camera, clicks) run on the host's game only.
 
 **Forms.** One header, the side (race cards, then the nation: a row of choices, or a dropdown
 for a race with many), opponents (stepper) and difficulty (choices), for Host the network
-(remote players stepper, port, what happens when a player drops), and the map: picture cards
+(remote players stepper, port, what happens when a player drops, how many seconds the match
+waits for them and the autosave minutes; task 183), and the map: picture cards
 of the six map styles with a line each from the rules (systems, share of the galaxy), start
 placement, seed, speed, **City area** (task 158: *Limits building*, the default, or *Anywhere in
 the borders*; `--city-area on|off`, the advanced Game group's switch of the same name),
 **Gathering rate** and **Research speed** (task 159: 100, 50, 25, 10, 5 or 2 % of every income
 from the world; task 166: 1000, 500, 200, 100, 50, 25, 20, 10 or 5 % of the normal research
-speed, lower being slower; `--gather-rate`, `--research-speed`, the advanced Game group's fields
+speed, lower being slower; task 183 added 1 % to both; `--gather-rate`, `--research-speed`, the advanced Game group's fields
 of the same names),
 starting age and start script. Back is plain, the final button gold;
 the reason it is off stays beside it.

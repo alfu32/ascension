@@ -144,6 +144,8 @@ fn the_pace_is_set_before_the_first_tick_from_the_lists_only() {
     assert_eq!(chosen.pace(), pace(5, 1000));
     w.set_pace(pace(2, 2000)).unwrap();
     assert_eq!(w.pace(), pace(2, 2000));
+    w.set_pace(pace(1, 10_000)).unwrap();
+    assert_eq!(w.pace(), pace(1, 10_000));
     w.step();
     assert!(w.set_pace(EconomyPace::default()).is_err());
 }
@@ -217,6 +219,43 @@ fn at_two_percent_a_tiny_income_still_accumulates() {
         w.hash()
     };
     assert_eq!(run(), run());
+}
+
+/// Task 183: at 1 % a gatherer receives a hundredth of its income at 100 % over a long run,
+/// give or take one unit: what falls below a unit is carried, never lost.
+#[test]
+fn at_one_percent_a_gatherer_earns_a_hundredth_over_a_long_run() {
+    let catalogue = rules("");
+    let run = |pace: EconomyPace| {
+        let mut w = world(&catalogue, pace);
+        gatherer(&mut w);
+        let before = balance(&w, "res.food");
+        let period = period(&w);
+        let mut first_unit = None;
+        for n in 1..=1_000 {
+            ticks(&mut w, period);
+            if first_unit.is_none() && balance(&w, "res.food") > before {
+                first_unit = Some(n);
+            }
+        }
+        (
+            balance(&w, "res.food") - before,
+            first_unit,
+            food_remainder(&w),
+            w.hash(),
+        )
+    };
+    let (full, _, _, _) = run(EconomyPace::default());
+    assert!(full >= 10_000, "{full}");
+    let (hundredth, first_unit, remainder, hash) = run(pace(1, 100));
+    assert!(
+        (hundredth - full / 100).abs() <= 1,
+        "{hundredth} of {full} at 1 %"
+    );
+    // 10 a period is a tenth of a unit: the first unit arrives with the tenth period.
+    assert_eq!(first_unit, Some(10));
+    assert_eq!(hundredth * 100 + remainder, full, "nothing is lost");
+    assert_eq!(run(pace(1, 100)).3, hash, "run twice, the same hash");
 }
 
 /// What a scenario of moving, building and training measures: the walker's position every
@@ -319,7 +358,7 @@ fn research_time(w: &mut World, library: EntityId, key: &str) -> (u64, u64) {
         .contains_key(&tech)
     {
         w.step();
-        assert!(w.tick() < start + 40_000, "{key} never finished");
+        assert!(w.tick() < start + 400_000, "{key} never finished");
     }
     (w.tick() - start, total)
 }
@@ -510,4 +549,45 @@ fn at_half_rate_a_trade_delivery_pays_half_with_the_remainder_carried() {
         assert_eq!(wealth[n], (n as i64 + 1) * 9);
     }
     assert_eq!(trade(pace(50, 100)).2, hash, "run twice, the same hash");
+}
+
+/// Task 183: at a research speed of 1 % (a research time of 10 000 %) a research and an age
+/// advance take exactly a hundred times as long; prices are unchanged. With 1 % gathering too,
+/// twice, to the same hash.
+#[test]
+fn at_one_percent_speed_a_research_takes_a_hundred_times_as_long() {
+    let catalogue = rules("");
+    let run = |pace: EconomyPace| {
+        let mut w = world(&catalogue, pace);
+        spawn(&mut w, "bld.city", at(56_500, 56_500));
+        let library = spawn(&mut w, "bld.library", at(30_000, 20_000));
+        gatherer(&mut w);
+        for key in ["res.food", "res.timber"] {
+            w.grant(OWNER, id(&w, key), 5_000).unwrap();
+        }
+        let mut times = Vec::new();
+        for track in [
+            "tech.military.1",
+            "tech.civic.1",
+            "tech.commerce.1",
+            "tech.science.1",
+            "tech.age.classical",
+        ] {
+            times.push(research_time(&mut w, library, track));
+        }
+        assert_eq!(w.players().next().unwrap().age, id(&w, "age.classical"));
+        let spent = 5_200 - balance(&w, "res.timber");
+        (times, spent, w.hash())
+    };
+    let speed = EconomyPace::parse_research_speed("1").unwrap();
+    assert_eq!(speed, 10_000);
+    let (normal, normal_spent, _) = run(EconomyPace::default());
+    let (slow, spent, hash) = run(pace(1, speed));
+    assert_eq!(spent, normal_spent, "prices are unchanged");
+    for ((normal, normal_total), (slow, slow_total)) in normal.iter().zip(&slow) {
+        assert_eq!(*slow_total, 100 * normal_total);
+        // The same fixed overhead around a hundred times the work.
+        assert_eq!(slow - normal, 99 * normal_total);
+    }
+    assert_eq!(run(pace(1, speed)).2, hash, "run twice, the same hash");
 }

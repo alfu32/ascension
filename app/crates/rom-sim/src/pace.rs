@@ -28,15 +28,25 @@ impl Default for EconomyPace {
 }
 
 impl EconomyPace {
-    /// The gathering rates a setup may choose, the default first.
-    pub const GATHER_RATES: [u32; 6] = [100, 50, 25, 10, 5, 2];
+    /// The gathering rates a setup may choose, the default first (task 183 added 1).
+    pub const GATHER_RATES: [u32; 7] = [100, 50, 25, 10, 5, 2, 1];
     /// The research times a setup may choose: those of [`EconomyPace::RESEARCH_SPEEDS`], in
-    /// the same order (task 166 added 10, 20, 50 and 500).
-    pub const RESEARCH_TIMES: [u32; 9] = [10, 20, 50, 100, 200, 400, 500, 1000, 2000];
+    /// the same order (task 166 added 10, 20, 50 and 500; task 183 added 10 000).
+    pub const RESEARCH_TIMES: [u32; 10] = [10, 20, 50, 100, 200, 400, 500, 1000, 2000, 10_000];
     /// The research speeds a setup may choose, in percent of the normal speed (100, the
     /// default), fastest first, as the setup forms list them (task 166): lower is slower. Each
     /// is `10 000 / research_time`, exactly.
-    pub const RESEARCH_SPEEDS: [u32; 9] = [1000, 500, 200, 100, 50, 25, 20, 10, 5];
+    pub const RESEARCH_SPEEDS: [u32; 10] = [1000, 500, 200, 100, 50, 25, 20, 10, 5, 1];
+
+    /// The gathering rates in words, for messages: "100, 50, 25, 10, 5, 2 or 1".
+    pub fn gather_rate_choices() -> String {
+        in_words(&Self::GATHER_RATES)
+    }
+
+    /// The research speeds in words, for messages: "1000, 500, …, 5 or 1".
+    pub fn research_speed_choices() -> String {
+        in_words(&Self::RESEARCH_SPEEDS)
+    }
 
     /// Whether both options are at their defaults.
     pub fn is_default(self) -> bool {
@@ -87,6 +97,15 @@ impl EconomyPace {
     }
 }
 
+fn in_words(values: &[u32]) -> String {
+    let text: Vec<String> = values.iter().map(u32::to_string).collect();
+    match text.split_last() {
+        Some((last, [])) => last.clone(),
+        Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
+        None => String::new(),
+    }
+}
+
 fn percent(text: &str) -> Option<u32> {
     text.trim().trim_end_matches('%').trim().parse().ok()
 }
@@ -109,7 +128,7 @@ impl World {
 
     /// Credits `amount` of `resource` drawn from the world to `player` at the gathering rate and
     /// returns what reached the stock. What falls below one unit is kept, in hundredths, in the
-    /// player's remainder for that resource, so a trickle at 2 % still adds up. Nothing is
+    /// player's remainder for that resource, so a trickle at 1 % still adds up. Nothing is
     /// scaled at 100 %, and a negative amount (a cost) never is.
     pub(crate) fn credit_gathered(
         &mut self,
@@ -154,6 +173,7 @@ mod tests {
     fn values_outside_the_lists_are_refused() {
         assert_eq!(EconomyPace::parse_gather_rate("25"), Some(25));
         assert_eq!(EconomyPace::parse_gather_rate(" 2 % "), Some(2));
+        assert_eq!(EconomyPace::parse_gather_rate("1"), Some(1));
         assert_eq!(EconomyPace::parse_gather_rate("30"), None);
         assert_eq!(EconomyPace::parse_gather_rate("0"), None);
         assert_eq!(EconomyPace::parse_gather_rate("fast"), None);
@@ -161,10 +181,19 @@ mod tests {
         assert_eq!(EconomyPace::parse_research_speed("20"), Some(500));
         assert_eq!(EconomyPace::parse_research_speed("100"), Some(100));
         assert_eq!(EconomyPace::parse_research_speed("1000"), Some(10));
+        assert_eq!(EconomyPace::parse_research_speed("1%"), Some(10_000));
         assert_eq!(EconomyPace::parse_research_speed("400"), None);
         assert_eq!(EconomyPace::parse_research_speed("30"), None);
         assert_eq!(EconomyPace::parse_research_speed("0"), None);
         assert!(EconomyPace::default().is_default());
+        assert_eq!(
+            EconomyPace::gather_rate_choices(),
+            "100, 50, 25, 10, 5, 2 or 1"
+        );
+        assert_eq!(
+            EconomyPace::research_speed_choices(),
+            "1000, 500, 200, 100, 50, 25, 20, 10, 5 or 1"
+        );
         assert!(
             !EconomyPace {
                 gather_rate: 3,
@@ -210,6 +239,16 @@ mod tests {
         };
         assert!(fifth.is_valid());
         assert_eq!(fifth.research_ticks(1234), 6170);
+        // Task 183: 1 % speed is a hundred times the time, without overflow at any length.
+        let hundredth = EconomyPace {
+            gather_rate: 1,
+            research_time: 10_000,
+        };
+        assert!(hundredth.is_valid());
+        assert_eq!(hundredth.research_speed(), 1);
+        assert_eq!(hundredth.research_ticks(1234), 123_400);
+        assert_eq!(hundredth.research_ticks(i64::MAX), i64::MAX);
+        assert_eq!(hundredth.gathered(250), 2);
     }
 
     #[test]

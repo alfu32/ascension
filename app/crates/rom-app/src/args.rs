@@ -415,14 +415,20 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
                 let text = value("--gather-rate")?;
                 options.pace.gather_rate = rom_sim::EconomyPace::parse_gather_rate(&text)
                     .ok_or_else(|| {
-                        format!("--gather-rate expects 100, 50, 25, 10, 5 or 2, got {text:?}")
+                        format!(
+                            "--gather-rate expects {}, got {text:?}",
+                            rom_sim::EconomyPace::gather_rate_choices()
+                        )
                     })?;
             }
             "--research-speed" => {
                 let text = value("--research-speed")?;
                 options.pace.research_time = rom_sim::EconomyPace::parse_research_speed(&text)
                     .ok_or_else(|| {
-                        format!("--research-speed expects 1000, 500, 200, 100, 50, 25, 20, 10 or 5, got {text:?}")
+                        format!(
+                            "--research-speed expects {}, got {text:?}",
+                            rom_sim::EconomyPace::research_speed_choices()
+                        )
                     })?;
             }
             "--seed" => options.seed = number("--seed", &value("--seed")?)?,
@@ -1392,6 +1398,16 @@ mod tests {
                 .pace
                 .research_time,
             10
+        );
+        // Task 183: 1 % gathering and 1 % research speed (a research time of 10 000 %).
+        assert_eq!(
+            parse(args(&["--gather-rate", "1", "--research-speed", "1"]))
+                .unwrap()
+                .pace,
+            EconomyPace {
+                gather_rate: 1,
+                research_time: 10_000,
+            }
         );
         assert_eq!(
             match_arguments(&args(&[

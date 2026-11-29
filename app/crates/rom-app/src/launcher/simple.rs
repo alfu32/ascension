@@ -65,7 +65,8 @@ pub(super) const FIELDS: &[(&str, &str)] = &[
     // Play and Host: your side.
     ("race", ""),
     ("opponents", "3"),
-    ("difficulty", ""),
+    // The computers' difficulty: easiest unless chosen (owner, task 183).
+    ("difficulty", "easiest"),
     // Shared by Play, Host and Run a server.
     ("style", "map.many_worlds"),
     // Start placement: blank keeps the rules' default (task 112).
@@ -83,6 +84,8 @@ pub(super) const FIELDS: &[(&str, &str)] = &[
     ("seed", ""),
     ("speed", "100"),
     ("drop", "pause-then-computer"),
+    // Seconds a paused match waits for a dropped person (task 183's presets wait 300).
+    ("wait", "120"),
     // Host and Run a server.
     ("remote", "1"),
     ("port", "7400"),
@@ -301,14 +304,24 @@ impl Simple {
             pct if rom_sim::EconomyPace::parse_gather_rate(pct).is_some() => {
                 form.set("gather-rate", pct)
             }
-            _ => return Err("Gathering rate: 100, 50, 25, 10, 5 or 2 %".into()),
+            _ => {
+                return Err(format!(
+                    "Gathering rate: {} %",
+                    rom_sim::EconomyPace::gather_rate_choices()
+                ));
+            }
         }
         match self.get("research_speed").trim() {
             "100" => {}
             pct if rom_sim::EconomyPace::parse_research_speed(pct).is_some() => {
                 form.set("research-speed", pct)
             }
-            _ => return Err("Research speed: 1000, 500, 200, 100, 50, 25, 20, 10 or 5 %".into()),
+            _ => {
+                return Err(format!(
+                    "Research speed: {} %",
+                    rom_sim::EconomyPace::research_speed_choices()
+                ));
+            }
         }
         form.set("ai", self.computers(computers));
         if watch {
@@ -334,6 +347,7 @@ impl Simple {
                 form.set("remote-players", (people - 1).to_string());
                 form.set("bind", "0.0.0.0");
                 form.set("on-disconnect", self.get("drop"));
+                self.network_times_into(&mut form)?;
             }
             _ => {
                 form.set("serve", "true");
@@ -345,14 +359,25 @@ impl Simple {
                 form.set("bind", bind);
                 form.set("remote-players", people.to_string());
                 form.set("on-disconnect", self.get("drop"));
-                form.set(
-                    "autosave-minutes",
-                    self.number("autosave", "Autosave minutes", 0, 1440)?
-                        .to_string(),
-                );
+                self.network_times_into(&mut form)?;
             }
         }
         Ok(form)
+    }
+
+    /// A hosted or served match's wait for a dropped person and its autosave interval.
+    fn network_times_into(&self, form: &mut Form) -> Result<(), String> {
+        form.set(
+            "wait-seconds",
+            self.number("wait", "Wait for a dropped player", 1, 86_400)?
+                .to_string(),
+        );
+        form.set(
+            "autosave-minutes",
+            self.number("autosave", "Autosave minutes", 0, 1440)?
+                .to_string(),
+        );
+        Ok(())
     }
 
     fn name_into(&self, form: &mut Form) -> Result<(), String> {
@@ -430,13 +455,15 @@ mod tests {
     fn defaults_match_the_table_and_port() {
         assert_eq!(Simple::default().get("port"), "7400");
         assert_eq!(Simple::default().get("opponents"), "3");
+        assert_eq!(Simple::default().get("difficulty"), "easiest");
     }
 
     #[test]
     fn play_gives_the_command_line_options() {
         let simple = Simple::default();
         let options = simple.options(Mode::Play, &mix(), 77).unwrap();
-        let ai = "balanced:moderate,balanced:moderate,balanced:moderate";
+        // Owner, task 183: the computers play at easiest unless chosen.
+        let ai = "balanced:easiest,balanced:easiest,balanced:easiest";
         assert_eq!(
             options,
             parse(&[
@@ -498,7 +525,7 @@ mod tests {
                 "--players",
                 "4",
                 "--ai",
-                "balanced:moderate",
+                "balanced:easiest",
                 "--host",
                 "7401",
                 "--remote-players",
@@ -511,6 +538,12 @@ mod tests {
         );
         simple.set("remote", "7");
         assert!(simple.options(Mode::Host, &mix(), 1).is_err());
+        // Task 183: the wait for a dropped person and the autosave reach a hosted match.
+        simple.set("remote", "1");
+        simple.set("wait", "300");
+        simple.set("autosave", "10");
+        let host = simple.options(Mode::Host, &mix(), 1).unwrap();
+        assert_eq!((host.wait_seconds, host.autosave_minutes), (300, 10));
     }
 
     #[test]
@@ -604,6 +637,10 @@ mod tests {
         assert!(bad(Mode::Serve, "bind", ""));
         assert!(bad(Mode::Serve, "humans", "0"));
         assert!(bad(Mode::Serve, "autosave", "x"));
+        for wait in ["0", "86401", "x", ""] {
+            assert!(bad(Mode::Host, "wait", wait), "{wait}");
+            assert!(bad(Mode::Serve, "wait", wait), "{wait}");
+        }
     }
 
     #[test]
@@ -727,9 +764,16 @@ mod tests {
             );
             simple.set("gather_rate", "7");
             assert!(simple.options(mode, &mix(), 1).is_err(), "{mode:?}");
+            // Task 183: 1 % gathering.
+            simple.set("gather_rate", "1");
+            assert_eq!(
+                simple.options(mode, &mix(), 1).unwrap().pace.gather_rate,
+                1,
+                "{mode:?}"
+            );
             // Task 166: the research speed, faster and slower, stands for a research time.
             simple.set("gather_rate", "100");
-            for (speed, time) in [(1000, 10), (500, 20), (200, 50), (20, 500)] {
+            for (speed, time) in [(1000, 10), (500, 20), (200, 50), (20, 500), (1, 10_000)] {
                 simple.set("research_speed", speed.to_string());
                 let options = simple.options(mode, &mix(), 1).unwrap();
                 assert_eq!(options.pace.research_time, time, "{mode:?}");
