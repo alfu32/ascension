@@ -2794,6 +2794,12 @@ impl Controller {
                     pages.extend(pack(&rows, "Train", "Train"));
                     continue;
                 }
+                if mode == ProductionMode::Construct {
+                    // Each build page keeps its name and packs its shown buildings from slot 0;
+                    // a superseded building leaves no hole (task 180).
+                    pages.extend(pack(&rows, &name, &name));
+                    continue;
+                }
                 if mode == ProductionMode::Research && !grid {
                     rows.sort_by_key(|r| {
                         let tech = &rules.techs[&r.product_def_id];

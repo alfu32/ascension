@@ -5386,3 +5386,89 @@ fn more_than_fifteen_trainable_units_spill_to_a_second_train_page() {
         .collect();
     assert_eq!(shown, expected);
 }
+
+/// Task 180: a builder late in the game keeps its build pages, each packed from the first slot:
+/// the fortification page leaves no hole where the superseded palisade and stone wall were.
+#[test]
+fn a_late_builder_packs_each_build_page_from_the_first_slot() {
+    let rules = crate::terrain::load_rules().unwrap();
+    let keys: Vec<_> = rules
+        .techs
+        .keys()
+        .map(|id| rules.def(*id).key.as_str())
+        .collect();
+    let mut fx = fixture_config(1_000_000, "age.galactic", &keys);
+    let citizen = fx.key("unit.citizen");
+    let worker = fx.spawn(citizen, 1, 20, 20);
+    fx.click(worker, false);
+    fx.ctl.tab = PaletteTab::Build;
+    fx.ctl.page = None;
+    let player = fx.world.players().find(|p| p.id == PLAYER).unwrap();
+    let active = player.active_sources();
+    let palisade = fx.key("bld.palisade");
+    let stone_wall = fx.key("bld.stone_wall");
+    assert!(fx.rules.is_superseded_building(palisade, &active));
+    assert!(fx.rules.is_superseded_building(stone_wall, &active));
+    let construct: Vec<_> = fx.rules.production[&citizen]
+        .iter()
+        .filter(|r| r.mode == ProductionMode::Construct)
+        .collect();
+    let fortification = construct
+        .iter()
+        .find(|r| r.product_def_id == palisade)
+        .unwrap()
+        .ui_page
+        .clone();
+    let pages = fx.ctl.palette(&fx.world).unwrap().0.pages;
+    let mut seen = Vec::new();
+    for page in 0..pages {
+        fx.ctl.page = Some(page);
+        let (palette, actions) = fx.ctl.palette(&fx.world).unwrap();
+        // Each page is one the data names, shown buildings packed from slot 0 in data order.
+        let mut expected: Vec<_> = construct
+            .iter()
+            .filter(|r| {
+                r.ui_page == palette.page_name
+                    && !fx.rules.is_superseded_building(r.product_def_id, &active)
+            })
+            .collect();
+        expected.sort_by_key(|r| (r.ui_row, r.ui_col, r.product_def_id));
+        assert!(
+            !expected.is_empty() && expected.len() <= 15,
+            "{}",
+            palette.page_name
+        );
+        let shown: Vec<(usize, DefId)> = actions
+            .iter()
+            .map(|(slot, action)| match action {
+                Action::Construct(def) => (*slot, *def),
+                other => panic!("not a build button: {other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            expected
+                .iter()
+                .enumerate()
+                .map(|(slot, r)| (slot, r.product_def_id))
+                .collect::<Vec<_>>(),
+            "page {}",
+            palette.page_name
+        );
+        if palette.page_name == fortification {
+            assert!(
+                !shown
+                    .iter()
+                    .any(|(_, d)| *d == palisade || *d == stone_wall)
+            );
+            // The data put the first building shown further on: packing moved it to slot 0.
+            assert!(expected[0].ui_row * 5 + expected[0].ui_col > 0);
+        }
+        seen.push(palette.page_name);
+    }
+    // The pages are the data's own, each once.
+    let mut named: Vec<String> = construct.iter().map(|r| r.ui_page.clone()).collect();
+    named.sort();
+    named.dedup();
+    assert_eq!(seen, named);
+}
