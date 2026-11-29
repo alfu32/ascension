@@ -1301,6 +1301,25 @@ def alert_arrival():
     return sequence([(0, ping(880)), (0.35, ping(1174.66))], 1.4)
 
 
+def curfew_start():
+    """A curfew begins (task 184): an evening bell tolling twice, falling a fifth, over a soft
+    low hum: the arms are laid down. Its five-minute warning is the same sound, quieter."""
+    def toll(f):
+        return note(f, 2.2, 0.7, ((1, 1.0), (2.0, 0.45), (2.76, 0.25), (4.07, 0.12), (5.4, 0.05)), attack=0.004)
+    t = t_of(2.9)
+    hum = (np.sin(2 * np.pi * 98.0 * t) + 0.3 * np.sin(2 * np.pi * 196.0 * t)) * np.minimum(t / 0.4, 1) \
+        * np.exp(-t / 1.1) * 0.25
+    x = sequence([(0, toll(392.0)), (0.75, toll(261.63))], 2.9) + hum
+    return lowpass(x, 3200)
+
+
+def curfew_end():
+    """A curfew ends (task 184): two bright bells rising a fourth, then a third above them, a
+    clear morning call. Its five-minute warning is the same sound, quieter."""
+    parts = [(0, bell(523.25, 1.4)), (0.32, bell(698.46, 1.4)), (0.64, bell(880.0, 1.6))]
+    return lowpass(sequence(parts, 2.4), 5000)
+
+
 # ---------------------------------------------------------------- the set
 
 def variants(name, make, seed, count, kind="once", **kw):
@@ -1369,6 +1388,9 @@ def main():
     save("ui.age_reached", age_reached(), "once", peak=0.7)
     save("ui.alert_attack", alert_attack(), "once", **ui)
     save("ui.alert_arrival", alert_arrival(), "once", **ui)
+    # Task 184: the curfew's start and end (their warnings play them quieter).
+    save("ui.curfew_start", curfew_start(), "once", **ui)
+    save("ui.curfew_end", curfew_end(), "once", **ui)
 
     if PLAN:
         for e in json.loads(PLAN.read_text()):

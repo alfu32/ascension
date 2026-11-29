@@ -2350,6 +2350,9 @@ back. No SQL runs in `rom-sim`.
 - **Rally points.** `entity_rally(entity_id, target_entity_id | x, y, face, body)`
   (task 64). Not part of the state hash while no producer has one, so worlds
   without rally points keep their hashes.
+- **Curfew of task 184 (format 30).** `match.curfew` (the roster as the setup spells it, `''`
+  for none) and `match.curfew_on` (`0` or `1`, CHECK) (see "Curfew"). Formats 13 to 29 load
+  without a curfew.
 - **Buildings in the air of task 170 (format 28).** `entity_lift(entity_id, climbed, goal_x..body,
   land_x..body, land_facing, remainder)` (see "Buildings that lift off"). Formats 13 to 27 load with
   no building in the air.
@@ -3822,3 +3825,23 @@ after every other definition, so earlier ids stay.
 - No other table changed; the computer player's saved memory (`player_ai_state.data`) is layout
   version 7 (the purchases being decided on). The rules fingerprint changes with the column.
 - **Computer players**: `docs/computer-player.md`, "A human pace (task 182)".
+
+## Curfew (task 184)
+
+Owner, 2026-11-29: hours of a weekly UTC roster during which attacking is prohibited, for long
+network games. The rules are in `docs/network.md` ("Curfew") and the HUD in `docs/hud.md`
+("Curfew"); what the data holds:
+
+- **No rules row.** The roster is a setup option, not a rule: no table, stat or modifier of the
+  rules changed, and the seed is untouched. The order kinds the curfew holds back (`attack` on a
+  player, `attack_ground`, `ability` on a player) are refused by the simulation, not by data.
+- **Saves, PART B.** `match.curfew TEXT NOT NULL DEFAULT ''` (the roster as the setup spells it,
+  `mon-fri 22:00-07:00; sat,sun 00:00-10:00`) and `match.curfew_on INTEGER NOT NULL DEFAULT 0
+  CHECK (curfew_on IN (0,1))` (a curfew in force, switched by the leader's journalled entry).
+  **Save format 30**; formats 13 to 29 load without a curfew. The rules fingerprint changes with
+  the schema text, as it does for every save column.
+- **State hash.** The roster enters it only when the setup has one, and the switch only while a
+  curfew is in force, so matches without a curfew keep their hashes (`rom playthrough --seed 1`:
+  `hash=18de088ac92ec4b0`, ascension `d75f72f81ad7b944`, unchanged).
+- **Lint views** stay empty; the seed loads as before.
+

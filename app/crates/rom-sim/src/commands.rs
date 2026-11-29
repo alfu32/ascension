@@ -196,6 +196,11 @@ impl World {
     /// ready weapon in slot order. The order never ends by itself.
     pub(crate) fn advance_attack_ground(&mut self, id: EntityId, order: &mut Order) {
         order.progress_ticks += 1;
+        // A curfew stops every shot at the ground (task 184).
+        if self.curfew() {
+            order.status = OrderStatus::Done;
+            return;
+        }
         let Some(at) = order.target_pos else {
             order.status = OrderStatus::Failed("unsupported".into());
             return;

@@ -92,7 +92,10 @@ the borders*; `--city-area on|off`, the advanced Game group's switch of the same
 **Gathering rate** and **Research speed** (task 159: 100, 50, 25, 10, 5 or 2 % of every income
 from the world; task 166: 1000, 500, 200, 100, 50, 25, 20, 10 or 5 % of the normal research
 speed, lower being slower; task 183 added 1 % to both; `--gather-rate`, `--research-speed`, the advanced Game group's fields
-of the same names),
+of the same names), **Curfew, UTC** (task 184: a weekly roster of hours without attacks between
+players, `mon-fri 22:00-07:00; sat,sun 00:00-10:00`, blank for none; `--curfew "<roster>"`, the
+advanced Game group's field of the same name; a bad roster keeps the final button off with its
+reason; `docs/network.md`, "Curfew"),
 starting age and start script. Back is plain, the final button gold;
 the reason it is off stays beside it.
 

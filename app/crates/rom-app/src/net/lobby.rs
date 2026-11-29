@@ -478,6 +478,15 @@ impl Render for LobbyView {
                 10_000 / setup.research_time.max(1)
             ))));
         }
+        // The host's curfew roster (task 184): weekly UTC hours without attacks.
+        if let Some(setup) = state.lobby.as_ref().map(|l| &l.settings)
+            && !setup.curfew.is_empty()
+        {
+            page = page.child(style::hint(SharedString::from(format!(
+                "Curfew: {} UTC · no attacks between players in these hours",
+                setup.curfew
+            ))));
+        }
         if let Some(error) = state.error.clone() {
             page = page.child(
                 style::panel()

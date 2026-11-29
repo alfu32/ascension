@@ -13,6 +13,7 @@ mod colony;
 mod combat;
 mod commands;
 mod construction;
+mod curfew;
 mod drones;
 mod economy;
 mod entity;
@@ -156,6 +157,9 @@ pub enum SimError {
     /// Combat requires an existing enemy target.
     #[error("invalid attack target")]
     InvalidAttackTarget,
+    /// No player may harm another while a curfew is in force (task 184).
+    #[error("no attacks between players during the curfew")]
+    Curfew,
     /// Healing requires another friendly entity with the supported tag.
     #[error("invalid heal target")]
     InvalidHealTarget,

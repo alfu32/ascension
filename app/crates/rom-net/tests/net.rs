@@ -639,3 +639,43 @@ fn the_economy_pace_reaches_every_machine() {
     assert_eq!(run("pace-b", slow), first);
     assert_ne!(run("pace-usual", rom_sim::EconomyPace::default()), first);
 }
+
+/// Task 184: a server whose plan has a curfew roster switches the curfew by its clock at the
+/// start of the match; the switch reaches the client in the journal, which stays in step, and
+/// the status page shows the roster and the curfew in force.
+#[test]
+fn the_curfew_reaches_every_machine() {
+    let _one = one_at_a_time();
+    // Today and tomorrow, whole days: in force whenever the test runs.
+    let days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+    let today = (rom_match::curfew::utc_now().div_euclid(86_400) + 3).rem_euclid(7) as usize;
+    let roster = format!(
+        "{} 00:00-24:00; {} 00:00-24:00",
+        days[today],
+        days[(today + 1) % 7]
+    );
+    let mut config = config(
+        "curfew",
+        MatchPlan {
+            curfew: rom_match::Roster::parse(&roster).unwrap(),
+            ..plan(1, "map.solar")
+        },
+    );
+    config.wait_for_clients = true;
+    config.speed = 10_000;
+    let server = Server::start(config).unwrap();
+    let key = server.add_keys(1, false).unwrap().remove(0);
+    let report = spawn(ClientOptions {
+        ticks: Some(600),
+        ..client(&server, "curfew", Credential::Key(key))
+    })
+    .join()
+    .unwrap();
+    let status = until(&server, "the hashes", |s| s.hash_checks >= 5);
+    server.stop();
+    assert_eq!(report.tick, 600, "{report:?}");
+    assert_eq!((report.desyncs, report.snapshots), (0, 0), "{report:?}");
+    assert_eq!(status.desyncs, 0, "{status:?}");
+    assert_eq!(status.curfew, roster);
+    assert!(status.curfew_on, "{status:?}");
+}

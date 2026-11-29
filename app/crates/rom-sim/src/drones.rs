@@ -317,7 +317,7 @@ impl World {
                     && t.container_id.is_none()
                     && t.pos.body == cloud.pos.body
                     && self.orbit(target).is_none()
-                    && self.enemies(owner, t.owner)
+                    && self.may_harm(owner, t.owner)
                     && self.layer_row(&weapon.targets, target).is_some()
                     && self.target_distance(cloud.pos, target) <= reach
                     && self.committed(owner, target) < t.hp
@@ -403,7 +403,7 @@ impl World {
                 t.hp > 0
                     && t.container_id.is_none()
                     && t.pos.body == e.pos.body
-                    && self.enemies(e.owner, t.owner)
+                    && self.may_harm(e.owner, t.owner)
             })
         {
             let et = &self.rules.entity_types[&target.type_id];

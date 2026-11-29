@@ -44,6 +44,9 @@ pub struct MatchSettings {
     pub city_area: CityArea,
     /// The economy's pace (task 159): gathering rate and research time, 100 % by default.
     pub pace: EconomyPace,
+    /// The curfew roster (task 184): weekly UTC hours without attacks between players; empty
+    /// by default.
+    pub curfew: crate::curfew::Roster,
 }
 
 /// The map, planet or universe a match was built on.
@@ -130,6 +133,10 @@ impl MatchSettings {
         game.world
             .set_pace(self.pace)
             .map_err(|error| format!("the economy pace: {error}"))?;
+        // The curfew roster (task 184), likewise; the leader switches it by its clock.
+        game.world
+            .set_curfew_roster(self.curfew.text())
+            .map_err(|error| format!("the curfew roster: {error}"))?;
         // The match ends when no human is left in it (task 117).
         game.world
             .set_humans(&self.humans)

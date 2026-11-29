@@ -80,6 +80,12 @@ pub struct Status {
     pub last_save: Option<String>,
     /// The disconnect policy.
     pub on_disconnect: String,
+    /// The curfew roster (task 184), when the match has one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub curfew: String,
+    /// Whether a curfew is in force.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub curfew_on: bool,
     /// The tick the match ended at (task 117), once it has.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_tick: Option<u64>,
@@ -233,6 +239,7 @@ impl Hub {
                 city_area: None,
                 gather_rate: 100,
                 research_time: 100,
+                curfew: String::new(),
                 age: None,
                 script: String::new(),
                 ai: Vec::new(),
@@ -323,6 +330,7 @@ impl Hub {
             city_area: plan.city_area.clone(),
             gather_rate: plan.pace.gather_rate,
             research_time: plan.pace.research_time,
+            curfew: plan.curfew.text().to_owned(),
             age: plan.age,
             script: plan.script.clone(),
             ai: plan.ai.iter().map(Spec::to_string).collect(),
@@ -359,11 +367,16 @@ impl Hub {
         log(
             &self.config,
             &format!(
-                "new match: seed {}, {} human seat(s), {} computer(s), style {}",
+                "new match: seed {}, {} human seat(s), {} computer(s), style {}{}",
                 plan.seed,
                 plan.humans,
                 plan.ai.len(),
-                plan.style.as_deref().unwrap_or("(default)")
+                plan.style.as_deref().unwrap_or("(default)"),
+                if plan.curfew.is_empty() {
+                    String::new()
+                } else {
+                    format!(", curfew {} UTC", plan.curfew)
+                }
             ),
         );
         Ok(())
@@ -725,12 +738,42 @@ impl Hub {
         for id in idle {
             close(&self.conns, id, "silent for too long");
         }
+        self.follow_curfew_clock();
         if self.phase == Phase::Playing
             && let Some(every) = self.config.autosave
             && now.duration_since(self.last_save) >= every
         {
             self.save(None);
         }
+    }
+
+    /// Switches the curfew when this machine's UTC clock says the roster calls for it (task
+    /// 184), paused or not, and at once after a resume. The switch goes into the next turn's
+    /// journal, so every follower switches with the leader.
+    fn follow_curfew_clock(&mut self) {
+        if self.phase != Phase::Playing {
+            return;
+        }
+        let Some(core) = self.core.as_mut() else {
+            return;
+        };
+        let Some(input) = core.curfew_due(rom_match::curfew::utc_now()) else {
+            return;
+        };
+        let on = input == Input::Curfew(true);
+        if let Err(error) = core.apply(input) {
+            log(&self.config, &format!("the curfew's switch: {error}"));
+            return;
+        }
+        let tick = core.world().tick();
+        log(
+            &self.config,
+            &if on {
+                format!("tick {tick}: the curfew starts: no attacks between players")
+            } else {
+                format!("tick {tick}: the curfew is over")
+            },
+        );
     }
 
     fn handle(&mut self, event: Event) {
@@ -1686,6 +1729,8 @@ impl Hub {
             snapshots_sent: self.snapshots_sent,
             last_save: self.last_save_name.clone(),
             on_disconnect: self.config.on_disconnect.key().into(),
+            curfew: self.setup.curfew.clone(),
+            curfew_on: self.core.as_ref().is_some_and(|c| c.world().curfew()),
             end_tick: self.finished.as_ref().map(|(end, _)| end.tick),
             end_reason: self
                 .finished

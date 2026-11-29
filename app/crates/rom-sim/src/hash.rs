@@ -255,6 +255,10 @@ impl World {
                 hash.bytes(&remainder.to_le_bytes());
             }
         }
+        // Only while a curfew is in force (task 184), so other worlds keep their hashes.
+        if self.curfew {
+            hash.bytes(b"curfew_on");
+        }
         hash.u64(self.entities().count() as u64);
         for entity in self.entities() {
             hash.entity(entity);
@@ -592,6 +596,12 @@ impl StateHash {
             self.bytes(b"pace");
             self.u32(v.options.pace.gather_rate);
             self.u32(v.options.pace.research_time);
+        }
+        // Likewise the curfew roster (task 184), only when the setup has one.
+        if !v.options.curfew.is_empty() {
+            self.bytes(b"curfew");
+            self.u64(v.options.curfew.len() as u64);
+            self.bytes(v.options.curfew.as_bytes());
         }
         self.u64(v.statuses.len() as u64);
         for (player, status) in &v.statuses {

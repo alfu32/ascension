@@ -7,7 +7,7 @@ use std::path::PathBuf;
 pub const USAGE: &str = "usage: rise-of-man [--bench <seconds>] [--screenshot <file.png>] \
 [--size <width>x<height>] [--scale <percent>] [--style <key>] [--seed <n>] [--players <n>] [--factions <key,key,...>] [--ai <profile:difficulty,...|none>] [--watch] \
 [--map-size <width>x<height>] [--sphere <n>] [--single-planet] [--orbit <lon_deg>,<lat_deg>,<distance>,<heading_deg>] [--camera <x>,<y>,<distance>,<yaw_deg>,<pitch_deg>] [--boxes <n>] [--demo] \
-[--universe] [--start-placement <separate|together>] [--city-area <on|off>] [--gather-rate <percent>] [--research-speed <percent>] [--zoom-all] [--zoom-out] [--age <ordinal>] [--view <surface|globe|system|cluster|quadrant|galaxy>[,home]] [--speed <percent>] [--stress-units <n>] [--after <seconds>] [--start-markers] [--no-chrome] [--no-hud] [--hud-scale <percent>] [--stats] \
+[--universe] [--start-placement <separate|together>] [--city-area <on|off>] [--gather-rate <percent>] [--research-speed <percent>] [--curfew \"<roster>\"] [--zoom-all] [--zoom-out] [--age <ordinal>] [--view <surface|globe|system|cluster|quadrant|galaxy>[,home]] [--speed <percent>] [--stress-units <n>] [--after <seconds>] [--start-markers] [--no-chrome] [--no-hud] [--hud-scale <percent>] [--stats] \
 [--sun <orbit|fixed|low|midnight>] [--graticule <on|off>] [--grass <on|off>] [--detail <min|medium|max|ultra>] [--projectiles <on|off>] [--look-at <terrain>[+<terrain>][,<distance>]] \
 [--mute] [--volume <percent>] [--music-volume <percent>] [--units-volume <percent>] [--buildings-volume <percent>] [--environment-volume <percent>] [--announcements-volume <percent>] [--mute-unfocused <on|off>] \
 [--middle-drag <turn|pan>] [--invert-horizontal-turn] [--invert-vertical-turn] \
@@ -79,6 +79,8 @@ pub struct Options {
     pub city_area: rom_sim::CityArea,
     /// The economy's pace (`--gather-rate`, `--research-speed`, tasks 159 and 166).
     pub pace: rom_sim::EconomyPace,
+    /// The curfew roster (`--curfew "mon-fri 22:00-07:00"`, task 184); empty for none.
+    pub curfew: rom_match::Roster,
     /// Map seed.
     pub seed: u64,
     /// Number of players.
@@ -251,6 +253,7 @@ impl Default for Options {
             start_placement: None,
             city_area: rom_sim::CityArea::LimitsBuilding,
             pace: rom_sim::EconomyPace::default(),
+            curfew: rom_match::Roster::default(),
             seed: 1,
             players: 4,
             factions: None,
@@ -361,6 +364,7 @@ impl Options {
             },
             city_area: self.city_area,
             pace: self.pace,
+            curfew: self.curfew.clone(),
         }
     }
 }
@@ -430,6 +434,10 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
                             rom_sim::EconomyPace::research_speed_choices()
                         )
                     })?;
+            }
+            "--curfew" => {
+                options.curfew = rom_match::Roster::parse(&value("--curfew")?)
+                    .map_err(|error| format!("--curfew: {error}"))?;
             }
             "--seed" => options.seed = number("--seed", &value("--seed")?)?,
             "--players" => {
@@ -740,12 +748,13 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
 /// what a save keeps so loading can regenerate the same terrain, planets and looks. Window,
 /// camera and automation options are left out.
 pub fn match_arguments(arguments: &[String]) -> Vec<String> {
-    const WITH_VALUE: [&str; 13] = [
+    const WITH_VALUE: [&str; 14] = [
         "--style",
         "--start-placement",
         "--city-area",
         "--gather-rate",
         "--research-speed",
+        "--curfew",
         "--seed",
         "--players",
         "--factions",
@@ -1368,6 +1377,31 @@ mod tests {
         assert_eq!(
             match_arguments(&args(&["--city-area", "off", "--stats"])),
             ["--city-area", "off"]
+        );
+    }
+
+    /// Task 184: the curfew roster parses, is empty by default, reaches the match and is kept
+    /// with a save's arguments; a bad roster is refused with its reason.
+    #[test]
+    fn the_curfew_roster_parses_and_reaches_the_match() {
+        assert!(parse(args(&[])).unwrap().curfew.is_empty());
+        let night = parse(args(&[
+            "--curfew",
+            "Mon-Fri 22:00-07:00; sat,sun 00:00-10:00",
+        ]))
+        .unwrap();
+        assert_eq!(
+            night
+                .match_settings(rom_match::ScriptSetup::default())
+                .curfew
+                .text(),
+            "mon-fri 22:00-07:00; sat,sun 00:00-10:00"
+        );
+        let error = parse(args(&["--curfew", "mon 25:00-07:00"])).unwrap_err();
+        assert!(error.starts_with("--curfew: curfew roster"), "{error}");
+        assert_eq!(
+            match_arguments(&args(&["--curfew", "tue 22:00-07:00", "--stats"])),
+            ["--curfew", "tue 22:00-07:00"]
         );
     }
 

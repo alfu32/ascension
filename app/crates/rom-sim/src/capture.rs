@@ -244,7 +244,7 @@ impl World {
                 && geo.within(orbit.pos, pos, radius)
                 && self.entity(*id).is_some_and(|e| {
                     e.hp > 0
-                        && self.enemies(owner, e.owner)
+                        && self.may_harm(e.owner, owner)
                         && self.rules.entity_types[&e.type_id]
                             .weapons
                             .iter()
@@ -316,6 +316,10 @@ impl World {
                 } else {
                     leader(players)
                 };
+                // No city changes hands between players during a curfew (task 184).
+                if owner != city_owner && self.spared(owner, city_owner) {
+                    continue;
+                }
                 self.restore_city(id, owner);
                 continue;
             }
@@ -331,6 +335,13 @@ impl World {
                 self.capture.sieges.remove(&id);
                 continue;
             };
+            // A siege waits out a curfew (task 184): its start moves on with the clock.
+            if self.spared(player, city_owner) {
+                if let Some(siege) = self.capture.sieges.get_mut(&id) {
+                    siege.1 = siege.1.saturating_add(1);
+                }
+                continue;
+            }
             let siege = self.capture.sieges.entry(id).or_insert((team, self.tick));
             if siege.0 != team {
                 *siege = (team, self.tick);

@@ -487,6 +487,8 @@ pub struct Snapshot {
     pub income_remainders: Vec<((PlayerId, DefId), i64)>,
     /// Gathered income below one unit at a gathering rate under 100 %, in hundredths (task 159).
     pub gather_remainders: Vec<((PlayerId, DefId), i64)>,
+    /// Whether a curfew is in force (task 184).
+    pub curfew: bool,
     /// Victory state.
     pub victory: VictorySnapshot,
     /// Star systems.
@@ -947,6 +949,7 @@ impl World {
                 .map(|(k, v)| (*k, *v))
                 .collect(),
             gather_remainders: self.gather_remainders().collect(),
+            curfew: self.curfew,
             victory: VictorySnapshot {
                 options: self.victory.options.clone(),
                 timers: self.victory.timers.iter().map(|(k, v)| (*k, *v)).collect(),
@@ -1112,6 +1115,7 @@ impl World {
             players,
             income_remainders,
             gather_remainders,
+            curfew,
             victory,
             systems,
             bodies,
@@ -1166,6 +1170,7 @@ impl World {
         world.stats = stats;
         world.income_remainders = income_remainders.into_iter().collect();
         world.gather_remainders = gather_remainders.into_iter().collect();
+        world.curfew = curfew;
         world.universe = crate::universe::UniverseData {
             systems,
             bodies,

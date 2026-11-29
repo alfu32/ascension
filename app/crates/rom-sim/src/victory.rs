@@ -58,6 +58,9 @@ pub struct MatchOptions {
     pub city_area: CityArea,
     /// The economy's pace (task 159): gathering rate and research time, 100 % by default.
     pub pace: crate::EconomyPace,
+    /// The curfew roster of the setup (task 184), as the setup wrote it; empty for none. The
+    /// simulation keeps it for the match's leader and the views and never reads it.
+    pub curfew: String,
 }
 
 impl Default for MatchOptions {
@@ -67,6 +70,7 @@ impl Default for MatchOptions {
             victories: [VictoryRule::Conquest, VictoryRule::Territory].into(),
             city_area: CityArea::LimitsBuilding,
             pace: crate::EconomyPace::default(),
+            curfew: String::new(),
         }
     }
 }
@@ -357,6 +361,13 @@ impl World {
                 self.capture.holds.remove(&player.id);
                 continue;
             };
+            // The hold of a taken capital waits out a curfew (task 184).
+            if self.spared(capturer, player.id) {
+                if let Some(hold) = self.capture.holds.get_mut(&player.id) {
+                    hold.1 = hold.1.saturating_add(1);
+                }
+                continue;
+            }
             let team = self.players[&capturer].team;
             let hold = self
                 .capture

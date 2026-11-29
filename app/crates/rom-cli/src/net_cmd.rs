@@ -19,7 +19,7 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 const SERVE_USAGE: &str = "usage: rom serve [--bind <addr>] [--port <n>] [--path </p/>] \
 [--state-dir <dir>] [--resume] [--keys <n>] [--seed <n>] [--style <Planet|Solar|Cluster|Sector|Quadrant|Galaxy|key>] \
-[--home-size <n>] [--start-placement <separate|together>] [--city-area <on|off>] [--gather-rate <pct>] [--research-speed <pct>] [--age <ordinal>] [--humans <n>] \
+[--home-size <n>] [--start-placement <separate|together>] [--city-area <on|off>] [--gather-rate <pct>] [--research-speed <pct>] [--curfew \"<roster>\"] [--age <ordinal>] [--humans <n>] \
 [--ai <profile:difficulty,...|none>] [--factions <key,key,...>] [--speed <percent>] \
 [--on-disconnect <pause-then-computer|idle|computer>] [--wait-seconds <n>] [--takeover <profile:difficulty>] \
 [--autosave-minutes <n>] [--countdown-seconds <n>]";
@@ -71,11 +71,12 @@ fn summary(status: &Status) -> String {
         .map(|s| format!("{} {} {:?}", s.seat, s.name, s.state).to_lowercase())
         .collect();
     format!(
-        "{} tick {} speed {} %{}{}; seats: {}; keys unused {} used {}; connections {}; hash checks {} desyncs {}",
+        "{} tick {} speed {} %{}{}{}; seats: {}; keys unused {} used {}; connections {}; hash checks {} desyncs {}",
         status.phase,
         status.tick,
         status.speed,
         if status.running { ", running" } else { "" },
+        if status.curfew_on { ", curfew" } else { "" },
         status
             .paused_by
             .as_ref()
@@ -135,6 +136,8 @@ pub fn serve(mut args: impl Iterator<Item = String>) -> Result<()> {
             "--research-speed" => {
                 plan.pace.research_time = crate::ai_match_cmd::parse_research_speed(&value)?;
             }
+            // Weekly UTC hours without attacks between players (task 184).
+            "--curfew" => plan.curfew = rom_match::Roster::parse(&value)?,
             "--age" => plan.age = Some(value.parse()?),
             "--humans" => plan.humans = value.parse()?,
             "--ai" => plan.ai = specs(&value)?,

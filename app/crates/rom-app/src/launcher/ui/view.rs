@@ -451,6 +451,11 @@ impl Launcher {
             )
             .child(self.city_area_field(cx))
             .child(self.pace_fields(cx))
+            .child(style::field(
+                "Curfew, UTC",
+                Some("Weekly hours without attacks between players. Blank: none.".into()),
+                self.text_input("curfew", None),
+            ))
             .child(style::heading("Setup"))
             .child(self.setup_fields(cx))
             .into_any_element()
