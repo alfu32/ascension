@@ -39,7 +39,24 @@ mod world_view;
 
 use std::process::ExitCode;
 
+/// Opens every window through X11 when the desktop offers both X11 and Wayland, as the game is
+/// validated on X11 and a Wayland desktop that draws no title bars (GNOME) left the launcher
+/// and the game without chrome (owner, 2026-11-29). `ROM_WAYLAND=1` keeps Wayland.
+fn prefer_x11() {
+    let has = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
+    if wants_x11(has("DISPLAY"), has("WAYLAND_DISPLAY"), has("ROM_WAYLAND")) {
+        // SAFETY: first statement of `main`, before any thread exists to read the environment.
+        unsafe { std::env::remove_var("WAYLAND_DISPLAY") };
+    }
+}
+
+/// Whether to hide the Wayland display: only when an X11 display is there to use instead.
+fn wants_x11(x11: bool, wayland: bool, keep_wayland: bool) -> bool {
+    x11 && wayland && !keep_wayland
+}
+
 fn main() -> ExitCode {
+    prefer_x11();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     // Starts the audio engine alone and says how it went (packaging checks, task 125).
     if arguments == ["--sound-check"] {
@@ -98,4 +115,20 @@ fn main() -> ExitCode {
         };
     }
     shell::run(&options, &arguments)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wants_x11;
+
+    #[test]
+    fn x11_is_chosen_when_the_desktop_offers_both() {
+        assert!(wants_x11(true, true, false));
+        assert!(
+            !wants_x11(false, true, false),
+            "a Wayland-only desktop keeps Wayland"
+        );
+        assert!(!wants_x11(true, false, false), "nothing to hide on X11");
+        assert!(!wants_x11(true, true, true), "ROM_WAYLAND=1 keeps Wayland");
+    }
 }
