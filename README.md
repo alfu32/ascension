@@ -76,8 +76,9 @@ merchant fleets earn wealth on trade routes, at home and, later, between star sy
 <p align="center"><img src="app/docs/img/107-market-panel.png" width="900" alt="The market panel: buy and sell resources"></p>
 
 **Set the pace.** Two match options slow the economy down without slowing anything else: the
-**gathering rate** (100 % down to 2 % of every income) and the **research speed** (1000 % down
-to 5 %). A game can last two hours or several days.
+**gathering rate** (100 % down to 1 % of every income) and the **research speed** (1000 % down
+to 1 %). A game can last two hours or a week; the launcher has presets from a long evening
+(about 3.5 hours) to a week (about 6 days).
 
 ### Fifteen ages
 
@@ -232,7 +233,9 @@ the edge of the system and must cross it under fire.
 
 Computer players use the same orders as people and nothing else. Four personalities
 (Balanced, Boom and Build, Rush and Raid, Fortress) at six difficulties from Easiest to
-Toughest. They scout other worlds, invade them by landing or orbital drop, carry armies over
+Toughest, each acting at a human pace: Easiest reacts in 8–10 seconds and takes its time
+before building or researching, a little slower than a beginner; Toughest reacts as fast as
+the quickest human hands. They scout other worlds, invade them by landing or orbital drop, carry armies over
 the sea and swim across straits. A match can also be watched while computers play every seat.
 
 ### Ascension, and bringing worlds to life
