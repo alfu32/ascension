@@ -10,7 +10,7 @@
 8 hud tab 0
 10 hud arrow 1
 11 hud arrow 1
-12 hud slot 2
+12 hud slot 0
 20 brush-down @-9,8
 24 brush-move @-4,8
 28 brush-move @0,8
