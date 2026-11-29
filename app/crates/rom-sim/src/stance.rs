@@ -198,7 +198,7 @@ impl World {
                 if t.hp <= 0
                     || !self.sees_entity(e.owner, t)
                     || (t.owner == PlayerId(0) && self.players[&t.owner].team == 0)
-                    || !self.enemies(e.owner, t.owner)
+                    || !self.may_harm(e.owner, t.owner)
                     || self.engage_distance(id, self.attack_position(id, target), target) > range
                     || !et
                         .weapons
@@ -307,7 +307,7 @@ impl World {
                 && self.entity(*target).is_some_and(|t| {
                     t.hp > 0
                         && t.container_id.is_none()
-                        && self.enemies(owner, t.owner)
+                        && self.may_harm(owner, t.owner)
                         && self.sees_entity(owner, t)
                 })
                 && self.can_fire_at(id, *target)
@@ -393,7 +393,7 @@ impl World {
             || e.work_site.is_some()
             || e.build_progress.is_some()
             || self.pending.iter().any(|(o, _)| o.executor == id)
-            || !self.enemies(e.owner, self.entity(attacker).expect("attacker").owner)
+            || !self.may_harm(e.owner, self.entity(attacker).expect("attacker").owner)
         {
             return;
         }

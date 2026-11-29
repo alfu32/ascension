@@ -155,6 +155,8 @@ pub struct MatchReport {
     pub city_area: CityArea,
     /// The setup's economy pace (task 159).
     pub pace: EconomyPace,
+    /// The setup's curfew roster (task 184); empty for none.
+    pub curfew: String,
     /// The end, once reached.
     pub end: Option<MatchEnd>,
     /// The first victory: team, rule and tick.
@@ -285,6 +287,7 @@ impl MatchReport {
             seed: info.seed,
             city_area: world.match_options().city_area,
             pace: world.pace(),
+            curfew: world.curfew_roster().to_owned(),
             end: world.match_end(),
             victory,
             players,
@@ -321,6 +324,15 @@ impl MatchReport {
             self.pace.gather_rate,
             self.pace.research_speed()
         )
+    }
+
+    /// The curfew roster in words (task 184): "mon-fri 22:00-07:00 UTC", or "none".
+    pub fn curfew_text(&self) -> String {
+        if self.curfew.is_empty() {
+            "none".to_owned()
+        } else {
+            format!("{} UTC", self.curfew)
+        }
     }
 
     /// A player's line.
@@ -438,11 +450,16 @@ impl MatchReport {
         let _ = writeln!(out, "match report at {}", self.clock(self.tick));
         let _ = writeln!(
             out,
-            "map style {} · seed {} · city area: {} · {} · length {} · end: {}",
+            "map style {} · seed {} · city area: {} · {}{} · length {} · end: {}",
             self.map_style_name(),
             self.seed,
             self.city_area_text(),
             self.pace_text(),
+            if self.curfew.is_empty() {
+                String::new()
+            } else {
+                format!(" · curfew: {}", self.curfew_text())
+            },
             self.clock(self.length()),
             self.end_text()
         );

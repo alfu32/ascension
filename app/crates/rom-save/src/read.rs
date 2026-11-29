@@ -1133,6 +1133,14 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
     if !pace.is_valid() {
         return Err(bad("economy pace"));
     }
+    // The curfew (task 184, format 30): older saves have none.
+    let (curfew_roster, curfew) = if format >= 30 {
+        conn.query_row("SELECT curfew, curfew_on FROM match", [], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?))
+        })?
+    } else {
+        (String::new(), false)
+    };
     let gather_remainders = query_vec(
         conn,
         "SELECT player_id, resource_id, remainder FROM gather_remainder ORDER BY player_id, resource_id",
@@ -1382,12 +1390,14 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
         players,
         income_remainders,
         gather_remainders,
+        curfew,
         victory: VictorySnapshot {
             options: MatchOptions {
                 elimination,
                 victories: victories.into_iter().collect(),
                 city_area,
                 pace,
+                curfew: curfew_roster,
             },
             timers,
             outcome,

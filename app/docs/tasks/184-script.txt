@@ -1,0 +1,11 @@
+# Task 184: the curfew panel under the title. A universe match of two (seed 1, --sun fixed,
+# 1280 x 800, no computer players); the roster is chosen around the moment of the shot, so the
+# panel shows a curfew in force (img/184-curfew-on.png: it began an hour ago and ends in three)
+# or the countdown to the next (img/184-curfew-next.png: it starts in two hours):
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1280x800
+#     --curfew "<today> <now - 1 h>-<now + 3 h>" --script docs/tasks/184-script.txt
+#     --screenshot img/184-curfew-on.png --after 8
+#   rise-of-man … --curfew "<today> <now + 2 h>-<now + 11 h>" … --screenshot img/184-curfew-next.png
+# The roster is in force a few seconds after the start (the leader's first look at its clock),
+# the panel turning red.
+0 speed 100

@@ -40,6 +40,14 @@ pub const SOURCES: &[(&str, &str)] = &[
         include_str!("../../../assets/hud/chrome/clock.svg"),
     ),
     (
+        "chrome/curfew",
+        include_str!("../../../assets/hud/chrome/curfew.svg"),
+    ),
+    (
+        "chrome/curfew_on",
+        include_str!("../../../assets/hud/chrome/curfew_on.svg"),
+    ),
+    (
         "chrome/emblem",
         include_str!("../../../assets/hud/chrome/emblem.svg"),
     ),
@@ -366,6 +374,10 @@ pub const SOURCES: &[(&str, &str)] = &[
     (
         "icons/diplomacy",
         include_str!("../../../assets/hud/icons/diplomacy.svg"),
+    ),
+    (
+        "icons/curfew",
+        include_str!("../../../assets/hud/icons/curfew.svg"),
     ),
     (
         "icons/event",
@@ -1074,6 +1086,7 @@ mod tests {
             "tech_rule",
             "tech_unify",
             "tech_ability",
+            "curfew",
         ] {
             assert!(
                 listed.contains(&format!("icons/{name}")),

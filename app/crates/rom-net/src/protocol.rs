@@ -4,7 +4,9 @@
 //! [`ServerMessage::Snapshot`] as one binary frame.
 
 use rom_mapgen::StartPlacement;
-use rom_match::{ContentRequest, Entry, Journal, MapKind, MatchSettings, ScriptSetup, Spec};
+use rom_match::{
+    ContentRequest, Entry, Journal, MapKind, MatchSettings, Roster, ScriptSetup, Spec,
+};
 use rom_sim::{BodyId, CityArea, Command, EconomyPace, EntityId, PlayerId, Pos};
 use serde::{Deserialize, Serialize};
 
@@ -411,6 +413,10 @@ pub struct MatchSetup {
     /// Percent of every research's time (task 159): one of [`EconomyPace::RESEARCH_TIMES`]; the
     /// screens show it as the research speed, `10 000 / research_time` (task 166).
     pub research_time: u32,
+    /// The curfew roster (task 184): weekly UTC hours without attacks between players; absent
+    /// or empty for none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub curfew: String,
     /// Every player starts in the age of this ordinal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub age: Option<i64>,
@@ -454,6 +460,7 @@ impl MatchSetup {
                 self.gather_rate, self.research_time
             ));
         }
+        let curfew = Roster::parse(&self.curfew).map_err(|error| error.to_string())?;
         let ai = self
             .ai
             .iter()
@@ -476,6 +483,7 @@ impl MatchSetup {
             humans: self.humans.iter().map(|p| PlayerId(*p)).collect(),
             city_area,
             pace,
+            curfew,
         })
     }
 }
@@ -585,6 +593,11 @@ pub enum WireEntry {
         /// Who learns its terrain.
         revealed_for: Vec<u32>,
     },
+    /// The curfew switched on or off by the leader's clock (task 184).
+    Curfew {
+        /// Whether it is in force from here on.
+        on: bool,
+    },
 }
 
 impl From<&Entry> for WireEntry {
@@ -595,6 +608,7 @@ impl From<&Entry> for WireEntry {
                 body: body.0,
                 revealed_for: revealed_for.iter().map(|p| p.0).collect(),
             },
+            Entry::Curfew(on) => Self::Curfew { on: *on },
         }
     }
 }
@@ -607,6 +621,7 @@ impl From<WireEntry> for Entry {
                 body: BodyId(body),
                 revealed_for: revealed_for.into_iter().map(PlayerId).collect(),
             },
+            WireEntry::Curfew { on } => Self::Curfew(on),
         }
     }
 }
@@ -680,6 +695,8 @@ mod tests {
                     body: BodyId(12),
                     revealed_for: vec![PlayerId(1), PlayerId(3)],
                 },
+                // Task 184: the curfew's switch.
+                Entry::Curfew(true),
             ],
         };
         let text = encode(&turn(&journal));
@@ -732,6 +749,7 @@ mod tests {
             city_area: Some("off".into()),
             gather_rate: 10,
             research_time: 400,
+            curfew: "Mon-Fri 22:00-07:00".into(),
             age: Some(2),
             script: String::new(),
             ai: vec!["builder:tough".into()],
@@ -750,6 +768,17 @@ mod tests {
             Some(StartPlacement::Together)
         );
         assert_eq!(settings.city_area, CityArea::Free);
+        // Task 184: the roster is read and spelled as the setup spells it.
+        assert_eq!(settings.curfew.text(), "mon-fri 22:00-07:00");
+        assert!(
+            MatchSetup {
+                curfew: "someday 10:00-11:00".into(),
+                ..setup.clone()
+            }
+            .to_settings()
+            .unwrap_err()
+            .contains("is not a day")
+        );
         assert_eq!(
             settings.pace,
             EconomyPace {

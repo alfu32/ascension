@@ -32,6 +32,7 @@ pub fn replay(settings: &MatchSettings, ticks: u64) -> Result<Replay, String> {
             match entry {
                 rom_match::Entry::Order(_) => orders += 1,
                 rom_match::Entry::SurfaceAdded { .. } => surfaces += 1,
+                rom_match::Entry::Curfew(_) => {}
             }
         }
         follower.follow(&journal).map_err(|e| e.to_string())?;
@@ -72,6 +73,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::er
         humans: Vec::new(),
         city_area: Default::default(),
         pace: Default::default(),
+        curfew: Default::default(),
     };
     let (mut seed, mut ticks) = (None, None);
     while let Some(flag) = args.next() {
@@ -147,6 +149,7 @@ mod tests {
             humans: Vec::new(),
             city_area: Default::default(),
             pace: Default::default(),
+            curfew: Default::default(),
         };
         let first = replay(&settings, 600).unwrap();
         assert_eq!(first.checks, 6);

@@ -43,7 +43,7 @@ impl World {
                 e.pos.x / 1000,
                 e.pos.y / 1000,
             );
-            let Some(enemy) = owner.filter(|p| self.enemies(e.owner, *p)) else {
+            let Some(enemy) = owner.filter(|p| self.may_harm(*p, e.owner)) else {
                 continue;
             };
             let supply = supply.get_or_insert_with(|| self.supply_circles());

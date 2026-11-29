@@ -293,6 +293,17 @@ def small_pieces():
     t += f'<path d="{poly(1.5, 1.5, 129, 35, (6, 14, 6, 6))}" fill="none" stroke="{CYAN}" stroke-width="5" stroke-opacity="0.5" filter="url(#blur)"/>\n'
     t += f'<path d="{poly(1.5, 1.5, 129, 35, (6, 14, 6, 6))}" fill="none" stroke="{CYAN}" stroke-width="1.8"/>\n'
     write("chrome", "tab_active", 132, 38, t, CHROME_DEFS)
+    # The curfew panel under the title (task 184): a bevelled plate with a cyan accent while no
+    # curfew is in force, and a deep red plate with an amber accent while one is.
+    write("chrome", "curfew", 520, 34, bevel(0, 0, 520, 34, t=3, c=9)
+          + glow(60, 32, 460, 32, 1.2), CHROME_DEFS)
+    red = CHROME_DEFS + (
+        '<linearGradient id="curfew" x1="0" y1="0" x2="0" y2="1">\n'
+        '<stop offset="0" stop-color="#3a1210"/><stop offset="1" stop-color="#1c0807"/></linearGradient>\n'
+    )
+    on = bevel(0, 0, 520, 34, t=3, c=9, fill="url(#curfew)", opacity=0.96)
+    on += f'<line x1="60" y1="32" x2="460" y2="32" stroke="#f0b030" stroke-width="1.4" stroke-opacity="0.9"/>\n'
+    write("chrome", "curfew_on", 520, 34, on, red)
 
 
 # ---------------------------------------------------------------- icons
@@ -517,6 +528,8 @@ def icons():
     I["pic_wonder"] = P(star_path(32, 34, 28, 12)) + C(32, 34, 6, "#2a1a08", 1.5)
     I["badge_done"] = C(32, 32, 27) + S("M18 33 L28 44 L47 21", 8, "#2a1a08")
     I["event"] = P("M26 6 H38 L36 38 H28Z") + C(32, 52, 5)
+    # Task 184: the curfew, crossed swords under a red bar: no fighting.
+    I["curfew"] = swords() + S("M32 6 A26 26 0 1 1 31.9 6", 4.5, "#d84a3a") + S("M13 13 L51 51", 5, "#d84a3a")
     # Task 77: bringing life to a moon and the brushes that paint it.
     I["life"] = C(30, 36, 22) + P("M30 36 C30 22 40 10 56 8 C56 24 46 34 30 36Z", "#7fae4a") + S("M30 36 L48 16", 2.5, OUT)
     I["brush_land"] = P("M8 40 C6 28 18 20 26 24 C30 12 46 12 50 22 C60 24 60 40 52 44 C48 54 30 54 24 48 C14 52 8 48 8 40Z", "#9bbf5a")

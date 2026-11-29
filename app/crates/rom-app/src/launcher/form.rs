@@ -60,6 +60,7 @@ controls! {
     ("city-area", 0, "on", "City area limits building: on, farms, mines and the other buildings of a city stand inside a city's area (its ring); off, anywhere inside your borders. The area still grows with the city's buildings and is what a city's shield covers.", false),
     ("gather-rate", 0, "100", "Gathering rate, percent: 100, 50, 25, 10, 5, 2 or 1. Every income drawn from the world (gatherers, farms and other yields, claimed resource bodies, trade deliveries) arrives at this share; units, combat, build and training times and costs are unchanged.", false),
     ("research-speed", 0, "100", "Research speed, percent of the normal speed: 1000, 500, 200, 100, 50, 25, 20, 10, 5 or 1; lower is slower. Every research, age advances included, takes 100 / speed of its time (25 %: four times as long); prices are unchanged.", false),
+    ("curfew", 0, "", "Curfew: weekly hours in UTC during which no player may attack another, for long network games, e.g. mon-fri 22:00-07:00; sat,sun 00:00-10:00 (days mon to sun, ranges and lists, or daily; an interval may cross midnight). Moving, gathering, building and research go on. Blank: none.", false),
     ("seed", 0, "1", "Map seed (unsigned integer). Random chooses a fresh seed.", false),
     ("players", 0, "4", "Number of players, at least 1; factions override this count.", false),
     ("factions", 0, "", "One faction per player, in selection order; blank uses the default mix.", false),
@@ -612,6 +613,7 @@ mod tests {
             ("city-area", "off"),
             ("gather-rate", "25"),
             ("research-speed", "25"),
+            ("curfew", "mon-fri 22:00-07:00; sat,sun 00:00-10:00"),
             ("seed", "44"),
             ("players", "2"),
             ("factions", "test.a,test.b"),
@@ -736,7 +738,7 @@ mod tests {
             );
         }
         assert!(CONTROLS.iter().any(|c| c.flag == "script"));
-        assert_eq!(CONTROLS.len(), 71);
+        assert_eq!(CONTROLS.len(), 72);
     }
 
     #[test]

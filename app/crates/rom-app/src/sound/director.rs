@@ -82,6 +82,13 @@ const POD_FALL_GAIN: f32 = 0.55;
 const POD_IMPACT_GAIN: f32 = 0.7;
 const POD_SOUNDS_PER_PASS: usize = 2;
 const AMBIENT_GAIN: f32 = 0.9;
+/// The curfew's cues (task 184): its start and its end at the alerts' level, their five-minute
+/// warnings the same sounds, quieter.
+const CURFEW_GAIN: f32 = 0.6;
+const CURFEW_WARNING_GAIN: f32 = 0.3;
+/// The curfew's two sounds: its start and its end.
+pub const CURFEW_START: &str = "ui.curfew_start";
+pub const CURFEW_END: &str = "ui.curfew_end";
 
 const LINE_PRIORITY: u8 = 240;
 const ALERT_PRIORITY: u8 = 230;
@@ -326,6 +333,23 @@ impl Director {
                 }
             }
         }
+    }
+
+    /// A curfew cue from this machine's clock (task 184): the start's sound or the end's, at the
+    /// alerts' level, or quieter for a five-minute warning.
+    pub fn curfew(&mut self, cue: &rom_match::curfew::Cue) {
+        let Some(engine) = self.live() else { return };
+        let name = if cue.of_start() {
+            CURFEW_START
+        } else {
+            CURFEW_END
+        };
+        let gain = if cue.warning() {
+            CURFEW_WARNING_GAIN
+        } else {
+            CURFEW_GAIN
+        };
+        Self::play_named(&engine, name, gain, ALERT_PRIORITY);
     }
 
     /// An order the server refused (a network match).

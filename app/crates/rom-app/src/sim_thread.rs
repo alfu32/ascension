@@ -225,6 +225,8 @@ pub const TICKS_PER_SECOND: u32 = 20;
 pub const MAX_TICKS_PER_TURN: u32 = 5;
 /// Longest sleep between loop turns.
 const MAX_SLEEP: Duration = Duration::from_millis(4);
+/// How often the curfew panel's countdown is refreshed while the world stands still (task 184).
+const CURFEW_REFRESH: Duration = Duration::from_millis(500);
 
 /// Fixed-step accumulator: turns elapsed real time into a number of ticks.
 #[derive(Clone, Debug)]
@@ -912,6 +914,11 @@ fn run(
     }
     ascension.update(game.world());
     let mut outbox = Outbox::default();
+    // The curfew's cues from this machine's clock, and the panel's countdown kept moving while
+    // the world stands still (task 184).
+    let mut curfew = crate::curfew_view::CurfewWatch::new(game.core().roster());
+    let has_curfew = !game.core().roster().is_empty();
+    let mut curfew_shown = Instant::now();
     let mut net_line = match &game {
         Game::Lead(_) => None,
         Game::Follow(net) => {
@@ -1009,6 +1016,35 @@ fn run(
                 net.due(Instant::now())
             }
         };
+        // The curfew (task 184): a standalone leader switches it by this machine's UTC clock,
+        // paused or not (a network match's server does it for everyone); every machine
+        // announces its moments from its own clock.
+        if has_curfew {
+            let utc = rom_match::curfew::utc_now();
+            if let Game::Lead(core) = &mut game
+                && let Some(input) = core.curfew_due(utc)
+                && let Err(error) = core.apply(input)
+            {
+                eprintln!("rise-of-man: the curfew's switch: {error}");
+            }
+            for cue in curfew.cues(utc) {
+                controller.notify(game.world(), cue.notice());
+                memory.sound.curfew(&cue);
+            }
+            if !unpublished && now.duration_since(curfew_shown) >= CURFEW_REFRESH {
+                curfew_shown = now;
+                publish_hud(
+                    game.world(),
+                    me,
+                    viewed_body(game.world(), host.as_ref()),
+                    net_line.as_ref(),
+                    &controller,
+                    bridge,
+                    &ascension,
+                    link,
+                );
+            }
+        }
         // The chat (tasks 76 and 94): what the window typed, sent in the person's name.
         link.ascended
             .store(game.world().is_ascended(me), Ordering::Release);
@@ -1782,6 +1818,7 @@ fn publish(
         .store(controller.aiming(world), Ordering::Relaxed);
     crate::alert_view::fill_hud(world, me, body, &mut hud);
     ascension.fill(world, &mut hud, celestial_in_view(world, bridge));
+    crate::curfew_view::fill_hud(world, rom_match::curfew::utc_now(), &mut hud);
     if let Some(line) = net_line {
         hud.banner.insert(0, line.clone());
     }
@@ -1873,6 +1910,7 @@ fn publish_hud(
         .store(controller.aiming(world), Ordering::Relaxed);
     crate::alert_view::fill_hud(world, me, body, &mut hud);
     ascension.fill(world, &mut hud, celestial_in_view(world, bridge));
+    crate::curfew_view::fill_hud(world, rom_match::curfew::utc_now(), &mut hud);
     if let Some(line) = net_line {
         hud.banner.insert(0, line.clone());
     }
@@ -3816,6 +3854,7 @@ mod leader_tests {
                     Entry::SurfaceAdded { body, revealed_for } => {
                         visited |= *body == target && revealed_for == &vec![PLAYER];
                     }
+                    Entry::Curfew(_) => {}
                 }
             }
             follower.follow(&journal).expect("in step");

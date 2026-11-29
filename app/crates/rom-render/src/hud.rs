@@ -146,6 +146,18 @@ pub struct HudSnapshot {
     pub age: String,
     /// Every player of the match, best score first, for the rankings panel (task 160).
     pub rankings: Vec<HudRanking>,
+    /// The curfew panel under the title (task 184), when the match has a curfew roster.
+    pub curfew: Option<HudCurfew>,
+}
+
+/// The curfew panel (task 184): the current period and the time left while a curfew is in
+/// force, or the next period and the time until it. Text is formatted by the app.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HudCurfew {
+    /// A curfew is in force: the panel is drawn red with an amber line.
+    pub on: bool,
+    /// "CURFEW · Tue 22:00 – Wed 07:00 UTC · 3 h 12 min left" or "Next curfew · … · in 5 h".
+    pub text: String,
 }
 
 /// How a player in the rankings stands (task 160).
@@ -314,6 +326,7 @@ impl Default for HudSnapshot {
             sides: Vec::new(),
             age: String::new(),
             rankings: Vec::new(),
+            curfew: None,
         }
     }
 }
@@ -328,6 +341,9 @@ pub const CHAT_HISTORY_ROWS: usize = 14;
 
 /// Width of the rankings panel in design pixels (task 160).
 const RANKINGS_WIDTH: f32 = 320.0;
+/// The curfew panel in the top group's design pixels (task 184): centred under the title
+/// emblem, clear of the resources at the left and the rankings at the right.
+const CURFEW_PANEL: Rect = Rect::new(576.0, 138.0, 520.0, 34.0);
 /// Colours of the rankings' bars: military, economy, research.
 const RANKING_BARS: [[u8; 4]; 3] = [[232, 92, 70, 255], [61, 220, 61, 255], [63, 208, 255, 255]];
 
@@ -1808,6 +1824,37 @@ impl HudPainter {
     /// The live rankings (task 160): a panel at the right edge of the world, under the top bar
     /// and clear of the bottom panels; every player best score first, the own row lit, then a
     /// legend of the bars and the key that hides it.
+    /// The curfew panel (task 184): a plate of the HUD's artwork under the title emblem, red
+    /// while a curfew is in force, with the no-fighting mark and the app's line.
+    fn curfew(&mut self, l: &HudLayout, curfew: &HudCurfew) {
+        let p = CURFEW_PANEL;
+        let plate = if curfew.on {
+            "chrome/curfew_on"
+        } else {
+            "chrome/curfew"
+        };
+        self.art(plate, l.map(Group::Top, p));
+        self.art(
+            "icons/curfew",
+            l.map(Group::Top, Rect::new(p.x + 12.0, p.y + 5.0, 24.0, 24.0)),
+        );
+        let area = l.map(
+            Group::Top,
+            Rect::new(p.x + 42.0, p.y + 7.0, p.w - 54.0, 20.0),
+        );
+        let factor = self
+            .fit_factor(&curfew.text, area.w, TextSize::Small)
+            .min(1.0);
+        let colour = if curfew.on { AMBER } else { WHITE };
+        self.text_scaled(
+            &curfew.text,
+            area,
+            (TextSize::Small, factor),
+            Align::Centre,
+            colour,
+        );
+    }
+
     fn rankings(&mut self, l: &HudLayout, rows: &[HudRanking]) {
         if rows.is_empty() {
             return;
@@ -2218,13 +2265,21 @@ impl HudPainter {
         } else {
             self.chat_recent(l, &h.chat.recent);
         }
+        // The curfew, under the title (task 184); the banner goes below it.
+        let below = match &h.curfew {
+            Some(curfew) => {
+                self.curfew(l, curfew);
+                CURFEW_PANEL.h + 6.0
+            }
+            None => 0.0,
+        };
         // Ascensions under way, under the title, for everyone to see.
         let shown = h.banner.len().min(3);
         if shown > 0 {
             self.solid(
                 l.map(
                     T,
-                    Rect::new(586.0, 142.0, 500.0, 10.0 + 24.0 * shown as f32),
+                    Rect::new(586.0, 142.0 + below, 500.0, 10.0 + 24.0 * shown as f32),
                 ),
                 [8, 11, 18, 200],
             );
@@ -2232,7 +2287,10 @@ impl HudPainter {
         for (i, (line, colour)) in h.banner.iter().take(shown).enumerate() {
             self.text(
                 line,
-                l.map(T, Rect::new(596.0, 147.0 + i as f32 * 24.0, 480.0, 19.0)),
+                l.map(
+                    T,
+                    Rect::new(596.0, 147.0 + below + i as f32 * 24.0, 480.0, 19.0),
+                ),
                 TextSize::Small,
                 Align::Centre,
                 *colour,

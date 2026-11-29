@@ -90,7 +90,7 @@ fn write_all(
     };
     let st = &s.stats;
     tx.execute(
-        &format!("INSERT INTO match VALUES (1,{})", marks(29)),
+        &format!("INSERT INTO match VALUES (1,{})", marks(31)),
         params![
             FORMAT,
             crate::rules_version(rules),
@@ -121,6 +121,8 @@ fn write_all(
             s.victory.options.city_area.key(),
             s.victory.options.pace.gather_rate,
             s.victory.options.pace.research_time,
+            s.victory.options.curfew,
+            s.curfew,
         ],
     )?;
     for (key, value) in &info.settings {

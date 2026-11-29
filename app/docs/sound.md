@@ -111,7 +111,7 @@ Ambience: wind, waves, birds, field rustle (close to fields), crickets (night), 
 woodpecker now and then), and a quiet hum for the system and star-map views (`ambient.space`,
 task 125: a deep, slow drone with a faint airy hiss, `synth.py` `space()`). Interface: click (3), order (2), error, construction started and
 finished, research finished (and a later-age variant), age reached (a warm rising chord),
-alerts for attack (a soft two-tone chime) and arrival. Announcer: under attack, training complete, construction complete, research complete,
+alerts for attack (a soft two-tone chime) and arrival, the curfew's start and end (task 184). Announcer: under attack, training complete, construction complete, research complete,
 a new age, arrival.
 
 ## Making and re-making sounds
@@ -211,6 +211,12 @@ the sun's height over that point and 25 ground points spread over the view.
   played).
 - Alerts (task 118): an attack chimes `ui.alert_attack` and the announcer says "under attack" a
   moment later, at most every 12 s; an arrival chimes `ui.alert_arrival` and the announcer.
+- The curfew (task 184, `docs/hud.md` "Curfew"): its start tolls `ui.curfew_start` (an evening
+  bell twice, falling a fifth, over a soft low hum) and its end rings `ui.curfew_end` (three
+  bright bells rising), at 0.6; their five-minute warnings play the same sounds at 0.3. Both
+  synthesised in `tools/sounds/synth.py` (`curfew_start`, `curfew_end`) and baked alone:
+  `synth.py`'s two functions into a scratch folder, `level.py` (interface, −25 LUFS) and
+  `bake.sh`'s encoder flags; no other file changed.
 
 **Activity in view** (placed by the camera: louder near the middle of the view and the closer the
 camera, panned by screen position; a zoomed-out view hears a tenth at most):

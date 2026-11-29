@@ -12,7 +12,8 @@
 //!    the previous [`MatchCore::lead`]);
 //! 2. whatever the host submits between two calls: the app's requeued orders after a step, its
 //!    clicks, camera visits and script lines, through [`MatchCore::apply`] or straight into the
-//!    world (`World::submit` records every accepted command);
+//!    world (`World::submit` records every accepted command), and the curfew's switch when the
+//!    host's clock calls for it ([`MatchCore::curfew_due`], task 184);
 //! 3. the `inputs` given to [`MatchCore::lead`], in order;
 //! 4. the computer players, in player id order;
 //! 5. the colony governors;
@@ -27,6 +28,7 @@ use rom_mapgen::{SpherePlanet, Universe};
 use rom_sim::{BodyId, Command, PlayerId, World};
 
 use crate::computer::{ComputerPlayers, TickReport};
+use crate::curfew::Roster;
 use crate::setup::planet_surface;
 
 /// Ticks between two looks for planets that ships are bound for and that are not made yet.
@@ -45,6 +47,8 @@ pub enum Input {
         /// The planet.
         body: BodyId,
     },
+    /// The host's clock says the curfew starts (`true`) or ends (task 184).
+    Curfew(bool),
 }
 
 /// One change of the world in a journal.
@@ -59,6 +63,8 @@ pub enum Entry {
         /// Who learns its terrain, in id order.
         revealed_for: Vec<PlayerId>,
     },
+    /// The curfew switched on (`true`) or off by the leader's clock (task 184).
+    Curfew(bool),
 }
 
 /// Everything that changed the world at one tick before it stepped.
@@ -113,6 +119,8 @@ pub struct MatchCore {
     pending: Vec<Entry>,
     /// Planets made since the last [`MatchCore::take_new_planets`], when the host wants them.
     new_planets: Option<Vec<(BodyId, SpherePlanet)>>,
+    /// The world's curfew roster, read once (task 184); empty when it has none.
+    roster: Roster,
 }
 
 impl MatchCore {
@@ -121,6 +129,7 @@ impl MatchCore {
     pub fn new(mut world: World, computers: ComputerPlayers, universe: Option<Universe>) -> Self {
         world.record_accepted(true);
         Self {
+            roster: roster_of(&world),
             world,
             computers,
             universe,
@@ -134,6 +143,7 @@ impl MatchCore {
     pub fn follower(mut world: World, universe: Option<Universe>) -> Self {
         world.record_accepted(false);
         Self {
+            roster: roster_of(&world),
             world,
             computers: ComputerPlayers::empty(),
             universe,
@@ -208,7 +218,27 @@ impl MatchCore {
                 }
                 self.add_surface(body, vec![player])
             }
+            Input::Curfew(on) => {
+                if self.world.curfew() != on {
+                    self.drain();
+                    self.world.set_curfew(on);
+                    self.pending.push(Entry::Curfew(on));
+                }
+                Ok(())
+            }
         }
+    }
+
+    /// The match's curfew roster (task 184); empty when it has none.
+    pub fn roster(&self) -> &Roster {
+        &self.roster
+    }
+
+    /// Leader: the curfew's switch the roster calls for at `now` (UTC seconds of the host's
+    /// clock), for [`MatchCore::apply`]; `None` while the match is as the roster says. A match
+    /// without a roster that is somehow in curfew is switched off.
+    pub fn curfew_due(&self, now: i64) -> Option<Input> {
+        crate::curfew::switch(&self.roster, self.world.curfew(), now).map(Input::Curfew)
     }
 
     /// Leader: one tick. Applies `inputs`, runs the computer players and the governors, steps,
@@ -268,6 +298,8 @@ impl MatchCore {
                     self.add_surface(*body, revealed_for.clone())
                         .map_err(|error| desync(format!("entry {index}: {error}")))?;
                 }
+                // A snapshot taken between the switch and its turn already has it: no error.
+                Entry::Curfew(on) => self.world.set_curfew(*on),
             }
         }
         // Whatever a follower's host submitted is not the leader's: nothing is kept.
@@ -344,4 +376,9 @@ impl MatchCore {
         }
         Ok(())
     }
+}
+
+/// The world's curfew roster; a roster the world cannot have been built with reads as none.
+fn roster_of(world: &World) -> Roster {
+    Roster::parse(world.curfew_roster()).unwrap_or_default()
 }

@@ -123,6 +123,7 @@ For tick `T`, in the order the leader applied them before stepping to `T + 1`:
   and whose terrain is revealed to those players: the visiting player for a camera visit, the
   owners of the ships bound there for a ship's visit. Followers expand the same body from the
   same universe recipe and add it.
+- `Curfew(on)` (task 184): the leader's clock switched the curfew on or off ("Curfew" below).
 
 Built in task 85: `rom_match::MatchCore` (`lead`, `follow`, `apply`), `Input`, `Journal`,
 `Entry`; `World::record_accepted` and `World::take_accepted` in `rom-sim`; `rom_match::core`
@@ -292,7 +293,7 @@ location /ascension/ {
 
 | Item | As built |
 | --- | --- |
-| Messages | JSON objects tagged by `"type"`, one per text frame (`rom_net::protocol`). Journal entries are `{"order": {…}}` and `{"surface": {"body", "revealed_for"}}`; an empty `Turn` is about 40 bytes |
+| Messages | JSON objects tagged by `"type"`, one per text frame (`rom_net::protocol`). Journal entries are `{"order": {…}}`, `{"surface": {"body", "revealed_for"}}` and `{"curfew": {"on": true}}` (task 184); an empty `Turn` is about 40 bytes |
 | Added, C → S | `Done { tick }` (strict lockstep only, below); `NeedSnapshot` (a follower out of step or far behind); `Save { name? }` (host); `Pong` (answer to a server `Ping`); `Visit` carries an optional `seq` so a refusal can name it |
 | Added, S → C | `Denied { action, reason }` (speed, start or save by a non-host; lobby actions after the start); `Notice { text }`; `Bye { reason }` (the server stops, or the seat was joined from another connection) |
 | Fields added | `Welcome.host`; `Refused.detail` (words, naming both versions); `Start.wait_for_clients` and `Start.snapshot` (a snapshot follows: the world is the snapshot's, not the one built from the setup); `Snapshot.bytes`; `Chat.from` and `Chat.seat` from the server; `Seat.wait_seconds` while waiting; `Lobby.phase`, `countdown`, `speed`; `SeatInfo.player`, `state`, `host` |
@@ -329,7 +330,7 @@ Options: `--bind` (127.0.0.1), `--port` (7400), `--path` (`/`), `--state-dir` (`
 `--resume`, `--keys N` (default one per human seat; none on `--resume`), and the match:
 `--seed`, `--style` (Planet, Solar, Cluster, Sector, Quadrant, Galaxy or a style key; Cluster by
 default), `--home-size`, `--start-placement separate|together`, `--city-area on|off` (task 158;
-on by default), `--gather-rate <pct>` and `--research-speed <pct>` (tasks 159, 166 and 183: 100 by default, 1 the slowest), `--age`, `--humans N`,
+on by default), `--gather-rate <pct>` and `--research-speed <pct>` (tasks 159, 166 and 183: 100 by default, 1 the slowest), `--curfew "<roster>"` (task 184: weekly UTC hours without attacks, `"mon-fri 22:00-07:00; sat,sun 00:00-10:00"`; none by default), `--age`, `--humans N`,
 `--ai profile:difficulty,…|none`, `--factions key,…`, `--speed P`, `--on-disconnect
 pause-then-computer|idle|computer`, `--wait-seconds` (120), `--takeover profile:difficulty`,
 `--autosave-minutes` (5; 0 for none), `--countdown-seconds` (5). It prints one line per event
@@ -421,6 +422,60 @@ token). Command line: `rise-of-man --connect http://host:7400/ --key XXXXXXXX-�
 nginx with https at `/ascension/`); add keys with `rom keys add N`; players join
 `https://<your domain>/ascension/` with a key. The **Run a server** form starts the same
 server on a desktop, with a status window instead of a console.
+
+## Curfew (task 184)
+
+Owner, 2026-11-29: "network games, we need to introduce a system of curfew ( especially usefull
+for long games ) where attacking will be prohibited between specified time intervals. I'd use a
+weekly roster to specify the curfew intervals, times given in UTC."
+
+**The roster** is a match setup option, `curfew`: entries separated by `;`, each `<days>
+<start>-<end>` in UTC. Days are `mon` … `sun` (or the whole names, any case), lists `sat,sun`,
+ranges `mon-fri` (they may wrap: `fri-mon`) or `daily`; times `HH:MM` from `00:00` to `24:00`.
+An interval starts on each named day; when its end is not later than its start it crosses
+midnight (Sunday into Monday too). Overlapping or touching intervals make one curfew period.
+Empty is no curfew, the default. A bad entry is refused with the entry and the reason
+(`curfew roster, "funday 10:00-11:00": "funday" is not a day: …`); a roster covering the whole
+week is refused. `rom_match::curfew` reads it (`Roster::parse`, pure, unit-tested); the text is
+kept in `MatchSettings::curfew`, `MatchSetup.curfew` on the wire, `MatchPlan::curfew`, the world's
+match options and saves (`match.curfew`).
+
+| Where | How it is set |
+| --- | --- |
+| The launcher | Play, Host and Run a server: **Curfew, UTC** under the economy's pace; advanced Game group `curfew` |
+| The app | `rise-of-man --curfew "<roster>"` (standalone, `--host`, `--serve`) |
+| The dedicated server | `rom serve --curfew "<roster>"` |
+| The lobby | shows it ("Curfew: mon-fri 22:00-07:00 UTC · no attacks between players in these hours") |
+| The match report | lists it (app, `rom report`, `report.json`), the server's "new match" line too |
+
+**During a curfew no player may harm another** (`World::may_harm`; the neutral player's animals
+excepted):
+
+- `attack` on another player's unit or building, `ability` aimed at one and every
+  `attack_ground` are refused (`SimError::Curfew`, "no attacks between players during the
+  curfew"); an attack under way ends, an attack move or patrol walks on without a target;
+- units, towers, ships and drones choose no target of another player and do not answer a blow;
+- a hit, a splash, a mine, attrition or a jump inhibitor's blow on a ship jumping in does another
+  player no harm, projectiles already in the air included (an inhibitor still holds ships);
+- no city changes hands, a siege's and a taken capital's hold wait (their start moves on with
+  every tick of the curfew);
+- moving (into enemy land too), gathering, building, research, training, trade, diplomacy and
+  claiming bodies go on. Computer players obey the same rules through the simulation, and their
+  brains order no attack, ground attack, attack move or patrol while a curfew is in force.
+
+**The clock.** The simulation never reads one. The match's leader (`rom serve`, the integrated
+host's server thread, or the app in a standalone match) compares the roster with its UTC clock
+every loop turn, paused or not (`MatchCore::curfew_due(now)`), and applies `Input::Curfew(on)`
+when they differ; the switch goes into the next turn's journal (`Entry::Curfew`) and saves with
+the world (`match.curfew_on`), so followers, replays and loads agree. After a load or a restart
+the first look switches it at once. A follower applying a switch it already has (a snapshot taken
+between the switch and its turn) is not out of step. `GET /status` shows `curfew` (the roster)
+and `curfew_on`; the console's `status` line says "curfew" while one is in force; the server log
+has a line at each switch.
+
+**Each machine's own clock** draws the HUD's curfew panel and plays the four cues (`docs/hud.md`,
+"Curfew"): presentation only. When the clocks differ the panel shows the state the match is in
+and the next change the roster predicts ("… · ending", "… · starting").
 
 ## Later (not in tasks 85–88)
 
