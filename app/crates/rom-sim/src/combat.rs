@@ -456,9 +456,10 @@ impl World {
                     })
             };
             if order.target_entity.is_some_and(|target| {
-                self.entity(target)
-                    .is_none_or(|e| e.hp <= 0 || e.container_id.is_some())
-                    || beyond(target)
+                // During a curfew a target of another player is let go too (task 184).
+                self.entity(target).is_none_or(|e| {
+                    e.hp <= 0 || e.container_id.is_some() || self.spared(order.player, e.owner)
+                }) || beyond(target)
             }) {
                 order.target_entity = None;
                 order.movement = None;
@@ -508,7 +509,7 @@ impl World {
         };
         if target.hp <= 0
             || target.container_id.is_some()
-            || !self.enemies(order.player, target.owner)
+            || !self.may_harm(order.player, target.owner)
         {
             order.status = OrderStatus::Done;
             return;
@@ -803,7 +804,7 @@ impl World {
         }
         let Some(impact) = self
             .entity(hit.target)
-            .filter(|e| !e.neutralised && self.enemies(hit.owner, e.owner))
+            .filter(|e| !e.neutralised && self.may_harm(hit.owner, e.owner))
             .map(|e| e.pos)
         else {
             return;
@@ -854,7 +855,7 @@ impl World {
                     && !t.neutralised
                     && t.container_id.is_none()
                     && !(t.owner == PlayerId(0) && self.players[&t.owner].team == 0)
-                    && self.enemies(hit.owner, t.owner)
+                    && self.may_harm(hit.owner, t.owner)
                     && self.orbit(id).is_none()
                     && self.layer_row(&weapon.targets, id).is_some()
                     && self.edge_distance(at, id) == 0
@@ -915,7 +916,7 @@ impl World {
                 || t.neutralised
                 || t.container_id.is_some()
                 || (t.owner == PlayerId(0) && self.players[&t.owner].team == 0)
-                || !self.enemies(hit.owner, t.owner)
+                || !self.may_harm(hit.owner, t.owner)
                 || self.orbit(target).is_some()
                 || self.layer_row(&weapon.targets, target).is_none()
             {

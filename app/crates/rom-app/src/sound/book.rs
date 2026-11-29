@@ -222,7 +222,11 @@ mod tests {
             "ui.announcer.age_reached",
             "ui.research_finished",
             "ui.construction_started",
+            // Task 184: the curfew's start and end.
+            super::super::director::CURFEW_START,
+            super::super::director::CURFEW_END,
         ] {
+            assert!(!family(name).is_empty(), "{name}");
             assert!(
                 family(name)
                     .iter()

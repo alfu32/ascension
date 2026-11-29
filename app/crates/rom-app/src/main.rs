@@ -13,6 +13,7 @@ mod capital_view;
 mod chat;
 mod city_view;
 mod computer;
+mod curfew_view;
 mod demo;
 mod effects;
 mod gallery;

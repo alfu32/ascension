@@ -338,7 +338,8 @@ impl World {
     pub fn arrival_blow(&self, player: PlayerId, at: Pos) -> Option<ArrivalBlow> {
         let system = self.system_space(at.body)?;
         self.jump_inhibitors()
-            .filter(|(e, _)| self.enemies(player, e.owner))
+            // No blow during a curfew (task 184); the inhibitor still holds the ship.
+            .filter(|(e, _)| self.may_harm(e.owner, player))
             .filter(|(e, reach)| match reach {
                 InhibitorReach::System => self.body(e.pos.body).is_some_and(|b| b.system == system),
             })

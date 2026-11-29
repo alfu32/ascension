@@ -324,7 +324,7 @@ impl World {
                 (t.hp > 0
                     && t.container_id.is_none()
                     && !t.neutralised
-                    && self.enemies(owner, t.owner)
+                    && self.may_harm(owner, t.owner)
                     && !(t.owner == PlayerId(0) && self.players[&t.owner].team == 0)
                     && self.sees_entity(owner, t)
                     && self.can_target(guard, target))

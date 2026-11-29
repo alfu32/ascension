@@ -750,3 +750,45 @@ fn projectile_splash_uses_the_targets_position_when_it_lands() {
     // a little off the centre of the blast, so the falling splash does 7 of the 9 (task 75).
     assert_eq!(hp(&w, new_neighbor), 33);
 }
+
+/// An attack move whose target passes to the attacker's own side ends there, as it always has:
+/// task 184's curfew let it walk on, which changed duels without any curfew. The state hash is
+/// the one 0.163.0 (before the curfew) reaches.
+#[test]
+fn an_attack_move_ends_when_its_target_changes_hands() {
+    let mut w = world("");
+    let a = spawn(&mut w, "unit.spearman", 1, at(10000, 10000));
+    let farm = w
+        .spawn(
+            w.rules.id_of("bld.farm").unwrap(),
+            PlayerId(2),
+            at(16000, 10000),
+        )
+        .unwrap();
+    w.submit(command(&w, a, "attack_move", None, Some(at(80000, 10000))))
+        .unwrap();
+    let mut guard = 0;
+    while w
+        .entity(a)
+        .unwrap()
+        .orders()
+        .front()
+        .and_then(|o| o.target_entity)
+        != Some(farm)
+    {
+        w.step();
+        guard += 1;
+        assert!(guard < 200, "the attack move never chose the farm");
+    }
+    w.change_owner(farm, PlayerId(1));
+    ticks(&mut w, 100);
+    assert!(
+        w.entity(a).unwrap().orders().is_empty(),
+        "the attack move went on: {:?}",
+        w.entity(a).unwrap().orders()
+    );
+    assert_eq!(w.hash(), PINNED_ATTACK_MOVE_HASH);
+}
+
+/// The state hash 0.163.0 reaches in `an_attack_move_ends_when_its_target_changes_hands`.
+const PINNED_ATTACK_MOVE_HASH: u64 = 0xcf9e_5d1c_f50b_5231;

@@ -107,6 +107,7 @@ pub fn report_json(report: &MatchReport) -> Value {
         "city_area": report.city_area.key(),
         "gather_rate": report.pace.gather_rate,
         "research_speed": report.pace.research_speed(),
+        "curfew": report.curfew,
         "length_ticks": report.length(),
         "end": report.end.map(|end| json!({
             "tick": end.tick,

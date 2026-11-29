@@ -76,6 +76,8 @@ pub(super) const FIELDS: &[(&str, &str)] = &[
     // The economy's pace (tasks 159, 166): gathering rate and research speed, in percent.
     ("gather_rate", "100"),
     ("research_speed", "100"),
+    // Weekly UTC hours without attacks between players (task 184); blank for none.
+    ("curfew", ""),
     // Starting age (an ordinal), a setup script (a file) and, in Play, watching the computers
     // (task 112's presets and the forms' script choice); blank or "false" leave them off.
     ("age", ""),
@@ -322,6 +324,12 @@ impl Simple {
                     rom_sim::EconomyPace::research_speed_choices()
                 ));
             }
+        }
+        let curfew = self.get("curfew").trim();
+        if !curfew.is_empty() {
+            let roster = rom_match::Roster::parse(curfew)
+                .map_err(|error| format!("Curfew: {}", error.problem))?;
+            form.set("curfew", roster.text());
         }
         form.set("ai", self.computers(computers));
         if watch {

@@ -192,6 +192,9 @@ impl<'a> Plan<'a> {
         target_entity: Option<EntityId>,
         target_pos: Option<Pos>,
     ) -> bool {
+        if self.held_by_curfew(kind, target_entity) {
+            return false;
+        }
         let grouped = self
             .groupable(executor)
             .then(|| (kind.to_string(), subject, target_entity, target_pos));
@@ -222,7 +225,24 @@ impl<'a> Plan<'a> {
         target_entity: Option<EntityId>,
         target_pos: Option<Pos>,
     ) {
-        self.push(executor, kind, subject, target_entity, target_pos);
+        if !self.held_by_curfew(kind, target_entity) {
+            self.push(executor, kind, subject, target_entity, target_pos);
+        }
+    }
+
+    /// Whether an order waits for the curfew to end (task 184): no attack on another player, no
+    /// shot at the ground, no attack move or patrol is ordered while one is in force. The
+    /// simulation refuses the attacks anyway; the brain does not spend its orders on them.
+    fn held_by_curfew(&self, kind: &str, target_entity: Option<EntityId>) -> bool {
+        let world = self.view.world;
+        world.curfew()
+            && match kind {
+                "attack" => target_entity
+                    .and_then(|t| world.entity(t))
+                    .is_none_or(|t| !world.may_harm(self.view.me, t.owner)),
+                "attack_ground" | "attack_move" | "patrol" => true,
+                _ => false,
+            }
     }
 
     fn push(

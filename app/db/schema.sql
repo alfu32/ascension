@@ -1065,6 +1065,8 @@ CREATE TABLE match (
   city_area        TEXT NOT NULL DEFAULT 'on' CHECK (city_area IN ('on','off')), -- the setup option of task 158: 'off' lets buildings of the city area stand anywhere in the borders (format 22)
   gather_rate      INTEGER NOT NULL DEFAULT 100 CHECK (gather_rate IN (100,50,25,10,5,2,1)), -- the setup option of task 159: percent of every income drawn from the world (format 24; 1 % since task 183)
   research_time    INTEGER NOT NULL DEFAULT 100 CHECK (research_time IN (10,20,50,100,200,400,500,1000,2000,10000)), -- the setup option of task 159: percent of every research's time (format 24; 10, 20, 50 and 500 since task 166, 10 000 since task 183)
+  curfew           TEXT NOT NULL DEFAULT '', -- the setup option of task 184: the weekly curfew roster in UTC as the setup spells it ('mon-fri 22:00-07:00; sat,sun 00:00-10:00'); '' for none (format 30)
+  curfew_on        INTEGER NOT NULL DEFAULT 0 CHECK (curfew_on IN (0,1)), -- 1 while a curfew is in force: switched by the match leader's journalled entry (task 184, format 30)
   CHECK ((outcome_team IS NULL) = (outcome_rule IS NULL) AND (outcome_rule IS NULL) = (outcome_tick IS NULL))
 ) STRICT;
 

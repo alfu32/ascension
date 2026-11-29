@@ -116,8 +116,8 @@ const SEGMENTS: usize = 7;
 mod view;
 
 /// The simple forms' text fields.
-const TEXT_FIELDS: [&str; 9] = [
-    "seed", "speed", "port", "url", "key", "name", "bind", "autosave", "wait",
+const TEXT_FIELDS: [&str; 10] = [
+    "seed", "speed", "port", "url", "key", "name", "bind", "autosave", "wait", "curfew",
 ];
 
 impl Launcher {
@@ -740,10 +740,10 @@ impl Launcher {
             let input = cx.new(|cx| {
                 let input = InputState::new(window, cx)
                     .default_value(self.config.simple.get(key).to_owned());
-                if key == "seed" {
-                    input.placeholder("Random")
-                } else {
-                    input
+                match key {
+                    "seed" => input.placeholder("Random"),
+                    "curfew" => input.placeholder("None: mon-fri 22:00-07:00; sat,sun 00:00-10:00"),
+                    _ => input,
                 }
             });
             self.simple_subscriptions.push(cx.subscribe_in(

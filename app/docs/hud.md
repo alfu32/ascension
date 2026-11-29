@@ -749,3 +749,43 @@ launcher's Sound group (`img/133-launcher-mixer.png`, an old `launcher.json` of 
 80, ambience 40 read as units 60, buildings 60, environment 40), the home screen's Music switch
 (`img/133-launcher-music.png`) and the game menu's mixer (`img/133-match-mixer.png`).
 
+## Curfew (task 184)
+
+Owner, 2026-11-29: "curfew should also be clearly displayed on the game screen ( maybe on the top
+part of the HUD ), it should display the start time and end time of the current curfew period and
+maybe also the time remaiing from the curfew, when not in curfew it should display the upcoming
+curfew time and the time remaining. curfew start and end should be announced also by sound both
+5 minutes before and at the start time."
+
+- **The panel** (`HudSnapshot::curfew`, `HudPainter::curfew`), shown whenever the match has a
+  curfew roster (`docs/network.md`, "Curfew"): a plate of the HUD's artwork centred under the
+  title emblem (design 576, 138, 520 × 34 of the top group), clear of the resources at the left
+  and the rankings at the right; the ascension banner moves below it. The plate is
+  `chrome/curfew` (navy, gold bevel, cyan line) and `chrome/curfew_on` (deep red, amber line)
+  while a curfew is in force, with the no-fighting mark `icons/curfew` (crossed swords under a red
+  bar) at its left (`assets/hud/generate.py`).
+  - During a curfew, in amber: "CURFEW · Tue 22:00 – Wed 07:00 UTC · 3 h 12 min left".
+  - Outside one, in white: "Next curfew · Tue 22:00 – Wed 07:00 UTC · in 5 h 40 min".
+  - Times in UTC; the time left in hours and minutes, in minutes and seconds under ten minutes
+    ("4 min 55 s"). The state is the match's (the leader's switch), the times are the roster's at
+    this machine's clock; when they differ: "CURFEW · … · ending", "Next curfew · … · starting".
+  - Its text comes from `rom_match::curfew::panel` (pure, unit-tested; `rom-app/src/curfew_view.rs`
+    fills the snapshot); the countdown keeps moving while the world stands still (paused, the
+    menu open), refreshed twice a second. It is not a HUD surface: the pointer passes through.
+- **The cues**, from the roster and this machine's UTC clock (`rom_match::curfew::cues_between`),
+  each with a notice on the event line:
+  - 5 minutes before a curfew starts: "Curfew starts in 5 minutes", `ui.curfew_start` quieter;
+  - at the start: "Curfew has started — no attacks until 07:00 UTC", `ui.curfew_start`;
+  - 5 minutes before it ends: "Curfew ends in 5 minutes", `ui.curfew_end` quieter;
+  - at the end: "Curfew is over", `ui.curfew_end`.
+  A warning of a start is not given while the curfew before it is still on; a cue more than two
+  minutes old (a machine that slept) is not played late, and nothing is announced at the first
+  look when a match opens.
+- **The sounds** (`docs/sound.md`): `ui.curfew_start`, an evening bell tolling twice and falling
+  a fifth over a soft low hum, and `ui.curfew_end`, three bright bells rising; at the alerts'
+  level (0.6) and the warnings at half of it (0.3), in the Announcements category.
+
+Screenshots (`--universe --seed 1 --players 2 --sun fixed --size 1280x800`, a roster chosen around
+the moment of the shot): `img/184-curfew-on.png` (a curfew in force) and `img/184-curfew-next.png`
+(the countdown to the next); `img/184-setup.png` is the Play form with a roster.
+

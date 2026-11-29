@@ -92,6 +92,8 @@ pub struct World {
     pub(crate) income_remainders: BTreeMap<(PlayerId, DefId), i64>,
     /// Gathered income below one unit at a gathering rate under 100 % (task 159), in hundredths.
     pub(crate) gather_remainders: BTreeMap<(PlayerId, DefId), i64>,
+    /// Whether a curfew is in force (task 184): switched only by the leader's host entry.
+    pub(crate) curfew: bool,
     pub(crate) avoid: Avoidance,
     pub(crate) economy: EconomyIndex,
     /// Positions by entity id as they stood when the order phase began; empty
@@ -385,6 +387,7 @@ impl World {
             stats: Stats::default(),
             income_remainders: BTreeMap::new(),
             gather_remainders: BTreeMap::new(),
+            curfew: false,
             territory: Territory::default(),
             vision: Vision::default(),
             rallies: BTreeMap::new(),
@@ -1013,6 +1016,7 @@ impl World {
         } else {
             None
         };
+        self.validate_curfew(&command)?;
         self.validate_combat_order(&command)?;
         self.validate_rally_and_disband(&command)?;
         self.validate_tactics(&command)?;

@@ -1,0 +1,27 @@
+// Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
+//! Task 184: a match of computer players without a curfew roster plays exactly as it did before
+//! the curfew existed. The hash was recorded with 0.163.0.
+
+use rom_match::{ContentRequest, MapKind, MatchSettings};
+
+/// The state hash 0.163.0 reaches in this match.
+const BEFORE_THE_CURFEW: u64 = 0xec90_8382_e19e_f879;
+
+#[test]
+fn a_computer_match_without_a_roster_keeps_its_hash() {
+    let settings = MatchSettings {
+        content: ContentRequest {
+            seed: 5,
+            players: 3,
+            ..ContentRequest::default()
+        },
+        map: MapKind::Flat,
+        ai: Some(Vec::new()),
+        ..MatchSettings::default()
+    };
+    let mut leader = settings.build().expect("match").leader();
+    for _ in 0..3_000 {
+        leader.lead(Vec::new());
+    }
+    assert_eq!(leader.world().hash(), BEFORE_THE_CURFEW);
+}
