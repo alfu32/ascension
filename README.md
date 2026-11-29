@@ -266,6 +266,11 @@ machine runs the same deterministic simulation in lockstep; if a connection drop
 computer player holds the seat until the person returns. Chat goes to everyone or to allies
 only.
 
+**Curfew.** Long games can set a weekly curfew in UTC, for example `mon-fri 22:00-07:00;
+sat,sun 00:00-10:00`. During it no player can attack another; everything else goes on. A
+panel at the top of the screen shows the current or next curfew and the time left, and a
+bell sounds at its start and end and five minutes before each.
+
 <table>
 <tr>
 <td><img src="app/docs/img/112-lobby.png" alt="The network lobby"></td>
