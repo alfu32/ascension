@@ -456,8 +456,9 @@ impl World {
                     })
             };
             if order.target_entity.is_some_and(|target| {
+                // During a curfew a target of another player is let go too (task 184).
                 self.entity(target).is_none_or(|e| {
-                    e.hp <= 0 || e.container_id.is_some() || !self.may_harm(order.player, e.owner)
+                    e.hp <= 0 || e.container_id.is_some() || self.spared(order.player, e.owner)
                 }) || beyond(target)
             }) {
                 order.target_entity = None;
