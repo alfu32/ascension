@@ -124,7 +124,10 @@ mod tests {
     #[test]
     fn x11_is_chosen_when_the_desktop_offers_both() {
         assert!(wants_x11(true, true, false));
-        assert!(!wants_x11(false, true, false), "a Wayland-only desktop keeps Wayland");
+        assert!(
+            !wants_x11(false, true, false),
+            "a Wayland-only desktop keeps Wayland"
+        );
         assert!(!wants_x11(true, false, false), "nothing to hide on X11");
         assert!(!wants_x11(true, true, true), "ROM_WAYLAND=1 keeps Wayland");
     }
