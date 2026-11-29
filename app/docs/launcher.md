@@ -24,10 +24,11 @@ the Spacefaring Age, with that age's rich-start script), Sandbox (the last age, 
 researched, plenty of all, no opponents), Peaceful build (no opponents), Big battle (the
 200-against-200 script, one opponent) and Watch the computers (four computers on one planet,
 you watch). Every bundled preset's computers play at **easiest** (owner, task 183), and so do
-the forms' unless the person chooses another difficulty; a person's own saved presets keep
-theirs.
+the forms' unless the person chooses another difficulty, and those of the advanced launcher's
+Play and Play on one planet workflows; a person's own saved presets keep theirs. The command
+line's default stays `balanced:moderate`.
 
-**Slow games (task 183, owner 2026-11-29).** Six more tiles host a match (`"mode": "host"`:
+**Slow games (task 183, owner 2026-11-29).** Five more tiles host a match (`"mode": "host"`:
 Play on the home screen starts **Host a game**, Change … opens that form): two people (you and
 one remote player) and two balanced computers at easiest on a Cluster, the first age, game
 speed 100; a dropped person pauses the match for 300 s, then a computer holds the seat; autosave
@@ -37,16 +38,15 @@ line repeats it:
 | Tile | Gathering | Research speed |
 | --- | --- | --- |
 | Long evening - about 3.5 h | 50 % | 50 % |
-| All day - about 6.5 h | 25 % | 25 % |
+| All day - about 8 h | 25 % | 25 % |
 | Weekend - about 15 h | 10 % | 10 % |
-| Week - about 3 days | 2 % | 5 % |
-| Two weeks - about 6 days | 1 % | 5 % |
-| A month - about 6 days | 1 % | 1 % |
+| Three days - about 3 days | 2 % | 5 % |
+| Week - about 6 days | 1 % | 1 % |
 
 The length is the game time one `balanced:moderate` computer alone takes to reach the last age
-at that pace (`docs/database.md`, the calibration table; measured again in task 183). The
-owner's names came before the measurement: at 1 % research the brake is still gathering, so
-Two weeks and A month both take about six days, and Week about three. Play keeps the person's own race
+at that pace (`docs/database.md`, the calibration table; measured in task 183, which named the
+tiles from it). 1 % gathering at 5 % research speed takes about as long as at 1 %, gathering
+being the brake, so it has no tile of its own. Play keeps the person's own race
 and name. A preset sets only the forms' match fields; the Play form's **Save as preset** adds
 the person's own tile (kept in `launcher.json` under `play_presets`; × removes it). The file
 format, for export, import and the bundled set alike:

@@ -343,12 +343,15 @@ mod tests {
         let presets = bundled();
         let slow = [
             ("Long evening - about 3.5 h", "50", "50"),
-            ("All day - about 6.5 h", "25", "25"),
+            ("All day - about 8 h", "25", "25"),
             ("Weekend - about 15 h", "10", "10"),
-            ("Week - about 3 days", "2", "5"),
-            ("Two weeks - about 6 days", "1", "5"),
-            ("A month - about 6 days", "1", "1"),
+            ("Three days - about 3 days", "2", "5"),
+            ("Week - about 6 days", "1", "1"),
         ];
+        assert_eq!(
+            presets.iter().filter(|p| p.mode == Mode::Host).count(),
+            slow.len()
+        );
         for (name, gather, research) in slow {
             let preset = presets.iter().find(|p| p.name == name).expect(name);
             assert_eq!(preset.mode, Mode::Host, "{name}");

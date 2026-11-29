@@ -82,8 +82,8 @@
       }
     },
     {
-      "name": "All day - about 6.5 h",
-      "line": "Two people and two computers, gathering 25 %, research speed 25 %: about 6.5 h.",
+      "name": "All day - about 8 h",
+      "line": "Two people and two computers, gathering 25 %, research speed 25 %: about 8 h.",
       "icon": "event",
       "picture": "tiles/peaceful",
       "mode": "host",
@@ -106,7 +106,7 @@
       }
     },
     {
-      "name": "Week - about 3 days",
+      "name": "Three days - about 3 days",
       "line": "Two people and two computers, gathering 2 %, research speed 5 %: about 3 days.",
       "icon": "research",
       "picture": "tiles/custom",
@@ -118,19 +118,7 @@
       }
     },
     {
-      "name": "Two weeks - about 6 days",
-      "line": "Two people and two computers, gathering 1 %, research speed 5 %: about 6 days.",
-      "icon": "pic_house",
-      "picture": "tiles/demo",
-      "mode": "host",
-      "fields": {
-        "style": "map.many_worlds", "opponents": "2", "difficulty": "easiest", "remote": "1",
-        "humans": "2", "computers": "2", "gather_rate": "1", "research_speed": "5",
-        "speed": "100", "drop": "pause-then-computer", "wait": "300", "autosave": "5"
-      }
-    },
-    {
-      "name": "A month - about 6 days",
+      "name": "Week - about 6 days",
       "line": "Two people and two computers, gathering 1 %, research speed 1 %: about 6 days.",
       "icon": "pic_wonder",
       "picture": "tiles/space",

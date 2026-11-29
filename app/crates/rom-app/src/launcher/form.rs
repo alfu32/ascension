@@ -322,8 +322,13 @@ pub(super) const PRESETS: [(&str, &str, &str); 6] = [
     ),
 ];
 
+/// The difficulty of the computers the Play workflows start with (owner, task 183); the command
+/// line's own default stays [`crate::computer::DEFAULT_SPEC`].
+pub(super) const WORKFLOW_DIFFICULTY: &str = "easiest";
+
 /// Fills a workflow from parser defaults, the rules' one-planet style (`planet`: one planet
-/// every player shares) and their first composed model.
+/// every player shares) and their first composed model. The Play workflows set every computer
+/// slot to [`WORKFLOW_DIFFICULTY`].
 pub(super) fn preset(index: usize, first_model: Option<&str>, planet: &str) -> Form {
     let mut form = Form::default();
     let pairs: &[(&str, &str)] = match index {
@@ -336,6 +341,12 @@ pub(super) fn preset(index: usize, first_model: Option<&str>, planet: &str) -> F
     };
     for &(key, value) in pairs {
         form.set(key, value);
+    }
+    if index < 2 {
+        let profile = crate::computer::DEFAULT_SPEC.0;
+        for slot in 0..form.computer_slots() {
+            form.set_computer(slot, profile, WORKFLOW_DIFFICULTY);
+        }
     }
     form
 }
@@ -549,11 +560,17 @@ mod tests {
         for (index, (name, _, _)) in PRESETS.iter().enumerate() {
             let form = preset(index, models.first_model(), "map.one_world");
             let mut expected = args::Options::default();
+            // Task 183: the Play workflows' computers play at easiest.
+            let easiest = || vec![crate::computer::Spec::parse("balanced:easiest").unwrap(); 3];
             match index {
-                0 => expected.universe = true,
+                0 => {
+                    expected.universe = true;
+                    expected.ai = easiest();
+                }
                 1 => {
                     expected.universe = true;
                     expected.style = Some("map.one_world".into());
+                    expected.ai = easiest();
                 }
                 2 => {
                     expected.universe = true;
