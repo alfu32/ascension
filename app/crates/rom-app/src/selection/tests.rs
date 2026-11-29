@@ -17,7 +17,16 @@ fn fixture_with(stock: i64) -> Fx {
 }
 
 fn fixture_config(stock: i64, age: &str, researched: &[&str]) -> Fx {
-    let rules = Arc::new(crate::terrain::load_rules().expect("rules"));
+    fixture_rules(
+        crate::terrain::load_rules().expect("rules"),
+        stock,
+        age,
+        researched,
+    )
+}
+
+fn fixture_rules(rules: Rules, stock: i64, age: &str, researched: &[&str]) -> Fx {
+    let rules = Arc::new(rules);
     let id = |key: &str| rules.id_of(key).expect("definition");
     let player = |n: u32| Player {
         id: PlayerId(n),
@@ -5208,4 +5217,172 @@ fn a_building_flies_to_another_planet_from_the_system_view_and_lands_there() {
     fx.step(600);
     assert!(!fx.world.airborne(barracks), "it has landed");
     assert_eq!(fx.world.entity(barracks).unwrap().pos.body, colony.body);
+}
+
+/// Task 180: the Train pages of a selected producer, as (page name, [(slot, unit)]).
+fn train_pages(fx: &mut Fx) -> Vec<(String, Vec<(usize, DefId)>)> {
+    fx.ctl.tab = PaletteTab::Train;
+    fx.ctl.page = None;
+    let pages = fx.ctl.palette(&fx.world).unwrap().0.pages;
+    let mut out = Vec::new();
+    for page in 0..pages {
+        fx.ctl.page = Some(page);
+        let (palette, actions) = fx.ctl.palette(&fx.world).unwrap();
+        assert_eq!(palette.tab, PaletteTab::Train);
+        let units = actions
+            .iter()
+            .map(|(slot, action)| match action {
+                Action::Train(def) => (*slot, *def),
+                other => panic!("not a train button: {other:?}"),
+            })
+            .collect();
+        out.push((palette.page_name, units));
+    }
+    fx.ctl.page = None;
+    out
+}
+
+/// Task 180: the units a producer can train now, in the data's order (page, row, column, id).
+fn trainable_in_data_order(fx: &Fx, producer: DefId) -> Vec<DefId> {
+    let player = fx.world.players().find(|p| p.id == PLAYER).unwrap();
+    let active = player.active_sources();
+    let owned = fx.world.owned_types(PLAYER);
+    let mut rows: Vec<_> = fx.rules.production[&producer]
+        .iter()
+        .filter(|r| {
+            let def = r.product_def_id;
+            r.mode == ProductionMode::Train
+                && fx.rules.is_available(def, player.faction)
+                && !fx.rules.is_obsolete(def, &active, &owned)
+                && (fx.rules.is_unlocked(def, &active, &owned)
+                    || fx.rules.entity_types[&def].upgrades_from_id.is_none())
+        })
+        .collect();
+    rows.sort_by(|a, b| {
+        (&a.ui_page, a.ui_row, a.ui_col, a.product_def_id).cmp(&(
+            &b.ui_page,
+            b.ui_row,
+            b.ui_col,
+            b.product_def_id,
+        ))
+    });
+    rows.iter().map(|r| r.product_def_id).collect()
+}
+
+/// Task 180 (issue #184): a barracks late in the game shows only its current units, packed from
+/// the first slot in the data's order, and each key presses the unit in its slot.
+#[test]
+fn a_late_barracks_packs_its_current_units_from_the_first_slot() {
+    let rules = crate::terrain::load_rules().unwrap();
+    let keys: Vec<_> = rules
+        .techs
+        .keys()
+        .map(|id| rules.def(*id).key.as_str())
+        .collect();
+    let mut fx = fixture_config(1_000_000, "age.galactic", &keys);
+    let barracks = fx.key("bld.barracks");
+    let producer = fx.spawn(barracks, 1, 20, 20);
+    fx.click(producer, false);
+    let pages = train_pages(&mut fx);
+    let expected = trainable_in_data_order(&fx, barracks);
+    assert!(!expected.is_empty() && expected.len() <= 15);
+    assert_eq!(pages.len(), 1);
+    let (name, units) = &pages[0];
+    assert_eq!(name, "Train");
+    // Packed from slot 0: no empty slot before the last one.
+    let slots: Vec<usize> = units.iter().map(|(s, _)| *s).collect();
+    assert_eq!(slots, (0..expected.len()).collect::<Vec<_>>());
+    // In the data's order, and only units that are neither obsolete nor locked successors.
+    let shown: Vec<DefId> = units.iter().map(|(_, d)| *d).collect();
+    assert_eq!(shown, expected);
+    // The data put at least one of them further on: packing moved it forward.
+    let data_slot = |def: DefId| {
+        let mut on_page = fx.rules.production[&barracks]
+            .iter()
+            .filter(|r| r.mode == ProductionMode::Train)
+            .map(|r| r.ui_page.clone())
+            .collect::<Vec<_>>();
+        on_page.sort();
+        on_page.dedup();
+        let row = fx.rules.production[&barracks]
+            .iter()
+            .find(|r| r.product_def_id == def)
+            .unwrap();
+        let page = on_page.iter().position(|p| *p == row.ui_page).unwrap();
+        page * 15 + row.ui_row as usize * 5 + row.ui_col as usize
+    };
+    assert!(units.iter().any(|(slot, def)| data_slot(*def) > *slot));
+    // The buttons carry the same slots, so the keys shown on them are the keys that work.
+    let buttons = fx.hud_snapshot().palette.unwrap().buttons;
+    assert_eq!(
+        buttons.iter().map(|b| b.slot).collect::<Vec<_>>(),
+        slots,
+        "one button per slot"
+    );
+    let (last, unit) = *units.last().unwrap();
+    let name = fx
+        .rules
+        .display_name(
+            unit,
+            fx.world.players().find(|p| p.id == PLAYER).unwrap().faction,
+        )
+        .to_owned();
+    assert!(buttons[last].state.enabled(), "{:?}", buttons[last].state);
+    press_key(&mut fx, rom_render::SLOT_KEYS[last]);
+    fx.step(2);
+    let queue = fx.hud_snapshot().queue.expect("queue");
+    assert_eq!(queue.items.len(), 1);
+    assert_eq!(queue.items[0].name, name);
+}
+
+/// Task 180: more than fifteen trainable units spill to "Train 2", still packed and in the
+/// data's order.
+#[test]
+fn more_than_fifteen_trainable_units_spill_to_a_second_train_page() {
+    let mut rules = crate::terrain::load_rules().unwrap();
+    let barracks = rules.id_of("bld.barracks").unwrap();
+    // Give the barracks every unit any producer trains, keeping each row's data position.
+    let mut extra: Vec<rom_rules::Production> = rules
+        .production
+        .values()
+        .flatten()
+        .filter(|r| r.mode == ProductionMode::Train)
+        .cloned()
+        .collect();
+    extra.sort_by_key(|r| r.product_def_id);
+    extra.dedup_by_key(|r| r.product_def_id);
+    let list = rules.production.entry(barracks).or_default();
+    for mut row in extra {
+        if list.iter().all(|r| r.product_def_id != row.product_def_id) {
+            row.producer_type_id = barracks;
+            list.push(row);
+        }
+    }
+    let mut fx = fixture_rules(rules, 10_000, "age.ancient", &[]);
+    let producer = fx.spawn(barracks, 1, 20, 20);
+    fx.click(producer, false);
+    let expected = trainable_in_data_order(&fx, barracks);
+    assert!(expected.len() > 15, "{} units", expected.len());
+    let pages = train_pages(&mut fx);
+    assert_eq!(pages.len(), expected.len().div_ceil(15));
+    for (n, (name, units)) in pages.iter().enumerate() {
+        let wanted = if n == 0 {
+            "Train".to_owned()
+        } else {
+            format!("Train {}", n + 1)
+        };
+        assert_eq!(*name, wanted);
+        let slots: Vec<usize> = units.iter().map(|(s, _)| *s).collect();
+        let full = if n + 1 < pages.len() {
+            15
+        } else {
+            expected.len() - 15 * n
+        };
+        assert_eq!(slots, (0..full).collect::<Vec<_>>(), "page {name}");
+    }
+    let shown: Vec<DefId> = pages
+        .iter()
+        .flat_map(|(_, units)| units.iter().map(|(_, d)| *d))
+        .collect();
+    assert_eq!(shown, expected);
 }
