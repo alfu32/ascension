@@ -169,6 +169,15 @@ impl Catalog {
         };
         let mut ages: Vec<_> = rules.ages.values().collect();
         ages.sort_by_key(|age| age.ordinal);
+        let percents = |values: &[u32]| {
+            values
+                .iter()
+                .map(|pct| Choice {
+                    key: pct.to_string(),
+                    label: pct.to_string(),
+                })
+                .collect::<Vec<_>>()
+        };
         let age_choices = ages
             .iter()
             .map(|age| Choice {
@@ -229,10 +238,10 @@ impl Catalog {
                         .unwrap_or_default(),
                 ),
                 ("city-area", choices(&["on", "off"])),
-                ("gather-rate", choices(&["100", "50", "25", "10", "5", "2"])),
+                ("gather-rate", percents(&rom_sim::EconomyPace::GATHER_RATES)),
                 (
                     "research-speed",
-                    choices(&["1000", "500", "200", "100", "50", "25", "20", "10", "5"]),
+                    percents(&rom_sim::EconomyPace::RESEARCH_SPEEDS),
                 ),
                 ("age", age_choices),
                 ("gallery", gallery),

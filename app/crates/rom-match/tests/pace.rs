@@ -68,3 +68,21 @@ fn the_pace_reaches_the_world_a_follower_and_the_report_and_repeats() {
         .is_err()
     );
 }
+
+/// Task 183: at 1 % gathering and 1 % research speed (a research time of 10 000 %) the match
+/// with its computers runs alike on the leader and a follower, twice, and the report says so.
+#[test]
+fn the_slowest_pace_repeats_and_reaches_the_report() {
+    let slowest = EconomyPace {
+        gather_rate: 1,
+        research_time: 10_000,
+    };
+    let (leader, follower, report) = run(slowest, 1_200);
+    assert_eq!(leader, follower);
+    assert!(
+        report.contains("gathering 1 % · research speed 1 %"),
+        "{report}"
+    );
+    let (again, _, _) = run(slowest, 1_200);
+    assert_eq!(again, leader, "run twice, the same hash");
+}

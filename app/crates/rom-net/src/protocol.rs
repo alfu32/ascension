@@ -757,6 +757,21 @@ mod tests {
                 research_time: 400
             }
         );
+        // Task 183: 1 % gathering and 1 % research speed (a research time of 10 000 %).
+        assert_eq!(
+            MatchSetup {
+                gather_rate: 1,
+                research_time: 10_000,
+                ..setup.clone()
+            }
+            .to_settings()
+            .unwrap()
+            .pace,
+            EconomyPace {
+                gather_rate: 1,
+                research_time: 10_000
+            }
+        );
         // Task 159: a pace outside the lists is refused.
         assert!(
             MatchSetup {

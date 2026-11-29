@@ -204,6 +204,28 @@ fn a_slow_economy_with_remainders_carried() {
     check("slow_economy", &rules, w, 500, |_| {});
 }
 
+/// Task 183: every pace of the lists saves and loads, 1 % gathering and 1 % research speed (a
+/// research time of 10 000 %) included, and the fast research times of task 166.
+#[test]
+fn every_listed_pace_saves_and_loads() {
+    let rules = rules();
+    let rates = rom_sim::EconomyPace::GATHER_RATES;
+    let times = rom_sim::EconomyPace::RESEARCH_TIMES;
+    for (n, research_time) in times.into_iter().enumerate() {
+        let pace = rom_sim::EconomyPace {
+            gather_rate: rates[n % rates.len()],
+            research_time,
+        };
+        let mut w = sphere_economy(&rules);
+        w.set_pace(pace).unwrap();
+        let path = temp_path(&format!("pace-{research_time}"));
+        rom_save::save(&path, &w, &info(&w), &ai()).unwrap();
+        let (loaded, _, _) = rom_save::load(&path, &rules).unwrap();
+        assert_eq!(loaded.pace(), pace);
+        std::fs::remove_file(&path).unwrap();
+    }
+}
+
 #[test]
 fn formations_patrols_guards_and_failure_reports() {
     let rules = rules();

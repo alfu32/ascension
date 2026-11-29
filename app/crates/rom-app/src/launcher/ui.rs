@@ -116,8 +116,8 @@ const SEGMENTS: usize = 7;
 mod view;
 
 /// The simple forms' text fields.
-const TEXT_FIELDS: [&str; 8] = [
-    "seed", "speed", "port", "url", "key", "name", "bind", "autosave",
+const TEXT_FIELDS: [&str; 9] = [
+    "seed", "speed", "port", "url", "key", "name", "bind", "autosave", "wait",
 ];
 
 impl Launcher {
@@ -945,7 +945,8 @@ impl Launcher {
         cx.notify();
     }
 
-    /// The home screen's Play: starts the chosen preset with the person's own race.
+    /// The home screen's Play: starts the chosen preset with the person's own race, in the
+    /// preset's form (a slow game of task 183 hosts, so others can join).
     fn play_chosen(&mut self, cx: &mut Context<Self>) {
         let Some(preset) = self.find_preset(&self.config.chosen) else {
             self.message = Some("Choose a match first.".into());
@@ -954,17 +955,20 @@ impl Launcher {
         };
         self.config.simple = preset.apply(&self.config.simple, &self.path);
         self.save();
-        self.start(Mode::Play, cx);
+        self.start(preset.mode, cx);
     }
 
-    /// Opens the Play form with the chosen preset in it, to change before starting.
+    /// Opens the chosen preset's form (Play unless it hosts or serves) with the preset in it,
+    /// to change before starting.
     fn customise(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut mode = Mode::Play;
         if let Some(preset) = self.find_preset(&self.config.chosen) {
             self.config.simple = preset.apply(&self.config.simple, &self.path);
             self.save();
             self.prepare_simple(window, cx);
+            mode = preset.mode;
         }
-        self.go(Screen::Form(Mode::Play), window, cx);
+        self.go(Screen::Form(mode), window, cx);
     }
 
     /// Saves the Play form's match as the person's own preset tile.

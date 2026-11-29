@@ -3,24 +3,24 @@
   "presets": [
     {
       "name": "Quick match",
-      "line": "One planet, one easy opponent.",
+      "line": "One planet, one opponent.",
       "icon": "clock",
       "picture": "tiles/quick",
-      "fields": { "style": "map.one_world", "opponents": "1", "difficulty": "easy" }
+      "fields": { "style": "map.one_world", "opponents": "1", "difficulty": "easiest" }
     },
     {
       "name": "Classic",
       "line": "A cluster of stars, three opponents.",
       "icon": "tab_political",
       "picture": "tiles/classic",
-      "fields": { "style": "map.many_worlds", "opponents": "3", "difficulty": "moderate" }
+      "fields": { "style": "map.many_worlds", "opponents": "3", "difficulty": "easiest" }
     },
     {
       "name": "Galactic war",
-      "line": "A quadrant of the galaxy, seven hard opponents.",
+      "line": "A quadrant of the galaxy, seven opponents.",
       "icon": "tab_military",
       "picture": "maps/map.quadrant",
-      "fields": { "style": "map.quadrant", "opponents": "7", "difficulty": "tougher" }
+      "fields": { "style": "map.quadrant", "opponents": "7", "difficulty": "easiest" }
     },
     {
       "name": "Start in space",
@@ -28,7 +28,7 @@
       "icon": "tech_ascension",
       "picture": "tiles/space",
       "fields": {
-        "style": "map.many_worlds", "opponents": "3", "difficulty": "moderate",
+        "style": "map.many_worlds", "opponents": "3", "difficulty": "easiest",
         "age": "10", "script": "rich-start-10-starfaring"
       }
     },
@@ -55,7 +55,7 @@
       "icon": "stat_attack",
       "picture": "tiles/war",
       "fields": {
-        "style": "map.many_worlds", "opponents": "1", "difficulty": "moderate",
+        "style": "map.many_worlds", "opponents": "1", "difficulty": "easiest",
         "script": "big-battle"
       }
     },
@@ -65,8 +65,80 @@
       "icon": "tech_reveal",
       "picture": "tiles/watch",
       "fields": {
-        "style": "map.one_world", "opponents": "3", "difficulty": "moderate", "watch": "true",
+        "style": "map.one_world", "opponents": "3", "difficulty": "easiest", "watch": "true",
         "speed": "200"
+      }
+    },
+    {
+      "name": "Long evening - about 3.5 h",
+      "line": "Two people and two computers, gathering 50 %, research speed 50 %: about 3.5 h.",
+      "icon": "clock",
+      "picture": "tiles/classic",
+      "mode": "host",
+      "fields": {
+        "style": "map.many_worlds", "opponents": "2", "difficulty": "easiest", "remote": "1",
+        "humans": "2", "computers": "2", "gather_rate": "50", "research_speed": "50",
+        "speed": "100", "drop": "pause-then-computer", "wait": "300", "autosave": "5"
+      }
+    },
+    {
+      "name": "All day - about 6.5 h",
+      "line": "Two people and two computers, gathering 25 %, research speed 25 %: about 6.5 h.",
+      "icon": "event",
+      "picture": "tiles/peaceful",
+      "mode": "host",
+      "fields": {
+        "style": "map.many_worlds", "opponents": "2", "difficulty": "easiest", "remote": "1",
+        "humans": "2", "computers": "2", "gather_rate": "25", "research_speed": "25",
+        "speed": "100", "drop": "pause-then-computer", "wait": "300", "autosave": "5"
+      }
+    },
+    {
+      "name": "Weekend - about 15 h",
+      "line": "Two people and two computers, gathering 10 %, research speed 10 %: about 15 h.",
+      "icon": "pic_scroll",
+      "picture": "maps/map.many_worlds",
+      "mode": "host",
+      "fields": {
+        "style": "map.many_worlds", "opponents": "2", "difficulty": "easiest", "remote": "1",
+        "humans": "2", "computers": "2", "gather_rate": "10", "research_speed": "10",
+        "speed": "100", "drop": "pause-then-computer", "wait": "300", "autosave": "5"
+      }
+    },
+    {
+      "name": "Week - about 5 days",
+      "line": "Two people and two computers, gathering 2 %, research speed 5 %: about 5 days.",
+      "icon": "research",
+      "picture": "tiles/custom",
+      "mode": "host",
+      "fields": {
+        "style": "map.many_worlds", "opponents": "2", "difficulty": "easiest", "remote": "1",
+        "humans": "2", "computers": "2", "gather_rate": "2", "research_speed": "5",
+        "speed": "100", "drop": "pause-then-computer", "wait": "300", "autosave": "5"
+      }
+    },
+    {
+      "name": "Two weeks - about 12 days",
+      "line": "Two people and two computers, gathering 1 %, research speed 5 %: about 12 days.",
+      "icon": "pic_house",
+      "picture": "tiles/demo",
+      "mode": "host",
+      "fields": {
+        "style": "map.many_worlds", "opponents": "2", "difficulty": "easiest", "remote": "1",
+        "humans": "2", "computers": "2", "gather_rate": "1", "research_speed": "5",
+        "speed": "100", "drop": "pause-then-computer", "wait": "300", "autosave": "5"
+      }
+    },
+    {
+      "name": "A month - about 4 weeks",
+      "line": "Two people and two computers, gathering 1 %, research speed 1 %: about 4 weeks.",
+      "icon": "pic_wonder",
+      "picture": "tiles/space",
+      "mode": "host",
+      "fields": {
+        "style": "map.many_worlds", "opponents": "2", "difficulty": "easiest", "remote": "1",
+        "humans": "2", "computers": "2", "gather_rate": "1", "research_speed": "1",
+        "speed": "100", "drop": "pause-then-computer", "wait": "300", "autosave": "5"
       }
     }
   ]

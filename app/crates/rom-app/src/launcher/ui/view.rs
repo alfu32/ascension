@@ -243,7 +243,8 @@ impl Launcher {
         .into_any_element()
     }
 
-    /// The economy's pace (tasks 159, 166): gathering rate and research speed, side by side.
+    /// The economy's pace (tasks 159, 166, 183): gathering rate and research speed, one above
+    /// the other.
     fn pace_fields(&self, cx: &mut Context<Self>) -> AnyElement {
         let segmented = |this: &Self,
                          field: &'static str,
@@ -254,10 +255,11 @@ impl Launcher {
                 "" => "100".to_owned(),
                 chosen => chosen.to_owned(),
             };
-            // "10%" without a space: nine research speeds fit one row (task 166).
+            // Bare numbers, the percent sign in the field's name: ten research speeds fit one
+            // row (tasks 166, 183).
             let items = values
                 .iter()
-                .map(|pct| (pct.to_string(), format!("{pct}%")))
+                .map(|pct| (pct.to_string(), pct.to_string()))
                 .collect();
             this.segmented(
                 field,
@@ -269,19 +271,16 @@ impl Launcher {
         };
         div()
             .flex()
-            .flex_wrap()
+            .flex_col()
             .gap(px(16.))
             .child(style::field(
-                "Gathering rate",
-                Some("Of every income from the world. Units and building keep their speed.".into()),
+                "Gathering rate %",
+                Some("Of every income from the world. Units keep their speed.".into()),
                 segmented(self, "gather_rate", &rom_sim::EconomyPace::GATHER_RATES, cx),
             ))
             .child(style::field(
-                "Research speed",
-                Some(
-                    "Of every research, age advances included. Lower is slower; prices stay."
-                        .into(),
-                ),
+                "Research speed %",
+                Some("Of every research, age advances too. Prices stay.".into()),
                 segmented(
                     self,
                     "research_speed",
@@ -315,6 +314,25 @@ impl Launcher {
             ),
         )
         .into_any_element()
+    }
+
+    /// A hosted or served match's wait for a dropped player and its autosave interval (task
+    /// 183), side by side.
+    fn network_times(&self) -> AnyElement {
+        div()
+            .flex()
+            .gap(px(28.))
+            .child(style::field(
+                "Wait, seconds",
+                Some("For a dropped player.".into()),
+                self.text_input("wait", Some(110.)),
+            ))
+            .child(style::field(
+                "Autosave",
+                Some("Game minutes; 0 is off.".into()),
+                self.text_input("autosave", Some(110.)),
+            ))
+            .into_any_element()
     }
 
     /// The map styles as picture cards, three to a row.
@@ -482,7 +500,8 @@ impl Launcher {
                                     self.text_input("port", Some(110.)),
                                 )),
                         )
-                        .child(self.drop_field(cx));
+                        .child(self.drop_field(cx))
+                        .child(self.network_times());
                 }
             }
             Mode::Serve => {
@@ -521,11 +540,7 @@ impl Launcher {
                     )
                     .child(difficulty(self, cx))
                     .child(self.drop_field(cx))
-                    .child(style::field(
-                        "Autosave",
-                        Some("Game minutes; 0 turns it off.".into()),
-                        self.text_input("autosave", Some(110.)),
-                    ));
+                    .child(self.network_times());
             }
             Mode::Join => {
                 column = column
