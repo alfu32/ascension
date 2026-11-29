@@ -488,3 +488,97 @@ fn an_enemy_inhibitor_holds_a_building_as_a_ship() {
     assert_eq!(held, Err(SimError::HeldByInhibitor));
     assert_eq!(held_scenario().0, hash);
 }
+
+/// The pool of shield `id`, if it has one.
+fn pool(w: &World, id: EntityId) -> Option<i64> {
+    w.shield_pools()
+        .find(|(shield, _)| *shield == id)
+        .map(|(_, p)| p.pool)
+}
+
+/// Task 185: a building with a shield (a citadel) lifts off, charges in the plane, jumps to
+/// system 2 and back, comes down on planet 3 and lands there. Between the systems it is in the
+/// type index but on no map, and the shields' recharge passes over it (in 0.163.0 it stopped
+/// the simulation the tick the charge completed). It departs as soon as its charge is complete;
+/// a world restored between systems runs on alike; on the ground its shield recharges again.
+fn shield_jump_scenario() -> (u64, Vec<(u64, u64)>, Pos) {
+    let rules = rules();
+    let shield = "tech.energy_shield";
+    let mut w = world(
+        &rules,
+        "age.galactic",
+        &[SYSTEM, STARS, "tech.lift_engines.fort", shield],
+    );
+    let citadel = spawn(&mut w, "bld.citadel", P1, corner(2, 30, 30, 6));
+    ticks(&mut w, 400);
+    assert!(
+        pool(&w, citadel).is_some_and(|p| p > 0),
+        "its shield holds a pool"
+    );
+    order(&mut w, citadel, "lift_off", None).unwrap();
+    // Each leg: the ticks from the start of its charge to its departure, and the charge.
+    let mut legs = Vec::new();
+    for system in [2, 1] {
+        if system == 1 {
+            // Back home, bound for the place of planet 3 in the plane.
+            let at = w.body_position(BodyId(3)).unwrap();
+            order(&mut w, citadel, "fly", Some(at)).unwrap();
+        } else {
+            until(&mut w, 400, "at its flight height", |w| {
+                w.building_height_pct(citadel) == Some(100)
+            });
+            to_star(&mut w, citadel, system).unwrap();
+        }
+        until(&mut w, 4000, "charging", |w| {
+            stage(w, citadel) == Some(FlightStage::Charging)
+        });
+        let charging = w.tick();
+        let required = w.jump_charge(citadel).unwrap().required;
+        until(&mut w, required + 1, "in transit", |w| {
+            stage(w, citadel) == Some(FlightStage::Transit)
+        });
+        legs.push((w.tick() - charging, required));
+        assert!(
+            w.entity(citadel).is_none(),
+            "between systems it is on no map"
+        );
+        assert_eq!(
+            pool(&w, citadel),
+            None,
+            "its shield is down between systems"
+        );
+        w.check_type_index();
+        let mut copy = World::restore(w.rules().clone(), w.snapshot()).unwrap();
+        let departed = w.tick();
+        until(&mut w, 2000, "arrived", |w| w.entity(citadel).is_some());
+        for _ in 0..w.tick() - departed {
+            copy.step();
+        }
+        assert_eq!(copy.hash(), w.hash(), "a restored transit arrives alike");
+        let here = w.system_space(w.entity(citadel).unwrap().pos.body);
+        assert_eq!(here, Some(system));
+    }
+    until(&mut w, 4000, "in the orbit of planet 3", |w| {
+        stage(w, citadel) == Some(FlightStage::Orbit)
+    });
+    let landing = corner(3, 30, 30, 6);
+    order(&mut w, citadel, "touch_down", Some(landing)).unwrap();
+    until(&mut w, 4000, "landed", |w| !w.airborne(citadel));
+    let pos = w.entity(citadel).unwrap().pos;
+    ticks(&mut w, 400);
+    assert!(
+        pool(&w, citadel).is_some_and(|p| p > 0),
+        "its shield recharges on the ground"
+    );
+    w.check_type_index();
+    (w.hash(), legs, pos)
+}
+
+#[test]
+fn a_shielded_building_departs_when_charged_jumps_and_lands() {
+    let (hash, legs, pos) = shield_jump_scenario();
+    // It departs as its charge completes, on both legs.
+    assert_eq!(legs, vec![(160, 160), (160, 160)]);
+    assert_eq!(pos, corner(3, 30, 30, 6));
+    assert_eq!(shield_jump_scenario().0, hash);
+}
