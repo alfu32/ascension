@@ -48,38 +48,56 @@ Three layers.
 - **Instance:** one `rom serve` process. It holds one match, its own state folder, port and
   version, and its own admin password and access token. Its own `/admin/` page (task 187) runs
   that match.
-- **Fleet service (`rom-fleet`, new):** a small resident service that does three things:
+- **Fleet service (`rom-fleet master`, new):** a small resident service that does three things
+  (its managers are described in section 2a):
   - **Instances:** creates, starts, stops, restarts, upgrades and removes them.
   - **Usage:** measures CPU, memory and disk per instance and for the whole host.
   - **Routing:** routes HTTP and WebSocket requests from nginx to the right instance by path.
 - **Fleet console:** the ArchiSource page, rewritten to list and run the instances. It stays
   behind ArchiSource's login.
-- **Each instance's admin page is hosted by the fleet service,** not by the instance (owner,
-  2026-11-30). The owner, verbatim: "i'd much rather not have to reconnect due to the
+- **Each instance's admin page is hosted by its own manager process,** not by the game server
+  (owner, 2026-11-30). The owner, verbatim: "i'd much rather not have to reconnect due to the
   self-restart and have a long running companion that can restart the server it manages
   without restarting itself". See section 2a.
 
-### 2a. The fleet service as each instance's companion
+### 2a. Three tiers: fleet, managers, game servers (owner, 2026-11-30)
 
-An instance's page is served by the fleet service at `/s/<name>/admin/`. It is the same page as
-task 187's, with the same files and the same relative API calls.
-- **Live actions** go from the page to the fleet, which forwards them to the instance's
-  `/admin/api/` with the instance's access token.
-- **Process actions** are done by the fleet itself: restart, a new version, starting again
-  after a crash, and a new match in a fresh process when wanted.
-- **While the instance is down or restarting,** the page stays up, shows the state and the last
-  log lines, and offers "restart". The admin never logs in again because of a restart.
-- **The built-in page** in `rom serve` (password login) remains for anyone running a single
-  server without the fleet. Behind the fleet, an instance runs with a token only, and its own
-  page is off.
+The owner, verbatim: "so the master page (server-fleet) spawns managers, these have a short
+lived admin page link, the admin page configures the game (and also can start/stop/resume it ).
+the fleet page can also stop/start the uderlying admin and admin-managed service."
+
+| Tier | Process | Serves | Controls |
+| --- | --- | --- | --- |
+| Fleet (master) | `rom-fleet master`, one per host, a systemd user unit | the console API (behind ArchiSource), the router, usage totals | spawns, starts, stops, upgrades, archives and removes **managers**; tells a manager to stop or start its game; mints short-lived admin links |
+| Manager | `rom-fleet manager --instance <name>`, one per instance, unit `ascension-manager@<name>` | that instance's admin page | **its game server**, as a child process: configure, start, stop, pause and resume, new match, restart on a crash or a new version; live actions through the game's token API |
+| Game server | `rom serve`, the manager's child | the match: `/ws`, `/status` | — |
+
+- **Restarts.** A game server restart never takes its admin page down, because the manager is
+  not the game. The fleet can restart a manager without touching any other instance.
+- **Stopping a manager stops its game**: the game runs in the manager's systemd unit, so its
+  cgroup is the instance's. The usage figures per instance count both together.
+- **Routing.**
+  - The fleet sends `/s/<name>/admin/…` to the manager's port.
+  - It sends the game traffic (`/s/<name>/ws`, `/s/<name>/status`) straight to the game
+    server's port, with no hop through the manager.
+- **The short-lived admin link.** "Open admin" in the console asks the fleet for a link
+  `/s/<name>/admin/login/ticket?t=…`, valid 60 s and usable once. The ticket is an HMAC over
+  instance, expiry and nonce, keyed with that manager's secret. The manager checks it and sets
+  its session.
+  - The manager also keeps a password login (its admin secret), for use without the console.
+- **One binary, two modes.** `rom-fleet master` and `rom-fleet manager` share the code. In the
+  cluster phase (4) a manager may run on another host and report to the master.
+- **The built-in page in `rom serve`** (task 187) remains for anyone running a single server
+  with no fleet. Under a manager, the game server runs with a token only, and its own page is
+  off.
 
 **What each kind of change needs:**
 
 | Change | Needs |
 | --- | --- |
-| Pause or resume, game speed, save now, join keys, autosave interval, disconnect policy, curfew roster | Nothing: the running instance applies it (its control API). A curfew change mid-match goes through the journalled curfew order, so every machine agrees. |
-| New match (map, seats, pace, age) | No process restart: task 187 sets up the new match inside the running process. Players rejoin the new lobby, as they would anyway. The fleet may instead start a fresh process if the instance is down or should change version. |
-| New version, recovery after a crash | A process restart, done by the fleet while the page stays up. |
+| Pause or resume, game speed, save now, join keys, autosave interval, disconnect policy, curfew roster | Nothing: the manager forwards it to the running game (its control API). A curfew change mid-match goes through the journalled curfew order. |
+| New match (map, seats, pace, age) | No process restart: the game sets up the new match in-process (task 187). The manager may instead start a fresh process (when the game is down or a version changes). |
+| New version, recovery after a crash | The manager restarts its game server; the admin page stays up and shows the state and the last log lines meanwhile. |
 
 ### Why a router in the fleet service, not nginx locations per instance
 
@@ -162,15 +180,16 @@ There are three doors.
    `/fleet/api/` request carries the ArchiSource session, and the fleet checks it with
    ArchiSource's `GET /api/me`. Only a principal with the `ascension.fleet` permission passes.
    The router paths (`/s/…`) are not behind this login: players and the instance pages use them.
-2. **An instance's page.**
-   - **Behind the fleet,** the fleet serves the page and checks the login: the instance's admin
-     password, a session cookie with `Path=/s/<name>/admin/`, and rate-limited login. The
-     instance itself only takes the access token.
+2. **An instance's page** is served by its manager:
+   - **from the console:** a short-lived ticket link (section 2a);
+   - **otherwise:** the manager's admin password with rate-limited login;
+   - in both cases a session cookie with `Path=/s/<name>/admin/`.
+   - The game server under it takes only the access token.
    - **Without a fleet,** `rom serve`'s own page (task 187) does the same.
    - The console shows the password once at creation and offers "rotate": it writes a new
      secret file and the instance reads it on its next login check.
-   - **"Open admin" from the console** needs no typing. The fleet already knows who is logged
-     in to the console, so it sets the instance page's session directly.
+   - **"Open admin" from the console** needs no typing: it uses the short-lived ticket link
+     (section 2a).
 3. **The access token** (`ROM_ADMIN_TOKEN`): a random 256-bit token per instance.
    - It lets the fleet call the instance's `/admin/api/` with `Authorization: Bearer …` (status
      details, save now, pause).
@@ -255,6 +274,8 @@ CREATE TABLE audit (at TEXT, who TEXT, action TEXT, target TEXT, outcome TEXT);
 | POST | `instances/<name>/upgrade` | `{version, force}`. |
 | POST | `instances/<name>/archive`, `/restore`, `/purge` | Lifecycle. |
 | POST | `instances/<name>/token` | Rotate the access token; returns it once. |
+| POST | `instances/<name>/ticket` | A one-time admin link, valid 60 s. |
+| POST | `instances/<name>/game/start`, `/game/stop` | Ask the manager to start or stop its game server. |
 | POST | `instances/<name>/password` | Rotate the admin password; returns it once. |
 | GET | `instances/<name>/log?lines=200` | The unit's journal. |
 | GET | `host` | Host figures and history. |

@@ -10,12 +10,16 @@ It builds on tasks 187 (the admin page and API in `rom serve`) and 188 (the inst
 
 ## What to build
 
-A new crate `rom-fleet`, a binary, in this workspace. It depends on `rom-net` for HTTP and
+A new crate `rom-fleet`, one binary with two modes (spec section 2a): `rom-fleet master` (one
+per host: registry, managers' units, the router, the console API, usage, versions, audit, admin
+tickets) and `rom-fleet manager --instance <name>` (one per instance: runs its `rom serve` as a
+child, serves its admin page, does the process actions and forwards live ones). It depends on `rom-net` for HTTP and
 WebSocket, and on nothing graphical. It covers spec sections 2–10:
 
 1. **The registry:** `registry.sqlite` as in section 6, including `is_default`.
 2. **The instances:**
-   - the systemd template unit and `serve-instance.sh` (in `scripts/fleet/`);
+   - the systemd template unit `ascension-manager@.service` (in `scripts/fleet/`); the manager
+     starts its game server as a child process, so stopping the manager stops the game;
    - the lifecycle through `systemctl --user` (section 3), driven through a small trait so tests
      use a fake;
    - port allocation and admission (section 8).
@@ -24,12 +28,13 @@ WebSocket, and on nothing graphical. It covers spec sections 2–10:
    - `X-Forwarded-*` headers, a 64 KiB body limit, the idle timeout;
    - 503 with a short page when an instance is stopped;
    - the default instance for `/ws` and `/status`.
-4. **The companion pages:**
-   - serves task 187's page files at `/s/<name>/admin/`, with its own password login per
-     instance (the instance's admin secret) and a session cookie;
+4. **The manager's page:**
+   - serves task 187's page files at `/s/<name>/admin/`;
+   - logs in through a short-lived ticket from the master (HMAC, 60 s, single use) or through
+     its password, then a session cookie;
    - forwards `api/…` to the instance with the instance's token;
-   - handles the process actions itself (restart, upgrade, start after a crash, new match in a
-     fresh process);
+   - handles the process actions on its child game server itself: start, stop, restart,
+     upgrade, start after a crash, a new match in a fresh process;
    - while an instance is down, shows its state and the last log lines.
 5. **The console API** `/fleet/api/v1/` (section 9), checked against ArchiSource's
    `GET /api/me` with the `ascension.fleet` permission. Keep the check behind a trait and test
@@ -72,7 +77,7 @@ New `rom-fleet` (and the root `Cargo.toml` workspace list); `scripts/fleet/`; th
   - the console API without auth is refused;
   - the companion page login, and its forwarding with the token;
   - adopting a running server.
-- **A local demonstration.** `rom-fleet` with two instances. A game client joins one through
+- **A local demonstration.** `rom-fleet master` with two managers. A game client joins one through
   `/s/<name>/`, a new match is set up from the companion page, and the page stays up while the
   instance restarts. Screenshots `docs/img/189-*.png`, each opened with Read.
 - **The report** includes the install steps for the server: the binary, the units, the nginx
