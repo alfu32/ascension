@@ -36,6 +36,23 @@ time with cargo features.
   that player's ordinary orders. Such a feature, like the computer-assisted affairs, is absent
   from the free build, and matches remain shared between editions.
 
+## Releases (owner, 2026-11-30)
+
+One tag gives one GitHub release with three families of assets:
+- RTS, the game without `hd`;
+- HD, the game with `hd`;
+- the server bundle (`rom`, `rom-fleet`, the fleet's units and install notes, Linux only).
+
+Neither game family contains the server tools (task 191). The owner may delete published releases
+later.
+
+## Teams (owner, 2026-11-30)
+
+"team chosen at start for regular, teams switchable mid-game in HD edition."
+- **Every edition:** teams chosen at setup (task 195).
+- **HD:** switching teams during a match (task 196). The rule is in every build, so matches stay
+  shared, and only HD shows the controls.
+
 ## Licences, registration and expiry (not built yet)
 
 - **Unlocking:** the download unlocks its edition (owner, 2026-11-30). Later, a one-time
