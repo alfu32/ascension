@@ -1,0 +1,14 @@
+/* Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root. */
+/* The fleet manager's bar above the admin page (task 189): the game server's state and its
+   process actions, in the page's own colours. */
+
+.asc-manager.fleet-bar { min-height: 0; padding: 14px 24px 0; background: var(--navy0); }
+.fleet-bar[hidden] { display: none; }
+.fleet-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.fleet-name { font-family: var(--display); color: var(--gold); font-size: 20px; margin-right: 4px; }
+.fleet-facts { color: var(--muted); flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.fleet-select { min-height: 38px; background: var(--slot); color: var(--text); border: 1px solid var(--line); font: inherit; padding: 0 8px; }
+.fleet-check { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); }
+.fleet-down { margin-top: 12px; }
+.fleet-down .asc-log { max-height: 280px; }
+.fleet-message { margin: 12px 0 0; }
