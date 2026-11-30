@@ -56,8 +56,8 @@ Three layers.
 - **Fleet console:** served by `rom-fleet master` itself at `/fleet/`, from files compiled into
   the binary, in the same look as the admin pages. It depends on no other runtime (owner,
   2026-11-30: the host may move away from ArchiSource).
-  - Its login is its own password by default (`--auth password`, the secret in a file set at
-    launch).
+  - Its login is a token given at daemon start, by default (`--auth token`; read from a file
+    or the environment, see section 5).
   - `--auth archisource` instead accepts ArchiSource's session and the `ascension.fleet`
     permission, for single sign-on while ArchiSource is used. Leaving ArchiSource is then a
     setting.
@@ -184,10 +184,19 @@ There are three doors.
 
 1. **Console and fleet API** (`/fleet/` and `/fleet/api/`), behind one of two logins, chosen at
    launch:
-   - **`--auth password`** (the default): the master's own password from
-     `--password-file`, compared in constant time, with a session cookie (`HttpOnly`,
-     `SameSite=Strict`, `Path=/fleet/`, `Secure` behind https, 12 h). Logins are rate-limited
-     per address, and POSTs check the Origin.
+   - **`--auth token`** (the default): a login token given at daemon start (owner,
+     2026-11-30).
+     - It is read from `--login-token-file <path>` or the environment variable
+       `ROM_FLEET_LOGIN_TOKEN`, never as the flag's own value: any user on the host can read a
+       process's command line, and the unit file and shell history would keep it too.
+     - `rom-fleet master init-token [--login-token-file <path>]` writes a random 256-bit token
+       to the file (mode 0600) and prints it once. Running it again rotates the token; the
+       master re-reads the file.
+     - The page asks for the token once and compares it in constant time, then sets a session
+       cookie (`HttpOnly`, `SameSite=Strict`, `Path=/fleet/`, `Secure` behind https, 12 h).
+       Logins are rate-limited per address, and POSTs check the Origin.
+     - The unit:
+       `ExecStart=%h/ascension-fleet/bin/rom-fleet master --login-token-file %h/.config/ascension/fleet-token`
    - **`--auth archisource`:** the ArchiSource session, checked with its `GET /api/me`; only a
      principal with the `ascension.fleet` permission passes.
 
@@ -325,8 +334,8 @@ CREATE TABLE audit (at TEXT, who TEXT, action TEXT, target TEXT, outcome TEXT);
 
 ## 12. Decisions (owner, 2026-11-30)
 
-1. **Who creates instances:** only the owner: the console's single login, its password or the
-   ArchiSource admin with `ascension.fleet`.
+1. **Who creates instances:** only the owner: the console's single login, its login token or
+   the ArchiSource admin with `ascension.fleet`.
 6. **Standalone console** (owner, 2026-11-30, "if eventually i want to move away from
    archisource"): the master serves its own console and login. ArchiSource becomes an optional
    login.

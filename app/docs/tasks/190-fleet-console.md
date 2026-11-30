@@ -7,7 +7,7 @@ The spec is `app/docs/server-fleet.md`: sections 2, 7, 9 and 12. It builds on ta
 The page is served at `/fleet/` from files compiled into the binary: plain HTML, CSS and JS in
 the admin pages' look, nothing from a CDN. It replaces the ArchiSource page. The owner may move
 away from ArchiSource, so the console must stand alone.
-- **Login:** the master's login screen for `--auth password`. With `--auth archisource`, a link
+- **Login:** the master's login screen asks for the login token (`--auth token`, the default). With `--auth archisource`, a link
   to ArchiSource's login when there is no session.
 - **The instances table:**
   - name, title, version, state of the manager and of the game, players, phase, tick, CPU, RAM

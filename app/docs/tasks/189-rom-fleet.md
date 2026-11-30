@@ -37,7 +37,9 @@ WebSocket, and on nothing graphical. It covers spec sections 2–10:
      upgrade, start after a crash, a new match in a fresh process;
    - while an instance is down, shows its state and the last log lines.
 5. **The console API** `/fleet/api/v1/` (section 9), behind the login chosen at launch: `--auth
-   password` (the default, `--password-file`) or `--auth archisource` (`GET /api/me` with the
+   token` (the default: a login token from `--login-token-file` or `ROM_FLEET_LOGIN_TOKEN`,
+   never a flag value; `rom-fleet master init-token` creates and rotates it) or `--auth
+   archisource` (`GET /api/me` with the
    `ascension.fleet` permission). Keep both behind one trait, and test them with fakes. The
    console page itself is task 190.
 6. **Usage figures** (section 7): cgroup figures through `systemctl --user show`, `/proc` for the
