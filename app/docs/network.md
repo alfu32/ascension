@@ -428,7 +428,7 @@ restart; a file that cannot be read, or reads too short, keeps the last good one
 | Tab | What |
 | --- | --- |
 | Overview | phase, tick, speed, seats, connections, version, rules fingerprint, curfew state; the process's memory and processor use from `/proc/self` with an hour of samples (one every 15 s) against the machine's; Pause, Resume, Save now (`manual-<UTC date>.rom`) |
-| New match | every `rom serve` match option (map, seed, home planet size, placement, people, computers, factions by seat, starting age, speed, gathering rate, research speed, curfew, city area, what a drop does, the wait, the takeover, autosave, countdown), the length estimate and the "lean" hint (task 183's measurements), presets |
+| New match | every `rom serve` match option (map, seed, home planet size, placement, people, computers, factions by seat, starting age, speed, gathering rate, research speed, curfew (rows, and the week strip as an editor: click or drag across hours, the rows rebuilt in their simplest form, task 194), city area, what a drop does, the wait, the takeover, autosave, countdown), the length estimate and the "lean" hint (task 183's measurements), presets |
 | Match & seats | the seats, and after the end the ranking and the match report (JSON) |
 | Keys | counts; issue 1 to 8 keys (shown once); withdraw every unused key |
 | Saves | the saves of the match and the matches set aside |

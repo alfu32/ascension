@@ -311,6 +311,189 @@ pub(super) fn weekly_minutes(week: &[Vec<(u32, u32)>; 7]) -> u32 {
     week.iter().flatten().map(|(a, b)| b - a).sum()
 }
 
+/// Quarter hours in a day: the columns of the week grid the strip edits (task 194).
+pub(super) const QUARTERS: usize = 96;
+/// The week as quarter hours, Monday first: `grid[day][quarter]`, true under curfew.
+pub(super) type Grid = [[bool; QUARTERS]; 7];
+
+/// How much of one hour of the strip is under curfew.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Hour {
+    /// None of it.
+    Free,
+    /// Some of its quarters: the roster has a quarter-hour edge in it.
+    Part,
+    /// All of it.
+    Full,
+}
+
+/// The week grid of the rows that are valid: a quarter hour is under curfew when its first
+/// minute is. Rows with a problem are left out; a whole week is drawn as it is.
+pub(super) fn grid_of(rows: &[Row]) -> Grid {
+    let week_minutes = 7 * DAY as usize;
+    let mut week = vec![false; week_minutes];
+    for row in rows.iter().filter(|row| row.problem().is_none()) {
+        let (Some(from), Some(to)) = (minutes(&row.from), minutes(&row.to)) else {
+            continue;
+        };
+        let length = if to > from {
+            to - from
+        } else {
+            DAY - from + to
+        };
+        for day in (0..7).filter(|d| row.days[*d]) {
+            let first = day * DAY as usize + from as usize;
+            for minute in first..first + length as usize {
+                week[minute % week_minutes] = true;
+            }
+        }
+    }
+    let mut grid = [[false; QUARTERS]; 7];
+    for (day, quarters) in grid.iter_mut().enumerate() {
+        for (quarter, on) in quarters.iter_mut().enumerate() {
+            *on = week[day * DAY as usize + quarter * STEP as usize];
+        }
+    }
+    grid
+}
+
+/// How much of `hour` on `day` is under curfew.
+pub(super) fn hour_of(grid: &Grid, day: usize, hour: usize) -> Hour {
+    match grid[day][hour * 4..hour * 4 + 4]
+        .iter()
+        .filter(|on| **on)
+        .count()
+    {
+        0 => Hour::Free,
+        4 => Hour::Full,
+        _ => Hour::Part,
+    }
+}
+
+/// The grid with every `(day, hour)` of `hours` set wholly under curfew (`on`) or free.
+pub(super) fn paint(grid: &Grid, hours: &[(usize, usize)], on: bool) -> Grid {
+    let mut grid = *grid;
+    for (day, hour) in hours {
+        grid[*day][hour * 4..hour * 4 + 4].fill(on);
+    }
+    grid
+}
+
+/// The hours a drag crosses going from one `(day, hour)` to the next, in order, both ends
+/// included: a straight line through the strip, so a fast move leaves no hour out.
+pub(super) fn crossed(from: (usize, usize), to: (usize, usize)) -> Vec<(usize, usize)> {
+    let (d0, h0) = (from.0 as i64, from.1 as i64);
+    let (dd, dh) = (to.0 as i64 - d0, to.1 as i64 - h0);
+    let steps = dd.abs().max(dh.abs());
+    if steps == 0 {
+        return vec![from];
+    }
+    // The nearest cell, halves rounded up.
+    let at = |delta: i64, k: i64| (2 * delta * k + steps).div_euclid(2 * steps);
+    (0..=steps)
+        .map(|k| ((d0 + at(dd, k)) as usize, (h0 + at(dh, k)) as usize))
+        .collect()
+}
+
+/// The rows of a week grid in their simplest form (task 194), or why the grid cannot be a
+/// roster (it covers the whole week: `rom_match`'s reason). One algorithm, mirrored by the
+/// admin page's `curfew.js` and checked against the shared table `curfew_cases.txt`:
+///
+/// 1. each day's adjacent quarter hours make one interval;
+/// 2. an interval that reaches midnight continues into the next day's interval that starts at
+///    00:00 (Sunday into Monday too), as one interval ending that day, when together they last
+///    less than a day; otherwise it ends at 24:00;
+/// 3. intervals with the same From and To on several days share one row with those days;
+/// 4. the rows are ordered by the first day they name, then From.
+pub(super) fn compact(grid: &Grid) -> Result<Vec<Row>, String> {
+    if grid.iter().flatten().all(|on| *on) {
+        return Err(Roster::parse("daily 00:00-24:00")
+            .err()
+            .map_or_else(|| "it covers the whole week".to_owned(), |e| e.problem));
+    }
+    // Each day's runs of quarter hours, [from, to).
+    let runs: Vec<Vec<(usize, usize)>> = grid
+        .iter()
+        .map(|quarters| {
+            let mut runs = Vec::new();
+            let mut start = None;
+            for q in 0..=QUARTERS {
+                match (quarters.get(q).copied().unwrap_or(false), start) {
+                    (true, None) => start = Some(q),
+                    (false, Some(s)) => {
+                        runs.push((s, q));
+                        start = None;
+                    }
+                    _ => {}
+                }
+            }
+            runs
+        })
+        .collect();
+    // The intervals by (From, To) in quarters, with the days they start on; a To below From
+    // ends the next day.
+    let mut groups: Vec<((usize, usize), [bool; 7])> = Vec::new();
+    for (day, day_runs) in runs.iter().enumerate() {
+        let next = &runs[(day + 1) % 7];
+        for (index, &(from, to)) in day_runs.iter().enumerate() {
+            // This is the next day's part of the previous day's interval.
+            if index == 0 && from == 0 && joins(&runs[(day + 6) % 7], to) {
+                continue;
+            }
+            let end = match next.first() {
+                Some(&(0, until)) if to == QUARTERS && until < from => until,
+                _ => to,
+            };
+            match groups.iter_mut().find(|(times, _)| *times == (from, end)) {
+                Some((_, days)) => days[day] = true,
+                None => {
+                    let mut days = [false; 7];
+                    days[day] = true;
+                    groups.push(((from, end), days));
+                }
+            }
+        }
+    }
+    let mut rows: Vec<(usize, usize, Row)> = groups
+        .into_iter()
+        .map(|((from, to), days)| {
+            let row = Row {
+                days,
+                from: clock(from as u32 * STEP),
+                to: clock(to as u32 * STEP),
+            };
+            (day_order(&days)[0], from, row)
+        })
+        .collect();
+    rows.sort_by_key(|(first, from, _)| (*first, *from));
+    Ok(rows.into_iter().map(|(_, _, row)| row).collect())
+}
+
+/// Whether a day ending with `runs` continues into the next day's first interval, which runs
+/// from 00:00 to `until`.
+fn joins(runs: &[(usize, usize)], until: usize) -> bool {
+    runs.last()
+        .is_some_and(|&(from, to)| to == QUARTERS && until < from)
+}
+
+/// The rows after the strip sets `hours` under curfew (`on`) or free (task 194): the valid
+/// rows compacted, then the rows with a problem as they were. `None` when nothing changes; the
+/// reason when the week would be under curfew from end to end.
+pub(super) fn toggle(
+    rows: &[Row],
+    hours: &[(usize, usize)],
+    on: bool,
+) -> Result<Option<Vec<Row>>, String> {
+    let grid = grid_of(rows);
+    let painted = paint(&grid, hours, on);
+    if painted == grid {
+        return Ok(None);
+    }
+    let mut compacted = compact(&painted)?;
+    compacted.extend(rows.iter().filter(|row| row.problem().is_some()).cloned());
+    Ok(Some(compacted))
+}
+
 /// Minutes from midnight of `HH:MM`, `00:00` to `24:00`.
 pub(super) fn minutes(text: &str) -> Option<u32> {
     let (h, m) = text.trim().split_once(':')?;
@@ -592,5 +775,186 @@ mod tests {
         row.set_time(End::To, "junk");
         row.step(End::To, true);
         assert_eq!(row.to, "00:15");
+    }
+
+    /// The days of a table mask, `x` for a day, Monday first.
+    fn mask(text: &str) -> [bool; 7] {
+        let mut days = [false; 7];
+        for (day, c) in text.chars().enumerate() {
+            days[day] = c == 'x';
+        }
+        days
+    }
+
+    /// The table's spelling of rows: `x...... 22:00-07:00; …`, or `none`.
+    fn table_text(rows: &[Row]) -> String {
+        if rows.is_empty() {
+            return "none".into();
+        }
+        rows.iter()
+            .map(|row| {
+                let days: String = row
+                    .days
+                    .iter()
+                    .map(|on| if *on { 'x' } else { '.' })
+                    .collect();
+                format!("{days} {}-{}", row.from, row.to)
+            })
+            .collect::<Vec<_>>()
+            .join("; ")
+    }
+
+    /// A grid painted as the table says.
+    fn painted(text: &str) -> Grid {
+        let mut grid = [[false; QUARTERS]; 7];
+        if text == "none" {
+            return grid;
+        }
+        for entry in text.split(';') {
+            let (days, times) = entry.trim().split_once(' ').unwrap();
+            let (from, to) = times.split_once('-').unwrap();
+            let (from, to) = (minutes(from).unwrap(), minutes(to).unwrap());
+            assert!(from < to, "{entry}");
+            for (day, on) in mask(days).iter().enumerate() {
+                if *on {
+                    grid[day][(from / STEP) as usize..(to / STEP) as usize].fill(true);
+                }
+            }
+        }
+        grid
+    }
+
+    /// The shared table of task 194, `(name, painted, expected)`.
+    fn table() -> Vec<(String, String, String)> {
+        include_str!("curfew_cases.txt")
+            .lines()
+            .filter(|line| !line.trim().is_empty() && !line.starts_with('#'))
+            .map(|line| {
+                let parts: Vec<&str> = line.split('|').map(str::trim).collect();
+                assert_eq!(parts.len(), 3, "{line}");
+                (parts[0].into(), parts[1].into(), parts[2].into())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_shared_table_compacts_as_written() {
+        let cases = table();
+        assert!(cases.len() >= 18);
+        for (name, paint, expected) in cases {
+            let grid = painted(&paint);
+            match compact(&grid) {
+                Ok(rows) => {
+                    assert_eq!(table_text(&rows), expected, "case \"{name}\"");
+                    // The rows are a roster the game reads, and they draw the same grid.
+                    let text = text_of(&rows, &[]);
+                    assert!(check(&text).is_ok(), "case \"{name}\": {text}");
+                    assert_eq!(grid_of(&rows), grid, "case \"{name}\"");
+                    // Compacting again changes nothing.
+                    assert_eq!(compact(&grid_of(&rows)).unwrap(), rows, "case \"{name}\"");
+                }
+                Err(reason) => assert_eq!(format!("refused: {reason}"), expected, "{name}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_toggle_that_would_make_a_whole_week_is_refused() {
+        let rows = vec![
+            Row::of(days(&[0, 1, 2, 3, 4, 5]), "00:00", "24:00"),
+            Row::of(SUN, "00:00", "23:00"),
+        ];
+        let whole = Roster::parse("daily 00:00-24:00").unwrap_err().problem;
+        assert_eq!(toggle(&rows, &[(6, 23)], true), Err(whole.clone()));
+        assert!(whole.contains("covers the whole week"));
+        // Another hour is fine, and an hour already as asked changes nothing.
+        assert_eq!(
+            table_text(&toggle(&rows, &[(6, 21)], false).unwrap().unwrap()),
+            "xxxxxx. 00:00-24:00; ......x 00:00-21:00; ......x 22:00-23:00"
+        );
+        assert_eq!(toggle(&rows, &[(6, 22)], true), Ok(None));
+    }
+
+    #[test]
+    fn hours_are_whole_on_the_strip_and_quarters_in_the_rows() {
+        // 22:15 to 06:45: the hours it cuts are part under curfew.
+        let rows = vec![Row::of(MON, "22:15", "06:45")];
+        let grid = grid_of(&rows);
+        assert_eq!(hour_of(&grid, 0, 21), Hour::Free);
+        assert_eq!(hour_of(&grid, 0, 22), Hour::Part);
+        assert_eq!(hour_of(&grid, 0, 23), Hour::Full);
+        assert_eq!(hour_of(&grid, 1, 6), Hour::Part);
+        assert_eq!(hour_of(&grid, 1, 7), Hour::Free);
+        // Toggling another hour keeps both quarter-hour edges.
+        let rows = toggle(&rows, &[(2, 10)], true).unwrap().unwrap();
+        assert_eq!(text_of(&rows, &[]), "mon 22:15-06:45; wed 10:00-11:00");
+        // A part hour toggles as a whole: the drag that starts on it puts it under curfew.
+        let rows = toggle(&rows, &[(0, 22)], true).unwrap().unwrap();
+        assert_eq!(text_of(&rows, &[]), "mon 22:00-06:45; wed 10:00-11:00");
+        // A minute that is not on a quarter hour rounds to the quarter it starts.
+        let grid = grid_of(&[Row::of(MON, "08:10", "09:00")]);
+        assert_eq!(
+            compact(&grid).map(|rows| text_of(&rows, &[])),
+            Ok("mon 08:15-09:00".to_owned())
+        );
+        // Rows with a problem are kept after the compacted ones, as they were.
+        let rows = vec![
+            Row::of([false; 7], "22:00", "07:00"),
+            Row::of(MON, "08:00", "09:00"),
+        ];
+        assert_eq!(
+            toggle(&rows, &[(0, 9)], true).unwrap().unwrap(),
+            vec![Row::of(MON, "08:00", "10:00"), rows[0].clone()]
+        );
+    }
+
+    #[test]
+    fn a_drag_crosses_every_hour_on_its_way() {
+        assert_eq!(crossed((0, 3), (0, 3)), vec![(0, 3)]);
+        assert_eq!(
+            crossed((0, 3), (0, 6)),
+            vec![(0, 3), (0, 4), (0, 5), (0, 6)]
+        );
+        assert_eq!(crossed((2, 6), (2, 4)), vec![(2, 6), (2, 5), (2, 4)]);
+        assert_eq!(crossed((0, 22), (4, 22)).len(), 5);
+        assert_eq!(
+            crossed((0, 0), (2, 4)),
+            vec![(0, 0), (1, 1), (1, 2), (2, 3), (2, 4)]
+        );
+        // A drag down Monday to Friday at 22:00 and back up at 23:00 makes one row.
+        let mut rows = Vec::new();
+        let start = (0, 22);
+        let on = hour_of(&grid_of(&rows), start.0, start.1) != Hour::Full;
+        let mut last = start;
+        for at in [(0, 22), (4, 22), (4, 23), (0, 23)] {
+            if let Some(next) = toggle(&rows, &crossed(last, at), on).unwrap() {
+                rows = next;
+            }
+            last = at;
+        }
+        assert_eq!(text_of(&rows, &[]), "mon-fri 22:00-24:00");
+    }
+
+    #[test]
+    fn a_strip_toggle_and_a_row_edit_undo_each_other() {
+        let start = vec![Row::of(Pick::Weekdays.days(), "22:00", "07:00")];
+        let text = text_of(&start, &[]);
+        // The strip adds Saturday 22:00; deleting the row it made gives the roster back.
+        let mut rows = toggle(&start, &[(5, 22)], true).unwrap().unwrap();
+        assert_eq!(text_of(&rows, &[]), "mon-fri 22:00-07:00; sat 22:00-23:00");
+        rows.remove(1);
+        assert_eq!(text_of(&rows, &[]), text);
+        // A row edit moves To to 08:00; the strip takes the hour off again on Tuesday to
+        // Saturday, and the roster is as it was.
+        let mut rows = start.clone();
+        for _ in 0..4 {
+            rows[0].step(End::To, true);
+        }
+        assert_eq!(text_of(&rows, &[]), "mon-fri 22:00-08:00");
+        let hours: Vec<_> = (1..6).map(|day| (day, 7)).collect();
+        let rows = toggle(&rows, &hours, false).unwrap().unwrap();
+        assert_eq!(text_of(&rows, &[]), text);
+        // And the roster the game reads is the same.
+        assert_eq!(check(&text_of(&rows, &[])), check(&text));
     }
 }

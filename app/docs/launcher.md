@@ -110,7 +110,18 @@ intervals (task 186), one row each: seven day toggles with the quick picks *Ever
 by − and +; a To not later than From runs past midnight and the row says until when, "until Tue
 07:00"), and **Delete**. **Add interval** adds a row; any number of rows may share a day. A week
 strip under the rows (seven days of 24 hours) shades the curfew as the parsed roster plays it,
-intervals joined and crossing midnight; the heading line gives the hours a week. A row that
+intervals joined and crossing midnight; the heading line gives the hours a week. The strip is an
+editor too (task 194): a click on an hour toggles it, and a drag sets every hour it crosses to the
+opposite of the hour where it began; an hour that a quarter-hour edge cuts is half shaded and
+toggles as a whole hour (it goes under curfew), while the rows keep the quarter hours. After each
+toggle the rows are rebuilt in their simplest form from the week's quarter hours
+(`launcher/curfew.rs`, `compact`): adjacent hours join, an interval reaching midnight runs on into
+the next day's interval from 00:00 when together they last less than a day (Sunday into Monday
+too), intervals with the same From and To share one row with their days, and the rows go by the
+first day they name, then From; rows with a problem stay after them as they were. A toggle that
+would put the whole week under curfew is refused with the game's reason. The admin page's
+editor follows the same rules (`curfew.js`), checked against one table of cases
+(`launcher/curfew_cases.txt`). A row that
 cannot be valid (no day, From equal to To, a time that is not `HH:MM`) says why under it, and a
 roster that covers the whole week is refused; either keeps the final button off with its reason.
 The rows are kept as the roster text, one entry per row (`mon 08:00-10:00; mon

@@ -203,6 +203,12 @@ select.asc-input option, select.asc-input optgroup { background: var(--navy1); c
 .asc-strip .day-back { fill: #121a24; }
 .asc-strip .on { fill: var(--cyan); fill-opacity: .75; }
 .asc-strip .grid { stroke: var(--line); stroke-width: .6; }
+.asc-strip { user-select: none; touch-action: none; }
+.asc-strip .part { fill: var(--cyan); fill-opacity: .28; }
+.asc-strip .cell { fill: transparent; stroke: none; }
+.asc-strip.editable .cell { cursor: pointer; }
+.asc-strip.editable .cell:hover { fill: var(--gold); fill-opacity: .25; }
+.asc-strip-help { font-size: 12px; margin: 0; }
 
 /* Sign-in. */
 .asc-login { max-width: 460px; margin: 8vh auto 0; }

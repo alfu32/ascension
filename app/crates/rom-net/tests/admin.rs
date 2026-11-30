@@ -271,13 +271,14 @@ fn the_page_and_its_art_are_served_with_safe_headers() {
             .unwrap()
             .starts_with("text/html")
     );
-    assert!(page.body.contains("admin.js"));
+    assert!(page.body.contains("admin.js") && page.body.contains("curfew.js"));
     let policy = page.header("content-security-policy").unwrap();
     assert!(policy.contains("default-src 'none'") && policy.contains("frame-ancestors 'none'"));
     assert_eq!(page.header("x-frame-options"), Some("DENY"));
     assert_eq!(page.header("x-content-type-options"), Some("nosniff"));
     for (path, kind) in [
         ("/admin/admin.js", "text/javascript"),
+        ("/admin/curfew.js", "text/javascript"),
         ("/admin/admin.css", "text/css"),
         ("/admin/art/chrome/panel_ornate.svg", "image/svg+xml"),
         ("/admin/art/icons/flag.svg", "image/svg+xml"),

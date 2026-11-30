@@ -45,6 +45,10 @@
     rows: [],
     checked: null,
     curfewPending: false,
+    // The strip's last toggle (task 194): the rows it wrote, its grid and the rows with a
+    // problem it kept; and why a toggle was refused.
+    strip: null,
+    stripRefused: "",
     formToken: 0,
   };
 
@@ -257,6 +261,8 @@
     state.rows = [];
     state.checked = null;
     state.curfewPending = false;
+    state.strip = null;
+    state.stripRefused = "";
     if (options.curfew) {
       api("curfew", { text: options.curfew }).then((checked) => {
         if (state.formToken !== token) return;
@@ -269,6 +275,7 @@
 
   function rowsChanged() {
     state.curfewPending = true;
+    if (!state.strip || !same(state.strip.rows, state.rows)) state.stripRefused = "";
     render();
     window.clearTimeout(curfewTimer);
     curfewTimer = window.setTimeout(checkRows, 150);
@@ -347,11 +354,87 @@
         el("button", { type: "button", class: "asc-button", onclick: () => { state.rows = [...state.rows, { days: [true, true, true, true, true, false, false], from: "22:00", to: "07:00" }]; rowsChanged(); } }, "Add interval"),
         rows.length ? el("button", { type: "button", class: "asc-button danger", onclick: () => { state.rows = []; rowsChanged(); } }, "No curfew") : null),
       current && checked.error ? el("div", { class: "asc-curfew-error", role: "alert" }, checked.error) : null,
-      weekStrip(current ? checked.strip : null));
+      weekStrip(stripBase()?.grid || null),
+      el("p", { class: "asc-muted asc-strip-help" }, "Click an hour on the strip to toggle it, or drag across hours to set them all; the intervals above are rebuilt in their simplest form."),
+      state.stripRefused ? el("div", { class: "asc-curfew-error", role: "alert" }, `Not changed: ${state.stripRefused}.`) : null);
   }
 
-  // 7 days × 24 hours, the curfew's quarter hours shaded, as the game will play them.
-  function weekStrip(strip) {
+  // ---- the week strip as an editor (task 194): AscCurfew (curfew.js) holds the grid rules
+
+  // What the strip shows and edits: the grid, the rows with a problem a toggle keeps, and what
+  // is wrong with the roster as a whole; null while the rows are being checked.
+  function stripBase() {
+    if (state.strip && same(state.strip.rows, state.rows)) return state.strip;
+    const checked = state.checked;
+    if (checked && same(checked.rows, state.rows)) {
+      return { rows: state.rows, grid: AscCurfew.gridOf(checked.strip), keep: state.rows.filter((_, i) => checked.errors[i]), error: checked.error };
+    }
+    if (!state.rows.length && !state.curfewPending) return { rows: [], grid: AscCurfew.gridOf(""), keep: [], error: null };
+    return null;
+  }
+
+  // Sets `hours` under curfew (`on`) or free and rebuilds the rows in their simplest form; a
+  // change that would cover the whole week is refused with the reason.
+  function paintHours(hours, on) {
+    const base = stripBase();
+    if (!base) return;
+    if (base.error) { state.stripRefused = `correct the intervals first (${base.error})`; render(); return; }
+    const grid = AscCurfew.paint(base.grid, hours, on);
+    if (same(grid, base.grid)) return;
+    const out = AscCurfew.compact(grid);
+    if (out.error) { state.stripRefused = out.error; render(); return; }
+    state.rows = [...out.rows, ...copy(base.keep)];
+    state.strip = { rows: copy(state.rows), grid, keep: base.keep, error: null };
+    state.stripRefused = "";
+    rowsChanged();
+  }
+
+  // A drag over the strip: whether it puts hours under curfew, and the last hour it reached.
+  let stripDrag = null;
+
+  // The [day, hour] of the strip's cell under the pointer, or null.
+  function cellAt(event) {
+    const node = document.elementFromPoint(event.clientX, event.clientY);
+    if (!node || !node.classList || !node.classList.contains("cell")) return null;
+    return [Number(node.dataset.day), Number(node.dataset.hour)];
+  }
+
+  function stripMove(event) {
+    if (!stripDrag) return;
+    const at = cellAt(event);
+    if (!at || (at[0] === stripDrag.last[0] && at[1] === stripDrag.last[1])) return;
+    const hours = AscCurfew.crossed(stripDrag.last, at);
+    stripDrag.last = at;
+    paintHours(hours, stripDrag.on);
+  }
+
+  function stripEnd() {
+    stripDrag = null;
+    window.removeEventListener("pointermove", stripMove);
+    window.removeEventListener("pointerup", stripEnd);
+    window.removeEventListener("pointercancel", stripEnd);
+  }
+
+  // A press toggles its hour and starts a drag that sets every hour it crosses the same way:
+  // the opposite of this hour (an hour cut by a quarter-hour edge goes under curfew). The
+  // page is drawn again at each change, so the drag listens on the window.
+  function stripPress(event) {
+    if (event.button !== 0) return;
+    const at = cellAt(event);
+    const base = stripBase();
+    if (!at || !base) return;
+    event.preventDefault();
+    stripEnd();
+    stripDrag = { on: AscCurfew.hourOf(base.grid, at[0], at[1]) !== 2, last: at };
+    window.addEventListener("pointermove", stripMove);
+    window.addEventListener("pointerup", stripEnd);
+    window.addEventListener("pointercancel", stripEnd);
+    paintHours([at], stripDrag.on);
+  }
+
+  // 7 days × 24 hours, the curfew's quarter hours shaded, as the game will play them; an hour a
+  // quarter-hour edge cuts is half shaded. Each hour is a cell to click or drag across.
+  function weekStrip(grid) {
     const label = 30, cell = 5, rowH = 14, top = 14;
     const width = label + 96 * cell, height = top + 7 * (rowH + 2);
     const parts = [];
@@ -362,10 +445,13 @@
       const y = top + d * (rowH + 2);
       parts.push(svg("text", { x: 0, y: y + 10, text: DAY_NAMES[d] }));
       parts.push(svg("rect", { class: "day-back", x: label, y, width: 96 * cell, height: rowH }));
-      if (strip) {
+      if (grid) {
+        for (let h = 0; h < 24; h++) {
+          if (AscCurfew.hourOf(grid, d, h) === 1) parts.push(svg("rect", { class: "part", x: label + h * 4 * cell, y, width: 4 * cell, height: rowH }));
+        }
         let start = -1;
         for (let q = 0; q <= 96; q++) {
-          const on = q < 96 && strip[d * 96 + q] === "1";
+          const on = q < 96 && grid[d * 96 + q];
           if (on && start < 0) start = q;
           if (!on && start >= 0) {
             parts.push(svg("rect", { class: "on", x: label + start * cell, y, width: (q - start) * cell, height: rowH }));
@@ -375,7 +461,14 @@
       }
     }
     for (const h of [6, 12, 18]) parts.push(svg("line", { class: "grid", x1: label + h * 4 * cell, x2: label + h * 4 * cell, y1: top, y2: height }));
-    return svg("svg", { class: "asc-strip", viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": "The week's curfew hours, UTC" }, parts);
+    for (let d = 0; d < 7; d++) {
+      for (let h = 0; h < 24; h++) {
+        parts.push(svg("rect", { class: "cell", "data-day": d, "data-hour": h, x: label + h * 4 * cell, y: top + d * (rowH + 2), width: 4 * cell, height: rowH }));
+      }
+    }
+    const strip = svg("svg", { class: `asc-strip ${grid ? "editable" : ""}`, viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": "The week's curfew hours, UTC: click or drag across the hours to change them" }, parts);
+    strip.addEventListener("pointerdown", stripPress);
+    return strip;
   }
 
   // ---- actions
