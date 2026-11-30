@@ -917,7 +917,9 @@ fn run(
     // The curfew's cues from this machine's clock, and the panel's countdown kept moving while
     // the world stands still (task 184).
     let mut curfew = crate::curfew_view::CurfewWatch::new(game.core().roster());
-    let has_curfew = !game.core().roster().is_empty();
+    // Whether the last look found a roster or a curfew in force: the operator may set or empty
+    // the roster during play (task 188), so it is looked at every loop turn.
+    let mut had_curfew = false;
     let mut curfew_shown = Instant::now();
     let mut net_line = match &game {
         Game::Lead(_) => None,
@@ -1019,7 +1021,11 @@ fn run(
         // The curfew (task 184): a standalone leader switches it by this machine's UTC clock,
         // paused or not (a network match's server does it for everyone); every machine
         // announces its moments from its own clock.
-        if has_curfew {
+        let has_curfew = !game.world().curfew_roster().is_empty() || game.world().curfew();
+        // One more turn after the roster is emptied, so the panel is taken down at once.
+        if has_curfew || had_curfew {
+            let flipped = has_curfew != had_curfew;
+            had_curfew = has_curfew;
             let utc = rom_match::curfew::utc_now();
             if let Game::Lead(core) = &mut game
                 && let Some(input) = core.curfew_due(utc)
@@ -1027,11 +1033,12 @@ fn run(
             {
                 eprintln!("rise-of-man: the curfew's switch: {error}");
             }
-            for cue in curfew.cues(utc) {
+            // The cues follow the roster in force in the world, as the panel does.
+            for cue in curfew.cues(game.world().curfew_roster(), utc) {
                 controller.notify(game.world(), cue.notice());
                 memory.sound.curfew(&cue);
             }
-            if !unpublished && now.duration_since(curfew_shown) >= CURFEW_REFRESH {
+            if !unpublished && (flipped || now.duration_since(curfew_shown) >= CURFEW_REFRESH) {
                 curfew_shown = now;
                 publish_hud(
                     game.world(),

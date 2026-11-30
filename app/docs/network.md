@@ -691,6 +691,12 @@ follower joining later gets the roster from its snapshot or the journal. A test 
 whose roster changes twice, live, from the journal and from a save made between the changes, and
 compares the hashes (`crates/rom-match/tests/curfew.rs`).
 
+On every machine the HUD's panel and the four cues follow the roster in force in the world, read
+every loop turn (`curfew_view::CurfewWatch::cues`): a new roster replaces the cue schedule from
+the look that sees it, with no cue for a moment already past under the old roster or the new
+one; a match that started without a roster gets cues once one arrives, and an emptied roster
+takes the panel down at once.
+
 **Each machine's own clock** draws the HUD's curfew panel and plays the four cues (`docs/hud.md`,
 "Curfew"): presentation only. When the clocks differ the panel shows the state the match is in
 and the next change the roster predicts ("… · ending", "… · starting").
