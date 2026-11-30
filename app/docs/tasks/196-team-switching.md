@@ -1,4 +1,7 @@
-# Task 196: Switching teams during a match (the rule in every build; HD shows the controls)
+# Task 196: Switching teams during a match
+
+**Owner, 2026-11-30 (later the same day): free for everyone.** Every build shows the ask and
+leave controls; read "HD only" below as "every build".
 
 The owner, 2026-11-30 (chat, verbatim): "team chosen at start for regular, teams switchable
 mid-game in HD edition." After task 195 (teams at setup). See `app/docs/editions.md`.
