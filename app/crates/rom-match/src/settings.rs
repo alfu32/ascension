@@ -47,6 +47,9 @@ pub struct MatchSettings {
     /// The curfew roster (task 184): weekly UTC hours without attacks between players; empty
     /// by default.
     pub curfew: crate::curfew::Roster,
+    /// Whether builders may build in an ally's territory, for the ally (task 192); off by
+    /// default. Only an edition with the `hd` feature offers it in its setup forms.
+    pub cooperative_building: bool,
 }
 
 /// The map, planet or universe a match was built on.
@@ -137,6 +140,10 @@ impl MatchSettings {
         game.world
             .set_curfew_roster(self.curfew.text())
             .map_err(|error| format!("the curfew roster: {error}"))?;
+        // Cooperative building (task 192), likewise.
+        game.world
+            .set_cooperative_building(self.cooperative_building)
+            .map_err(|error| format!("the cooperative building option: {error}"))?;
         // The match ends when no human is left in it (task 117).
         game.world
             .set_humans(&self.humans)

@@ -118,6 +118,11 @@ impl StateHash {
             self.bytes(&[8]);
             self.bytes(&order.facing.to_le_bytes());
         }
+        // The ally a construction is raised for (task 192), fed only when set.
+        if let Some(host) = order.host {
+            self.bytes(&[9]);
+            self.u32(host.0);
+        }
         self.u64(order.progress_ticks);
         self.u64(order.issued_tick);
         self.optional(order.total_ticks, Self::u64);
@@ -602,6 +607,10 @@ impl StateHash {
             self.bytes(b"curfew");
             self.u64(v.options.curfew.len() as u64);
             self.bytes(v.options.curfew.as_bytes());
+        }
+        // Likewise cooperative building (task 192), only when on.
+        if v.options.cooperative_building {
+            self.bytes(b"cooperative_building");
         }
         self.u64(v.statuses.len() as u64);
         for (player, status) in &v.statuses {

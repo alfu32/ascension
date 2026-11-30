@@ -1478,3 +1478,83 @@ fn buildings_through_the_system_and_the_stars() {
     }
     assert!(seen.iter().any(|(_, d)| *d == Some(Descending)), "{seen:?}");
 }
+
+/// Task 192: under cooperative building an ally's construction (pending, then a site of its
+/// friend's, with both working on it) saves and loads with its owner and its builder, and both
+/// worlds finish it alike.
+#[test]
+fn an_allys_construction_for_its_friend() {
+    let rules = rules_with(
+        "UPDATE et_territory SET border_radius=24000, economic_radius=20000 WHERE is_city=1;",
+    );
+    // P1 and P2 are one team.
+    let players = (1..=2)
+        .map(|n| Player {
+            id: PlayerId(n),
+            team: 1,
+            faction: rules.id_of("nation.romans").unwrap(),
+            age: rules.id_of("age.ancient").unwrap(),
+            resources: rules.resources.keys().map(|r| (*r, 10_000)).collect(),
+            techs: BTreeMap::new(),
+        })
+        .collect();
+    let plain = rules.id_of("ter.plain").unwrap();
+    let map = MapGrid::new(64, 64, vec![plain; 64 * 64]).unwrap();
+    let mut w = World::new(rules.clone(), map, 7, players).unwrap();
+    w.set_cooperative_building(true).unwrap();
+    let body = BodyId(0);
+    w.place_for_setup(id(&w, "bld.city"), P1, at(body, 16_500, 16_500))
+        .unwrap();
+    w.place_for_setup(id(&w, "bld.city"), P2, at(body, 48_500, 16_500))
+        .unwrap();
+    let citizen = id(&w, "unit.citizen");
+    let ally = w
+        .place_for_setup(citizen, P2, at(body, 24_000, 21_000))
+        .unwrap();
+    let friend = w
+        .place_for_setup(citizen, P1, at(body, 23_000, 21_000))
+        .unwrap();
+    let site = at(body, 24_000, 16_000);
+    w.submit(Command {
+        player: P2,
+        executor: ally,
+        kind: "construct".into(),
+        subject: Some(id(&w, "bld.farm")),
+        target_entity: None,
+        target_pos: Some(site),
+        queue: false,
+        text: None,
+        facing: None,
+    })
+    .unwrap();
+    // Saved while the order waits to create its site.
+    let copy = World::restore(rules.clone(), w.snapshot()).unwrap();
+    check("cooperative_pending", &rules, copy, 40, |_| {});
+    w.step();
+    let farm = w
+        .entities()
+        .find(|e| e.pos == site && e.build_progress.is_some())
+        .unwrap()
+        .id;
+    assert_eq!(w.entity(farm).unwrap().owner, P1);
+    w.submit(Command {
+        player: P1,
+        executor: friend,
+        kind: "repair".into(),
+        subject: None,
+        target_entity: Some(farm),
+        target_pos: None,
+        queue: false,
+        text: None,
+        facing: None,
+    })
+    .unwrap();
+    ticks(&mut w, 60);
+    assert!(w.entity(farm).unwrap().build_progress.is_some());
+    // Saved mid-construction, and run on to the finished farm.
+    let copy = World::restore(rules.clone(), w.snapshot()).unwrap();
+    check("cooperative_site", &rules, copy, 400, |_| {});
+    ticks(&mut w, 400);
+    let e = w.entity(farm).unwrap();
+    assert_eq!((e.owner, e.build_progress), (P1, None));
+}

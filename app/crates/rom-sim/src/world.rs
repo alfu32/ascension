@@ -1027,7 +1027,7 @@ impl World {
             self.militia_change(command.executor, &command.kind)?;
         }
         self.validate_trade_order(&command)?;
-        let payment = self.validate_economy_order(&mut command)?;
+        let (payment, host) = self.validate_economy_order(&mut command)?;
         let next = self
             .next_order_id
             .checked_add(1)
@@ -1059,7 +1059,7 @@ impl World {
             command
                 .target_entity
                 .and_then(|id| self.entity(id))
-                .filter(|site| site.owner == command.player && site.build_progress.is_some())
+                .filter(|site| site.build_progress.is_some() && self.works_on(command.player, site))
                 .map(|_| 0)
         } else {
             None
@@ -1080,6 +1080,7 @@ impl World {
                 target_entity: command.target_entity,
                 target_pos: command.target_pos,
                 facing,
+                host,
                 status: OrderStatus::Queued,
                 progress_ticks: 0,
                 issued_tick: self.tick,

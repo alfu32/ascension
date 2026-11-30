@@ -90,7 +90,7 @@ fn write_all(
     };
     let st = &s.stats;
     tx.execute(
-        &format!("INSERT INTO match VALUES (1,{})", marks(31)),
+        &format!("INSERT INTO match VALUES (1,{})", marks(32)),
         params![
             FORMAT,
             crate::rules_version(rules),
@@ -123,6 +123,7 @@ fn write_all(
             s.victory.options.pace.research_time,
             s.victory.options.curfew,
             s.curfew,
+            s.victory.options.cooperative_building,
         ],
     )?;
     for (key, value) in &info.settings {
@@ -639,7 +640,7 @@ fn write_order(
     let m = o.movement.as_ref();
     let origin = opos(m.map(|m| m.origin));
     let goal = opos(m.map(|m| m.goal));
-    tx.prepare_cached(&format!("INSERT INTO \"order\" VALUES ({})", marks(49)))?
+    tx.prepare_cached(&format!("INSERT INTO \"order\" VALUES ({})", marks(50)))?
         .execute(params![
             *ord,
             place,
@@ -690,6 +691,7 @@ fn write_order(
             o.pace,
             o.engaged.map(|e| e.0),
             o.facing,
+            o.host.map(|p| p.0),
         ])?;
     for (n, (resource, amount)) in o.payment.iter().enumerate() {
         tx.execute(

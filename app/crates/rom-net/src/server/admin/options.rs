@@ -403,6 +403,9 @@ pub(crate) fn new_match(o: &MatchOptions, rules: &Rules, archive_dir: &Path) -> 
                 research_time: 10_000 / o.research_speed.max(1),
             },
             curfew: Roster::parse(&o.curfew).unwrap_or_default(),
+            // Only an `hd` launcher's setup offers cooperative building (task 192); the admin
+            // page does not.
+            cooperative_building: false,
             age: (Some(o.age) != first_age).then_some(o.age),
             script: String::new(),
             humans: o.humans,

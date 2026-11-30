@@ -17,7 +17,7 @@ use gpui_component::{Sizable, StyledExt};
 
 use super::super::curfew::{self, End};
 use super::super::form::{
-    CONTROLS, Form, GROUPS, HIDDEN, MODELS_GROUP, PRESETS, SAVES_GROUP, SOUND_GROUP, commands,
+    CONTROLS, Form, GROUPS, MODELS_GROUP, PRESETS, SAVES_GROUP, SOUND_GROUP, commands, hidden,
     preset,
 };
 use super::super::models;
@@ -246,6 +246,47 @@ impl Launcher {
             ),
         )
         .into_any_element()
+    }
+
+    /// Whether builders may build in an ally's territory, for the ally (task 192): the HD
+    /// edition's switch.
+    #[cfg(feature = "hd")]
+    fn cooperative_field(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let current = match self.config.simple.get("cooperative_building") {
+            "on" => "on",
+            _ => "off",
+        };
+        let sentence = if current == "on" {
+            "Builders may build in an ally's territory, from their own stock, for the ally."
+        } else {
+            "Everyone builds only in their own territory."
+        };
+        let items = vec![
+            ("off".to_owned(), "Off".to_owned()),
+            ("on".to_owned(), "In allies' territory".to_owned()),
+        ];
+        Some(
+            style::field(
+                "Cooperative building",
+                Some(sentence.into()),
+                self.segmented(
+                    "cooperative-building",
+                    items,
+                    current,
+                    Rc::new(|this, key, _, cx| {
+                        this.simple_change("cooperative_building", key.to_owned(), cx)
+                    }),
+                    cx,
+                ),
+            )
+            .into_any_element(),
+        )
+    }
+
+    /// No cooperative building switch: the free edition (task 192).
+    #[cfg(not(feature = "hd"))]
+    fn cooperative_field(&self, _cx: &mut Context<Self>) -> Option<AnyElement> {
+        None
     }
 
     /// The economy's pace (tasks 159, 166, 183): gathering rate and research speed, one above
@@ -726,6 +767,7 @@ impl Launcher {
                     )),
             )
             .child(self.city_area_field(cx))
+            .children(self.cooperative_field(cx))
             .child(self.pace_fields(cx))
             .child(self.speed_field(cx))
             .child(style::heading("Setup"))
@@ -2119,7 +2161,7 @@ impl Launcher {
             let mut rows = CONTROLS
                 .iter()
                 .enumerate()
-                .filter(|(_, c)| c.group == self.group && !HIDDEN.contains(&c.flag))
+                .filter(|(_, c)| c.group == self.group && !hidden(c.flag))
                 .map(|(i, _)| self.row(i, cx))
                 .collect::<Vec<_>>();
             if self.group == SOUND_GROUP {

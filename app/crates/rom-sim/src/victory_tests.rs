@@ -687,6 +687,7 @@ fn neutralisation_cancels_production_and_assimilation_pauses_queued_work() {
         target_entity: None,
         target_pos: None,
         facing: 0,
+        host: None,
         status: crate::OrderStatus::Queued,
         progress_ticks: 0,
         issued_tick: w.tick(),

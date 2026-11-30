@@ -16,7 +16,7 @@ use std::{collections::BTreeMap, fmt::Write as _, path::Path, sync::Arc};
 use thiserror::Error;
 
 /// Layout version of the PART B tables this crate writes and reads.
-pub const FORMAT: i64 = 31;
+pub const FORMAT: i64 = 32;
 
 /// The oldest layout this crate still reads: format 13 saves load without the match end, the
 /// players' counters and their history (task 117); formats 13 and 14 with every aircraft in the
@@ -32,7 +32,8 @@ pub const FORMAT: i64 = 31;
 /// (task 170), and format 28 had every building in the air over its planet (task 170b); formats
 /// 13 to 29 had no curfew (task 184: they load without one); format 30 reads as 31 (task 188: the
 /// layout is the same, but `match.curfew` is now the roster in force, which the operator may have
-/// replaced during play, not always the setup's).
+/// replaced during play, not always the setup's); formats 13 to 31 had no cooperative building
+/// (task 192: they load with it off and every construction the issuing player's own).
 /// Files written before format 25 (task 162: each star system's cluster) are refused: the
 /// conversions above apply to such files only once they carry its columns.
 pub const OLDEST_FORMAT: i64 = 13;

@@ -2350,6 +2350,9 @@ back. No SQL runs in `rom-sim`.
 - **Rally points.** `entity_rally(entity_id, target_entity_id | x, y, face, body)`
   (task 64). Not part of the state hash while no producer has one, so worlds
   without rally points keep their hashes.
+- **Cooperative building of task 192 (format 32).** `match.cooperative_building` (`0` or `1`,
+  CHECK) and `"order".host_id` (the ally a construction is raised for, NULL for the issuing
+  player's own) (see "Cooperative building"). Formats 13 to 31 load with it off.
 - **Curfew of task 184 (format 30).** `match.curfew` (the roster as the setup spells it, `''`
   for none) and `match.curfew_on` (`0` or `1`, CHECK) (see "Curfew"). Formats 13 to 29 load
   without a curfew.
@@ -3861,3 +3864,41 @@ hooks"), through a journalled host entry. What the data holds:
   missed a change is out of step. Matches without a curfew keep their hashes (`rom playthrough
   --seed 1`: `hash=18de088ac92ec4b0`, ascension `d75f72f81ad7b944`, unchanged).
 - **No rules row, no seed change; the lint views stay empty.**
+
+## Cooperative building (task 192)
+
+Owner, GitHub issue #195 (2026-11-30): a player's builders may build in an ally's territory, from
+their own player's stock, and what they build belongs to the territory's owner. The rule is in
+every build; only an edition built with `rom-app`'s `hd` feature offers the switch in its setup
+forms (`docs/editions.md`). What the data holds:
+
+- **No rules row.** A setup option, not a rule: no table, stat or modifier of the rules changed,
+  and the seed is untouched. `rom_sim::MatchOptions::cooperative_building`, off by default
+  (`MatchSettings`, the network setup's `MatchSetup.cooperative_building`, the plan of a hosted
+  match, the report's `cooperative_building`).
+- **Allies.** The game has no alliances beyond teams yet (setup puts every player on its own
+  team), so an ally is a player of the same team, never the neutral player 0: `World::allied`
+  (the one place a later task adds alliances) and `World::builds_for`.
+- **The rule.** A construction whose snapped centre lies in an ally's territory is that ally's
+  (`World::construction_owner`): every check runs as if the ally had placed it (availability,
+  research and age, limits per player and per city, the city limit, the placement rows with the
+  ally's borders and city areas) and is refused with the ally's reason; the builder's player pays
+  the ally's price (the price a site of the ally's is refunded at). The pending order keeps the
+  ally (`Order::host`); the site, the finished building, its city, population, upkeep, score and
+  first yield are the ally's; builders of both players work on the site (a `repair` order on it);
+  only the owner mends a standing building. An enemy's or the neutral player's territory is
+  refused as before. `check_placement_facing` (the interface's preview) follows the rule;
+  `check_placement`, which the computer players use, does not, so they never aim at an ally's
+  land.
+- **Saves, PART B.** `match.cooperative_building INTEGER NOT NULL DEFAULT 0 CHECK
+  (cooperative_building IN (0,1))` and `"order".host_id INTEGER` (NULL for the issuing player's
+  own construction). **Save format 32**; formats 13 to 31 load with the option off and every
+  construction the issuing player's own. The rules fingerprint changes with the schema text.
+- **State hash.** The option enters it only when on, and an order's ally only when set, so
+  matches without it keep their hashes (`rom playthrough --seed 1`: `hash=18de088ac92ec4b0`,
+  ascension `d75f72f81ad7b944`, unchanged).
+- **Lint views** stay empty; the seed loads as before.
+- **Picture.** `img/192-ally-built-farm.png`: player one's builders raised a farm in its ally's
+  city area; it stands in the ally's blue, and the hover line reads "Ally · Farm"
+  (`docs/tasks/192-cooperative-script.txt`, whose `team 2 1` line puts the two players in one
+  team for the test).

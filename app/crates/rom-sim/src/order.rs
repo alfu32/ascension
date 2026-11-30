@@ -71,6 +71,9 @@ pub struct Order {
     pub target_pos: Option<Pos>,
     /// A construction's facing, snapped to a multiple of 45 degrees (task 147); 0 otherwise.
     pub facing: u16,
+    /// The ally a construction in its territory is raised for (task 192); `None` when the
+    /// site is the issuing player's own.
+    pub host: Option<PlayerId>,
     /// Current lifecycle state.
     pub status: OrderStatus,
     /// Number of ticks this order has advanced.
@@ -97,6 +100,12 @@ pub struct Order {
 }
 
 impl Order {
+    /// The player a construction's site belongs to: the ally it is raised for (task 192), or
+    /// the issuing player.
+    pub fn site_owner(&self) -> PlayerId {
+        self.host.unwrap_or(self.player)
+    }
+
     /// An order the simulation makes for itself, outside every queue (it has no identity).
     pub(crate) fn internal(
         player: PlayerId,
@@ -114,6 +123,7 @@ impl Order {
             target_entity,
             target_pos,
             facing: 0,
+            host: None,
             status: OrderStatus::Active,
             progress_ticks: 0,
             issued_tick: 0,

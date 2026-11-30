@@ -701,6 +701,26 @@ takes the panel down at once.
 "Curfew"): presentation only. When the clocks differ the panel shows the state the match is in
 and the next change the roster predicts ("… · ending", "… · starting").
 
+## Cooperative building (task 192)
+
+Owner, GitHub issue #195: a player's builders may build in an ally's territory, from their own
+player's stock, and what they build belongs to the territory's owner. An ally is a player of the
+same team (the game has no alliances beyond teams yet); an enemy's or the neutral player's land
+stays closed. The rule is in `rom-sim` and in every build (`docs/database.md`, "Cooperative
+building"); only an edition built with `rom-app`'s `hd` feature offers it in its setup
+(`docs/editions.md`), and every edition joins, plays and continues such a match.
+
+| Where | How it is set or shown |
+| --- | --- |
+| The launcher (HD) | Play, Host and Run a server: **Cooperative building** under City area; the advanced Game group's `cooperative-building` |
+| The app | `rise-of-man --cooperative-building on` (standalone, `--host`); the free edition refuses it for a new match and accepts it when continuing a save |
+| The wire | `MatchSetup.cooperative_building` (absent is off), from `MatchPlan::cooperative_building`; the admin page's new match has it off |
+| The lobby | shows it when on ("Cooperative building: allies may build in each other's territory, …") |
+| The match report | lists it (app, `rom report` when on, `report.json`'s `cooperative_building`) |
+
+Computer players do not use it: they choose their sites with `World::check_placement`, which
+looks at their own land only.
+
 ## Later (not in tasks 85–88)
 
 - A web-accessible world launcher/manager; then match setup from both the command line and a

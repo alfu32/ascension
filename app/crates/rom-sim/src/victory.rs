@@ -62,6 +62,9 @@ pub struct MatchOptions {
     /// it during play (task 188); empty for none. The simulation keeps it for the match's
     /// leader and the views and never reads it.
     pub curfew: String,
+    /// Whether a player's builders may build in an ally's territory, for that ally (task 192);
+    /// off by default.
+    pub cooperative_building: bool,
 }
 
 impl Default for MatchOptions {
@@ -72,6 +75,7 @@ impl Default for MatchOptions {
             city_area: CityArea::LimitsBuilding,
             pace: crate::EconomyPace::default(),
             curfew: String::new(),
+            cooperative_building: false,
         }
     }
 }
@@ -201,6 +205,31 @@ impl World {
             return Err(SimError::InvalidOptions);
         }
         self.victory.options.city_area = city_area;
+        Ok(())
+    }
+
+    /// Sets the cooperative building option of the setup (task 192), before the first tick.
+    pub fn set_cooperative_building(&mut self, on: bool) -> Result<(), SimError> {
+        if self.tick != 0 {
+            return Err(SimError::InvalidOptions);
+        }
+        self.victory.options.cooperative_building = on;
+        Ok(())
+    }
+
+    /// Puts a player in a team before the first tick (test setups, the script line `team`;
+    /// task 192). Setup gives every player its own team; the neutral player stays in its own.
+    pub fn set_team_for_setup(&mut self, player: PlayerId, team: u32) -> Result<(), SimError> {
+        if self.tick != 0 {
+            return Err(SimError::InvalidOptions);
+        }
+        if player == PlayerId(0) {
+            return Err(SimError::InvalidPlayer);
+        }
+        self.players
+            .get_mut(&player)
+            .ok_or(SimError::InvalidPlayer)?
+            .team = team;
         Ok(())
     }
 

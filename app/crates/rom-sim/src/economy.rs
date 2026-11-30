@@ -4,6 +4,9 @@
 use crate::{Command, EntityId, Order, PlayerId, SimError, World};
 use rom_rules::{DefId, EntityClass, LimitScope, ProductionMode, RampMode};
 
+/// Resource amounts in resource id order.
+type Price = Vec<(DefId, i64)>;
+
 impl World {
     /// Grants a nonnegative resource amount for scenario setup.
     pub fn grant(
@@ -87,15 +90,17 @@ impl World {
             .chain(self.pending.iter().map(|(o, _)| o))
     }
 
+    /// Checks a production order and returns the price to pay and, for a construction raised
+    /// for an ally (task 192), that ally.
     pub(crate) fn validate_economy_order(
         &self,
         command: &mut Command,
-    ) -> Result<Vec<(DefId, i64)>, SimError> {
+    ) -> Result<(Price, Option<PlayerId>), SimError> {
         let mode = match command.kind.as_str() {
             "train" => ProductionMode::Train,
             "research" => ProductionMode::Research,
             "construct" => ProductionMode::Construct,
-            _ => return Ok(Vec::new()),
+            _ => return Ok((Vec::new(), None)),
         };
         let executor = self.entity(command.executor).expect("checked executor");
         let subject = command.subject.ok_or(SimError::WrongTargetShape)?;
@@ -124,7 +129,16 @@ impl World {
         if executor.build_progress.is_some() {
             return Err(SimError::IncompleteExecutor);
         }
-        let player = &self.players[&command.player];
+        // A construction in an ally's territory under cooperative building is the ally's
+        // (task 192): every rule is checked as if the ally had placed it; the builder pays.
+        let owner = match (mode, command.target_pos) {
+            (ProductionMode::Construct, Some(pos)) => {
+                self.construction_owner(command.player, subject, pos, command.facing.unwrap_or(0))
+            }
+            _ => command.player,
+        };
+        let payer = &self.players[&command.player];
+        let player = &self.players[&owner];
         if !self.rules.is_available(subject, player.faction) {
             return Err(SimError::Unavailable);
         }
@@ -152,19 +166,19 @@ impl World {
             return Err(SimError::Superseded);
         }
         if let Some(et) = self.rules.entity_type(subject) {
-            let owner = match et.limit_scope {
-                LimitScope::PerPlayer => Some(Some(command.player)),
+            let counted = match et.limit_scope {
+                LimitScope::PerPlayer => Some(Some(owner)),
                 LimitScope::PerMatch => Some(None),
                 _ => None,
             };
-            if owner.is_some_and(|owner| {
-                self.count_subjects(owner, |id| id == subject) >= et.limit_count
+            if counted.is_some_and(|counted| {
+                self.count_subjects(counted, |id| id == subject) >= et.limit_count
             }) {
                 return Err(SimError::LimitReached);
             }
             if mode == ProductionMode::Construct
                 && self.counts_as_city(subject)
-                && self.city_count(command.player) >= self.city_limit(command.player)
+                && self.city_count(owner) >= self.city_limit(owner)
             {
                 return Err(SimError::CityLimit);
             }
@@ -194,17 +208,19 @@ impl World {
             // A building's facing turns its footprint (task 147); it is kept snapped.
             let facing = crate::construction::snap_facing(command.facing.unwrap_or(0));
             command.facing = (facing != 0).then_some(facing);
-            let pos = self.check_placement_facing(command.player, subject, pos, facing)?;
-            self.check_city_limit(command.player, subject, pos)?;
+            let pos = self.placement_turned(owner, subject, pos, facing, false)?;
+            self.check_city_limit(owner, subject, pos)?;
             command.target_pos = Some(pos);
         }
-        let price = self.price(command.player, subject);
-        if price.iter().any(|(resource, amount)| {
-            player.resources.get(resource).copied().unwrap_or(0) < *amount
-        }) {
+        // The owner's price, as a site of theirs is refunded at it (task 142).
+        let price = self.price(owner, subject);
+        if price
+            .iter()
+            .any(|(resource, amount)| payer.resources.get(resource).copied().unwrap_or(0) < *amount)
+        {
             return Err(SimError::InsufficientResources);
         }
-        Ok(price)
+        Ok((price, (owner != command.player).then_some(owner)))
     }
 
     pub(crate) fn cancel_orders(&mut self, executor: EntityId) {

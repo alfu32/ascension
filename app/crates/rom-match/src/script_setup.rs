@@ -42,11 +42,15 @@ pub struct ScriptSetup {
     /// already researched (`research-all <owner id>`; ascensions and later age advances
     /// excluded).
     pub research_all: Vec<u32>,
+    /// Players put in another team before the first tick (`team <owner id> <team>`, task 192):
+    /// owner and team.
+    pub teams: Vec<(u32, u32)>,
 }
 
 impl ScriptSetup {
     /// Applies parsed resource grants before the first simulation tick.
     pub fn apply_grants(&self, world: &mut rom_sim::World) -> Result<(), String> {
+        self.apply_teams(world)?;
         for owner in &self.research_all {
             world
                 .complete_research_for_setup(rom_sim::PlayerId(*owner))
@@ -88,12 +92,24 @@ impl ScriptSetup {
         Ok(())
     }
 
-    /// Places explicitly requested test-scene entities before the first tick.
+    /// Puts the players the script names in their teams; applying it twice changes nothing.
+    fn apply_teams(&self, world: &mut rom_sim::World) -> Result<(), String> {
+        for (owner, team) in &self.teams {
+            world
+                .set_team_for_setup(rom_sim::PlayerId(*owner), *team)
+                .map_err(|e| format!("team {owner} {team}: {e}"))?;
+        }
+        Ok(())
+    }
+
+    /// Places explicitly requested test-scene entities before the first tick, after putting
+    /// the players the script names in their teams.
     pub fn apply_placements(
         &self,
         world: &mut rom_sim::World,
         origin: rom_sim::Pos,
     ) -> Result<(), String> {
+        self.apply_teams(world)?;
         for (owner, key, dx, dy) in &self.placements {
             let kind = world
                 .rules()
@@ -336,6 +352,13 @@ impl ScriptSetup {
                         "colony-far" => setup.far_colonies.push(owner),
                         _ => setup.auto_colonies.push(owner),
                     }
+                }
+                Some("team") => {
+                    let number = |i: usize| words.get(i).and_then(|w| w.parse::<u32>().ok());
+                    let (Some(owner), Some(team)) = (number(2), number(3)) else {
+                        return Err(format!("{}: team needs an owner id and a team", at()));
+                    };
+                    setup.teams.push((owner, team));
                 }
                 Some("grant-tech") => {
                     setup.techs.push(
