@@ -173,7 +173,7 @@ There are three doors.
      in to the console, so it sets the instance page's session directly.
 3. **The access token** (`ROM_ADMIN_TOKEN`): a random 256-bit token per instance.
    - It lets the fleet call the instance's `/admin/api/` with `Authorization: Bearer …` (status
-     details, save now, pause), and it keys the login tickets.
+     details, save now, pause).
    - The console can show it, copy it once, and rotate it. Rotating restarts nothing: the
      instance re-reads the file.
    - It never appears in a URL, a log or the registry in clear: the registry keeps only its
@@ -256,7 +256,6 @@ CREATE TABLE audit (at TEXT, who TEXT, action TEXT, target TEXT, outcome TEXT);
 | POST | `instances/<name>/archive`, `/restore`, `/purge` | Lifecycle. |
 | POST | `instances/<name>/token` | Rotate the access token; returns it once. |
 | POST | `instances/<name>/password` | Rotate the admin password; returns it once. |
-| POST | `instances/<name>/ticket` | A one-time admin login link. |
 | GET | `instances/<name>/log?lines=200` | The unit's journal. |
 | GET | `host` | Host figures and history. |
 | GET | `versions` | Built versions and who uses them. |
