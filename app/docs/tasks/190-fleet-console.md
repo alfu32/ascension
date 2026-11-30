@@ -1,23 +1,26 @@
-# Task 190: The fleet console and the launcher's public server list (fleet phase 3)
+# Task 190: The fleet console page and the launcher's public server list (fleet phase 3)
 
 The spec is `app/docs/server-fleet.md`: sections 2, 7, 9 and 12. It builds on task 189's API.
 
-## Part A: the console page
+## Part A: the console page, built into `rom-fleet master`
 
-The page on the ArchiSource runtime replaces today's server page. It is a React page in
-ArchiSource's format (one `server.jsx`).
-- The orchestrator gives the agent a copy of today's page as the starting point and the look,
-  and deploys the result; the page is not kept in this repository.
+The page is served at `/fleet/` from files compiled into the binary: plain HTML, CSS and JS in
+the admin pages' look, nothing from a CDN. It replaces the ArchiSource page. The owner may move
+away from ArchiSource, so the console must stand alone.
+- **Login:** the master's login screen for `--auth password`. With `--auth archisource`, a link
+  to ArchiSource's login when there is no session.
 - **The instances table:**
-  - name, title, version, state, players, phase, tick, CPU, RAM against its limit, disk;
+  - name, title, version, state of the manager and of the game, players, phase, tick, CPU, RAM
+    against its limit, disk;
   - a totals row for the instances and one for the host;
   - 24-hour sparklines.
 - **Actions:**
   - create (preset or full options, limits, public, title);
-  - start, stop, restart, upgrade, archive, restore, purge (purge confirmed twice);
+  - start, stop and restart the manager; start and stop the game;
+  - upgrade, archive, restore, purge (purge confirmed twice);
   - default flag;
   - rotate token or password (shown once);
-  - "open admin";
+  - "open admin" (the short-lived ticket link);
   - the log.
 - **Versions:** the list, build from a tag with its live log, remove an unused version.
 - **Presets and the audit list.**
@@ -31,11 +34,11 @@ ArchiSource's format (one `server.jsx`).
 
 ## Crates
 
-Part A: none (an ArchiSource page). Part B: `rom-app`, and `rom-net` if the list call fits
-there.
+Part A: `rom-fleet`. Part B: `rom-app`, and `rom-net` if the list call fits there.
 
 ## Done when
 
-- **Part A** is checked against a local `rom-fleet` with a fake ArchiSource `/api/me`.
-- **Part B** passes the gate from `app/`: fmt, clippy `-D warnings`, workspace tests.
+- **The gate** from `app/` is green: fmt, clippy `-D warnings`, workspace tests.
+- **Part A** is tested against a local `rom-fleet master`, with both logins (the ArchiSource one
+  with a fake `/api/me`).
 - **Screenshots** `docs/img/190-*.png` of the console and the Join list, each opened with Read.

@@ -36,9 +36,10 @@ WebSocket, and on nothing graphical. It covers spec sections 2–10:
    - handles the process actions on its child game server itself: start, stop, restart,
      upgrade, start after a crash, a new match in a fresh process;
    - while an instance is down, shows its state and the last log lines.
-5. **The console API** `/fleet/api/v1/` (section 9), checked against ArchiSource's
-   `GET /api/me` with the `ascension.fleet` permission. Keep the check behind a trait and test
-   it with a fake.
+5. **The console API** `/fleet/api/v1/` (section 9), behind the login chosen at launch: `--auth
+   password` (the default, `--password-file`) or `--auth archisource` (`GET /api/me` with the
+   `ascension.fleet` permission). Keep both behind one trait, and test them with fakes. The
+   console page itself is task 190.
 6. **Usage figures** (section 7): cgroup figures through `systemctl --user show`, `/proc` for the
    host, samples in the registry with the stated retention.
 7. **Versions** (section 4): `scripts/fleet/build-version.sh`, one build at a time, the tag

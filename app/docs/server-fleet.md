@@ -34,7 +34,7 @@ Three layers.
         │  https://ascension-euw-1.duckdns.org
         ▼
  nginx ── /                → the public site (static)
-        ├─ /fleet/api/     → fleet service :18090  (console API, ArchiSource login)
+        ├─ /fleet/         → fleet service :18090  (console page and API, own login)
         ├─ /s/<name>/…     → fleet service :18090  (router: http + websocket)
         └─ /ws, /status    → fleet service :18090  (router: the default instance, for old links)
                                    │
@@ -53,8 +53,14 @@ Three layers.
   - **Instances:** creates, starts, stops, restarts, upgrades and removes them.
   - **Usage:** measures CPU, memory and disk per instance and for the whole host.
   - **Routing:** routes HTTP and WebSocket requests from nginx to the right instance by path.
-- **Fleet console:** the ArchiSource page, rewritten to list and run the instances. It stays
-  behind ArchiSource's login.
+- **Fleet console:** served by `rom-fleet master` itself at `/fleet/`, from files compiled into
+  the binary, in the same look as the admin pages. It depends on no other runtime (owner,
+  2026-11-30: the host may move away from ArchiSource).
+  - Its login is its own password by default (`--auth password`, the secret in a file set at
+    launch).
+  - `--auth archisource` instead accepts ArchiSource's session and the `ascension.fleet`
+    permission, for single sign-on while ArchiSource is used. Leaving ArchiSource is then a
+    setting.
 - **Each instance's admin page is hosted by its own manager process,** not by the game server
   (owner, 2026-11-30). The owner, verbatim: "i'd much rather not have to reconnect due to the
   self-restart and have a long running companion that can restart the server it manages
@@ -176,10 +182,17 @@ CPUQuota=${ASC_CPU_QUOTA}
 
 There are three doors.
 
-1. **Console and fleet API.** These stay behind ArchiSource, as today's controller is: every
-   `/fleet/api/` request carries the ArchiSource session, and the fleet checks it with
-   ArchiSource's `GET /api/me`. Only a principal with the `ascension.fleet` permission passes.
-   The router paths (`/s/…`) are not behind this login: players and the instance pages use them.
+1. **Console and fleet API** (`/fleet/` and `/fleet/api/`), behind one of two logins, chosen at
+   launch:
+   - **`--auth password`** (the default): the master's own password from
+     `--password-file`, compared in constant time, with a session cookie (`HttpOnly`,
+     `SameSite=Strict`, `Path=/fleet/`, `Secure` behind https, 12 h). Logins are rate-limited
+     per address, and POSTs check the Origin.
+   - **`--auth archisource`:** the ArchiSource session, checked with its `GET /api/me`; only a
+     principal with the `ascension.fleet` permission passes.
+
+   Both sit behind one trait, so another provider (OIDC) can be added later. The router paths
+   (`/s/…`) are not behind this login: players and the instance pages use them.
 2. **An instance's page** is served by its manager:
    - **from the console:** a short-lived ticket link (section 2a);
    - **otherwise:** the manager's admin password with rate-limited login;
@@ -295,8 +308,9 @@ CREATE TABLE audit (at TEXT, who TEXT, action TEXT, target TEXT, outcome TEXT);
 2. **nginx, once** (needs root, a one-time step for the owner): `/s/`, `/ws`, `/status` and
    `/fleet/api/` go to 127.0.0.1:18090. A player's old link `…/ws` keeps working through the
    default instance.
-3. **The console page** replaces `server.jsx` on ArchiSource. The old controller
-   (`ascension-admin`) stops once the console has covered it for a week.
+3. **The console** at `/fleet/` replaces the ArchiSource page (`server.jsx`). The old
+   controller (`ascension-admin`) and that page stop once the console has covered them for a
+   week. ArchiSource stays only if `--auth archisource` is chosen.
 4. **Old units:** `ascension.service` and `serve.sh` are removed after the move.
 
 ## 11. Phases (each becomes a task card)
@@ -306,12 +320,16 @@ CREATE TABLE audit (at TEXT, who TEXT, action TEXT, target TEXT, outcome TEXT);
 | 0 | Task 187: the admin page inside `rom serve` (in progress). | `rom-net`, `rom-cli` |
 | 1 | Instance hooks: `/admin/api/process` (RSS, CPU, uptime), a live curfew change through the journalled order, checks that `--path` works for the game behind a stripping and a non-stripping proxy. Token access and relative page paths are already in task 187. | `rom-net` |
 | 2 | `rom-fleet`: registry, units, lifecycle, admission, router (HTTP and WebSocket), the instance pages as companion (login, proxying live actions, process actions, the page while an instance is down), usage sampling, API, audit, the build script, the move of `main`. | new crate `rom-fleet`; scripts in `scripts/fleet/` |
-| 3 | The console page on ArchiSource. The launcher's "public servers" list from `/s/`. | ArchiSource page (server); `rom-app` for the list |
+| 3 | The console page built into `rom-fleet master` (`/fleet/`). The launcher's "public servers" list from `/s/`. | `rom-fleet`; `rom-app` for the list |
 | 4 (later) | Several hosts: the registry gains a `host` column; a small agent on each host does the lifecycle and sampling; the router proxies to other hosts over a private network. Not built now; the records leave room for it. | — |
 
 ## 12. Decisions (owner, 2026-11-30)
 
-1. **Who creates instances:** only the owner, the ArchiSource admin with `ascension.fleet`.
+1. **Who creates instances:** only the owner: the console's single login, its password or the
+   ArchiSource admin with `ascension.fleet`.
+6. **Standalone console** (owner, 2026-11-30, "if eventually i want to move away from
+   archisource"): the master serves its own console and login. ArchiSource becomes an optional
+   login.
 2. **Listing:** public instances are listed in the launcher (phase 3).
 3. **Limits:** 2 GB and one core per instance by default.
 4. **Versions:** old versions are kept for running matches. A release does not move instances.
