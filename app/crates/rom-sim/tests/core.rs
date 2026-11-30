@@ -820,11 +820,21 @@ fn every_vocabulary_kind_validates_its_component_and_target() {
         .order_kinds
         .values()
         // `descend` has no executor: an ascended player gives it (task 76, `ascension_tests`);
-        // nor have `bring_life` and `paint` (task 77, `life_tests`).
+        // nor have `bring_life` and `paint` (task 77, `life_tests`), nor the orders that switch
+        // teams (task 196, `switch_tests`).
         .filter(|kind| {
             !matches!(
                 kind.key.as_str(),
-                "train" | "research" | "construct" | "descend" | "bring_life" | "paint"
+                "train"
+                    | "research"
+                    | "construct"
+                    | "descend"
+                    | "bring_life"
+                    | "paint"
+                    | "request_team"
+                    | "accept_team"
+                    | "decline_team"
+                    | "leave_team"
             )
         })
     {

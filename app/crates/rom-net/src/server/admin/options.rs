@@ -27,6 +27,13 @@ const PLACEMENTS: [&str; 2] = ["separate", "together"];
 const DISCONNECT: [&str; 3] = ["pause-then-computer", "idle", "computer"];
 /// `--city-area`.
 const CITY_AREA: [&str; 2] = ["on", "off"];
+/// Whether players may switch teams during the match (task 196).
+const TEAM_SWITCHING: [&str; 2] = ["allowed", "forbidden"];
+
+/// The admin form's word for the team switching option.
+fn switching_key(fixed_teams: bool) -> &'static str {
+    TEAM_SWITCHING[usize::from(fixed_teams)]
+}
 /// A universe home planet's face size (rom-match `content.rs`).
 const HOME_SIZE: (u32, u32) = (64, 512);
 
@@ -84,6 +91,8 @@ pub(crate) struct MatchOptions {
     pub factions: Vec<String>,
     /// The team of each seat (task 195): 0 for none, otherwise 1 to [`rom_match::MAX_TEAMS`].
     pub teams: Vec<u32>,
+    /// Whether players may switch teams during the match (task 196): `allowed` or `forbidden`.
+    pub team_switching: String,
     pub takeover: Computer,
 }
 
@@ -108,6 +117,7 @@ impl Default for MatchOptions {
             research_speed: 100,
             factions: Vec::new(),
             teams: Vec::new(),
+            team_switching: "allowed".into(),
             takeover: Computer {
                 profile: "balanced".into(),
                 difficulty: "moderate".into(),
@@ -149,6 +159,7 @@ impl MatchOptions {
             research_speed: plan.pace.research_speed(),
             factions,
             teams: plan.teams.clone(),
+            team_switching: switching_key(plan.fixed_teams).into(),
             takeover: Computer::of(&config.takeover),
         }
     }
@@ -185,6 +196,7 @@ impl MatchOptions {
             research_speed: 10_000 / setup.research_time.max(1),
             factions: Vec::new(),
             teams: setup.teams,
+            team_switching: switching_key(setup.fixed_teams).into(),
             ..launch
         })
     }
@@ -253,6 +265,7 @@ pub(crate) fn choices(rules: &Rules) -> Value {
         "home_size": {"min": HOME_SIZE.0, "max": HOME_SIZE.1},
         "seats": MAX_SEATS,
         "teams": rom_match::MAX_TEAMS,
+        "team_switching": TEAM_SWITCHING,
     })
 }
 
@@ -377,6 +390,12 @@ pub(crate) fn checked(raw: &MatchOptions, rules: &Rules) -> Result<MatchOptions,
         )?,
         factions,
         teams,
+        team_switching: one_of(
+            "team_switching",
+            raw.team_switching.as_str(),
+            &TEAM_SWITCHING,
+        )?
+        .into(),
         takeover: known_computer(rules, &raw.takeover, "takeover")?,
     })
 }
@@ -419,6 +438,7 @@ pub(crate) fn new_match(o: &MatchOptions, rules: &Rules, archive_dir: &Path) -> 
             // page does not.
             cooperative_building: false,
             teams: o.teams.clone(),
+            fixed_teams: o.team_switching == "forbidden",
             age: (Some(o.age) != first_age).then_some(o.age),
             script: String::new(),
             humans: o.humans,

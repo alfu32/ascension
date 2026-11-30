@@ -90,7 +90,7 @@ fn write_all(
     };
     let st = &s.stats;
     tx.execute(
-        &format!("INSERT INTO match VALUES (1,{})", marks(32)),
+        &format!("INSERT INTO match VALUES (1,{})", marks(33)),
         params![
             FORMAT,
             crate::rules_version(rules),
@@ -124,6 +124,7 @@ fn write_all(
             s.victory.options.curfew,
             s.curfew,
             s.victory.options.cooperative_building,
+            s.victory.options.fixed_teams,
         ],
     )?;
     for (key, value) in &info.settings {
@@ -201,6 +202,30 @@ fn write_all(
         tx.execute(
             "INSERT INTO market_pressure VALUES (?,?,?)",
             params![player.0, resource.0, pressure],
+        )?;
+    }
+    for request in &s.team_requests {
+        tx.execute(
+            "INSERT INTO team_request VALUES (?,?,?)",
+            params![request.player.0, request.team, w(request.tick)],
+        )?;
+        for member in &request.declined {
+            tx.execute(
+                "INSERT INTO team_request_declined VALUES (?,?)",
+                params![request.player.0, member.0],
+            )?;
+        }
+    }
+    for ((player, other), until) in &s.team_grace {
+        tx.execute(
+            "INSERT INTO team_grace VALUES (?,?,?)",
+            params![player.0, other.0, w(*until)],
+        )?;
+    }
+    for ((player, other), tick) in &s.fights {
+        tx.execute(
+            "INSERT INTO player_fight VALUES (?,?,?)",
+            params![player.0, other.0, w(*tick)],
         )?;
     }
     for (player, other) in &s.contacts {

@@ -62,6 +62,7 @@ controls! {
     ("research-speed", 0, "100", "Research speed, percent of the normal speed: 1000, 500, 200, 100, 50, 25, 20, 10, 5 or 1; lower is slower. Every research, age advances included, takes 100 / speed of its time (25 %: four times as long); prices are unchanged.", false),
     ("curfew", 0, "", "Curfew: weekly hours in UTC during which no player may attack another, for long network games, e.g. mon-fri 22:00-07:00; sat,sun 00:00-10:00 (days mon to sun, ranges and lists, or daily; an interval may cross midnight). Moving, gathering, building and research go on. Blank: none.", false),
     ("cooperative-building", 0, "off", "Cooperative building: on, your builders may build in an ally's territory, from your stock, and what they build is the ally's; off, everyone builds only in their own.", false),
+    ("team-switching", 0, "on", "Team switching: on, during the match a player may ask to join another team (a member accepts) and leave its own; off, everyone keeps the team the match starts with.", false),
     ("teams", 0, "", "Teams, one per player in player order, comma-separated: a number from 1 to 4, or - for none (a team of one), e.g. 1,2,1,2. Teammates share vision, do not harm each other, pass each other's borders and win together. Blank: everyone on their own.", false),
     ("seed", 0, "1", "Map seed (unsigned integer). Random chooses a fresh seed.", false),
     ("players", 0, "4", "Number of players, at least 1; factions override this count.", false),
@@ -619,6 +620,7 @@ mod tests {
             ("start-placement", "together"),
             ("city-area", "off"),
             ("cooperative-building", "on"),
+            ("team-switching", "off"),
             ("teams", "1,2,-,2"),
             ("gather-rate", "25"),
             ("research-speed", "25"),
@@ -747,7 +749,7 @@ mod tests {
             );
         }
         assert!(CONTROLS.iter().any(|c| c.flag == "script"));
-        assert_eq!(CONTROLS.len(), 74);
+        assert_eq!(CONTROLS.len(), 75);
     }
 
     #[test]

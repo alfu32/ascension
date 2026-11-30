@@ -159,6 +159,9 @@ pub struct World {
     pub(crate) market_rules: Option<crate::market::MarketRules>,
     /// Market pressure by player and resource, hundredths of a lot; only where it is not 0.
     pub(crate) market: BTreeMap<(PlayerId, DefId), i64>,
+    /// Requests to join a team, grace times after a switch and the last fight between players
+    /// (task 196).
+    pub(crate) teams: crate::diplomacy::TeamState,
     /// Copies of the commands `submit` accepted since the last `take_accepted`, in order, while
     /// the leader of a match records them (its journal); `None` when nobody does. Not hashed,
     /// not saved.
@@ -415,6 +418,7 @@ impl World {
             razed: Vec::new(),
             market_rules,
             market: BTreeMap::new(),
+            teams: Default::default(),
             accepted: None,
         })
     }
@@ -914,6 +918,13 @@ impl World {
         if command.kind == "descend" {
             return self.submit_descent(command);
         }
+        // And the orders that switch teams, applied at once (task 196).
+        if matches!(
+            command.kind.as_str(),
+            crate::REQUEST_TEAM | crate::ACCEPT_TEAM | crate::DECLINE_TEAM | crate::LEAVE_TEAM
+        ) {
+            return self.submit_team(command);
+        }
         // So do the orders that bring a body to life and paint it (task 77).
         if matches!(command.kind.as_str(), "bring_life" | "paint") {
             return self.submit_life(command);
@@ -1116,6 +1127,7 @@ impl World {
         if self.tick == 0 {
             self.record_ages();
         }
+        self.settle_teams();
         self.find_idle_work();
         self.acquire_idle();
         self.regenerate_energy();

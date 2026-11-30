@@ -1152,6 +1152,62 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
         && conn.query_row("SELECT cooperative_building FROM match", [], |r| {
             r.get::<_, bool>(0)
         })?;
+    // Teams fixed for the match (task 196, format 33): older saves let players switch.
+    let fixed_teams = format >= 33
+        && conn.query_row("SELECT fixed_teams FROM match", [], |r| r.get::<_, bool>(0))?;
+    // Requests to join a team, grace times and fights (task 196, format 33).
+    let (team_requests, team_grace, fights) = if format >= 33 {
+        let mut declined: BTreeMap<u32, Vec<PlayerId>> = BTreeMap::new();
+        for (player, member) in query_vec(
+            conn,
+            "SELECT player_id, member_id FROM team_request_declined ORDER BY player_id, member_id",
+            |r| {
+                Ok((
+                    uint::<u32>(r, 0, "declined request")?,
+                    uint::<u32>(r, 1, "declining member")?,
+                ))
+            },
+        )? {
+            declined.entry(player).or_default().push(PlayerId(member));
+        }
+        let requests = query_vec(
+            conn,
+            "SELECT player_id, team, tick FROM team_request ORDER BY player_id",
+            |r| {
+                let player = uint::<u32>(r, 0, "team request player")?;
+                Ok(rom_sim::TeamRequest {
+                    player: PlayerId(player),
+                    team: uint(r, 1, "team requested")?,
+                    tick: u(int(r, 2)?),
+                    declined: declined.get(&player).cloned().unwrap_or_default(),
+                })
+            },
+        )?;
+        let pairs = |table: &str, column: &str| {
+            query_vec(
+                conn,
+                &format!(
+                    "SELECT player_id, other_id, {column} FROM {table} ORDER BY player_id, other_id"
+                ),
+                |r| {
+                    Ok((
+                        (
+                            PlayerId(uint(r, 0, "team pair player")?),
+                            PlayerId(uint(r, 1, "team pair other")?),
+                        ),
+                        u(int(r, 2)?),
+                    ))
+                },
+            )
+        };
+        (
+            requests,
+            pairs("team_grace", "until_tick")?,
+            pairs("player_fight", "tick")?,
+        )
+    } else {
+        (Vec::new(), Vec::new(), Vec::new())
+    };
     let gather_remainders = query_vec(
         conn,
         "SELECT player_id, resource_id, remainder FROM gather_remainder ORDER BY player_id, resource_id",
@@ -1410,6 +1466,7 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
                 pace,
                 curfew: curfew_roster,
                 cooperative_building,
+                fixed_teams,
             },
             timers,
             outcome,
@@ -1515,6 +1572,9 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
         history,
         contacts,
         capitals_known,
+        team_requests,
+        team_grace,
+        fights,
         market: query_vec(
             conn,
             "SELECT player_id, resource_id, pressure FROM market_pressure ORDER BY player_id, resource_id",

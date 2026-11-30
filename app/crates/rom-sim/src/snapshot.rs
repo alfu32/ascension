@@ -577,6 +577,14 @@ pub struct Snapshot {
     /// Enemy capitals as each player knows them: (player, owner) and what it knows, in order
     /// (task 130).
     pub capitals_known: Vec<((PlayerId, PlayerId), crate::CapitalMemory)>,
+    /// Standing requests to join a team, in asking player order (task 196).
+    pub team_requests: Vec<crate::TeamRequest>,
+    /// Former teammates (lower id first) and the tick from which they may harm each other, in
+    /// pair order (task 196).
+    pub team_grace: Vec<((PlayerId, PlayerId), u64)>,
+    /// Pairs of players (lower id first) and the last tick one damaged the other, in pair order
+    /// (task 196).
+    pub fights: Vec<((PlayerId, PlayerId), u64)>,
 }
 
 const RULES: [VictoryRule; 8] = [
@@ -1104,6 +1112,9 @@ impl World {
             history: self.tally.history.clone(),
             contacts: self.intel.contacts.iter().copied().collect(),
             capitals_known: self.capital_memories().collect(),
+            team_requests: self.raw_team_requests().cloned().collect(),
+            team_grace: self.raw_team_grace().collect(),
+            fights: self.teams.fights.iter().map(|(k, v)| (*k, *v)).collect(),
         }
     }
 
@@ -1161,6 +1172,9 @@ impl World {
             history,
             contacts,
             capitals_known,
+            team_requests,
+            team_grace,
+            fights,
         } = snapshot;
         let mut world = Self::empty(
             rules.clone(),
@@ -1683,6 +1697,31 @@ impl World {
             .any(|e| world.cloud_rules(e.type_id).is_some() && !world.clouds.contains_key(&e.id))
         {
             return Err(bad("drone operator without its cloud"));
+        }
+        let known = |p: &PlayerId| *p != PlayerId(0) && world.players.contains_key(p);
+        for request in team_requests {
+            if !known(&request.player)
+                || !request.declined.iter().all(known)
+                || !request.declined.is_sorted()
+                || world.teams.requests.contains_key(&request.player)
+            {
+                return Err(bad("team request of an unknown player"));
+            }
+            world.teams.requests.insert(request.player, request);
+        }
+        for ((a, b), until) in team_grace {
+            if !(known(&a) && known(&b) && a < b)
+                || world.teams.grace.insert((a, b), until).is_some()
+            {
+                return Err(bad("grace time of unknown players"));
+            }
+        }
+        for ((a, b), tick) in fights {
+            if !(known(&a) && known(&b) && a < b)
+                || world.teams.fights.insert((a, b), tick).is_some()
+            {
+                return Err(bad("fight of unknown players"));
+            }
         }
         for ((player, resource), pressure) in market {
             if pressure == 0

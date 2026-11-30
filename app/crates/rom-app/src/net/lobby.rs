@@ -595,6 +595,12 @@ impl Render for LobbyView {
                  territory's owner",
             )));
         }
+        // The host's team switching (task 196): shown only when the host fixed the teams.
+        if state.lobby.as_ref().is_some_and(|l| l.settings.fixed_teams) {
+            page = page.child(style::hint(SharedString::from(
+                "Teams are fixed: nobody may switch teams during the match",
+            )));
+        }
         if let Some(error) = state.error.clone() {
             page = page.child(
                 style::panel()

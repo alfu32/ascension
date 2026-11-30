@@ -53,6 +53,9 @@ pub struct MatchSettings {
     /// The team each player chose (task 195), in player order: 0 for none (a team of one, the
     /// default), otherwise 1 to [`crate::MAX_TEAMS`]; empty when nobody chose.
     pub teams: Vec<u32>,
+    /// Whether the setup forbids switching teams during the match (task 196); off by default:
+    /// players may ask to join another team and leave their own.
+    pub fixed_teams: bool,
 }
 
 /// The map, planet or universe a match was built on.
@@ -147,9 +150,15 @@ impl MatchSettings {
         game.world
             .set_cooperative_building(self.cooperative_building)
             .map_err(|error| format!("the cooperative building option: {error}"))?;
+        // Whether teams may change during the match (task 196), likewise.
+        game.world
+            .set_fixed_teams(self.fixed_teams)
+            .map_err(|error| format!("the team switching option: {error}"))?;
         // The teams chosen at setup (task 195), then a script's own team lines.
         crate::teams::apply_teams(&mut game.world, &self.teams)?;
         self.script.apply_teams(&mut game.world)?;
+        // A script's requests to join a team (task 196), once the teams stand.
+        self.script.apply_team_requests(&mut game.world)?;
         // The match ends when no human is left in it (task 117).
         game.world
             .set_humans(&self.humans)

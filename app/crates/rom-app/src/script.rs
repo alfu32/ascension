@@ -18,7 +18,9 @@
 //! keyboard, else it deletes the selection, task 142), `escape`;
 //! `hud` takes `tab`, `arrow`, `slot`, `queue`, `tile`, `family` (a brush family listed beside
 //! the palette, task 114), `name` (the selected own city's name: opens its rename field, which
-//! then takes `type` and `key` as the chat does, task 144). `brush-down <point>`, `brush-move <point>` and `brush-up` press,
+//! then takes `type` and `key` as the chat does, task 144), `top` (the buttons beside the clock:
+//! `top 0` opens the diplomacy panel), `diplomacy` (the n-th button of the diplomacy panel) and
+//! `diplomacy-close` (task 196). `brush-down <point>`, `brush-move <point>` and `brush-up` press,
 //! drag and release the left button with a brush in hand (task 150).
 //!
 //! Live names (resolved at the step, in entity id order): `relicN` = free carry nodes,
@@ -41,6 +43,8 @@
 //! `grant-age <age key>`, `grant <resource key> <amount>` and `drain <resource key>` (none of
 //! it, task 156) for player one,
 //! `team <owner id> <team>` to put a player in another team (task 192: two players made allies),
+//! `ask-team <owner id> <player id>` for the owner to ask to join that player's team (task 196,
+//! an ordinary order before tick one),
 //! `place <owner id> <entity key> @dx,dy` to place a test scene before tick one, and
 //! `place-space <owner id> <entity key> dx,dy` to place a ship in the plane of player one's home
 //! system, `dx`, `dy` tiles from its star, and `place-orbit <owner id> <entity key> @dx,dy` to
@@ -254,7 +258,7 @@ impl Script {
                     Some(
                         "grant-age" | "grant" | "drain" | "grant-tech" | "place" | "place-space"
                         | "place-orbit" | "colony" | "colony-far" | "auto-colony"
-                        | "ascension-ready" | "research-all" | "jump-in" | "team",
+                        | "ascension-ready" | "research-all" | "jump-in" | "team" | "ask-team",
                     ),
                 ) => {
                     continue;
@@ -664,6 +668,8 @@ fn parse_line(
                 "tab" => HudRegionKind::PaletteTab,
                 "data" => HudRegionKind::DataTab,
                 "top" => HudRegionKind::TopButton,
+                "diplomacy" => HudRegionKind::DiplomacyButton,
+                "diplomacy-close" => HudRegionKind::DiplomacyClose,
                 "chat" => HudRegionKind::ChatLine,
                 "arrow" => HudRegionKind::PaletteArrow,
                 "slot" => HudRegionKind::CommandSlot,

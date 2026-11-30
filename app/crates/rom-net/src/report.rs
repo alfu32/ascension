@@ -113,6 +113,7 @@ pub fn report_json(report: &MatchReport) -> Value {
         "research_speed": report.pace.research_speed(),
         "curfew": report.curfew,
         "cooperative_building": report.cooperative_building,
+        "fixed_teams": report.fixed_teams,
         "length_ticks": report.length(),
         "end": report.end.map(|end| json!({
             "tick": end.tick,

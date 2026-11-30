@@ -239,6 +239,7 @@ pub fn plan_of(options: &Options, humans: u32) -> Result<MatchPlan, String> {
         curfew: options.curfew.clone(),
         cooperative_building: options.cooperative_building,
         teams: options.teams.clone(),
+        fixed_teams: !options.team_switching,
         age: options.age,
         script,
         humans,

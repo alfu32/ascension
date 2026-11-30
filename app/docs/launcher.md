@@ -97,6 +97,9 @@ the borders*; `--city-area on|off`, the advanced Game group's switch of the same
 `--cooperative-building on|off`, the advanced Game group's field of the same name; every edition
 since the owner made the gameplay features free, `docs/editions.md`; `docs/network.md`,
 "Cooperative building"),
+**Team switching** (task 196: *Allowed*, the default, or *Teams fixed*; `--team-switching
+on|off`, the advanced Game group's field of the same name; `docs/network.md`, "Switching teams
+during a match"),
 **Gathering rate** and **Research speed** (task 159: 100, 50, 25, 10, 5 or 2 % of every income
 from the world; task 166: 1000, 500, 200, 100, 50, 25, 20, 10 or 5 % of the normal research
 speed, lower being slower; task 183 added 1 % to both; `--gather-rate`, `--research-speed`, the advanced Game group's fields

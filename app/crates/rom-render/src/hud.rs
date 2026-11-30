@@ -148,6 +148,32 @@ pub struct HudSnapshot {
     pub rankings: Vec<HudRanking>,
     /// The curfew panel under the title (task 184), when the match has a curfew roster.
     pub curfew: Option<HudCurfew>,
+    /// The diplomacy panel (task 196), while the person has it open: it stands where the
+    /// rankings do.
+    pub diplomacy_panel: Option<HudDiplomacy>,
+}
+
+/// The diplomacy panel (task 196): the teams, the requests to join the person's team and the
+/// buttons that ask, accept, decline and leave. Text is formatted by the app; a click on the
+/// n-th button of the panel, counted line by line, is [`crate::HudRegionKind::DiplomacyButton`]
+/// with index n.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HudDiplomacy {
+    /// Its lines, top to bottom.
+    pub lines: Vec<HudDiplomacyLine>,
+}
+
+/// One line of the diplomacy panel.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HudDiplomacyLine {
+    /// What it says.
+    pub text: String,
+    /// The text's colour.
+    pub colour: [u8; 4],
+    /// A heading: drawn over a band, in gold.
+    pub heading: bool,
+    /// The labels of the buttons at its end, left to right.
+    pub buttons: Vec<String>,
 }
 
 /// The curfew panel (task 184): the current period and the time left while a curfew is in
@@ -332,6 +358,7 @@ impl Default for HudSnapshot {
             age: String::new(),
             rankings: Vec::new(),
             curfew: None,
+            diplomacy_panel: None,
         }
     }
 }
@@ -346,6 +373,52 @@ pub const CHAT_HISTORY_ROWS: usize = 14;
 
 /// Width of the rankings panel in design pixels (task 160).
 const RANKINGS_WIDTH: f32 = 320.0;
+/// Width of the diplomacy panel in design pixels (task 196); it stands where the rankings do.
+const DIPLOMACY_WIDTH: f32 = 420.0;
+/// Height of a line of the diplomacy panel, of its title and of a button, in design pixels.
+const DIPLOMACY_ROW: f32 = 24.0;
+const DIPLOMACY_HEAD: f32 = 30.0;
+const DIPLOMACY_BUTTON: (f32, f32) = (92.0, 20.0);
+
+/// Where the diplomacy panel (task 196) is drawn on screen: the panel, its close button, each
+/// line's top edge and its buttons in panel order. Lines that do not fit above the bottom
+/// panels are left out, with their buttons.
+pub(crate) struct DiplomacyLayout {
+    pub panel: Rect,
+    pub close: Rect,
+    pub lines: Vec<f32>,
+    pub buttons: Vec<Rect>,
+}
+
+/// Lays out the diplomacy panel for this screen.
+pub(crate) fn diplomacy_layout(l: &HudLayout, panel: &HudDiplomacy) -> DiplomacyLayout {
+    let s = l.scale;
+    let x = l.width - (DIPLOMACY_WIDTH + 12.0) * s;
+    let top = (TOP_BAR_HEIGHT + 12.0) * s;
+    let floor = l.map(Group::BottomRight, Rect::new(0.0, 662.0, 0.0, 0.0)).y - 8.0 * s;
+    let room = ((floor - top) / s - DIPLOMACY_HEAD - 8.0).max(0.0);
+    let shown = ((room / DIPLOMACY_ROW).floor() as usize).min(panel.lines.len());
+    let at = |dx: f32, dy: f32, w: f32, h: f32| Rect::new(x + dx * s, top + dy * s, w * s, h * s);
+    let mut lines = Vec::new();
+    let mut buttons = Vec::new();
+    for (i, line) in panel.lines.iter().take(shown).enumerate() {
+        let y = DIPLOMACY_HEAD + i as f32 * DIPLOMACY_ROW;
+        lines.push(top + y * s);
+        let (w, h) = DIPLOMACY_BUTTON;
+        let count = line.buttons.len() as f32;
+        for k in 0..line.buttons.len() {
+            let right = DIPLOMACY_WIDTH - 8.0 - (count - 1.0 - k as f32) * (w + 6.0);
+            buttons.push(at(right - w, y + (DIPLOMACY_ROW - h) / 2.0, w, h));
+        }
+    }
+    let height = DIPLOMACY_HEAD + shown as f32 * DIPLOMACY_ROW + 8.0;
+    DiplomacyLayout {
+        panel: at(0.0, 0.0, DIPLOMACY_WIDTH, height),
+        close: at(DIPLOMACY_WIDTH - 28.0, 5.0, 20.0, 20.0),
+        lines,
+        buttons,
+    }
+}
 /// The curfew panel in the top group's design pixels (task 184): centred under the title
 /// emblem, clear of the resources at the left and the rankings at the right.
 const CURFEW_PANEL: Rect = Rect::new(576.0, 138.0, 520.0, 34.0);
@@ -1826,6 +1899,99 @@ impl HudPainter {
         }
     }
 
+    /// The diplomacy panel (task 196): the title and a close button, then the app's lines,
+    /// headings over a band, each with its buttons at its end; the hovered button is lit.
+    fn diplomacy_panel(&mut self, l: &HudLayout, panel: &HudDiplomacy, overlay: &HudOverlay) {
+        let s = l.scale;
+        let layout = diplomacy_layout(l, panel);
+        let hovered = |kind, index| {
+            overlay
+                .hover
+                .is_some_and(|t| t.region == kind && t.index == index)
+        };
+        self.solid(layout.panel, [8, 11, 18, 225]);
+        self.frame(layout.panel, s.max(1.0), [232, 201, 138, 160]);
+        let p = layout.panel;
+        self.text(
+            "DIPLOMACY",
+            Rect::new(p.x + 10.0 * s, p.y + 6.0 * s, 200.0 * s, 18.0 * s),
+            TextSize::Small,
+            Align::Left,
+            GOLD,
+        );
+        let close = hovered(crate::HudRegionKind::DiplomacyClose, 0);
+        self.diplomacy_button(layout.close, "X", close, s);
+        let mut button = 0;
+        for (line, top) in panel.lines.iter().zip(&layout.lines) {
+            let row = Rect::new(p.x, *top, p.w, DIPLOMACY_ROW * s);
+            if line.heading {
+                self.solid(
+                    Rect::new(
+                        row.x + 3.0 * s,
+                        row.y + 2.0 * s,
+                        row.w - 6.0 * s,
+                        row.h - 4.0 * s,
+                    ),
+                    [232, 201, 138, 40],
+                );
+            }
+            let width =
+                DIPLOMACY_WIDTH - 20.0 - line.buttons.len() as f32 * (DIPLOMACY_BUTTON.0 + 6.0);
+            let area = Rect::new(row.x + 10.0 * s, row.y + 4.0 * s, width * s, 17.0 * s);
+            let factor = self
+                .fit_factor(&line.text, area.w, TextSize::Small)
+                .min(1.0);
+            let colour = if line.heading { GOLD } else { line.colour };
+            self.text_scaled(
+                &line.text,
+                area,
+                (TextSize::Small, factor),
+                Align::Left,
+                colour,
+            );
+            for label in &line.buttons {
+                let Some(rect) = layout.buttons.get(button) else {
+                    break;
+                };
+                let lit = hovered(crate::HudRegionKind::DiplomacyButton, button);
+                self.diplomacy_button(*rect, label, lit, s);
+                button += 1;
+            }
+        }
+    }
+
+    /// One button of the diplomacy panel: a framed plate with its label, lit when hovered.
+    fn diplomacy_button(&mut self, rect: Rect, label: &str, lit: bool, s: f32) {
+        self.solid(
+            rect,
+            if lit {
+                [78, 64, 32, 240]
+            } else {
+                [26, 30, 40, 240]
+            },
+        );
+        self.frame(
+            rect,
+            s.max(1.0),
+            [232, 201, 138, if lit { 255 } else { 170 }],
+        );
+        let factor = self
+            .fit_factor(label, rect.w - 6.0 * s, TextSize::Small)
+            .min(1.0);
+        self.text_scaled(
+            label,
+            Rect::new(
+                rect.x + 3.0 * s,
+                rect.y + 2.0 * s,
+                rect.w - 6.0 * s,
+                rect.h - 2.0 * s,
+            ),
+            (TextSize::Small, factor),
+            Align::Centre,
+            if lit { WHITE } else { GOLD },
+        );
+    }
+
     /// The live rankings (task 160): a panel at the right edge of the world, under the top bar
     /// and clear of the bottom panels; every player best score first, the own row lit, then a
     /// legend of the bars and the key that hides it.
@@ -2461,7 +2627,10 @@ impl HudPainter {
             Align::Right,
             MUTED,
         );
-        if !overlay.hide_rankings {
+        // The diplomacy panel stands where the rankings do, while it is open (task 196).
+        if let Some(panel) = &h.diplomacy_panel {
+            self.diplomacy_panel(l, panel, overlay);
+        } else if !overlay.hide_rankings {
             self.rankings(l, &h.rankings);
         }
         self.effects_tip(l, h, overlay);
