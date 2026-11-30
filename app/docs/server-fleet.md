@@ -41,8 +41,9 @@ Three layers.
                     ┌──────────────┼──────────────────┐
                     ▼              ▼                  ▼
               rom serve      rom serve          rom serve        one systemd unit each:
-              "main" :7401   "weekend" :7402    "test" :7403     ascension@<name>.service
-              /s/main/       /s/weekend/        /s/test/         (--path /s/<name>/)
+              "main" :7401   "weekend" :7402    "test" :7403     ascension-manager@<name>
+              /s/main/       /s/weekend/        /s/test/         (--path /s/<name>/),
+                                                                  each the child of its manager
 ```
 
 - **Instance:** one `rom serve` process. It holds one match, its own state folder, port and
@@ -132,22 +133,26 @@ registry.sqlite          the fleet's own records (section 6)
 presets.json             shared match presets (moved from today's controller)
 ```
 
-**The systemd unit.** One template unit, `ascension@.service` (systemd `--user`):
+**The systemd unit.** One template unit per instance's manager, `ascension-manager@.service`
+(systemd `--user`):
 
 ```
 [Service]
 EnvironmentFile=%h/ascension-fleet/instances/%i/instance.env
-ExecStart=%h/ascension-fleet/bin/serve-instance.sh %i
+ExecStart=%h/ascension-fleet/bin/rom-fleet manager --instance %i
 Restart=on-failure
 MemoryMax=${ASC_MEMORY_MAX}
 CPUQuota=${ASC_CPU_QUOTA}
 ```
 
-- `serve-instance.sh` runs `rom-<version> serve --resume --state-dir … --bind 127.0.0.1
-  --port <port> --path /s/<name>/ --admin-token-file … $ASC_MATCH_ARGS [--curfew
-  "$ASC_CURFEW"]`. The roster is passed as one argument, as today's `serve.sh` does.
-- The unit is written once. Creating an instance writes its env file and runs
-  `systemctl --user enable --now ascension@<name>`.
+- **The manager** starts its game server as a child process: `rom-<version> serve --resume
+  --state-dir … --bind 127.0.0.1 --port <port> --path /s/<name>/ --admin-token-file …`, with the
+  match options. It passes them as an argument list, never through a shell, so the curfew
+  roster is one argument.
+- **The game in the manager's cgroup.** Stopping the manager stops the game, the limits cover
+  both, and the usage figures count both.
+- **Creating an instance** writes its env file and runs
+  `systemctl --user enable --now ascension-manager@<name>`.
 
 **instance.env.**
 - **`ASC_VERSION`:** the instance's game version. Instances may run different versions side by
@@ -162,7 +167,7 @@ CPUQuota=${ASC_CPU_QUOTA}
 | Action | What happens |
 | --- | --- |
 | Create | Check the name and the resources (section 8). Allocate a port, write the files, generate the admin password and token, start the unit, wait until `/status` answers, register the route. The match options come from a preset or the full form; they can also be left for the instance's own page. |
-| Start / stop / restart | `systemctl --user start|stop|restart ascension@<name>`. A stop is graceful: `rom serve` saves on SIGTERM, as now. The route stays and answers 503 "stopped" while the instance is down. |
+| Start / stop / restart | The manager: `systemctl --user start|stop|restart ascension-manager@<name>`, which stops or starts its game with it. The game alone: the manager's `game/start` and `game/stop`. A stop is graceful: `rom serve` saves on SIGTERM, as now. The route stays and answers 503 "stopped" while the instance is down. |
 | Upgrade | Only when the instance has no match running (lobby or between matches), or with the owner's explicit "upgrade and restart". It changes `ASC_VERSION` and restarts. The match resumes only if its save loads in the new version; otherwise the fleet refuses the upgrade and says why. |
 | New match | Done on the instance's own page (task 187), in-process. The console links there. |
 | Archive | Stop, disable, move the state to `archive/`, free the port, drop the route. Restoring brings it back under the same name if that name is free. |
