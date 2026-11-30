@@ -34,9 +34,9 @@ Three layers.
         │  https://ascension-euw-1.duckdns.org
         ▼
  nginx ── /                → the public site (static)
-        ├─ /fleet/         → fleet service :18090  (console page and API, own login)
-        ├─ /s/<name>/…     → fleet service :18090  (router: http + websocket)
-        └─ /ws, /status    → fleet service :18090  (router: the default instance, for old links)
+        ├─ /fleet/         → fleet service :18095  (console page and API, own login)
+        ├─ /s/<name>/…     → fleet service :18095  (router: http + websocket)
+        └─ /ws, /status    → fleet service :18095  (router: the default instance, for old links)
                                    │
                     ┌──────────────┼──────────────────┐
                     ▼              ▼                  ▼
@@ -321,7 +321,7 @@ CREATE TABLE audit (at TEXT, who TEXT, action TEXT, target TEXT, outcome TEXT);
    or lost. It moves to the new folder layout at a quiet moment. Afterwards `main` is an
    ordinary instance: it can be stopped, archived or lose the default flag.
 2. **nginx, once** (needs root, a one-time step for the owner): `/s/`, `/ws`, `/status` and
-   `/fleet/api/` go to 127.0.0.1:18090. A player's old link `…/ws` keeps working through the
+   `/fleet/api/` go to 127.0.0.1:18095. A player's old link `…/ws` keeps working through the
    default instance.
 3. **The console** at `/fleet/` replaces the ArchiSource page (`server.jsx`). The old
    controller (`ascension-admin`) and that page stop once the console has covered them for a
@@ -368,7 +368,7 @@ blocking sockets, no async runtime; no new dependency (it reuses `rusqlite`, `ht
 `server::admin_page_file`, so the manager serves task 187's page files.
 
 ```
-rom-fleet master [--root <dir>] [--bind 127.0.0.1] [--port 18090] [--auth token|archisource]
+rom-fleet master [--root <dir>] [--bind 127.0.0.1] [--port 18095] [--auth token|archisource]
                  [--login-token-file <file>] [--archisource-url http://host:port]
                  [--max-instances 20] [--build-script <file>] [--no-systemd]
 rom-fleet master init-token [--login-token-file ~/.config/ascension/fleet-token]
@@ -382,7 +382,7 @@ units).
 
 ### Routes
 
-**The master** (`127.0.0.1:18090`, nginx in front):
+**The master** (`127.0.0.1:18095`, nginx in front):
 
 | Path | Goes to |
 | --- | --- |
@@ -526,9 +526,21 @@ The master calls the manager's routes with `Authorization: Bearer <manager.key>`
    move it in at a quiet moment: `systemctl --user disable --now ascension.service`, then "start"
    `main` in the console (`POST /fleet/api/v1/instances/main/start`); its manager runs the game on
    the same folder and port. Afterwards `serve.sh` and `ascension.service` can go.
-6. **nginx, once (root):** the map in the `http` context (for example
-   `/etc/nginx/conf.d/ascension-fleet-map.conf`), the locations in the site's `server` block,
-   replacing the old `/ws`, `/status` and `/ascension/admin/api/` locations:
+6. **nginx, once (root),** right after `adopt` (the master must already listen on 18095, which is
+   free on the host: 7400, 8080, 9090, 18080, 18081 and 18090 are taken; `main`'s manager will
+   use 7500 once it moves in). The host's nginx today has `location /admin/`, `location = /ws`
+   and `location = /status`, all to 127.0.0.1:7400. In one step:
+   - **change** `location = /ws` and `location = /status` to `proxy_pass http://127.0.0.1:18095;`
+     (blocks below): the router sends them to the default instance, `main`, still on port 7400;
+   - **add** the map (in the `http` context, for example
+     `/etc/nginx/conf.d/ascension-fleet-map.conf`) and `location /s/` and `location /fleet/`;
+   - **keep** `location /admin/` → 7400 while `main` runs under its own service: it is that
+     server's own page (task 187), and `/s/main/admin/` answers 503 until `main` moves in;
+   - **later, once `main` has moved in** (its game then runs under its manager with the token
+     only, so its own `/admin/` answers 404): **remove** `location /admin/`; the page is
+     `/s/main/admin/`, opened from the console. No other nginx change follows.
+   - `location /ascension/admin/api/` (the old controller, 18081) stays until the console page
+     (task 190) has replaced it.
 
 ```nginx
 # http context
@@ -541,7 +553,7 @@ map $http_upgrade $connection_upgrade {
 ```nginx
 # server block: the fleet (task 189)
 location /s/ {
-    proxy_pass http://127.0.0.1:18090;
+    proxy_pass http://127.0.0.1:18095;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
@@ -555,7 +567,7 @@ location /s/ {
     client_max_body_size 64k;
 }
 location = /ws {
-    proxy_pass http://127.0.0.1:18090;
+    proxy_pass http://127.0.0.1:18095;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
@@ -568,14 +580,14 @@ location = /ws {
     proxy_send_timeout 900s;
 }
 location = /status {
-    proxy_pass http://127.0.0.1:18090;
+    proxy_pass http://127.0.0.1:18095;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
 }
 location /fleet/ {
-    proxy_pass http://127.0.0.1:18090;
+    proxy_pass http://127.0.0.1:18095;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
