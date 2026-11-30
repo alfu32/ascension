@@ -53,8 +53,33 @@ Three layers.
   - **Usage:** measures CPU, memory and disk per instance and for the whole host.
   - **Routing:** routes HTTP and WebSocket requests from nginx to the right instance by path.
 - **Fleet console:** the ArchiSource page, rewritten to list and run the instances. It stays
-  behind ArchiSource's login. Each instance's own page stays inside the instance and does not
-  depend on ArchiSource.
+  behind ArchiSource's login.
+- **Each instance's admin page is hosted by the fleet service,** not by the instance (owner,
+  2026-11-30). The owner, verbatim: "i'd much rather not have to reconnect due to the
+  self-restart and have a long running companion that can restart the server it manages
+  without restarting itself". See section 2a.
+
+### 2a. The fleet service as each instance's companion
+
+An instance's page is served by the fleet service at `/s/<name>/admin/`. It is the same page as
+task 187's, with the same files and the same relative API calls.
+- **Live actions** go from the page to the fleet, which forwards them to the instance's
+  `/admin/api/` with the instance's access token.
+- **Process actions** are done by the fleet itself: restart, a new version, starting again
+  after a crash, and a new match in a fresh process when wanted.
+- **While the instance is down or restarting,** the page stays up, shows the state and the last
+  log lines, and offers "restart". The admin never logs in again because of a restart.
+- **The built-in page** in `rom serve` (password login) remains for anyone running a single
+  server without the fleet. Behind the fleet, an instance runs with a token only, and its own
+  page is off.
+
+**What each kind of change needs:**
+
+| Change | Needs |
+| --- | --- |
+| Pause or resume, game speed, save now, join keys, autosave interval, disconnect policy, curfew roster | Nothing: the running instance applies it (its control API). A curfew change mid-match goes through the journalled curfew order, so every machine agrees. |
+| New match (map, seats, pace, age) | No process restart: task 187 sets up the new match inside the running process. Players rejoin the new lobby, as they would anyway. The fleet may instead start a fresh process if the instance is down or should change version. |
+| New version, recovery after a crash | A process restart, done by the fleet while the page stays up. |
 
 ### Why a router in the fleet service, not nginx locations per instance
 
@@ -137,14 +162,15 @@ There are three doors.
    `/fleet/api/` request carries the ArchiSource session, and the fleet checks it with
    ArchiSource's `GET /api/me`. Only a principal with the `ascension.fleet` permission passes.
    The router paths (`/s/…`) are not behind this login: players and the instance pages use them.
-2. **An instance's own page** (task 187): the admin password from the launch, a session cookie
-   with `Path=/s/<name>/admin/`, and rate-limited login.
+2. **An instance's page.**
+   - **Behind the fleet,** the fleet serves the page and checks the login: the instance's admin
+     password, a session cookie with `Path=/s/<name>/admin/`, and rate-limited login. The
+     instance itself only takes the access token.
+   - **Without a fleet,** `rom serve`'s own page (task 187) does the same.
    - The console shows the password once at creation and offers "rotate": it writes a new
      secret file and the instance reads it on its next login check.
-   - **"Open admin" from the console** needs no typing. The fleet mints a one-time login ticket
-     (an HMAC over instance, expiry and nonce, keyed with the instance's token, valid 60 s,
-     single use) and opens `/s/<name>/admin/login/ticket?t=…`. The instance checks it and sets
-     its normal session.
+   - **"Open admin" from the console** needs no typing. The fleet already knows who is logged
+     in to the console, so it sets the instance page's session directly.
 3. **The access token** (`ROM_ADMIN_TOKEN`): a random 256-bit token per instance.
    - It lets the fleet call the instance's `/admin/api/` with `Authorization: Bearer …` (status
      details, save now, pause), and it keys the login tickets.
@@ -257,8 +283,8 @@ CREATE TABLE audit (at TEXT, who TEXT, action TEXT, target TEXT, outcome TEXT);
 | Phase | Work | Crates and places |
 | --- | --- | --- |
 | 0 | Task 187: the admin page inside `rom serve` (in progress). | `rom-net`, `rom-cli` |
-| 1 | Instance hooks: bearer `ROM_ADMIN_TOKEN` on `/admin/api/`, one-time login tickets, re-reading rotated secret files, `/admin/api/process` (RSS, CPU, uptime), checks that `--path` works for the game and the page behind a stripping and a non-stripping proxy. | `rom-net` |
-| 2 | `rom-fleet`: registry, units, lifecycle, admission, router (HTTP and WebSocket), usage sampling, API, audit, the build script, the move of `main`. | new crate `rom-fleet`; scripts in `scripts/fleet/` |
+| 1 | Instance hooks: `/admin/api/process` (RSS, CPU, uptime), a live curfew change through the journalled order, checks that `--path` works for the game behind a stripping and a non-stripping proxy. Token access and relative page paths are already in task 187. | `rom-net` |
+| 2 | `rom-fleet`: registry, units, lifecycle, admission, router (HTTP and WebSocket), the instance pages as companion (login, proxying live actions, process actions, the page while an instance is down), usage sampling, API, audit, the build script, the move of `main`. | new crate `rom-fleet`; scripts in `scripts/fleet/` |
 | 3 | The console page on ArchiSource. The launcher's "public servers" list from `/s/`. | ArchiSource page (server); `rom-app` for the list |
 | 4 (later) | Several hosts: the registry gains a `host` column; a small agent on each host does the lifecycle and sampling; the router proxies to other hosts over a private network. Not built now; the records leave room for it. | — |
 
