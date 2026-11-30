@@ -47,15 +47,15 @@
     "csv_rows": 430,
     "asset_references": 14,
     "relative_upload_paths": [
-      "microsoft-store/01-home-planet.png",
-      "microsoft-store/02-city-and-army.png",
-      "microsoft-store/03-modern-battle.png",
-      "microsoft-store/04-dogfight.png",
-      "microsoft-store/05-orbital-strike.png",
-      "microsoft-store/06-star-system.png",
-      "microsoft-store/07-charged-jump.png",
-      "microsoft-store/08-celestial-home.png",
-      "microsoft-store/09-painting-a-world.png",
+      "microsoft-store/01-city-and-dogfight.png",
+      "microsoft-store/02-ancient-capital.png",
+      "microsoft-store/03-cog-at-sea.png",
+      "microsoft-store/04-swimming.png",
+      "microsoft-store/05-shield-line.png",
+      "microsoft-store/06-drop-pods.png",
+      "microsoft-store/07-lift-off.png",
+      "microsoft-store/08-galaxy.png",
+      "microsoft-store/09-celestial-home.png",
       "microsoft-store/10-launcher.png",
       "microsoft-store/PromoImage1920x1080.png",
       "microsoft-store/StoreLogo1080x1080.png",
@@ -72,6 +72,7 @@
     "Publish the privacy policy at a public URL and enter it in Partner Center",
     "Compare the template rows with a fresh Partner Center export before importing",
     "Complete age ratings, pricing and the other account-level fields in Partner Center",
-    "Upload the MSIX packages from the GitHub release in the Packages section"
+    "Upload the MSIX packages from the GitHub release in the Packages section",
+    "On the first Store submission, clear What's new in this version (ReleaseNotes) after the import"
   ]
 }

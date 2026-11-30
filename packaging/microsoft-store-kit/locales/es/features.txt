@@ -1,7 +1,10 @@
-Planetas redondos: acerca la vista desde una calle hasta el globo entero y el mapa estelar
-Catorce eras, de las primeras aldeas a los imperios galácticos
+Planetas redondos: haz zoom desde una calle de la ciudad hasta el globo, el sistema estelar y la galaxia entera
+Quince eras, desde las primeras aldeas hasta la Federación Galáctica
 Las naciones se funden en bloques continentales y al final se unen como humanidad
+Barcos, natación, mochilas propulsoras, cápsulas de descenso desde la órbita y edificios que despegan y vuelan a otros mundos
 Sistemas estelares, mundos de recursos, colonias, saltos cargados e inhibidores de salto
-Oponentes del ordenador con cuatro personalidades y seis niveles de dificultad
-Juego en red: organiza una partida, únete con una clave de un solo uso o ejecuta un servidor
+Jugadores de la computadora con cuatro personalidades y seis dificultades, que actúan a un ritmo humano
+Equipos elegidos en la configuración y construcción cooperativa entre compañeros
+Juego en línea: servidores públicos en el lanzador, claves de un solo uso, servidores dedicados y toque de queda para partidas largas
+Ajustes para partidas lentas, de una velada larga a una semana
 Asciende, da vida a lunas yermas y pinta nuevos mundos

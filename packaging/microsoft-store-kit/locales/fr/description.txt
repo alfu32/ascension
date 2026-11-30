@@ -1,9 +1,13 @@
 Menez un peuple de son premier village jusqu'aux étoiles.
 
-Fondez des villes sur une planète ronde, récoltez nourriture, bois et métal, commercez au marché, faites des recherches à la bibliothèque et levez des armées. Traversez quatorze âges, de l'Antiquité aux Empires galactiques, tandis que les nations fusionnent en blocs continentaux et que les blocs s'unissent en une seule humanité.
+Fondez des villes sur une planète ronde, récoltez nourriture, bois et métal, commercez au marché, faites des recherches à la bibliothèque et levez des armées. Traversez quinze âges, de l'Antiquité à la Fédération galactique, tandis que les nations fusionnent en blocs continentaux et que les blocs s'unissent en une seule humanité.
 
-Atteignez l'espace et la vue s'ouvre de votre planète natale à votre système stellaire et à la carte des étoiles. Revendiquez des mondes de ressources avec vos vaisseaux, fondez des colonies et sautez d'un système à l'autre le long des routes, à moins qu'un inhibiteur ennemi ne retienne votre flotte au bord de son système.
+Faites traverser la mer à votre armée sur des cogues et des navires de débarquement, franchissez les détroits à la nage, sautez par-dessus les murailles en jetpack et larguez des troupes depuis l'orbite dans des capsules. Les bâtiments dotés de moteurs de décollage s'envolent loin d'une bataille perdue : au-dessus de la planète, à travers le système stellaire et, aux derniers âges, vers d'autres étoiles.
+
+Dès l'âge de la Fusion, la vue s'ouvre de votre planète natale à votre système stellaire, puis à son amas d'étoiles et à la galaxie entière. Revendiquez des mondes de ressources avec vos vaisseaux, fondez des colonies et sautez d'un système à l'autre, à moins qu'un inhibiteur ennemi ne retienne votre flotte au bord de son système.
 
 Il n'y a pas de fin imposée : un joueur qui a tout recherché peut accomplir l'Ascension, si ses rivaux ne l'arrêtent pas avant, puis donner vie à des lunes stériles.
 
-Jouez contre des adversaires contrôlés par l'ordinateur ou avec des amis en réseau. L'interface est en anglais.
+Affrontez des joueurs ordinateur qui agissent à un rythme humain selon leur difficulté et explorent d'autres mondes comme vous. Ou jouez entre amis : choisissez les équipes à la configuration, construisez sur le territoire de vos coéquipiers si la partie le permet, hébergez une partie sur votre réseau, rejoignez un serveur public affiché dans le lanceur ou faites tourner un serveur dédié doté de sa propre page d'administration. Les longues parties en ligne peuvent fixer un couvre-feu hebdomadaire pendant lequel personne ne peut attaquer, et des préréglages lents étirent une partie d'une soirée à une semaine.
+
+L'interface est en anglais.

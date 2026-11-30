@@ -1,9 +1,13 @@
 Johda kansa sen ensimmäisestä kylästä tähtiin asti.
 
-Perusta kaupunkeja pyöreälle planeetalle, kerää ruokaa, puuta ja metallia, käy kauppaa torilla, tutki kirjastossa ja kokoa armeijoita. Etene neljäntoista aikakauden läpi muinaisajasta galaktisiin imperiumeihin, kun kansakunnat sulautuvat mantereellisiksi blokeiksi ja blokit yhdistyvät ihmiskunnaksi.
+Perusta kaupunkeja pyöreälle planeetalle, kerää ruokaa, puuta ja metallia, käy kauppaa torilla, tutki kirjastossa ja kokoa armeijoita. Etene viidentoista aikakauden läpi muinaisajasta Galaktiseen liittoon, kun kansakunnat sulautuvat mantereellisiksi blokeiksi ja blokit yhdistyvät ihmiskunnaksi.
 
-Saavuta avaruus, ja näkymä avautuu kotiplaneetaltasi tähtijärjestelmääsi ja tähtikartalle. Valtaa resurssimaailmoja avaruusaluksillasi, perusta siirtokuntia ja hyppää järjestelmien välillä reittejä pitkin, ellei vihollisen estin pidätä laivastoasi järjestelmänsä reunalla.
+Kuljeta armeijasi meren yli koggeilla ja maihinnousualuksilla, ui salmien yli, hyppää muurien yli rakettirepuilla ja pudota joukkoja kiertoradalta laskeutumiskapseleissa. Nousumoottoreilla varustetut rakennukset lentävät pois hävitystä taistelusta: planeetan yli, tähtijärjestelmän halki ja viimeisinä aikakausina muihin tähtiin.
+
+Fuusioajasta alkaen näkymä avautuu kotiplaneetaltasi tähtijärjestelmääsi, sitten sen tähtijoukkoon ja koko galaksiin. Ota resurssimaailmoja haltuun tähtialuksillasi, perusta siirtokuntia ja hyppää järjestelmien välillä, ellei vihollisen estin pidätä laivastoasi järjestelmänsä reunalla.
 
 Peli ei pääty kiinteästi: kaiken tutkinut pelaaja voi ylentyä, jos kilpailijat eivät pysäytä häntä ensin, ja herättää sen jälkeen elottomat kuut eloon.
 
-Pelaa tietokonevastustajia vastaan tai ystävien kanssa verkossa. Käyttöliittymä on englanniksi.
+Pelaa tietokonepelaajia vastaan, jotka toimivat vaikeustasonsa mukaisesti ihmisen tahdissa ja tutkivat muita maailmoja kuten sinäkin. Tai pelaa ystävien kanssa: valitse joukkueet asetuksissa, rakenna joukkuetovereidesi alueelle, jos ottelu sen sallii, isännöi peliä omassa verkossasi, liity käynnistimen listaamalle julkiselle palvelimelle tai pyöritä omaa palvelinta, jolla on oma hallintasivunsa. Pitkiin verkkopeleihin voi asettaa viikoittaisen ulkonaliikkumiskiellon, jonka aikana kukaan ei voi hyökätä, ja hitaat esiasetukset venyttävät ottelun illasta viikkoon.
+
+Käyttöliittymä on englanninkielinen.

@@ -23,6 +23,11 @@ The game connects to the network only when you choose to: when you join a networ
 client, when you host a match on your local network, or when you connect to a remote game host.
 Nothing runs or listens on the network unless you start it.
 
+- **The list of public servers.** When you open the "Join a game" form, the game asks the
+  publisher's game host (the address shown in the form, which you can change) for its list of
+  public servers. The request carries only the game's version number, nothing about you; the host sees only what any web server
+  sees, described below.
+
 - **Who you talk to.** A client talks only to the host address you type in. A host accepts only
   players who bring an access key.
 - **Access keys.** Keys are issued by the game host and handed out by the match's organiser.

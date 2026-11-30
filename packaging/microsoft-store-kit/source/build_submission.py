@@ -10,7 +10,7 @@ listing export) sets the fields and the locale columns, one column per language.
 copy is in en.json and en-us.json, the other languages in localized-copy.json. The import
 folder `packaging/microsoft-store/` gets the generated CSV, the ten desktop screenshots
 (1920 pixels wide, from app/docs/img) and the four Store logos; `locales/<locale>/` gets the
-copy as text files for review.
+copy as text files for review, captions included.
 """
 import csv
 import hashlib
@@ -78,11 +78,12 @@ def values(record, shots, folder):
                         ('RecommendedHardwareReq', 'recommended_hardware')]:
         for i, text in enumerate(record.get(key, []), 1):
             fields[f'{prefix}{i}'] = text
-    for i, shot in enumerate(shots, 1):
+    # English captions come from screenshots.json, the other languages' from their copy.
+    captions = [shot['caption'] for shot in shots] if record['locale'] in ('en', 'en-us') else record.get('captions', [])
+    assert len(captions) == len(shots) and all(captions), f'{record["locale"]}: one caption per screenshot'
+    for i, (shot, caption) in enumerate(zip(shots, captions), 1):
         fields[f'DesktopScreenshot{i}'] = f'{folder}/{shot["file"]}'
-        # Captions are in English; the other languages show the picture alone.
-        if record['locale'] in ('en', 'en-us'):
-            fields[f'DesktopScreenshotCaption{i}'] = shot['caption']
+        fields[f'DesktopScreenshotCaption{i}'] = caption
     for name in LOGOS:
         fields[name] = f'{folder}/{name}.png'
     return fields
@@ -240,6 +241,8 @@ def main():
             (dest / name).write_text(record[key] + '\n', encoding='utf-8')
         for key in ['features', 'keywords', 'minimum_hardware', 'recommended_hardware']:
             (dest / (key.replace('_', '-') + '.txt')).write_text('\n'.join(record[key]) + '\n', encoding='utf-8')
+        captions = [localized[record['locale']][f'DesktopScreenshotCaption{i}'] for i in range(1, len(shots) + 1)]
+        (dest / 'captions.txt').write_text('\n'.join(captions) + '\n', encoding='utf-8')
     body = (f'<h1>Ascension Store screenshots</h1><p>The {len(shots)} desktop screenshots of the import, '
             'in listing order. English interface, captured on Linux.</p>')
     for item in manifest:
@@ -253,8 +256,8 @@ def main():
     write_json(BASE / 'language-coverage.json', coverage)
     rows = ['# Listing-language coverage', '',
             f'The listing fills all {len(records)} locale columns of the template, one column per language.',
-            'Every column carries the title, short and long description, features, search terms, hardware notes',
-            'and release notes. Screenshot captions are in English. The game interface is in English.', '',
+            'Every column carries the title, short and long description, features, search terms, hardware notes,',
+            'release notes and screenshot captions. The game interface is in English.', '',
             '| Locale | Language | Copy |', '| --- | --- | --- |']
     rows += [f"| {r['locale']} | {r['language']} | {r['translation_status']} |" for r in coverage]
     (BASE / 'documentation/LANGUAGES.md').write_text('\n'.join(rows) + '\n', encoding='utf-8')
@@ -266,7 +269,8 @@ def main():
                        'Publish the privacy policy at a public URL and enter it in Partner Center',
                        'Compare the template rows with a fresh Partner Center export before importing',
                        'Complete age ratings, pricing and the other account-level fields in Partner Center',
-                       'Upload the MSIX packages from the GitHub release in the Packages section']})
+                       'Upload the MSIX packages from the GitHub release in the Packages section',
+                       "On the first Store submission, clear What's new in this version (ReleaseNotes) after the import"]})
     print(json.dumps({'import': result['folder'], 'csv_rows': result['csv_rows'],
                       'asset_references': result['asset_references'], 'locales': len(locales)}, indent=2))
 

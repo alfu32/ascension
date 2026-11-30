@@ -5,16 +5,19 @@
   "Title": "Ascension RTS",
   "ShortTitle": "Ascension RTS",
   "SortTitle": "Ascension RTS",
-  "ShortDescription": "Real-time strategy from the first villages to an age of galactic empires: build cities on a round planet, advance through fourteen ages and take your fleets to the stars.",
-  "Description": "Lead a people from its first village to the stars.\n\nFound cities on a round planet, gather food, timber and metal, trade at the market, research at the library and raise armies. Advance through fourteen ages, from the Ancient Age to Galactic Empires, as nations merge into continental blocs and the blocs unite as humanity.\n\nReach space and the view opens from your home planet to your star system and the star map. Claim resource worlds with your starships, found colonies and jump between systems along routes, unless an enemy inhibitor holds your fleet at the edge of its system.\n\nThere is no fixed end: a player who has researched everything may ascend, if rivals do not stop them first, and then bring barren moons to life.\n\nPlay against computer opponents or with friends over the network. The interface is in English.",
+  "ShortDescription": "Real-time strategy from the first villages to a galactic federation: build cities on round planets, lead your people through fifteen ages and take your armies to the stars, against computer players, with teammates or online.",
+  "Description": "Lead a people from its first village to the stars.\n\nFound cities on a round planet, gather food, timber and metal, trade at the market, research at the library and raise armies. Advance through fifteen ages, from the Ancient Age to the Galactic Federation, as nations merge into continental blocs and the blocs unite as humanity.\n\nCarry your army across the sea in cogs and landing ships, swim across straits, jump over walls with jetpacks and drop troops from orbit in pods. Buildings with lift-off engines fly away from a lost fight: across the planet, through the star system and, in the last ages, to other stars.\n\nFrom the Fusion Age the view opens from your home planet to your star system, then to its star cluster and the whole galaxy. Claim resource worlds with your starships, found colonies and jump between systems, unless an enemy inhibitor holds your fleet at the edge of its system.\n\nThere is no fixed end: a player who has researched everything may ascend, if rivals do not stop them first, and then bring barren moons to life.\n\nPlay against computer players that act at a human pace for their difficulty and explore other worlds as you do. Or play with friends: choose teams at setup, build in your teammates' territory if the match allows it, host a game on your network, join a public server listed in the launcher, or run a dedicated server with its own admin page. Long online games can set a weekly curfew during which nobody can attack, and slow presets stretch a match from an evening to a week.\n\nThe interface is in English.",
   "DevStudio": "K3D0",
   "features": [
-    "Round planets: zoom from a city street out to the whole globe and the star map",
-    "Fourteen ages, from the first villages to galactic empires",
+    "Round planets: zoom from a city street out to the globe, the star system and the whole galaxy",
+    "Fifteen ages, from the first villages to the Galactic Federation",
     "Nations merge into continental blocs and finally unite as humanity",
+    "Ships, swimming, jetpacks, drop pods from orbit, and buildings that lift off and fly to other worlds",
     "Star systems, resource worlds, colonies, charged jumps and jump inhibitors",
-    "Computer opponents with four personalities and six difficulty levels",
-    "Network play: host a game, join with a one-time key, or run a server",
+    "Computer players with four personalities and six difficulties, acting at a human pace",
+    "Teams chosen at setup, and cooperative building between teammates",
+    "Online play: public servers in the launcher, one-time keys, dedicated servers and a curfew for long games",
+    "Slow-game presets, from a long evening to a week",
     "Ascend, then bring barren moons to life and paint new worlds"
   ],
   "keywords": [
@@ -36,5 +39,5 @@
     "16 GB of memory and a dedicated graphics card for large universes",
     "1920 × 1080 display or larger"
   ],
-  "ReleaseNotes": "First release in the Microsoft Store."
+  "ReleaseNotes": "Version 0.170. Teams are chosen at setup: teammates share vision, never harm each other, win together and, when the match allows it, build in each other's territory. Also new since the last listing: the Galactic Federation as the fifteenth age; swimming, jetpacks, drop pods and buildings that lift off and travel through space; computer players that explore other worlds and act at a human pace; public servers in the launcher; the curfew for long online games; and slow presets from an evening to a week."
 }

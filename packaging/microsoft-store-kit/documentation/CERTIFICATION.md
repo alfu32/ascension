@@ -6,8 +6,11 @@ Notes for the Microsoft Store certification testers.
   a setup such as **Quick match** and pressing **Play** starts a match against a computer player. No account,
   sign-in or network connection is needed to play.
 - **Network**: optional. "Host a game", "Join a game" and "Run a server" use direct
-  connections (WebSocket over HTTP or HTTPS) to an address the player types; nothing is
-  contacted otherwise.
+  connections (WebSocket over HTTP or HTTPS) to an address the player types. Opening the
+  "Join a game" form also asks the publisher's game host
+  (`https://ascension-euw-1.duckdns.org`, shown and changeable in the form) for its list of
+  public servers; the request carries only the game's version, nothing about the player. Nothing is contacted
+  otherwise, and playing against the computer needs no network at all.
 - **Package**: a full-trust desktop application (`runFullTrust`) with the executables
   `rise-of-man.exe` (the game) and `rom.exe` (a command-line runner and server, not a start
   entry). Everything the game reads at run time is built into the executables.

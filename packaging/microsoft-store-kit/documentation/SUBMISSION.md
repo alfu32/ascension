@@ -12,6 +12,14 @@ Store ID `9PHHR2KQKVJ2`, package identity `K3D0.ascension-rts-platform`, publish
    import, export the listing once from Partner Center and compare its field rows and
    language columns with `source/listingData-9PHHR2KQKVJ2-template.csv`; if they differ,
    replace the template's rows with the export's and run `build_submission.py` again.
+   The import fills every language: description, features, search terms, release notes and
+   the ten screenshot captions. Microsoft asks for *What's new in this version* (the
+   `ReleaseNotes` row) to be left blank on an app's first submission: if Ascension has not
+   been published in the Store yet, clear that field in Partner Center after the import. The 36 languages other than English are drafts; have them
+   read by native speakers when possible (`documentation/LANGUAGES.md`).
+   The CSV references the four logos only. `artwork/` also holds the two Windows 10 tile
+   overrides (150 x 150 and 71 x 71); upload them by hand only if the package's own tiles
+   should be replaced, and leave *Override logos for Windows 10* off otherwise.
 3. **Privacy policy.** Enter `https://ascension-euw-1.duckdns.org/privacy`: the game's site
    (`site/`) publishes `PRIVACY.md` there. `documentation/privacy.html` is the same text as a
    single file, for any other host.
@@ -19,9 +27,9 @@ Store ID `9PHHR2KQKVJ2`, package identity `K3D0.ascension-rts-platform`, publish
    figures, no blood; unrestricted text chat with other players only in optional network
    games that players set up themselves.
 5. **Notes for certification**: paste `CERTIFICATION.md`.
-6. **Product name.** The listing title and the package display name are `Ascension`
-   (`packaging/windows/store-identity.json`, `displayName`). They must equal a name
-   reserved for this product in Partner Center; if the reserved name differs, change
-   `displayName` and the `Title` fields, rebuild, and release again.
+6. **Product name.** The listing title and the package display name are `Ascension RTS`
+   (`packaging/windows/store-identity.json`, `displayName`), a name reserved for this
+   product in Partner Center. The builder refuses a listing whose title differs. Do not
+   change it without reserving the new name first.
 
 Nothing in this kit talks to Partner Center; import and submission are done by hand.

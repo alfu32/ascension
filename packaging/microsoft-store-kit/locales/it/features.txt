@@ -1,7 +1,10 @@
-Pianeti rotondi: zooma da una strada della città fino all'intero globo e alla mappa stellare
-Quattordici ere, dai primi villaggi agli imperi galattici
+Pianeti rotondi: zooma da una via della città fino al globo, al sistema stellare e all'intera galassia
+Quindici epoche, dai primi villaggi alla Federazione galattica
 Le nazioni si fondono in blocchi continentali e infine si uniscono come umanità
+Navi, nuoto, jetpack, capsule di sbarco dall'orbita ed edifici che decollano e volano verso altri mondi
 Sistemi stellari, mondi di risorse, colonie, salti caricati e inibitori di salto
-Avversari del computer con quattro personalità e sei livelli di difficoltà
-Gioco in rete: ospita una partita, unisciti con una chiave monouso o avvia un server
+Giocatori del computer con quattro personalità e sei difficoltà, che agiscono a un ritmo umano
+Squadre scelte nella configurazione e costruzione cooperativa tra compagni
+Gioco online: server pubblici nel launcher, chiavi monouso, server dedicati e coprifuoco per le partite lunghe
+Preimpostazioni per partite lente, da una lunga serata a una settimana
 Ascendi, poi porta la vita su lune aride e dipingi nuovi mondi

@@ -1,8 +1,8 @@
 # Listing-language coverage
 
 The listing fills all 38 locale columns of the template, one column per language.
-Every column carries the title, short and long description, features, search terms, hardware notes
-and release notes. Screenshot captions are in English. The game interface is in English.
+Every column carries the title, short and long description, features, search terms, hardware notes,
+release notes and screenshot captions. The game interface is in English.
 
 | Locale | Language | Copy |
 | --- | --- | --- |

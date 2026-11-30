@@ -1,7 +1,10 @@
-Kulaté planety: přibližte se z ulice města až na celou zeměkouli a hvězdnou mapu
-Čtrnáct věků, od prvních vesnic po galaktické říše
+Kulaté planety: přibližujte od městské ulice až po celou zeměkouli, hvězdnou soustavu a celou galaxii
+Patnáct věků, od prvních vesnic po Galaktickou federaci
 Národy se slučují do kontinentálních bloků a nakonec se sjednotí jako lidstvo
+Lodě, plavání, raketové batohy, výsadkové moduly z oběžné dráhy a budovy, které vzlétnou a letí na jiné světy
 Hvězdné soustavy, surovinové světy, kolonie, nabíjené skoky a inhibitory skoků
-Počítačoví soupeři se čtyřmi povahami a šesti úrovněmi obtížnosti
-Síťová hra: hostujte hru, připojte se jednorázovým klíčem nebo spusťte server
+Počítačoví hráči se čtyřmi povahami a šesti obtížnostmi, kteří jednají lidským tempem
+Týmy volené při nastavení a společná stavba mezi spoluhráči
+Online hra: veřejné servery ve spouštěči, jednorázové klíče, vlastní servery a zákaz vycházení pro dlouhé hry
+Předvolby pomalých her, od dlouhého večera po týden
 Vystupte, pak vdechněte život pustým měsícům a malujte nové světy

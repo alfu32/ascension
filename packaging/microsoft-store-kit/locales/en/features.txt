@@ -1,7 +1,10 @@
-Round planets: zoom from a city street out to the whole globe and the star map
-Fourteen ages, from the first villages to galactic empires
+Round planets: zoom from a city street out to the globe, the star system and the whole galaxy
+Fifteen ages, from the first villages to the Galactic Federation
 Nations merge into continental blocs and finally unite as humanity
+Ships, swimming, jetpacks, drop pods from orbit, and buildings that lift off and fly to other worlds
 Star systems, resource worlds, colonies, charged jumps and jump inhibitors
-Computer opponents with four personalities and six difficulty levels
-Network play: host a game, join with a one-time key, or run a server
+Computer players with four personalities and six difficulties, acting at a human pace
+Teams chosen at setup, and cooperative building between teammates
+Online play: public servers in the launcher, one-time keys, dedicated servers and a curfew for long games
+Slow-game presets, from a long evening to a week
 Ascend, then bring barren moons to life and paint new worlds
