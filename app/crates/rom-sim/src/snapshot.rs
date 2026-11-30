@@ -115,6 +115,8 @@ pub struct OrderSnapshot {
     pub target_pos: Option<Pos>,
     /// A construction's facing (task 147); 0 otherwise.
     pub facing: u16,
+    /// The ally a construction is raised for (task 192).
+    pub host: Option<PlayerId>,
     /// Lifecycle state.
     pub status: OrderStatus,
     /// Ticks advanced.
@@ -677,6 +679,7 @@ fn order_snapshot(o: &Order) -> OrderSnapshot {
         target_entity: o.target_entity,
         target_pos: o.target_pos,
         facing: o.facing,
+        host: o.host,
         status: o.status.clone(),
         progress_ticks: o.progress_ticks,
         issued_tick: o.issued_tick,
@@ -716,6 +719,7 @@ fn order_from(o: OrderSnapshot) -> Order {
         target_entity: o.target_entity,
         target_pos: o.target_pos,
         facing: o.facing,
+        host: o.host,
         status: o.status,
         progress_ticks: o.progress_ticks,
         issued_tick: o.issued_tick,

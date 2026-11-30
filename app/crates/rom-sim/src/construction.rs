@@ -161,7 +161,9 @@ impl World {
     }
 
     /// [`World::check_placement`] for a building facing `facing` (task 147), snapped to a
-    /// multiple of 45 degrees as `construct` snaps it.
+    /// multiple of 45 degrees as `construct` snaps it. In an ally's territory under cooperative
+    /// building (task 192) it checks the placement as that ally's
+    /// ([`World::construction_owner`]), as `construct` does; `check_placement` never does.
     pub fn check_placement_facing(
         &self,
         player: PlayerId,
@@ -169,7 +171,45 @@ impl World {
         pos: Pos,
         facing: u16,
     ) -> Result<Pos, SimError> {
-        self.placement_turned(player, subject, pos, snap_facing(facing), false)
+        let owner = self.construction_owner(player, subject, pos, facing);
+        self.placement_turned(owner, subject, pos, snap_facing(facing), false)
+    }
+
+    /// Whether cooperative building (task 192) lets `builder`'s builders raise and work on
+    /// constructions for `owner`: the setup's option is on, they are two different players, allies
+    /// ([`World::allied`]), and neither is the neutral player.
+    pub fn builds_for(&self, builder: PlayerId, owner: PlayerId) -> bool {
+        self.match_options().cooperative_building
+            && builder != owner
+            && builder != PlayerId(0)
+            && owner != PlayerId(0)
+            && self.allied(builder, owner)
+    }
+
+    /// The player a construction of `subject` by `player` near `pos`, facing `facing`, belongs
+    /// to: the owner of the territory under its snapped centre when `player` builds for that
+    /// player ([`World::builds_for`], task 192); otherwise `player`.
+    pub fn construction_owner(
+        &self,
+        player: PlayerId,
+        subject: DefId,
+        pos: Pos,
+        facing: u16,
+    ) -> PlayerId {
+        if !self.match_options().cooperative_building {
+            return player;
+        }
+        let Ok(at) = self.snap_turned(subject, pos, snap_facing(facing)) else {
+            return player;
+        };
+        self.territory_owner_on_body(
+            at.body,
+            at.face,
+            at.x.div_euclid(1000),
+            at.y.div_euclid(1000),
+        )
+        .filter(|owner| self.builds_for(player, *owner))
+        .unwrap_or(player)
     }
 
     /// `check_placement`, optionally leaving out the territory rules (`in_own_territory`,
@@ -379,15 +419,17 @@ impl World {
 
     pub(crate) fn create_site(&mut self, order: &mut Order) {
         let subject = order.subject.expect("construction subject");
+        // A site raised for an ally is the ally's from the start (task 192).
+        let owner = order.site_owner();
         // A gate put into a line takes the place of the segments under it (task 165).
         if self.is_gate_type(subject) {
             let at = order.target_pos.expect("placement");
-            self.clear_under_gate(order.player, subject, at, order.facing);
+            self.clear_under_gate(owner, subject, at, order.facing);
         }
         let id = self
             .spawn_turned(
                 subject,
-                order.player,
+                owner,
                 order.target_pos.expect("placement"),
                 true,
                 order.facing,
@@ -450,6 +492,13 @@ impl World {
         }
     }
 
+    /// Whether `player`'s builders may work on `site`: their own, or an ally's construction
+    /// site under cooperative building (task 192). Only the owner mends a standing building.
+    pub(crate) fn works_on(&self, player: PlayerId, site: &crate::Entity) -> bool {
+        site.owner == player
+            || (site.build_progress.is_some() && self.builds_for(player, site.owner))
+    }
+
     pub(crate) fn advance_construction(&mut self, builder: EntityId, order: &mut Order) {
         let Some(site) = order.target_entity.and_then(|id| self.entity(id)) else {
             order.status = OrderStatus::Failed("target_gone".into());
@@ -469,7 +518,8 @@ impl World {
             }
             return;
         }
-        if site.hp <= 0 || site.owner != order.player {
+        // An ally's builders work on a site raised under cooperative building (task 192).
+        if site.hp <= 0 || !self.works_on(order.player, site) {
             order.status = OrderStatus::Failed("target_gone".into());
             return;
         }
@@ -535,7 +585,7 @@ impl World {
                 .map(|bonus| (bonus.resource_id, bonus.amount))
                 .collect();
             for (resource, amount) in bonuses {
-                self.credit_gathered(order.player, resource, amount);
+                self.credit_gathered(owner, resource, amount);
             }
             order.status = OrderStatus::Done;
         } else {

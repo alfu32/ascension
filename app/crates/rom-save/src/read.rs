@@ -312,6 +312,12 @@ fn orders(conn: &Connection, place: &str) -> Result<Vec<(i64, bool, OrderSnapsho
                 } else {
                     0
                 },
+                // Saves before format 32 (task 192) raise nothing for an ally.
+                host: if format >= 32 {
+                    ouint(row, 49, "order host")?.map(PlayerId)
+                } else {
+                    None
+                },
                 home: opos_at(row, 16)?,
                 progress_ticks: u(int(row, 20)?),
                 total_ticks: oint(row, 21)?.map(u),
@@ -1141,6 +1147,11 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
     } else {
         (String::new(), false)
     };
+    // Cooperative building (task 192, format 32): older saves are without it.
+    let cooperative_building = format >= 32
+        && conn.query_row("SELECT cooperative_building FROM match", [], |r| {
+            r.get::<_, bool>(0)
+        })?;
     let gather_remainders = query_vec(
         conn,
         "SELECT player_id, resource_id, remainder FROM gather_remainder ORDER BY player_id, resource_id",
@@ -1398,6 +1409,7 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
                 city_area,
                 pace,
                 curfew: curfew_roster,
+                cooperative_building,
             },
             timers,
             outcome,

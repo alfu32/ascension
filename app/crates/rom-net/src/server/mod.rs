@@ -82,6 +82,8 @@ pub struct MatchPlan {
     pub pace: rom_sim::EconomyPace,
     /// The curfew roster (task 184); empty for none.
     pub curfew: rom_match::Roster,
+    /// Whether builders may build in an ally's territory, for the ally (task 192).
+    pub cooperative_building: bool,
     /// Every player starts in the age of this ordinal.
     pub age: Option<i64>,
     /// Script setup lines (tests).
@@ -105,6 +107,7 @@ impl Default for MatchPlan {
             city_area: None,
             pace: rom_sim::EconomyPace::default(),
             curfew: rom_match::Roster::default(),
+            cooperative_building: false,
             age: None,
             script: String::new(),
             humans: 2,

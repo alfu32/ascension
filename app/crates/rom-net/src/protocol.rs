@@ -417,6 +417,10 @@ pub struct MatchSetup {
     /// or empty for none.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub curfew: String,
+    /// Whether builders may build in an ally's territory, for the ally (task 192); absent is
+    /// off. Every edition builds such a match; only an `hd` host offers it in its setup.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cooperative_building: bool,
     /// Every player starts in the age of this ordinal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub age: Option<i64>,
@@ -484,6 +488,7 @@ impl MatchSetup {
             city_area,
             pace,
             curfew,
+            cooperative_building: self.cooperative_building,
         })
     }
 }
@@ -760,6 +765,7 @@ mod tests {
             gather_rate: 10,
             research_time: 400,
             curfew: "Mon-Fri 22:00-07:00".into(),
+            cooperative_building: true,
             age: Some(2),
             script: String::new(),
             ai: vec!["builder:tough".into()],
@@ -778,6 +784,14 @@ mod tests {
             Some(StartPlacement::Together)
         );
         assert_eq!(settings.city_area, CityArea::Free);
+        // Task 192: cooperative building travels; a setup without it (off, or an older host's)
+        // has it off, and an off setup does not spell it.
+        assert!(settings.cooperative_building);
+        assert!(text.contains("\"cooperative_building\":true"), "{text}");
+        let without: MatchSetup =
+            serde_json::from_str(&text.replace(",\"cooperative_building\":true", "")).unwrap();
+        assert!(!without.to_settings().unwrap().cooperative_building);
+        assert!(!encode(&without).contains("cooperative_building"));
         // Task 184: the roster is read and spelled as the setup spells it.
         assert_eq!(settings.curfew.text(), "mon-fri 22:00-07:00");
         assert!(

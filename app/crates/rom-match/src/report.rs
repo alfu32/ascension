@@ -157,6 +157,8 @@ pub struct MatchReport {
     pub pace: EconomyPace,
     /// The setup's curfew roster (task 184); empty for none.
     pub curfew: String,
+    /// Whether the setup let allies build in each other's territory (task 192).
+    pub cooperative_building: bool,
     /// The end, once reached.
     pub end: Option<MatchEnd>,
     /// The first victory: team, rule and tick.
@@ -288,6 +290,7 @@ impl MatchReport {
             city_area: world.match_options().city_area,
             pace: world.pace(),
             curfew: world.curfew_roster().to_owned(),
+            cooperative_building: world.match_options().cooperative_building,
             end: world.match_end(),
             victory,
             players,
@@ -332,6 +335,15 @@ impl MatchReport {
             "none".to_owned()
         } else {
             format!("{} UTC", self.curfew)
+        }
+    }
+
+    /// The cooperative building option in words (task 192): "on" or "off".
+    pub fn cooperative_building_text(&self) -> &'static str {
+        if self.cooperative_building {
+            "on"
+        } else {
+            "off"
         }
     }
 
@@ -450,7 +462,7 @@ impl MatchReport {
         let _ = writeln!(out, "match report at {}", self.clock(self.tick));
         let _ = writeln!(
             out,
-            "map style {} · seed {} · city area: {} · {}{} · length {} · end: {}",
+            "map style {} · seed {} · city area: {} · {}{}{} · length {} · end: {}",
             self.map_style_name(),
             self.seed,
             self.city_area_text(),
@@ -459,6 +471,11 @@ impl MatchReport {
                 String::new()
             } else {
                 format!(" · curfew: {}", self.curfew_text())
+            },
+            if self.cooperative_building {
+                " · cooperative building"
+            } else {
+                ""
             },
             self.clock(self.length()),
             self.end_text()

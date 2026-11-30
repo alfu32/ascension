@@ -125,7 +125,7 @@ impl World {
             .filter(|o| o.kind == "construct" && o.target_entity.is_none())
             .map(|o| {
                 (
-                    o.player,
+                    o.site_owner(),
                     o.subject.expect("construction subject"),
                     o.target_pos.expect("placement"),
                 )
@@ -231,7 +231,7 @@ impl World {
         let queued = self
             .production_orders()
             .filter(|o| {
-                player.is_none_or(|p| p == o.player)
+                player.is_none_or(|p| p == o.site_owner())
                     && (o.kind == "train" || (o.kind == "construct" && o.target_entity.is_none()))
                     && o.subject.is_some_and(&matches)
             })

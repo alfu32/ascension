@@ -1067,6 +1067,7 @@ CREATE TABLE match (
   research_time    INTEGER NOT NULL DEFAULT 100 CHECK (research_time IN (10,20,50,100,200,400,500,1000,2000,10000)), -- the setup option of task 159: percent of every research's time (format 24; 10, 20, 50 and 500 since task 166, 10 000 since task 183)
   curfew           TEXT NOT NULL DEFAULT '', -- the setup option of task 184: the weekly curfew roster in UTC as the setup spells it ('mon-fri 22:00-07:00; sat,sun 00:00-10:00'); '' for none (format 30)
   curfew_on        INTEGER NOT NULL DEFAULT 0 CHECK (curfew_on IN (0,1)), -- 1 while a curfew is in force: switched by the match leader's journalled entry (task 184, format 30)
+  cooperative_building INTEGER NOT NULL DEFAULT 0 CHECK (cooperative_building IN (0,1)), -- the setup option of task 192: 1 lets builders raise buildings in an ally's territory, for the ally (format 32)
   CHECK ((outcome_team IS NULL) = (outcome_rule IS NULL) AND (outcome_rule IS NULL) = (outcome_tick IS NULL))
 ) STRICT;
 
@@ -1728,6 +1729,7 @@ CREATE TABLE "order" (
   pace          INTEGER,                 -- formation pace: walking speed cap (milli-tiles/s)
   engaged_id    INTEGER,                 -- guard: the enemy it is fighting off
   facing        INTEGER NOT NULL DEFAULT 0, -- a construction's facing, degrees (task 147, format 21)
+  host_id       INTEGER,                 -- the ally a construction in its territory is raised for (task 192, format 32); NULL: the issuing player's own
   UNIQUE (place, executor_id, seq)
 ) STRICT;
 CREATE INDEX order_by_player ON "order"(player_id, status);

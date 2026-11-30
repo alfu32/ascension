@@ -229,7 +229,9 @@ impl World {
             .flat_map(|v| v.memory.values())
     }
 
-    pub(crate) fn allied(&self, a: PlayerId, b: PlayerId) -> bool {
+    /// Whether two players are allies: the same player or the same team. The game has no
+    /// alliances beyond teams yet; a later task that adds them changes only this (task 192).
+    pub fn allied(&self, a: PlayerId, b: PlayerId) -> bool {
         a == b
             || self
                 .players

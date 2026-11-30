@@ -503,6 +503,8 @@ mod city_names_tests;
 #[cfg(test)]
 mod cluster_jumps_tests;
 #[cfg(test)]
+mod cooperative_tests;
+#[cfg(test)]
 mod fields_tests;
 #[cfg(test)]
 mod footing_tests;
