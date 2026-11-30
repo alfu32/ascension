@@ -2,8 +2,9 @@
 //! The game server: one match per process. A hub thread owns the lobby, the seats and the
 //! leader `MatchCore`, and steps the match at its speed; one thread per connection carries
 //! frames between its socket and the hub. `GET <path>status` answers JSON; `<path>ws` is the
-//! WebSocket.
+//! WebSocket; `<path>admin/` is the operator's page when a password is set (task 187).
 
+mod admin;
 mod hub;
 
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
@@ -23,6 +24,7 @@ use crate::protocol::{ClientMessage, MapSpec, decode_client};
 use crate::state::{KeyCounts, StateDb};
 use crate::transport::{self, Out, Prefixed};
 
+pub use admin::{AdminConfig, AdminSecret};
 pub use hub::Status;
 
 /// What happens to a person's seat when their connection drops during play.
@@ -186,6 +188,8 @@ pub struct ServerConfig {
     pub limits: Limits,
     /// Where the event lines go.
     pub log: Log,
+    /// The admin page at `<path>admin/` (task 187); off (404) when `None`.
+    pub admin: Option<AdminConfig>,
 }
 
 impl Default for ServerConfig {
@@ -206,6 +210,7 @@ impl Default for ServerConfig {
             wait_for_clients: false,
             limits: Limits::default(),
             log: Arc::new(|_| {}),
+            admin: None,
         }
     }
 }
@@ -241,6 +246,24 @@ pub(crate) enum Event {
     Closed { id: u64, why: String },
     /// The operator's request.
     Operator(Operator),
+    /// Replace the match with a new one (the admin page); the reply names the kept folder.
+    NewMatch {
+        next: Box<NewMatch>,
+        reply: Sender<Result<Option<String>, String>>,
+    },
+}
+
+/// A new match from the admin page: its plan and the server's settings for it.
+pub(crate) struct NewMatch {
+    pub plan: MatchPlan,
+    pub speed: u32,
+    pub on_disconnect: DisconnectPolicy,
+    pub wait: Duration,
+    pub takeover: Spec,
+    pub autosave: Option<Duration>,
+    pub countdown: Duration,
+    /// Where the current match's state folder is set aside.
+    pub archive_dir: PathBuf,
 }
 
 /// A running server.
@@ -249,27 +272,60 @@ pub struct Server;
 impl Server {
     /// Opens the state folder, sets up (or resumes) the match, listens, and starts the hub.
     /// Resuming builds and loads the match before it returns.
-    pub fn start(config: ServerConfig) -> Result<ServerHandle, NetError> {
+    pub fn start(mut config: ServerConfig) -> Result<ServerHandle, NetError> {
+        let rules = Arc::new(rom_match::load_rules().map_err(NetError::Match)?);
+        // Neither a password nor a token: the admin page stays off.
+        if config.admin.as_ref().is_some_and(|a| !a.is_on()) {
+            config.admin = None;
+        }
+        // The admin page keeps the latest log lines, and a resumed match takes back the server
+        // settings it was set up with there.
+        let ring = config
+            .admin
+            .is_some()
+            .then(|| admin::LogRing::wrap(&mut config));
+        if config.admin.is_some() && config.resume {
+            admin::resume_settings(&mut config);
+        }
         let db = StateDb::open(&config.state_dir)?;
         let status = Arc::new(Mutex::new(Status::default()));
         let (tx, rx) = mpsc::channel();
-        let hub = hub::Hub::new(config.clone(), db, Arc::clone(&status))?;
+        let hub = hub::Hub::new(config.clone(), db, Arc::clone(&status), Arc::clone(&rules))?;
         let listener = TcpListener::bind((config.bind, config.port))?;
         let addr = listener.local_addr()?;
         (config.log)(&format!(
-            "listening on http://{addr}{} (status: {}status, WebSocket: {}ws)",
-            config.path, config.path, config.path
+            "listening on http://{addr}{} (status: {}status, WebSocket: {}ws{})",
+            config.path,
+            config.path,
+            config.path,
+            if config.admin.is_some() {
+                format!(", admin page: {}admin/", config.path)
+            } else {
+                String::new()
+            }
         ));
         let hub = std::thread::Builder::new()
             .name("rom-net hub".into())
             .spawn(move || hub.run(rx))?;
         let stop = Arc::new(AtomicBool::new(false));
+        let admin = match (&config.admin, ring) {
+            (Some(settings), Some(ring)) => Some(admin::Admin::start(
+                settings.clone(),
+                &config,
+                rules,
+                tx.clone(),
+                Arc::clone(&status),
+                ring,
+                Arc::clone(&stop),
+            )),
+            _ => None,
+        };
         let acceptor = {
             let (stop, tx, status) = (Arc::clone(&stop), tx.clone(), Arc::clone(&status));
             let config = config.clone();
             std::thread::Builder::new()
                 .name("rom-net accept".into())
-                .spawn(move || accept(listener, &config, &stop, &tx, &status))?
+                .spawn(move || accept(listener, &config, &stop, &tx, &status, admin.as_ref()))?
         };
         Ok(ServerHandle {
             addr,
@@ -386,6 +442,7 @@ fn accept(
     stop: &AtomicBool,
     tx: &Sender<Event>,
     status: &Arc<Mutex<Status>>,
+    admin: Option<&Arc<admin::Admin>>,
 ) {
     let open = Arc::new(AtomicUsize::new(0));
     let mut next = 1_u64;
@@ -401,16 +458,17 @@ fn accept(
         let id = next;
         next += 1;
         open.fetch_add(1, Ordering::SeqCst);
-        let (config, tx, status, open) = (
+        let (config, tx, status, open, admin) = (
             config.clone(),
             tx.clone(),
             Arc::clone(status),
             Arc::clone(&open),
+            admin.cloned(),
         );
         let spawned = std::thread::Builder::new()
             .name(format!("rom-net conn {id}"))
             .spawn(move || {
-                serve(id, stream, &config, &tx, &status);
+                serve(id, stream, &config, &tx, &status, admin.as_deref());
                 open.fetch_sub(1, Ordering::SeqCst);
             });
         // A connection whose thread cannot be spawned is dropped with it.
@@ -449,13 +507,15 @@ impl Bucket {
     }
 }
 
-/// One connection: the status page, or a WebSocket carried to and from the hub.
+/// One connection: the status page, the admin page, or a WebSocket carried to and from the
+/// hub.
 fn serve(
     id: u64,
     mut stream: TcpStream,
     config: &ServerConfig,
     tx: &Sender<Event>,
     status: &Arc<Mutex<Status>>,
+    admin: Option<&admin::Admin>,
 ) {
     let _ = stream.set_nodelay(true);
     let _ = stream.set_read_timeout(Some(transport::HANDSHAKE_TIMEOUT));
@@ -484,6 +544,16 @@ fn serve(
             .map(|s| serde_json::to_string_pretty(&*s).unwrap_or_default())
             .unwrap_or_default();
         transport::respond(&mut stream, "200 OK", "application/json", &body);
+        return;
+    }
+    if let Some(rest) = head.path.strip_prefix(base)
+        && (rest == "admin" || rest.starts_with("admin/"))
+    {
+        match admin {
+            // Forwarded headers are believed only from nginx on this machine.
+            Some(admin) => admin.serve(&mut stream, &head, ip, peer.is_loopback()),
+            None => transport::respond(&mut stream, "404 Not Found", "text/plain", "not found\n"),
+        }
         return;
     }
     if head.path != format!("{base}ws") || !upgrade {

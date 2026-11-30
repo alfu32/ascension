@@ -379,6 +379,136 @@ It joins, plays its seat with a computer player, follows the match, reports its 
 ticks, and prints `client seat=… tick=… hash=… desyncs=…` when it leaves. It prints its seat
 token: `rom client <url> --token <token>` rejoins the seat.
 
+## The admin page (task 187)
+
+`rom serve` publishes its operator's page at `<path>admin/`, with its API under
+`<path>admin/api/`. It replaces the separate controller and its page: the HTML, CSS, script and
+the game's own SVG chrome, icons and map pictures are compiled into the binary
+(`crates/rom-net/src/server/admin/`); nothing is fetched from elsewhere and nothing else runs.
+
+**The password** is set at launch, from `--admin-password-file <file>` (one line, at least 8
+characters; the server warns when others may read the file) or the environment variable
+`ROM_ADMIN_PASSWORD`, never from a command-line value. The server keeps only its SHA-256 digest
+and compares in constant time.
+
+**The token** is for a local service such as the fleet companion (`docs/server-fleet.md`), which
+hosts the page itself and forwards its calls: `--admin-token-file <file>` or `ROM_ADMIN_TOKEN`
+(at least 16 characters). It is sent as `Authorization: Bearer <token>` on any API route; with
+it a POST needs no session cookie and no `Origin` (the caller is not a browser). A wrong token
+answers 401 and counts as a failed sign-in.
+
+Either secret alone turns the page on. With a token and no password only the API answers: the
+page, its files and the sign-in answer 404. With neither, `<path>admin/` answers 404 and the
+server says so once at start. A secret given as a file is read again whenever the file's
+modified time or length changes (checked on each request), so it can be rotated without a
+restart; a file that cannot be read, or reads too short, keeps the last good one.
+
+**Security.**
+
+- A sign-in gives a session: 32 random bytes from the operating system, in the cookie
+  `rom_admin` (`HttpOnly`, `SameSite=Strict`, `Path=<path>admin/`, `Max-Age` 12 h, `Secure`
+  when nginx says the request came over https). Only the token's digest is kept; at most 32
+  sessions; signing out ends one.
+- Failed sign-ins are limited per address (nginx's `X-Real-IP`, believed only from this
+  machine): 5 a minute, then a wait of 30 s that doubles up to an hour; even the right password
+  is refused while it lasts. Each failure is logged with the address, never what was typed.
+- Every API route but the sign-in answers 401 without a session. Every POST also needs an
+  `Origin` (or `Referer`) equal to the page's own origin, else 403.
+- Bodies over 64 KiB are refused (413). Answers carry a strict `Content-Security-Policy`,
+  `X-Frame-Options: DENY` and `nosniff`.
+- No answer names a folder or file path; the log the page shows has the state folder and the
+  other folders replaced by names, any other absolute path by `[path]`, and anything shaped like
+  a key masked. New keys are shown once, to whoever made them.
+
+**What the page does.** It reads the published status and sends events to the hub, as
+`GET /status` and the console do, so it never holds up the match's ticks.
+
+| Tab | What |
+| --- | --- |
+| Overview | phase, tick, speed, seats, connections, version, rules fingerprint, curfew state; the process's memory and processor use from `/proc/self` with an hour of samples (one every 15 s) against the machine's; Pause, Resume, Save now (`manual-<UTC date>.rom`) |
+| New match | every `rom serve` match option (map, seed, home planet size, placement, people, computers, factions by seat, starting age, speed, gathering rate, research speed, curfew, city area, what a drop does, the wait, the takeover, autosave, countdown), the length estimate and the "lean" hint (task 183's measurements), presets |
+| Match & seats | the seats, and after the end the ranking and the match report (JSON) |
+| Keys | counts; issue 1 to 8 keys (shown once); withdraw every unused key |
+| Saves | the saves of the match and the matches set aside |
+| Log | the server's last 500 log lines, UTC |
+
+**The API**, under `<path>admin/api/`. Every answer is JSON; errors are `{"error": "…"}` with
+the status code. POST bodies are JSON objects of at most 64 KiB.
+
+| Route | Body | Answer | Takes effect |
+| --- | --- | --- | --- |
+| `POST login` | `{"password"}` | `{"ok"}` and the cookie (404 without a password) | |
+| `POST logout` | — | `{"ok"}`, cookie cleared | |
+| `GET session` | — | `{"ok"}` or 401 | |
+| `GET status` | — | `{status, match: {name, created}?, process: {memoryBytes, cpuPercent, uptimeSeconds}, host: {memoryTotalBytes, memoryUsedBytes, load1, cpus}}`; `status` is `GET /status`'s | |
+| `GET metrics` | — | `{points: [{at, memoryBytes, cpuPercent, systemMemoryBytes, systemCpuPercent}], pollSeconds}` | |
+| `GET match/options` | — | `{current, running: {name, options, created}?, choices, archived: [{name}], presets}` | |
+| `POST match/new` | `{"confirm": true, "name"?, "options"}` | `{kept}` (the name the old folder is kept under) | in-process new match |
+| `POST match/pause` | — | `{"ok"}` | live |
+| `POST match/resume` | — | `{"ok"}` | live |
+| `POST match/save` | — | `{"ok", "name"}` (`manual-<UTC>.rom`) | live |
+| `GET match/report` | — | the report JSON, or 404 before the end | |
+| `GET presets` | — | `{presets: [{name, options, saved}]}` | |
+| `POST presets` | `{"name", "options"}` | `{presets}` | |
+| `POST presets/delete` | `{"name"}` | `{presets}` | |
+| `GET keys` | — | `{unused, used}` | |
+| `POST keys` | `{"count": 1…8}` | `{keys: [...], counts}` (shown this once) | live |
+| `POST keys/withdraw-unused` | `{"confirm": true}` | `{withdrawn, counts}` | live |
+| `GET saves` | — | `{saves: [{name, sizeBytes, modified}], archived: [{name}]}` | |
+| `GET log` | — | `{lines: [...]}` | |
+| `POST curfew` | `{"rows": [{days: [7 × bool], from, to}]}` or `{"text"}` | `{roster, rows, errors, error, strip}` | (a check only) |
+
+`options` has the old controller's keys: `style`, `seed`, `humans`, `computers` (`[{profile,
+difficulty}]`), `age`, `speed`, `start_placement`, `on_disconnect`, `wait_seconds`,
+`autosave_minutes`, `countdown_seconds`, `curfew`, `home_size` (null for the map's own),
+`city_area`, `gather_rate`, `research_speed`, `factions` (by seat, blank for the default),
+`takeover` (`{profile, difficulty}`). A key left out takes its default.
+
+**A new match** is set up in the running process: the current match is saved, everyone is told
+and disconnected, the state folder is moved into the folder of earlier matches under its UTC
+date (`2026-11-30_210509`), and a fresh state folder gets the new match's lobby with no keys. A
+`match-info.json` in the state folder names the match and keeps its options; a restart with
+`--resume` takes back its server settings (what a drop does, the wait, the takeover, autosave,
+countdown). Start, stop and restart of the process stay with systemd.
+
+**Presets** are kept in `ascension-presets.json` beside the state folder (`--admin-presets
+<file>` to move it); while it does not exist the page offers task 183's five slow games. Earlier
+matches go to `ascension-matches/` beside the state folder (`--admin-archive-dir <dir>`). These
+are the old controller's names, so its presets and kept matches carry over.
+
+**The curfew editor** uses the launcher's row model (task 186): each row is a set of days
+(toggles with every day, weekdays and weekend picks) and From and To in UTC in 15-minute steps;
+To not later than From runs past midnight; any number of rows may share a day. The page sends
+the rows to `admin/api/curfew`, which checks each row and then the whole roster with
+`rom_match::curfew` and answers the roster text, an error per row, and the week's quarter hours
+for the strip under the rows. A stored roster loads back into rows.
+
+A unit and nginx block for it (add `--admin-token-file <file>` for a fleet companion):
+
+```ini
+ExecStart=/opt/ascension/rom serve --resume --state-dir /var/lib/ascension --admin-password-file /etc/ascension/admin-password
+```
+
+The page addresses everything relative to where it was loaded (`api/…`, `art/…`), so a companion
+can serve the same files at `/s/<name>/admin/` and pass `api/` on to the instance; under
+`--path /s/x/` the server itself answers at `/s/x/admin/`.
+
+```nginx
+location /admin/ {
+    proxy_pass http://127.0.0.1:7400;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    client_max_body_size 64k;
+    proxy_read_timeout 200s;
+}
+```
+
+Pictures: `img/187-login.png`, `img/187-status.png`, `img/187-new-match.png` (with three curfew
+rows, two on Monday, and the week strip), `img/187-curfew-error.png` (a row without a day).
+
 ## As built (task 88): network play in the app
 
 `rom-app` plays a network match as a follower of a `rom-net` server; standalone matches play as
