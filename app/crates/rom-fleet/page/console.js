@@ -717,13 +717,17 @@
       ["Limits", `${bytes(i.memoryMax)} memory · ${i.cpuQuota} % of one core`],
       ["Made", `${i.created} UTC · changed ${i.updated} UTC`],
     ];
-    if (i.adopted) facts.push(["Adopted", "Still run by its own service: stop that service, then Start here to move it in."]);
+    if (i.adopted) facts.push(["Adopted", "Still run by its own service: stop that service, then Move in here."]);
     const groups = [];
     if (!archived) {
       groups.push(el("div", { class: "fleet-group" }, el("h3", {}, "Instance (its manager)"),
         el("p", { class: "asc-muted" }, managed ? "The manager hosts the instance's page and runs its game; stopping it stops both." : "Under its own service until it moves in."),
         el("div", { class: "asc-actions" },
           !running ? el("button", { class: "asc-button go", type: "button", disabled: busy, onclick: () => instanceAction(i, "start", null, (d) => `${i.name} started${d.ready ? "" : "; its game did not answer yet"}.`) }, "Start") : null,
+          // An adopted instance stays "running" in the registry while its own service runs it, so
+          // Start never showed: "Move in" is offered instead (the master refuses, saying why, while
+          // that service still answers).
+          running && !managed ? el("button", { class: "asc-button go", type: "button", disabled: busy, onclick: () => instanceAction(i, "start", `Move ${i.name} in? Stop its own service first (systemctl --user disable --now ascension.service); its manager then runs the game on the same folder and port.`, (d) => `${i.name} moved in${d.ready ? "" : "; its game did not answer yet"}.`) }, "Move in") : null,
           running && managed ? el("button", { class: "asc-button caution", type: "button", disabled: busy, onclick: () => instanceAction(i, "restart", `Restart ${i.name}'s manager and game? The match is saved first; players reconnect.`, (d) => `${i.name} restarted${d.ready ? "" : "; its game did not answer yet"}.`) }, "Restart") : null,
           running && managed ? el("button", { class: "asc-button danger", type: "button", disabled: busy, onclick: () => instanceAction(i, "stop", `Stop ${i.name}? Its game saves and stops with it; players are disconnected.`, `${i.name} stopped.`) }, "Stop") : null)));
       if (managed) {
