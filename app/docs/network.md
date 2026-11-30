@@ -442,7 +442,7 @@ match options and saves (`match.curfew`).
 
 | Where | How it is set |
 | --- | --- |
-| The launcher | Play, Host and Run a server: **Curfew, UTC** under the economy's pace; advanced Game group `curfew` |
+| The launcher | Play, Host and Run a server: **Curfew, UTC**, an editor of intervals with a week strip under the side column (task 186, `docs/launcher.md`); advanced Game group `curfew` as text |
 | The app | `rise-of-man --curfew "<roster>"` (standalone, `--host`, `--serve`) |
 | The dedicated server | `rom serve --curfew "<roster>"` |
 | The lobby | shows it ("Curfew: mon-fri 22:00-07:00 UTC · no attacks between players in these hours") |

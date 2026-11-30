@@ -2,6 +2,7 @@
 //! Owner launcher: rules-backed forms and independent game processes.
 
 mod assets;
+mod curfew;
 mod form;
 mod models;
 mod presets;

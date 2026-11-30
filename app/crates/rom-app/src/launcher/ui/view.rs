@@ -8,13 +8,14 @@ use std::rc::Rc;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, ClipboardItem, Context, InteractiveElement, IntoElement, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, px, rgb,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, px, relative, rgb, rgba,
 };
 use gpui_component::input::Input;
 use gpui_component::select::Select;
 use gpui_component::slider::Slider;
 use gpui_component::{Sizable, StyledExt};
 
+use super::super::curfew::{self, End};
 use super::super::form::{
     CONTROLS, Form, GROUPS, HIDDEN, MODELS_GROUP, PRESETS, SAVES_GROUP, SOUND_GROUP, commands,
     preset,
@@ -25,6 +26,9 @@ use super::super::scripts;
 use super::super::simple::{self, Mode, Simple};
 use super::{Launcher, SEGMENTS, Screen};
 use crate::style::{self, Look};
+
+/// The week strip's shade of curfew hours: the HUD's cyan, half seen.
+const CURFEW_SHADE: u32 = 0x3fd0ff99;
 
 /// What a choice does when picked: the launcher, the chosen key, the window.
 type Pick = Rc<dyn Fn(&mut Launcher, &str, &mut Window, &mut Context<Launcher>)>;
@@ -423,8 +427,286 @@ impl Launcher {
             .into_any_element()
     }
 
+    /// The game speed (task 186): a row of choices like the pace rows. A speed set elsewhere
+    /// (the advanced launcher, an older form) is shown after them, chosen.
+    fn speed_field(&self, cx: &mut Context<Self>) -> AnyElement {
+        let current = match self.config.simple.get("speed").trim() {
+            "" => "100".to_owned(),
+            chosen => chosen.to_owned(),
+        };
+        let mut items: Vec<(String, String)> = simple::SPEEDS
+            .iter()
+            .map(|pct| (pct.to_string(), pct.to_string()))
+            .collect();
+        if !items.iter().any(|(key, _)| *key == current)
+            && current
+                .parse::<u32>()
+                .is_ok_and(|pct| (1..=10_000).contains(&pct))
+        {
+            items.push((current.clone(), current.clone()));
+        }
+        style::field(
+            "Game speed %",
+            Some("Of the normal pace, 20 game ticks a second.".into()),
+            self.segmented(
+                "speed",
+                items,
+                &current,
+                Rc::new(|this, key, _, cx| this.simple_change("speed", key.to_owned(), cx)),
+                cx,
+            ),
+        )
+        .into_any_element()
+    }
+
+    /// One end of a curfew row: − , the time as typed, +.
+    fn curfew_time(&self, index: usize, end: End, cx: &mut Context<Self>) -> AnyElement {
+        let slot = usize::from(end == End::To);
+        let id = index * 4 + slot * 2;
+        let Some(input) = self.curfew_inputs.get(index).map(|f| f[slot].clone()) else {
+            return div().into_any_element();
+        };
+        div()
+            .flex()
+            .items_center()
+            .gap(px(4.))
+            .child(style::label(if end == End::From { "From" } else { "To" }).mr(px(2.)))
+            .child(
+                style::small_button(("curfew-time", id), "−", true).on_click(cx.listener(
+                    move |this, _, window, cx| this.curfew_step(index, end, false, window, cx),
+                )),
+            )
+            .child(div().w(px(74.)).child(Input::new(&input)))
+            .child(
+                style::small_button(("curfew-time", id + 1), "+", true).on_click(cx.listener(
+                    move |this, _, window, cx| this.curfew_step(index, end, true, window, cx),
+                )),
+            )
+            .into_any_element()
+    }
+
+    /// One row of the curfew editor: the days with the quick picks, From and To, delete; under
+    /// it the row's note or what is wrong with it.
+    fn curfew_row(&self, index: usize, row: &curfew::Row, cx: &mut Context<Self>) -> AnyElement {
+        let mut days = style::choices();
+        for (day, name) in curfew::DAY_NAMES.iter().enumerate() {
+            days = days.child(
+                style::choice(("curfew-day", index * 7 + day), *name, row.days[day])
+                    .on_click(cx.listener(move |this, _, _, cx| this.curfew_day(index, day, cx))),
+            );
+        }
+        let mut picks = style::choices();
+        for (k, pick) in curfew::Pick::ALL.into_iter().enumerate() {
+            picks = picks.child(
+                style::choice(("curfew-pick", index * 3 + k), pick.label(), row.is(pick))
+                    .on_click(cx.listener(move |this, _, _, cx| this.curfew_pick(index, pick, cx))),
+            );
+        }
+        let note = match (row.problem(), row.crossing()) {
+            (Some(problem), _) => Some(style::status(
+                format!("Row {}: {problem}.", index + 1),
+                true,
+            )),
+            (None, Some(crossing)) => Some(style::hint(crossing)),
+            (None, None) => None,
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .pb(px(7.))
+            .border_b_1()
+            .border_color(rgb(style::LINE))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(days)
+                    .child(picks),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(px(18.))
+                    .child(self.curfew_time(index, End::From, cx))
+                    .child(self.curfew_time(index, End::To, cx))
+                    .child(div().flex_1())
+                    .child(
+                        style::button(("curfew-delete", index), "Delete", Look::Plain, true)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.curfew_delete(index, window, cx)
+                            })),
+                    ),
+            )
+            .children(note)
+            .into_any_element()
+    }
+
+    /// The week strip: seven days of 24 hours, the curfew shaded as the match will play it.
+    fn curfew_week(week: &[Vec<(u32, u32)>; 7]) -> AnyElement {
+        let fraction = |minutes: u32| relative(minutes as f32 / curfew::DAY as f32);
+        let mut hours = div().relative().flex_1().h(px(13.));
+        for hour in (0..=24).step_by(3) {
+            hours = hours.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left(fraction(hour * 60))
+                    .ml(px(if hour == 24 {
+                        -16.
+                    } else if hour == 0 {
+                        0.
+                    } else {
+                        -8.
+                    }))
+                    .text_size(px(10.))
+                    .text_color(rgb(style::MUTED))
+                    .child(format!("{hour:02}")),
+            );
+        }
+        let mut strip = div().flex().flex_col().gap(px(2.)).child(
+            div()
+                .flex()
+                .gap(px(8.))
+                .child(div().w(px(34.)).flex_shrink_0())
+                .child(hours),
+        );
+        for (day, spans) in week.iter().enumerate() {
+            let mut track = div()
+                .relative()
+                .flex_1()
+                .h(px(13.))
+                .bg(rgb(style::SLOT))
+                .border_1()
+                .border_color(rgb(style::LINE));
+            for hour in 1..24 {
+                track = track.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .left(fraction(hour * 60))
+                        .w(px(1.))
+                        .bg(rgb(if hour % 6 == 0 {
+                            style::GOLD_M
+                        } else {
+                            style::LINE
+                        })),
+                );
+            }
+            for (from, to) in spans {
+                track = track.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .left(fraction(*from))
+                        .w(fraction(to - from))
+                        .bg(rgba(CURFEW_SHADE)),
+                );
+            }
+            strip = strip.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .w(px(34.))
+                            .flex_shrink_0()
+                            .text_size(px(11.))
+                            .font_weight(gpui::FontWeight::BOLD)
+                            .text_color(rgb(style::TEXT))
+                            .child(curfew::DAY_NAMES[day]),
+                    )
+                    .child(track),
+            );
+        }
+        strip.into_any_element()
+    }
+
+    /// The curfew editor (task 186): a list of intervals, "Add interval" and the week strip,
+    /// written to the roster text the forms keep.
+    fn curfew_editor(&self, cx: &mut Context<Self>) -> AnyElement {
+        let text = self.config.simple.get("curfew").trim().to_owned();
+        let checked = curfew::check(&text);
+        // The heading line: what a curfew is and, when the roster is good, its hours a week.
+        let summary = match &checked {
+            Ok(roster) if !roster.is_empty() => {
+                let minutes = curfew::weekly_minutes(&curfew::week(roster));
+                let (h, m) = (minutes / 60, minutes % 60);
+                if m == 0 {
+                    format!("No attacks between players; {h} h a week.")
+                } else {
+                    format!("No attacks between players; {h} h {m} min a week.")
+                }
+            }
+            _ if self.curfew_rows.is_empty() && self.curfew_unread.is_empty() => {
+                "No attacks between players. No intervals: no curfew.".to_owned()
+            }
+            _ => "No attacks between players.".to_owned(),
+        };
+        let mut column = div().flex().flex_col().gap(px(8.)).child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .child(style::heading("Curfew, UTC").flex_shrink_0())
+                .child(style::hint(summary).flex_1().min_w_0())
+                .child(
+                    style::button("curfew-add", "Add interval", Look::Framed, true)
+                        .on_click(cx.listener(|this, _, window, cx| this.curfew_add(window, cx))),
+                ),
+        );
+        for (index, row) in self.curfew_rows.iter().enumerate() {
+            column = column.child(self.curfew_row(index, row, cx));
+        }
+        for (index, entry) in self.curfew_unread.iter().enumerate() {
+            let problem = rom_match::Roster::parse(entry)
+                .err()
+                .map_or_else(|| "it cannot be read".to_owned(), |e| e.problem);
+            column = column.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(style::status(format!("\"{entry}\": {problem}."), true)),
+                    )
+                    .child(
+                        style::button(("curfew-unread", index), "Delete", Look::Plain, true)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.curfew_drop_unread(index, cx)
+                            })),
+                    ),
+            );
+        }
+        // A roster refused as a whole (it covers the whole week); a bad row says so itself.
+        if let Err(error) = &checked
+            && self.curfew_rows.iter().all(|row| row.problem().is_none())
+            && self.curfew_unread.is_empty()
+        {
+            column = column.child(style::status(format!("Curfew: {error}."), true));
+        }
+        // While a row is wrong, the strip shows the rows that are right.
+        let week = match &checked {
+            Ok(roster) => curfew::week(roster),
+            Err(_) => curfew::valid_roster(&self.curfew_rows)
+                .map(|roster| curfew::week(&roster))
+                .unwrap_or_default(),
+        };
+        column.child(Self::curfew_week(&week)).into_any_element()
+    }
+
     /// The map section shared by Play, Host and Run a server.
-    fn map_section(&self, with_speed: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn map_section(&self, cx: &mut Context<Self>) -> AnyElement {
         div()
             .flex()
             .flex_col()
@@ -439,23 +721,12 @@ impl Launcher {
                     .child(style::field(
                         "Seed",
                         None,
-                        self.text_input("seed", Some(if with_speed { 112. } else { 150. })),
-                    ))
-                    .when(with_speed, |row| {
-                        row.child(style::field(
-                            "Speed %",
-                            None,
-                            self.text_input("speed", Some(72.)),
-                        ))
-                    }),
+                        self.text_input("seed", Some(150.)),
+                    )),
             )
             .child(self.city_area_field(cx))
             .child(self.pace_fields(cx))
-            .child(style::field(
-                "Curfew, UTC",
-                Some("Weekly hours without attacks between players. Blank: none.".into()),
-                self.text_input("curfew", None),
-            ))
+            .child(self.speed_field(cx))
             .child(style::heading("Setup"))
             .child(self.setup_fields(cx))
             .into_any_element()
@@ -863,16 +1134,21 @@ impl Launcher {
                 .child(self.side_section(mode, cx))
                 .into_any_element()
         } else {
+            // The curfew editor (task 186) stands under the side, which is the shorter column.
             div()
                 .flex()
                 .gap(px(36.))
-                .child(div().flex_1().min_w_0().child(self.side_section(mode, cx)))
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
-                        .child(self.map_section(mode != Mode::Play, cx)),
+                        .flex()
+                        .flex_col()
+                        .gap(px(22.))
+                        .child(self.side_section(mode, cx))
+                        .child(self.curfew_editor(cx)),
                 )
+                .child(div().flex_1().min_w_0().child(self.map_section(cx)))
                 .into_any_element()
         };
         let footer = div()
