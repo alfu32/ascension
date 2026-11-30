@@ -25,7 +25,7 @@ use crate::protocol::{ClientMessage, MapSpec, decode_client};
 use crate::state::{KeyCounts, StateDb};
 use crate::transport::{self, Out, Prefixed};
 
-pub use admin::{AdminConfig, AdminSecret, page_file as admin_page_file};
+pub use admin::{AdminConfig, AdminSecret, check_curfew, page_file as admin_page_file};
 pub use hub::Status;
 
 /// What happens to a person's seat when their connection drops during play.

@@ -12,6 +12,7 @@
 
 pub mod client;
 pub mod keys;
+pub mod listing;
 pub mod protocol;
 pub mod report;
 pub mod server;
@@ -23,6 +24,7 @@ pub use client::{
     ClientOptions, ClientReport, Connection, Credential, Follower, Incoming, Welcome, hello,
     run_client,
 };
+pub use listing::{PublicServer, fetch_public_servers};
 pub use protocol::{
     Channel, ClientMessage, HASH_EVERY, Lobby, MapSpec, MatchSetup, PROTOCOL, RefuseReason,
     SeatInfo, SeatKind, SeatState, ServerMessage, VERSION, WireCommand, WireEntry,

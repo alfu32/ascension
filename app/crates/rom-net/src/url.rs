@@ -65,7 +65,7 @@ impl ServerUrl {
     }
 
     /// `host[:port]` as it goes in a URL.
-    fn authority(&self) -> String {
+    pub(crate) fn authority(&self) -> String {
         let host = if self.host.contains(':') {
             format!("[{}]", self.host)
         } else {

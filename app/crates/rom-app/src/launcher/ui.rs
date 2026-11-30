@@ -115,6 +115,10 @@ pub(super) struct Launcher {
     curfew_unread: Vec<String>,
     curfew_inputs: Vec<[Entity<InputState>; 2]>,
     curfew_subscriptions: Vec<Subscription>,
+    /// The Join form's public servers (task 190): the host they came from and the list, or
+    /// why it could not be read; `None` until asked.
+    servers: Option<(String, Result<Vec<rom_net::PublicServer>, String>)>,
+    servers_loading: bool,
 }
 
 /// Lists this short are drawn as a row of choices; longer ones as a dropdown.
@@ -123,8 +127,16 @@ const SEGMENTS: usize = 7;
 mod view;
 
 /// The simple forms' text fields.
-const TEXT_FIELDS: [&str; 8] = [
-    "seed", "port", "url", "key", "name", "bind", "autosave", "wait",
+const TEXT_FIELDS: [&str; 9] = [
+    "seed",
+    "port",
+    "url",
+    "key",
+    "name",
+    "bind",
+    "autosave",
+    "wait",
+    "servers_host",
 ];
 
 impl Launcher {
@@ -190,6 +202,8 @@ impl Launcher {
             curfew_unread: Vec::new(),
             curfew_inputs: Vec::new(),
             curfew_subscriptions: Vec::new(),
+            servers: None,
+            servers_loading: false,
         };
         // The bundled scripts live beside the settings, where a game can read them.
         if let Err(error) = scripts::install(&this.path) {
@@ -717,6 +731,43 @@ impl Launcher {
         self.config.simple.set(key, value);
         self.save();
         cx.notify();
+    }
+
+    /// Asks the fleet host in the settings for its public servers, off the UI thread (task 190).
+    fn load_servers(&mut self, cx: &mut Context<Self>) {
+        if self.servers_loading {
+            return;
+        }
+        let host = self.config.simple.get("servers_host").trim().to_owned();
+        self.servers_loading = true;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let asked = host.clone();
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    if asked.is_empty() {
+                        return Err("no host: give one, or the official host's address".into());
+                    }
+                    rom_net::fetch_public_servers(&asked).map_err(|e| e.to_string())
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.servers_loading = false;
+                this.servers = Some((host, result));
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Puts a public server's address into the Join form.
+    fn choose_server(&mut self, address: String, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(input) = self.simple_inputs.get("url").cloned() {
+            let value = address.clone();
+            input.update(cx, |input, cx| input.set_value(value, window, cx));
+        }
+        self.simple_change("url", address, cx);
     }
 
     /// Moves a count of the simple forms by one (a stepper's − or +).

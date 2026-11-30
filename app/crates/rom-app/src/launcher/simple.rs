@@ -97,6 +97,8 @@ pub(super) const FIELDS: &[(&str, &str)] = &[
     ("port", "7400"),
     // Join.
     ("url", ""),
+    // The fleet host whose public servers the Join form lists (task 190).
+    ("servers_host", super::servers::OFFICIAL_HOST),
     ("key", ""),
     ("name", ""),
     // Run a server.

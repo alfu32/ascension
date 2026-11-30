@@ -21,8 +21,9 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 const USAGE: &str = "usage:
   rom-fleet master [--root <dir>] [--bind <addr>] [--port <n>] [--auth token|archisource]
-                   [--login-token-file <file>] [--archisource-url <url>] [--max-instances <n>]
-                   [--build-script <file>] [--no-systemd]
+                   [--login-token-file <file>] [--archisource-url <url>]
+                   [--archisource-login <url>] [--max-instances <n>] [--build-script <file>]
+                   [--no-systemd]
   rom-fleet master init-token [--login-token-file <file>]
   rom-fleet manager --instance <name> [--root <dir>] [--port <n>]
   rom-fleet adopt --name <name> --state-dir <dir> --port <p> --version <v> [--root <dir>]
@@ -105,7 +106,7 @@ fn master(mut args: impl Iterator<Item = String>) -> Result<()> {
     let mut bind = IpAddr::from([127, 0, 0, 1]);
     let mut port = 18095_u16;
     let mut auth = "token".to_owned();
-    let (mut token_file, mut archisource) = (None, None);
+    let (mut token_file, mut archisource, mut archisource_login) = (None, None, None);
     let (mut max, mut script, mut direct) = (None, None, false);
     while let Some(flag) = args.next() {
         match flag.as_str() {
@@ -116,6 +117,7 @@ fn master(mut args: impl Iterator<Item = String>) -> Result<()> {
             "--auth" => auth = value(&mut args, &flag)?,
             "--login-token-file" => token_file = Some(PathBuf::from(value(&mut args, &flag)?)),
             "--archisource-url" => archisource = Some(value(&mut args, &flag)?),
+            "--archisource-login" => archisource_login = Some(value(&mut args, &flag)?),
             "--max-instances" => max = Some(value(&mut args, &flag)?.parse::<usize>()?),
             "--build-script" => script = Some(PathBuf::from(value(&mut args, &flag)?)),
             "--no-systemd" => direct = true,
@@ -135,7 +137,11 @@ fn master(mut args: impl Iterator<Item = String>) -> Result<()> {
         "archisource" => {
             let url =
                 archisource.ok_or("--auth archisource needs --archisource-url http://host:port")?;
-            Arc::new(ArchiSourceLogin::new(Box::new(HttpMe::parse(&url)?)))
+            let login = ArchiSourceLogin::new(Box::new(HttpMe::parse(&url)?));
+            Arc::new(match archisource_login {
+                Some(page) => login.with_login_page(&page)?,
+                None => login,
+            })
         }
         _ => return Err("--auth is token or archisource".into()),
     };
