@@ -2,7 +2,8 @@
 //! The game server: one match per process. A hub thread owns the lobby, the seats and the
 //! leader `MatchCore`, and steps the match at its speed; one thread per connection carries
 //! frames between its socket and the hub. `GET <path>status` answers JSON; `<path>ws` is the
-//! WebSocket; `<path>admin/` is the operator's page when a password is set (task 187).
+//! WebSocket; `<path>admin/` is the operator's page when a password or a token is set (task
+//! 187). Behind a proxy that takes `<path>` off, the same addresses answer without it (task 188).
 
 mod admin;
 mod hub;
@@ -250,6 +251,12 @@ pub(crate) enum Event {
     NewMatch {
         next: Box<NewMatch>,
         reply: Sender<Result<Option<String>, String>>,
+    },
+    /// Replace the curfew roster (the admin page, task 188); the reply says whether a curfew
+    /// is in force under the new roster.
+    Curfew {
+        roster: rom_match::Roster,
+        reply: Sender<Result<bool, String>>,
     },
 }
 
@@ -538,7 +545,9 @@ fn serve(
     let upgrade = head
         .header("upgrade")
         .is_some_and(|v| v.eq_ignore_ascii_case("websocket"));
-    if head.path == format!("{base}status") && head.method == "GET" && !upgrade {
+    // Behind a proxy that keeps the prefix or one that takes it off (task 188).
+    let local = local_path(&head.path, base).unwrap_or("");
+    if local == "status" && head.method == "GET" && !upgrade {
         let body = status
             .lock()
             .map(|s| serde_json::to_string_pretty(&*s).unwrap_or_default())
@@ -546,17 +555,15 @@ fn serve(
         transport::respond(&mut stream, "200 OK", "application/json", &body);
         return;
     }
-    if let Some(rest) = head.path.strip_prefix(base)
-        && (rest == "admin" || rest.starts_with("admin/"))
-    {
+    if local == "admin" || local.starts_with("admin/") {
         match admin {
             // Forwarded headers are believed only from nginx on this machine.
-            Some(admin) => admin.serve(&mut stream, &head, ip, peer.is_loopback()),
+            Some(admin) => admin.serve(&mut stream, &head, local, ip, peer.is_loopback()),
             None => transport::respond(&mut stream, "404 Not Found", "text/plain", "not found\n"),
         }
         return;
     }
-    if head.path != format!("{base}ws") || !upgrade {
+    if local != "ws" || !upgrade {
         transport::respond(&mut stream, "404 Not Found", "text/plain", "not found\n");
         return;
     }
@@ -591,6 +598,14 @@ fn serve(
     let _ = tx.send(Event::Closed { id, why });
 }
 
+/// The address of a request below the server's `--path` (task 188): the request's path with
+/// the prefix taken off, or the path as it came when a proxy in front has already taken the
+/// prefix off. `--path` stays the public prefix either way: the admin page's cookie and its
+/// redirect name it. `None` for a path that does not begin with `/`.
+fn local_path<'a>(path: &'a str, base: &str) -> Option<&'a str> {
+    path.strip_prefix(base).or_else(|| path.strip_prefix('/'))
+}
+
 /// The status of a server as `GET /status` gives it, read from a URL (`rom` checks and tests).
 pub fn fetch_status(url: &crate::ServerUrl) -> Result<Status, NetError> {
     use std::io::{Read, Write};
@@ -613,4 +628,29 @@ pub fn fetch_status(url: &crate::ServerUrl) -> Result<Status, NetError> {
         .map(|(_, b)| b)
         .ok_or_else(|| NetError::Protocol("no status body".into()))?;
     serde_json::from_str(body).map_err(|e| NetError::Protocol(format!("status: {e}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::local_path;
+
+    #[test]
+    fn a_path_is_read_with_its_prefix_or_without_it() {
+        let base = "/s/x/";
+        assert_eq!(local_path("/s/x/ws", base), Some("ws"));
+        assert_eq!(local_path("/ws", base), Some("ws"));
+        assert_eq!(
+            local_path("/s/x/admin/api/status", base),
+            Some("admin/api/status")
+        );
+        assert_eq!(
+            local_path("/admin/api/status", base),
+            Some("admin/api/status")
+        );
+        assert_eq!(local_path("/s/x/", base), Some(""));
+        // Another server's prefix is not this one's.
+        assert_eq!(local_path("/s/y/ws", base), Some("s/y/ws"));
+        assert_eq!(local_path("/status", "/"), Some("status"));
+        assert_eq!(local_path("status", "/"), None);
+    }
 }

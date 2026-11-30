@@ -25,7 +25,15 @@ impl World {
         Ok(())
     }
 
-    /// The setup's curfew roster; empty when the match has none.
+    /// Replaces the curfew roster during play (task 188): the leader's host entry, between two
+    /// ticks, journalled like the curfew's switch so that every follower, replay and save holds
+    /// the same roster. The match core checks its syntax; the switch follows by the clock.
+    pub fn change_curfew_roster(&mut self, roster: &str) {
+        self.victory.options.curfew = roster.to_owned();
+    }
+
+    /// The curfew roster in force (the setup's, or the one a host entry put in its place);
+    /// empty when the match has none.
     pub fn curfew_roster(&self) -> &str {
         &self.victory.options.curfew
     }

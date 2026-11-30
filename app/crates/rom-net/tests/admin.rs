@@ -1,8 +1,9 @@
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
-//! Task 187: the admin page of `rom serve`, over loopback HTTP.
+//! Task 187: the admin page of `rom serve`, over loopback HTTP. Task 188: the process figures,
+//! a live curfew change, and `--path` behind proxies that take the prefix off or keep it.
 
 use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpStream};
+use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -122,8 +123,11 @@ struct Browser {
 
 impl Browser {
     fn new(server: &ServerHandle) -> Self {
-        let addr = server.addr();
-        let addr = SocketAddr::from(([127, 0, 0, 1], addr.port()));
+        Self::at(SocketAddr::from(([127, 0, 0, 1], server.addr().port())))
+    }
+
+    /// A browser of whatever listens at `addr` (a proxy in front of a server).
+    fn at(addr: SocketAddr) -> Self {
         Self {
             addr,
             cookie: None,
@@ -210,6 +214,7 @@ impl Browser {
 /// Every API route, with its method.
 const ROUTES: &[(&str, &str)] = &[
     ("GET", "status"),
+    ("GET", "process"),
     ("GET", "metrics"),
     ("GET", "match/options"),
     ("POST", "match/new"),
@@ -826,7 +831,10 @@ fn the_page_works_under_a_path_prefix() {
             .status,
         200
     );
-    assert_eq!(browser.send("GET", "/admin/", None).status, 404);
+    // Task 188: the page answers as a proxy that took the prefix off sends it too, but no
+    // other prefix is this server's.
+    assert_eq!(browser.send("GET", "/admin/", None).status, 200);
+    assert_eq!(browser.send("GET", "/s/y/admin/", None).status, 404);
     let mut browser = browser;
     let answer = browser.send(
         "POST",
@@ -853,5 +861,296 @@ fn the_page_works_under_a_path_prefix() {
         browser.send("GET", "/s/x/admin/api/status", None).status,
         200
     );
+    server.stop();
+}
+
+/// A service with the token, no cookie and no Origin.
+fn service_of(server: &ServerHandle) -> Browser {
+    let mut service = Browser::new(server);
+    service.origin = None;
+    service.extra = vec![("Authorization".into(), format!("Bearer {TOKEN}"))];
+    service
+}
+
+#[test]
+fn the_process_figures_answer_only_with_the_token_or_a_session() {
+    let _alone = one_at_a_time();
+    let (server, root, _) = start_with("process", Secrets::Both);
+    let mut browser = Browser::new(&server);
+    assert_eq!(browser.get("process").status, 401);
+    let mut wrong = service_of(&server);
+    wrong.extra = vec![(
+        "Authorization".into(),
+        "Bearer a token that is not it".into(),
+    )];
+    assert_eq!(wrong.get("process").status, 401);
+    let answer = service_of(&server).get("process");
+    assert_eq!(answer.status, 200, "{}", answer.body);
+    let figures = answer.json();
+    assert_eq!(figures["pid"], std::process::id());
+    assert_eq!(figures["version"], rom_net::VERSION);
+    assert_eq!(figures["rules"], rom_net::protocol::rules());
+    assert!(figures["uptimeSeconds"].is_u64());
+    if std::path::Path::new("/proc/self/status").exists() {
+        assert!(figures["memoryBytes"].as_u64().unwrap() > 0);
+        assert!(figures["memoryPeakBytes"].as_u64() >= figures["memoryBytes"].as_u64());
+        assert!(figures["cpuSeconds"].as_f64().unwrap() > 0.0);
+        assert!(figures["threads"].as_u64().unwrap() >= 2);
+    }
+    // The state folder holds the server's database.
+    assert!(figures["stateBytes"].as_u64().unwrap() > 0);
+    assert!(figures["stateMeasured"].is_string());
+    // No folder is named.
+    assert!(!answer.body.contains(root.to_str().unwrap()));
+    browser.sign_in();
+    assert_eq!(browser.get("process").status, 200);
+    server.stop();
+}
+
+/// A daily roster of three hours around this machine's UTC hour (`later` hours on): in force
+/// now when `later` is 0, not for hours when it is 12.
+fn roster_at(later: i64) -> String {
+    let hour = rom_match::curfew::utc_now().rem_euclid(86_400) / 3600 + later;
+    format!("daily {:02}:00-{:02}:00", (hour + 23) % 24, (hour + 2) % 24)
+}
+
+#[test]
+fn the_curfew_changes_live_and_a_bad_roster_or_no_sign_in_changes_nothing() {
+    let _alone = one_at_a_time();
+    let root = folder("live-curfew");
+    let (mut config, lines) = config_in(&root, Secrets::Both);
+    config.plan = MatchPlan {
+        seed: 3,
+        style: Some("map.solar".into()),
+        home_size: Some(64),
+        humans: 1,
+        curfew: rom_match::Roster::parse("sat 10:00-11:00").unwrap(),
+        ..MatchPlan::default()
+    };
+    config.speed = 400;
+    let server = Server::start(config.clone()).expect("server");
+    let mut browser = Browser::new(&server);
+    // Without a sign-in nothing changes.
+    let refused = browser.post("curfew", &json!({ "roster": "mon 10:00-11:00" }));
+    assert_eq!(refused.status, 401);
+    let mut wrong = service_of(&server);
+    wrong.extra = vec![(
+        "Authorization".into(),
+        "Bearer a token that is not it".into(),
+    )];
+    assert_eq!(
+        wrong
+            .post("curfew", &json!({ "roster": "mon 10:00-11:00" }))
+            .status,
+        401
+    );
+    browser.sign_in();
+    // From another site, refused.
+    browser.origin = Some("https://elsewhere.example".into());
+    assert_eq!(
+        browser
+            .post("curfew", &json!({ "roster": "mon 10:00-11:00" }))
+            .status,
+        403
+    );
+    browser.origin = Some(format!("http://{}", browser.addr));
+    // A bad roster is refused with what is wrong, and changes nothing.
+    for bad in [
+        json!({ "roster": "funday 10:00-11:00" }),
+        json!({ "roster": "daily 00:00-24:00" }),
+        json!({ "roster": 7 }),
+        json!({ "roster": "x".repeat(2001) }),
+        json!({ "apply": true, "rows": [
+            { "days": [false, false, false, false, false, false, false], "from": "08:00", "to": "10:00" }
+        ] }),
+    ] {
+        let answer = browser.post("curfew", &bad);
+        assert_eq!(answer.status, 400, "{bad}: {}", answer.body);
+        assert!(answer.json()["error"].is_string(), "{}", answer.body);
+    }
+    assert_eq!(server.status().curfew, "sat 10:00-11:00");
+    // In the lobby the setup's roster changes.
+    let later = roster_at(12);
+    let lobby = browser.post("curfew", &json!({ "roster": later.to_uppercase() }));
+    assert_eq!(lobby.status, 200, "{}", lobby.body);
+    assert_eq!(lobby.json()["roster"], later.as_str());
+    assert_eq!(server.status().curfew, later);
+    // During play the change is the match's, and it takes effect at once.
+    server.command(Operator::Start);
+    until(&server, "play", |s| s.phase == "playing" && s.tick >= 20);
+    assert!(!server.status().curfew_on);
+    let now = roster_at(0);
+    let applied = service_of(&server).post("curfew", &json!({ "roster": now }));
+    assert_eq!(applied.status, 200, "{}", applied.body);
+    let applied = applied.json();
+    assert_eq!(
+        (&applied["applied"], &applied["curfewOn"]),
+        (&json!(true), &json!(true))
+    );
+    assert_eq!(applied["roster"], now.as_str());
+    assert_eq!(applied["rows"].as_array().unwrap().len(), 1);
+    let status = server.status();
+    assert_eq!(
+        (status.curfew.as_str(), status.curfew_on),
+        (now.as_str(), true)
+    );
+    // The page's rows form applies too.
+    let rows = browser.post(
+        "curfew",
+        &json!({ "apply": true, "rows": [
+            { "days": [true, true, true, true, true, true, true], "from": &now[6..11], "to": &now[12..17] },
+            { "days": [false, false, false, false, false, false, true], "from": "10:00", "to": "11:00" },
+        ] }),
+    );
+    assert_eq!(rows.status, 200, "{}", rows.body);
+    let both = format!("{now}; sun 10:00-11:00");
+    assert_eq!(rows.json()["roster"], both.as_str());
+    assert_eq!(server.status().curfew, both);
+    // The next "new match" form starts from the roster in force.
+    assert_eq!(
+        browser.get("match/options").json()["current"]["curfew"],
+        both.as_str()
+    );
+    let lines_now = lines.lock().unwrap().join("\n");
+    assert!(
+        lines_now.contains("the curfew roster is now daily"),
+        "{lines_now}"
+    );
+    server.stop();
+    // A restart resumes the match from its save with the roster in force.
+    let resumed = Server::start(ServerConfig {
+        resume: true,
+        ..config.clone()
+    })
+    .expect("resumed");
+    until(&resumed, "the resumed match", |s| s.phase == "playing");
+    let status = until(&resumed, "the curfew", |s| s.curfew_on);
+    assert_eq!(status.curfew, both);
+    // Emptied, the curfew ends at once.
+    let none = service_of(&resumed).post("curfew", &json!({ "roster": "" }));
+    assert_eq!(none.status, 200, "{}", none.body);
+    assert_eq!(none.json()["curfewOn"], false);
+    let status = resumed.status();
+    assert_eq!((status.curfew.as_str(), status.curfew_on), ("", false));
+    resumed.stop();
+}
+
+/// A proxy in front of a server on this machine, as nginx or the fleet's router would be:
+/// each connection is passed on with its request path's `prefix` taken off (`strip`) or kept,
+/// then carried both ways (WebSocket frames too). It runs until the test ends.
+fn proxy(target: SocketAddr, prefix: &'static str, strip: bool) -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for client in listener.incoming() {
+            let Ok(mut client) = client else { continue };
+            std::thread::spawn(move || {
+                let mut head = Vec::new();
+                let mut byte = [0_u8; 1];
+                while !head.ends_with(b"\r\n\r\n") {
+                    if client.read(&mut byte).unwrap_or(0) == 0 {
+                        return;
+                    }
+                    head.push(byte[0]);
+                }
+                let text = String::from_utf8_lossy(&head).into_owned();
+                let (line, rest) = text.split_once("\r\n").unwrap();
+                let mut parts = line.splitn(3, ' ');
+                let (method, path, version) = (
+                    parts.next().unwrap(),
+                    parts.next().unwrap(),
+                    parts.next().unwrap(),
+                );
+                let path = match path.strip_prefix(prefix) {
+                    Some(below) if strip => format!("/{below}"),
+                    _ => path.to_owned(),
+                };
+                let Ok(mut server) = TcpStream::connect(target) else {
+                    return;
+                };
+                if write!(server, "{method} {path} {version}\r\n{rest}").is_err() {
+                    return;
+                }
+                let (mut from_client, mut to_server) =
+                    (client.try_clone().unwrap(), server.try_clone().unwrap());
+                let up = std::thread::spawn(move || {
+                    let _ = std::io::copy(&mut from_client, &mut to_server);
+                    let _ = to_server.shutdown(std::net::Shutdown::Write);
+                });
+                let _ = std::io::copy(&mut server, &mut client);
+                let _ = client.shutdown(std::net::Shutdown::Both);
+                let _ = up.join();
+            });
+        }
+    });
+    addr
+}
+
+#[test]
+fn a_path_prefix_works_behind_a_proxy_that_strips_it_and_one_that_keeps_it() {
+    let _alone = one_at_a_time();
+    let root = folder("proxies");
+    let (mut config, _) = config_in(&root, Secrets::Both);
+    config.path = "/s/x/".into();
+    let server = Server::start(config).expect("server");
+    let target = SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
+    for strip in [true, false] {
+        let front = proxy(target, "/s/x/", strip);
+        let mut browser = Browser::at(front);
+        // `/status`.
+        let status = browser.send("GET", "/s/x/status", None);
+        assert_eq!(status.status, 200, "strip {strip}: {}", status.body);
+        assert_eq!(status.json()["phase"], "lobby");
+        let url = rom_net::ServerUrl::parse(&format!("http://{front}/s/x/")).unwrap();
+        assert_eq!(rom_net::server::fetch_status(&url).unwrap().phase, "lobby");
+        // `/admin/`: the redirect, the page, the sign-in's cookie and the API all name the
+        // address the browser sees.
+        let moved = browser.send("GET", "/s/x/admin", None);
+        assert_eq!(
+            (moved.status, moved.header("location")),
+            (301, Some("/s/x/admin/")),
+            "strip {strip}"
+        );
+        assert_eq!(browser.send("GET", "/s/x/admin/", None).status, 200);
+        assert_eq!(browser.send("GET", "/s/x/admin/admin.js", None).status, 200);
+        let login = browser.send(
+            "POST",
+            "/s/x/admin/api/login",
+            Some(&json!({ "password": PASSWORD }).to_string()),
+        );
+        assert_eq!(login.status, 200, "strip {strip}: {}", login.body);
+        let cookie = login.header("set-cookie").unwrap().to_owned();
+        assert!(cookie.contains("Path=/s/x/admin/"), "{cookie}");
+        browser.cookie = Some(cookie.split(';').next().unwrap().to_owned());
+        assert_eq!(
+            browser.send("GET", "/s/x/admin/api/status", None).status,
+            200
+        );
+        let keys = browser.send(
+            "POST",
+            "/s/x/admin/api/keys",
+            Some(&json!({ "count": 1 }).to_string()),
+        );
+        assert_eq!(keys.status, 200, "strip {strip}: {}", keys.body);
+        let key = keys.json()["keys"][0].as_str().unwrap().to_owned();
+        let mut service = Browser::at(front);
+        service.origin = None;
+        service.extra = vec![("Authorization".into(), format!("Bearer {TOKEN}"))];
+        assert_eq!(
+            service.send("GET", "/s/x/admin/api/process", None).status,
+            200
+        );
+        // `/ws`: a player joins through the proxy.
+        let (connection, welcome) = rom_net::hello(
+            &format!("http://{front}/s/x/"),
+            &rom_net::Credential::Key(key),
+            "Ada",
+        )
+        .unwrap_or_else(|e| panic!("strip {strip}: {e}"));
+        assert_eq!(welcome.seat, if strip { 0 } else { 1 });
+        drop(connection);
+        // Another server's prefix is not this one's.
+        assert_eq!(browser.send("GET", "/s/y/status", None).status, 404);
+    }
     server.stop();
 }

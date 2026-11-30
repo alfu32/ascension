@@ -15,6 +15,9 @@
 //!
 //! The page talks to the match the way `GET /status` does: it reads the published status and
 //! sends events to the hub, so it never blocks the match's ticks.
+//!
+//! Task 188 (the fleet's instance hooks): `GET api/process` gives the process's figures, and
+//! `POST api/curfew` with a roster puts it in force in the running match through the hub.
 
 mod curfew;
 mod options;
@@ -58,6 +61,10 @@ const BLOCK_MAX: Duration = Duration::from_secs(3600);
 const MAX_ADDRESSES: usize = 4096;
 /// How long a new match may take to set up before the page is told to look at the log.
 const NEW_MATCH_WAIT: Duration = Duration::from_secs(180);
+/// How long a curfew change may wait for the match's thread.
+const CURFEW_WAIT: Duration = Duration::from_secs(20);
+/// The longest roster text taken.
+const ROSTER_LIMIT: usize = 2000;
 /// Keys issued at once.
 const MAX_KEYS: u64 = 8;
 /// The session cookie.
@@ -471,7 +478,10 @@ pub(crate) struct Admin {
     metrics: Arc<system::Metrics>,
     ring: Arc<LogRing>,
     log: Log,
+    /// When the admin page started (the uptime where `/proc` does not say).
     started: Instant,
+    /// The state folder's size, for the fleet (task 188).
+    state_size: system::FolderSize,
     folders: Vec<(String, &'static str)>,
     /// Held while a new match is set up.
     busy: Mutex<()>,
@@ -509,6 +519,7 @@ impl Admin {
             ring,
             log: Arc::clone(&config.log),
             started: Instant::now(),
+            state_size: system::FolderSize::new(&config.state_dir),
             folders,
             busy: Mutex::new(()),
             password: settings.password.clone().map(Secret::new),
@@ -525,10 +536,19 @@ impl Admin {
         self.tx.lock().is_ok_and(|tx| tx.send(event).is_ok())
     }
 
-    /// Answers one request under `<path>admin`. `proxied`: it came from this machine, so
-    /// nginx's `X-Forwarded-Proto` is believed.
-    pub(crate) fn serve(&self, stream: &mut TcpStream, head: &Head, ip: IpAddr, proxied: bool) {
-        let Some(sub) = head.path.strip_prefix(&self.root) else {
+    /// Answers one request under `<path>admin`; `local` is its path below `<path>` (`admin/…`,
+    /// whether a proxy took the prefix off or not). Cookies and redirects name `<path>`, the
+    /// address the browser sees. `proxied`: it came from this machine, so nginx's
+    /// `X-Forwarded-Proto` is believed.
+    pub(crate) fn serve(
+        &self,
+        stream: &mut TcpStream,
+        head: &Head,
+        local: &str,
+        ip: IpAddr,
+        proxied: bool,
+    ) {
+        let Some(sub) = local.strip_prefix("admin/") else {
             Reply {
                 status: "301 Moved Permanently",
                 kind: "text/plain",
@@ -641,6 +661,7 @@ impl Admin {
         let outcome = match (method, route) {
             ("POST", "logout") => Ok(self.logout(&caller, request)),
             ("GET", "status") => Ok(self.status()),
+            ("GET", "process") => Ok(self.process()),
             ("GET", "metrics") => Ok(Reply::ok(&json!({
                 "points": self.metrics.history(),
                 "pollSeconds": system::SAMPLE_SECONDS,
@@ -840,13 +861,41 @@ impl Admin {
         }))
     }
 
+    /// The process's figures for the fleet (task 188): memory and its peak, processor time,
+    /// uptime, the state folder's size (measured at most every 5 minutes), the version and the
+    /// rules fingerprint. Without `/proc` the process's figures are null.
+    fn process(&self) -> Reply {
+        let figures = system::process_figures();
+        let (state_bytes, measured) = self.state_size.get();
+        Reply::ok(&json!({
+            "pid": std::process::id(),
+            "version": crate::protocol::VERSION,
+            "rules": crate::protocol::rules(),
+            "protocol": crate::protocol::PROTOCOL,
+            "uptimeSeconds": figures
+                .uptime_seconds
+                .unwrap_or_else(|| self.started.elapsed().as_secs()),
+            "memoryBytes": figures.memory_bytes,
+            "memoryPeakBytes": figures.memory_peak_bytes,
+            "cpuSeconds": figures.cpu_seconds,
+            "cpuPercent": self.metrics.latest_cpu(),
+            "threads": figures.threads,
+            "stateBytes": state_bytes,
+            "stateMeasured": measured.map(system::utc_text),
+        }))
+    }
+
     fn match_options(&self) -> Reply {
         let running = options::match_info(&self.state_dir);
-        let current = match &running {
+        let mut current = match &running {
             Some(m) => m.options.clone(),
             None => options::MatchOptions::of_state(&self.state_dir, &self.config, &self.rules)
                 .unwrap_or_else(|| self.launch.clone()),
         };
+        // The roster in force: the operator may have changed it during play (task 188).
+        if let Ok(status) = self.status.lock() {
+            current.curfew.clone_from(&status.curfew);
+        }
         let archived: Vec<Value> = system::archived(&self.settings.archive_dir)
             .into_iter()
             .map(|name| json!({ "name": name }))
@@ -1057,9 +1106,15 @@ impl Admin {
         Reply::ok(&json!({ "lines": lines }))
     }
 
+    /// Checks a roster (rows or text) for the editor; with `"roster": text`, or `"apply": true`
+    /// beside rows or text, also puts it in force in the running match (task 188).
     fn curfew(&self, body: &Value) -> Result<Reply, Reply> {
+        let apply = body.get("roster").is_some() || body.get("apply") == Some(&Value::Bool(true));
+        if apply {
+            return self.apply_curfew(body);
+        }
         if let Some(text) = body.get("text").and_then(Value::as_str) {
-            if text.len() > 2000 {
+            if text.len() > ROSTER_LIMIT {
                 return Err(Reply::error("400 Bad Request", "the roster is too long"));
             }
             return Ok(match curfew::rows_of(text) {
@@ -1074,6 +1129,77 @@ impl Admin {
             serde_json::from_value(body.get("rows").cloned().unwrap_or(Value::Null))
                 .map_err(|e| Reply::error("400 Bad Request", &format!("rows: {e}")))?;
         Ok(Reply::ok(&json!(curfew::check(rows))))
+    }
+}
+
+impl Admin {
+    /// Puts a roster in force in the running match (task 188): `{"roster": text}`, or rows or
+    /// text with `"apply": true`. A roster that does not read is refused (400) and nothing
+    /// changes. During play the change is a journalled host entry; in the lobby it is the
+    /// setup's. Answers the roster as the game spells it, its rows, and whether a curfew is in
+    /// force under it now.
+    fn apply_curfew(&self, body: &Value) -> Result<Reply, Reply> {
+        let text = match body.get("roster").or_else(|| body.get("text")) {
+            Some(Value::String(text)) => text.clone(),
+            Some(_) => return Err(Reply::error("400 Bad Request", "the roster must be text")),
+            None => {
+                let rows: Vec<curfew::Row> =
+                    serde_json::from_value(body.get("rows").cloned().unwrap_or(Value::Null))
+                        .map_err(|e| Reply::error("400 Bad Request", &format!("rows: {e}")))?;
+                let checked = curfew::check(rows);
+                let problem = checked
+                    .error
+                    .clone()
+                    .or_else(|| checked.errors.iter().flatten().next().cloned());
+                if let Some(problem) = problem {
+                    let mut answer = json!(checked);
+                    answer["error"] = json!(problem);
+                    return Err(Reply::json("400 Bad Request", &answer));
+                }
+                checked.roster
+            }
+        };
+        if text.len() > ROSTER_LIMIT {
+            return Err(Reply::error("400 Bad Request", "the roster is too long"));
+        }
+        let roster = rom_match::Roster::parse(&text)
+            .map_err(|e| Reply::error("400 Bad Request", &e.to_string()))?;
+        let (reply, answer) = std::sync::mpsc::channel();
+        if !self.send(Event::Curfew {
+            roster: roster.clone(),
+            reply,
+        }) {
+            return Err(Reply::error(
+                "503 Service Unavailable",
+                "the server is stopping",
+            ));
+        }
+        let on = match answer.recv_timeout(CURFEW_WAIT) {
+            Ok(Ok(on)) => on,
+            Ok(Err(message)) => return Err(Reply::error("409 Conflict", &message)),
+            Err(_) => {
+                return Err(Reply::error(
+                    "504 Gateway Timeout",
+                    "the server did not answer in time; see the Log tab",
+                ));
+            }
+        };
+        // The match's options keep the roster in force for the next "new match" form.
+        if let Some(mut info) = options::match_info(&self.state_dir)
+            && info.options.curfew != roster.text()
+        {
+            info.options.curfew = roster.text().to_owned();
+            if options::write_match_info(&self.state_dir, &info).is_err() {
+                self.log("the match's info could not be written");
+            }
+        }
+        self.log("changed the curfew roster");
+        Ok(Reply::ok(&json!({
+            "applied": true,
+            "roster": roster.text(),
+            "rows": curfew::rows_of(roster.text()).unwrap_or_default(),
+            "curfewOn": on,
+        })))
     }
 }
 

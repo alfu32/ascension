@@ -32,7 +32,7 @@ pub fn replay(settings: &MatchSettings, ticks: u64) -> Result<Replay, String> {
             match entry {
                 rom_match::Entry::Order(_) => orders += 1,
                 rom_match::Entry::SurfaceAdded { .. } => surfaces += 1,
-                rom_match::Entry::Curfew(_) => {}
+                rom_match::Entry::Curfew(_) | rom_match::Entry::CurfewRoster(_) => {}
             }
         }
         follower.follow(&journal).map_err(|e| e.to_string())?;

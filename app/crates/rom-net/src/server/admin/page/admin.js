@@ -423,6 +423,16 @@
     } catch (failure) { state.busy = false; failed(failure); }
   }
 
+  // Task 188: the editor's roster put in force in the running match, nothing else.
+  async function applyCurfew() {
+    const roster = state.form.curfew || "";
+    const shown = roster ? `${roster} UTC` : "no curfew";
+    if (!window.confirm(`Put this curfew in force in the running match now?\n${shown}\n\nThe other options take effect only with Start new match.`)) return;
+    await action("curfew", { roster }, (data) => {
+      state.notice = `The running match's curfew is now ${data.roster ? `${data.roster} UTC` : "none"}${data.curfewOn ? ": in force now" : ""}.`;
+    });
+  }
+
   async function addKeys() {
     state.busy = true; state.error = ""; render();
     try {
@@ -629,7 +639,9 @@
           group("Length of a game", el("strong", {}, lengthShort), lengthLong, "span"))),
       el("fieldset", { class: "asc-group" }, el("legend", {}, heading("curfew", "Curfew, UTC", "h3")),
         el("p", { class: "asc-muted" }, "Weekly hours when players cannot attack each other; building, gathering and research go on. Any number of intervals, several on the same day if need be."),
-        curfewEditor()),
+        curfewEditor(),
+        el("div", { class: "asc-actions" },
+          el("button", { class: "asc-button", type: "button", disabled: state.busy || wrongCurfew || pendingCurfew, title: "Put this curfew in force in the running match now; nothing else changes", onclick: applyCurfew }, "Apply to the running match"))),
       el("fieldset", { class: "asc-group" }, el("legend", {}, heading("pic_scroll", "Rules", "h3")),
         el("div", { class: "asc-fields" },
           group("City area", el("button", {

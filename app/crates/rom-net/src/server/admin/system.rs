@@ -1,7 +1,8 @@
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! What the admin page shows of the machine and the process: UTC dates, the server's latest
-//! log lines, memory and processor use from `/proc` with an hour of history, and setting a
-//! match's state folder aside. Nothing here touches the match.
+//! log lines, memory and processor use from `/proc` with an hour of history, the process's
+//! figures and the state folder's size for the fleet (task 188), and setting a match's state
+//! folder aside. Nothing here touches the match.
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -219,17 +220,7 @@ fn read_proc(path: &str) -> Option<String> {
 
 fn reading() -> Reading {
     let process_ticks = read_proc("/proc/self/stat")
-        .and_then(|text| {
-            let fields: Vec<u64> = text
-                .rsplit_once(')')?
-                .1
-                .split_whitespace()
-                .skip(11)
-                .take(2)
-                .filter_map(|v| v.parse().ok())
-                .collect();
-            (fields.len() == 2).then(|| fields[0] + fields[1])
-        })
+        .and_then(|text| cpu_ticks(&text))
         .unwrap_or(0);
     let (total_ticks, idle_ticks) = read_proc("/proc/stat")
         .and_then(|text| {
@@ -264,6 +255,136 @@ pub(crate) fn process_memory() -> u64 {
     read_proc("/proc/self/status")
         .and_then(|t| kb_line(&t, "VmRSS"))
         .unwrap_or(0)
+}
+
+/// Clock ticks a second in `/proc/<pid>/stat` (`USER_HZ`): 100 on Linux.
+const USER_HZ: f64 = 100.0;
+
+/// What `/proc/self` says of this process (task 188), each `None` where there is no `/proc`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProcessFigures {
+    /// Resident memory now (`VmRSS`).
+    pub memory_bytes: Option<u64>,
+    /// The most resident memory so far (`VmHWM`).
+    pub memory_peak_bytes: Option<u64>,
+    /// Processor time used so far, user and system, in seconds.
+    pub cpu_seconds: Option<f64>,
+    /// Threads.
+    pub threads: Option<u64>,
+    /// Seconds since the process started (`/proc/self/stat` against `/proc/uptime`).
+    pub uptime_seconds: Option<u64>,
+}
+
+/// This process's figures from `/proc/self/status` and `/proc/self/stat`.
+pub(crate) fn process_figures() -> ProcessFigures {
+    let status = read_proc("/proc/self/status");
+    let stat = read_proc("/proc/self/stat");
+    let line = |key: &str| status.as_deref().and_then(|t| kb_line(t, key));
+    let booted_seconds: Option<f64> =
+        read_proc("/proc/uptime").and_then(|t| t.split_whitespace().next()?.parse().ok());
+    ProcessFigures {
+        memory_bytes: line("VmRSS"),
+        memory_peak_bytes: line("VmHWM"),
+        cpu_seconds: stat
+            .as_deref()
+            .and_then(cpu_ticks)
+            .map(|ticks| ticks as f64 / USER_HZ),
+        uptime_seconds: stat
+            .as_deref()
+            .and_then(start_ticks)
+            .zip(booted_seconds)
+            .map(|(start, booted)| (booted - start as f64 / USER_HZ).max(0.0) as u64),
+        threads: status.as_deref().and_then(|t| {
+            t.lines()
+                .find_map(|l| l.strip_prefix("Threads:"))?
+                .trim()
+                .parse()
+                .ok()
+        }),
+    }
+}
+
+/// User and system clock ticks from a `/proc/<pid>/stat` line (fields 14 and 15).
+fn cpu_ticks(stat: &str) -> Option<u64> {
+    let fields: Vec<u64> = stat
+        .rsplit_once(')')?
+        .1
+        .split_whitespace()
+        .skip(11)
+        .take(2)
+        .filter_map(|v| v.parse().ok())
+        .collect();
+    (fields.len() == 2).then(|| fields[0] + fields[1])
+}
+
+/// The process's start, in clock ticks after the machine booted, from a `/proc/<pid>/stat`
+/// line (field 22).
+fn start_ticks(stat: &str) -> Option<u64> {
+    stat.rsplit_once(')')?
+        .1
+        .split_whitespace()
+        .nth(19)?
+        .parse()
+        .ok()
+}
+
+/// How often the state folder's size is measured at most.
+const SIZE_EVERY: Duration = Duration::from_secs(5 * 60);
+/// Folders deep a size is measured.
+const SIZE_DEPTH: usize = 16;
+
+/// A folder's size (task 188), measured on demand at most every [`SIZE_EVERY`]: walking a
+/// large folder costs a little, and the fleet asks often.
+pub(crate) struct FolderSize {
+    dir: PathBuf,
+    /// When it was measured, that time in UTC seconds, and the size (`None` when unreadable).
+    last: Mutex<Option<(std::time::Instant, i64, Option<u64>)>>,
+}
+
+impl FolderSize {
+    /// The size of `dir`, not yet measured.
+    pub(crate) fn new(dir: &Path) -> Self {
+        Self {
+            dir: dir.to_owned(),
+            last: Mutex::new(None),
+        }
+    }
+
+    /// The size in bytes of the files in the folder and its subfolders (links are not
+    /// followed), and when it was measured (UTC seconds).
+    pub(crate) fn get(&self) -> (Option<u64>, Option<i64>) {
+        let Ok(mut last) = self.last.lock() else {
+            return (None, None);
+        };
+        if let Some((at, utc, bytes)) = *last
+            && at.elapsed() < SIZE_EVERY
+        {
+            return (bytes, Some(utc));
+        }
+        let bytes = folder_bytes(&self.dir, SIZE_DEPTH);
+        let utc = unix_now();
+        *last = Some((std::time::Instant::now(), utc, bytes));
+        (bytes, Some(utc))
+    }
+}
+
+/// The bytes of the files under `dir`, `depth` folders deep at most; `None` when `dir` itself
+/// cannot be read.
+fn folder_bytes(dir: &Path, depth: usize) -> Option<u64> {
+    let entries = std::fs::read_dir(dir).ok()?;
+    let mut total = 0_u64;
+    for entry in entries.filter_map(Result::ok) {
+        let Ok(meta) = entry.path().symlink_metadata() else {
+            continue;
+        };
+        if meta.is_file() {
+            total = total.saturating_add(meta.len());
+        } else if meta.is_dir() && depth > 0 {
+            total = total.saturating_add(folder_bytes(&entry.path(), depth - 1).unwrap_or(0));
+        }
+    }
+    Some(total)
 }
 
 /// The machine's memory: total and in use.
@@ -422,6 +543,46 @@ mod tests {
             scrub("(WebSocket: /ws, admin page: /admin/)", &folders),
             "(WebSocket: /ws, admin page: /admin/)"
         );
+    }
+
+    #[test]
+    fn process_figures_come_from_proc() {
+        // `comm` may hold spaces and parentheses: the fields are read after the last `)`.
+        let stat = "4242 (rom (x) y) S 1 4242 4242 0 -1 4194560 900 0 0 0 250 50 0 0 20 0 9";
+        assert_eq!(cpu_ticks(stat), Some(300));
+        assert_eq!(cpu_ticks("garbage"), None);
+        let full = "4242 (rom) S 1 4242 4242 0 -1 4194560 900 0 0 0 250 50 0 0 20 0 9 0 123456 1";
+        assert_eq!(start_ticks(full), Some(123_456));
+        assert_eq!(start_ticks(stat), None);
+        let figures = process_figures();
+        if std::path::Path::new("/proc/self/status").exists() {
+            assert!(figures.memory_bytes.is_some_and(|b| b > 0));
+            assert!(figures.memory_peak_bytes >= figures.memory_bytes);
+            assert!(figures.cpu_seconds.is_some());
+            assert!(figures.threads.is_some_and(|t| t >= 1));
+            assert!(figures.uptime_seconds.is_some());
+        } else {
+            assert_eq!(figures, ProcessFigures::default());
+        }
+    }
+
+    #[test]
+    fn a_folder_s_size_is_measured_and_kept_for_a_while() {
+        let root = std::env::temp_dir().join(format!("rom-net-size-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("saves")).unwrap();
+        std::fs::write(root.join("server.db"), [0_u8; 100]).unwrap();
+        std::fs::write(root.join("saves/a.rom"), [0_u8; 1000]).unwrap();
+        let size = FolderSize::new(&root);
+        let (bytes, at) = size.get();
+        assert_eq!(bytes, Some(1100));
+        assert!(at.is_some());
+        // Measured again only after a while.
+        std::fs::write(root.join("saves/b.rom"), [0_u8; 10]).unwrap();
+        assert_eq!(size.get(), (Some(1100), at));
+        assert_eq!(folder_bytes(&root, 16), Some(1110));
+        assert_eq!(folder_bytes(&root.join("nothing"), 16), None);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
