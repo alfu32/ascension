@@ -23,6 +23,7 @@ use super::super::form::{
 use super::super::models;
 use super::super::presets::Preset;
 use super::super::scripts;
+use super::super::servers;
 use super::super::simple::{self, Mode, Simple};
 use super::{Launcher, SEGMENTS, Screen};
 use crate::style::{self, Look};
@@ -862,6 +863,7 @@ impl Launcher {
             }
             Mode::Join => {
                 column = column
+                    .child(self.public_servers(cx))
                     .child(style::heading("The server"))
                     .child(style::field(
                         "Server address",
@@ -881,6 +883,105 @@ impl Launcher {
             }
         }
         column.into_any_element()
+    }
+
+    /// The Join form's public servers (task 190): the host's list, each joinable one a card
+    /// that fills the address; one on another version greyed, with the reason.
+    fn public_servers(&self, cx: &mut Context<Self>) -> AnyElement {
+        let mut list = div().flex().flex_col().gap(px(6.));
+        match &self.servers {
+            _ if self.servers_loading => {
+                list = list.child(style::hint("Asking the host for its public servers …"));
+            }
+            None => {}
+            Some((_, Err(error))) => {
+                list = list.child(style::status(
+                    format!("The list could not be read: {error}"),
+                    true,
+                ));
+            }
+            Some((host, Ok(found))) => {
+                let rows = servers::rows(host, found, rom_net::VERSION);
+                if rows.is_empty() {
+                    list = list.child(style::hint("No public server runs on this host now."));
+                }
+                let current = self.config.simple.get("url").trim().to_owned();
+                for (index, row) in rows.into_iter().enumerate() {
+                    let chosen = row.refusal.is_none() && row.address == current;
+                    let line = match &row.refusal {
+                        Some(why) => format!("{} · cannot join: {why}", row.line),
+                        None => format!("{} · {}", row.line, row.address),
+                    };
+                    list = list.child(match row.refusal {
+                        // Greyed and inert: no hover outline, no click.
+                        Some(_) => div()
+                            .relative()
+                            .flex()
+                            .flex_col()
+                            .justify_center()
+                            .gap(px(2.))
+                            .min_h(px(52.))
+                            .px(px(12.))
+                            .py(px(8.))
+                            .opacity(0.5)
+                            .child(style::frame("cell"))
+                            .child(
+                                div()
+                                    .relative()
+                                    .text_size(px(13.))
+                                    .font_weight(gpui::FontWeight::BOLD)
+                                    .text_color(rgb(style::MUTED))
+                                    .child(SharedString::from(row.title.to_uppercase())),
+                            )
+                            .child(
+                                div()
+                                    .relative()
+                                    .text_size(px(11.))
+                                    .text_color(rgb(style::MUTED))
+                                    .child(line),
+                            )
+                            .into_any_element(),
+                        None => {
+                            let address = row.address;
+                            style::option_card(("server", index), row.title, line, chosen)
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.choose_server(address.clone(), window, cx)
+                                }))
+                                .into_any_element()
+                        }
+                    });
+                }
+            }
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .child(style::heading("Public servers"))
+            .child(
+                div()
+                    .flex()
+                    .items_end()
+                    .gap(px(12.))
+                    .child(div().flex_1().min_w_0().child(style::field(
+                        "Host",
+                        Some("Where the list comes from; the official host by default.".into()),
+                        self.text_input("servers_host", None),
+                    )))
+                    .child(
+                        style::button(
+                            "servers-refresh",
+                            "Refresh",
+                            Look::Plain,
+                            !self.servers_loading,
+                        )
+                        .when(!self.servers_loading, |b| {
+                            b.on_click(cx.listener(|this, _, _, cx| this.load_servers(cx)))
+                        }),
+                    ),
+            )
+            .child(list)
+            .into_any_element()
     }
 
     /// The last message and the started processes.
@@ -1160,6 +1261,9 @@ impl Launcher {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if mode == Mode::Join && self.servers.is_none() && !self.servers_loading {
+            self.load_servers(cx);
+        }
         let check = self.simple_check(mode);
         let token = mode == Mode::Join
             && self

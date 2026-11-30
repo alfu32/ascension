@@ -343,14 +343,31 @@ impl Reply {
         let _ = stream.write_all(head.as_bytes());
         let _ = stream.write_all(&self.body);
         let _ = stream.flush();
-        if self.status.starts_with("411") || self.status.starts_with("413") {
-            // A body left unread would make the close a reset that loses the answer.
-            let _ = stream.shutdown(std::net::Shutdown::Write);
-            let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
-            let _ = std::io::copy(
-                &mut stream.take(4 * BODY_LIMIT as u64),
-                &mut std::io::sink(),
-            );
+        finish(stream);
+    }
+}
+
+/// How long an answered connection waits for its client to close.
+const DRAIN_WAIT: Duration = Duration::from_secs(2);
+
+/// Ends an answered connection without losing the answer: the write side is shut, then
+/// whatever the client still sends (a body an early refusal never read: 401, 403, 413, 429…)
+/// is read and dropped until it closes, at most 4 × the body limit or [`DRAIN_WAIT`]. Closing
+/// with unread bytes would make the close a reset, and the client would see the reset instead
+/// of the answer.
+pub fn finish(stream: &mut TcpStream) {
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+    let until = std::time::Instant::now() + DRAIN_WAIT;
+    let mut left = 4 * BODY_LIMIT;
+    let mut buffer = [0_u8; 8192];
+    while left > 0 {
+        let now = std::time::Instant::now();
+        if now >= until || stream.set_read_timeout(Some(until - now)).is_err() {
+            break;
+        }
+        match stream.read(&mut buffer) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => left = left.saturating_sub(n),
         }
     }
 }

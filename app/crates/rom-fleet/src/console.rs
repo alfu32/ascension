@@ -1,6 +1,7 @@
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
-//! The console API, `/fleet/api/v1/` (`docs/server-fleet.md` section 9), behind the login
-//! chosen at launch ([`crate::auth`]). The console page itself is task 190.
+//! The console, `/fleet/` (`docs/server-fleet.md` sections 9 and 13): its page (task 190;
+//! plain HTML, CSS and script compiled into the binary, in the admin page's look and art) and
+//! its API, `/fleet/api/v1/`, behind the login chosen at launch ([`crate::auth`]).
 //!
 //! - A sign-in opens a session: 32 random bytes from the operating system in the cookie
 //!   `rom_fleet` (`HttpOnly`, `SameSite=Strict`, `Path=/fleet/`, `Secure` behind https,
@@ -29,6 +30,24 @@ const COOKIE: &str = "rom_fleet";
 const COOKIE_PATH: &str = "/fleet/";
 /// The API's prefix.
 const PREFIX: &str = "/fleet/api/v1/";
+
+/// The console page (task 190).
+const PAGE: &str = include_str!("../page/console.html");
+const PAGE_SCRIPT: &str = include_str!("../page/console.js");
+const PAGE_STYLE: &str = include_str!("../page/console.css");
+
+/// One of the console page's files by its address below `/fleet/`: the page, its script and
+/// style, and the admin page's style and art (`rom_net`'s, so both pages look alike).
+pub fn page_file(sub: &str) -> Option<(&'static str, &'static [u8])> {
+    match sub {
+        "" | "index.html" => Some(("text/html; charset=utf-8", PAGE.as_bytes())),
+        "console.js" => Some(("text/javascript; charset=utf-8", PAGE_SCRIPT.as_bytes())),
+        "console.css" => Some(("text/css; charset=utf-8", PAGE_STYLE.as_bytes())),
+        "admin.css" => rom_net::server::admin_page_file("admin.css"),
+        _ if sub.starts_with("art/") => rom_net::server::admin_page_file(sub),
+        _ => None,
+    }
+}
 
 /// The console API.
 pub struct Console {
@@ -77,7 +96,15 @@ pub fn instance_json(fleet: &Fleet, i: &Instance) -> Value {
         "created": i.created,
         "updated": i.updated,
         "live": fleet.live(&i.name),
+        "game": if i.state == State::Running { fleet.game_state(&i.name) } else { None },
         "sample": sample,
+        "spark": fleet
+            .with_registry(|r| r.spark(
+                &i.name,
+                crate::unix_now() as i64 - 24 * 3600,
+                crate::usage::SPARK_BUCKET,
+            ))
+            .unwrap_or_default(),
         "routes": (i.state != State::Archived).then(|| json!({
             "play": format!("/s/{}/", i.name),
             "admin": (!i.external).then(|| format!("/s/{}/admin/", i.name)),
@@ -100,14 +127,12 @@ impl Console {
     pub fn serve(&self, mut stream: TcpStream, request: &Request) {
         let reply = match request.path.strip_prefix(PREFIX) {
             Some(route) => self.api(&mut stream, request, route),
-            None if request.method == "GET" => Reply::html(
-                "200 OK",
-                "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Ascension fleet\
-                 </title><body style=\"background:#0c1118;color:#f2f2f2;font-family:sans-serif;\
-                 padding:24px\"><h1 style=\"color:#e8c98a;font-weight:500\">Ascension fleet</h1>\
-                 <p>The console's API answers at <code>/fleet/api/v1/</code>.</p></body></html>"
-                    .into(),
-            ),
+            None if request.method == "GET" => {
+                match page_file(request.path.strip_prefix("/fleet/").unwrap_or("")) {
+                    Some((kind, bytes)) => Reply::file(kind, bytes),
+                    None => Reply::error("404 Not Found", "not found"),
+                }
+            }
             None => Reply::error("405 Method Not Allowed", "only GET here"),
         };
         reply.write(&mut stream);
@@ -155,7 +180,11 @@ impl Console {
                 }
                 None => Reply::json(
                     "401 Unauthorized",
-                    &json!({ "error": "sign in first", "auth": self.login.kind() }),
+                    &json!({
+                        "error": "sign in first",
+                        "auth": self.login.kind(),
+                        "login": self.login.login_page(),
+                    }),
                 ),
             };
         }
@@ -181,7 +210,8 @@ impl Console {
         }
         let parts: Vec<&str> = route.trim_end_matches('/').split('/').collect();
         let (action, target, outcome) = self.route(method, &parts, &body, request);
-        if writes {
+        // Checking a curfew roster changes nothing.
+        if writes && parts != ["curfew"] {
             let text = match &outcome {
                 Ok(_) => "ok".to_owned(),
                 Err(e) => e.to_string(),
@@ -278,6 +308,9 @@ impl Console {
                 };
                 let name = request.name.clone();
                 let made = fleet.create(&request).map(|created| {
+                    if let Ok(i) = fleet.instance(&name) {
+                        fleet.read_game_state(&i, Duration::from_secs(2));
+                    }
                     Reply::json(
                         "201 Created",
                         &json!({
@@ -357,6 +390,13 @@ impl Console {
                         .and_then(|()| ok()),
                     _ => Err(FleetError::NotFound((*action).into())),
                 };
+                if matches!(
+                    *action,
+                    "start" | "restart" | "restore" | "upgrade" | "stop"
+                ) && let Ok(i) = fleet.instance(name)
+                {
+                    fleet.read_game_state(&i, Duration::from_secs(2));
+                }
                 ((*action).into(), target, outcome)
             }
             ("POST", ["instances", name, "game", action @ ("start" | "stop")]) => {
@@ -368,7 +408,24 @@ impl Console {
             ("GET", ["host"]) => (
                 "host".into(),
                 String::new(),
-                Ok(Reply::ok(&crate::usage::host_view(fleet))),
+                Ok(Reply::ok(&crate::usage::host_view(
+                    fleet,
+                    request.query_param("history") != Some("none"),
+                ))),
+            ),
+            ("GET", ["choices"]) => (
+                "choices".into(),
+                String::new(),
+                fleet
+                    .choices(request.query_param("version"))
+                    .map(|c| Reply::ok(&c)),
+            ),
+            ("POST", ["curfew"]) => (
+                "curfew".into(),
+                String::new(),
+                rom_net::server::check_curfew(body)
+                    .map(|c| Reply::ok(&c))
+                    .map_err(FleetError::Invalid),
             ),
             ("GET", ["versions"]) => {
                 let list = fleet.instances().map(|all| {
@@ -461,6 +518,7 @@ pub fn public_listing(fleet: &Fleet) -> Reply {
 /// router.
 pub fn front(fleet: Arc<Fleet>, console: Arc<Console>) -> http::Handler {
     Arc::new(move |stream: TcpStream, request: Request| {
+        fleet.follow_registry();
         if request.path == "/fleet" {
             let mut stream = stream;
             Reply::redirect("301 Moved Permanently", "/fleet/").write(&mut stream);

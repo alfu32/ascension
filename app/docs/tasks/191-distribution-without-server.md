@@ -1,4 +1,4 @@
-# Task 191: Downloads without the server tools; hosting only from the launcher
+# Task 191: Downloads without the server tools; hosting only from the launcher; RTS, HD and server bundles
 
 The owner, 2026-11-30 (verbatim): "lets keep fleet and server cli out of the distribution for
 now, the regular users can still host (start) lan games from the gui but not from the command
@@ -29,10 +29,10 @@ memory and `docs/server-fleet.md`). "Host a game" keeps working as today.
 
 ## What changes
 
-1. **Packages ship only the game.**
-   - Every package (AppImage, snap, MSIX, macOS, the Windows and Linux archives, and any other
-     the scripts build) leaves out `rom`.
-   - The release workflow builds and checks only `rom-app`.
+1. **Game packages ship only the game.**
+   - Every game package (AppImage, snap, MSIX, macOS, the Windows and Linux archives, and any
+     other the scripts build), RTS and HD alike, leaves out `rom`.
+   - The server tools travel only in the separate server bundle described below.
    - CI (`ci.yml`) still builds and tests the whole workspace, `rom-cli` and `rom-fleet`
      included; the gate and the owner's server need them.
    - Update `test_release.py`.
@@ -57,6 +57,31 @@ memory and `docs/server-fleet.md`). "Host a game" keeps working as today.
      run by the project and players host from the launcher.
    - `docs/network.md` and `docs/launcher.md`.
    - The public site picks the README up at the next deploy.
+
+## The bundles under one tag (owner, 2026-11-30)
+
+The owner, verbatim: "id do the bundling of fleet and server through a separate release but under
+the same tag ( nevermind they are published for now, ill delete the releases later ). id do the
+release of HD toghether with regular for now ( still under the same release by tag )."
+
+One tag gives one GitHub release with three families of assets:
+
+| Family | Contents | Platforms |
+| --- | --- | --- |
+| `ascension-<v>-…` (RTS) | the game without the `hd` feature and without `rom` | every platform, as today |
+| `ascension-hd-<v>-…` (HD) | the game built with `hd` (task 192's feature; task 193 adds more), without `rom` | every platform |
+| `ascension-server-<v>-linux-<arch>.tar.gz` | `rom`, `rom-fleet`, `scripts/fleet/` (units, `build-version.sh`), a short `INSTALL.md` from `docs/server-fleet.md` section 13, LICENSE | Linux x86_64 and aarch64 |
+
+- **One matrix.** The workflow builds the editions in its existing matrix: the free and HD
+  builds of `rom-app` per platform, and the server bundle on the two Linux runners.
+- **Names.** HD uses its own file names, and its own package identifiers where a package format
+  needs one (AppImage name, MSIX identity, snap name), so it can be installed beside RTS. Store
+  channels (if any publish automatically) keep receiving only RTS.
+- **Release notes** list the three families.
+- **The validate job** checks each family: the RTS build has no `hd` symbols (for example, a
+  string only the `hd` build contains), the HD build has them, and the server bundle runs
+  `rom --version` and `rom-fleet --version`.
+- **`test_release.py`** covers the names and contents of each family.
 
 ## Crates and files
 

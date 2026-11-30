@@ -1,4 +1,7 @@
-# Task 193: Computer-assisted civilian and defense affairs (HD)
+# Task 193: Computer-assisted civilian and defense affairs
+
+**Owner, 2026-11-30 (later the same day): free for everyone.** Keep it behind the `hd` cargo
+feature, which is on by default and in every release build; nothing is hidden from free players.
 
 The owner, GitHub issue #195 ("Cooperative", 2026-11-30, verbatim): "And let's add computer
 systems for civilian affairs, which means developing the economy and buildings, and defense

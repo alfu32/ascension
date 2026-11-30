@@ -50,9 +50,11 @@ impl Sampler {
         for i in instances.iter().filter(|i| i.state != State::Archived) {
             if i.state != State::Running {
                 fleet.set_live(&i.name, None);
+                fleet.set_game_state(&i.name, None);
                 self.cpu.remove(&i.name);
                 continue;
             }
+            fleet.read_game_state(i, Duration::from_secs(2));
             let unit = (!i.external).then(|| fleet.units().status(&i.name));
             let cpu_pct = unit.as_ref().and_then(|u| u.cpu_nsec).and_then(|nsec| {
                 let earlier = self.cpu.insert(i.name.clone(), (Instant::now(), nsec));
@@ -155,14 +157,29 @@ pub fn spawn(fleet: Arc<Fleet>, stop: Arc<AtomicBool>, every: Duration) {
         });
 }
 
-/// `GET host`: the host now and over 24 hours, the instances' sum, and the rest of the host
-/// (what it uses beyond the instances: nginx, other sites).
-pub fn host_view(fleet: &Fleet) -> Value {
+/// The width of a sparkline's bucket: 96 over 24 hours.
+pub const SPARK_BUCKET: i64 = 900;
+
+/// `GET host`: the host now and over 24 hours (every sample with `history`, and always as
+/// sparkline buckets), the instances' sum, and the rest of the host (what it uses beyond the
+/// instances: nginx, other sites).
+pub fn host_view(fleet: &Fleet, history: bool) -> Value {
     let since = crate::unix_now() as i64 - 24 * 3600;
-    let history = fleet
-        .with_registry(|r| r.host_samples(since))
+    let latest = fleet
+        .with_registry(|r| r.host_samples(crate::unix_now() as i64 - 600))
+        .unwrap_or_default()
+        .last()
+        .cloned();
+    let history = if history {
+        fleet
+            .with_registry(|r| r.host_samples(since))
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let spark = fleet
+        .with_registry(|r| r.host_spark(since, SPARK_BUCKET))
         .unwrap_or_default();
-    let latest = history.last().cloned();
     let mut sum = json!({ "cpuPct": 0, "rss": 0, "disk": 0, "players": 0, "instances": 0 });
     for i in fleet
         .instances()
@@ -199,6 +216,8 @@ pub fn host_view(fleet: &Fleet) -> Value {
         "instances": sum,
         "rest": rest,
         "history": history,
+        "spark": spark,
+        "sparkSeconds": SPARK_BUCKET,
         "sampleSeconds": 10,
     })
 }
@@ -241,10 +260,19 @@ mod tests {
         assert_eq!(samples[0].rss, Some(64 << 20));
         assert!(samples[0].disk.unwrap() > 0, "its files are counted");
         assert_eq!(samples[1].cpu_pct.map(|c| c >= 0), Some(true));
-        let host = host_view(&fleet);
+        let host = host_view(&fleet, true);
         assert_eq!(host["now"]["memTotal"], json!(16_i64 << 30));
         assert_eq!(host["instances"]["rss"], json!(64_i64 << 20));
         assert_eq!(host["instances"]["instances"], 1);
         assert!(host["rest"]["memUsed"].as_i64().unwrap() > 0);
+        assert_eq!(host["history"].as_array().unwrap().len(), 2);
+        let buckets = host["spark"].as_array().unwrap().len();
+        assert!((1..=2).contains(&buckets), "{buckets} buckets");
+        assert!(
+            host_view(&fleet, false)["history"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
     }
 }

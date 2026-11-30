@@ -32,6 +32,11 @@ pub trait Login: Send + Sync {
     /// Who the request's own credentials name, without a console session (ArchiSource's
     /// cookie); `None` for a provider without such credentials.
     fn principal(&self, request: &Request) -> Option<String>;
+    /// Where the console page sends a person with no session to sign in elsewhere (ArchiSource's
+    /// login page); `None` when the console asks for its own sign-in.
+    fn login_page(&self) -> Option<String> {
+        None
+    }
 }
 
 /// A file's modified time and length.
@@ -214,6 +219,7 @@ pub fn fleet_principal(me: &Value) -> Option<String> {
 pub struct ArchiSourceLogin {
     client: Box<dyn MeClient>,
     cache: Mutex<BTreeMap<String, (Instant, Option<String>)>>,
+    login_page: Option<String>,
 }
 
 /// How long an answer of `/api/me` is kept.
@@ -225,7 +231,27 @@ impl ArchiSourceLogin {
         Self {
             client,
             cache: Mutex::new(BTreeMap::new()),
+            login_page: None,
         }
+    }
+
+    /// With the address of ArchiSource's login page, which the console links to: `https://…`,
+    /// `http://…` or a path on this site, without spaces, quotes or angle brackets.
+    pub fn with_login_page(mut self, url: &str) -> Result<Self, FleetError> {
+        let fits = (url.starts_with("https://") || url.starts_with("http://"))
+            || (url.starts_with('/') && !url.starts_with("//"));
+        if !fits
+            || url.len() > 512
+            || url
+                .chars()
+                .any(|c| c.is_whitespace() || c.is_control() || "\"'<>`\\".contains(c))
+        {
+            return Err(FleetError::Invalid(
+                "--archisource-login must be an https:// address or a path on this site".into(),
+            ));
+        }
+        self.login_page = Some(url.to_owned());
+        Ok(self)
     }
 }
 
@@ -259,6 +285,10 @@ impl Login for ArchiSourceLogin {
             cache.insert(key, (now, who.clone()));
         }
         who
+    }
+
+    fn login_page(&self) -> Option<String> {
+        self.login_page.clone()
     }
 }
 
@@ -322,5 +352,38 @@ mod tests {
             None
         );
         assert_eq!(fleet_principal(&json!({})), None);
+    }
+
+    struct NoMe;
+    impl MeClient for NoMe {
+        fn me(&self, _: &str) -> Option<Value> {
+            None
+        }
+    }
+
+    #[test]
+    fn the_login_page_is_an_address_or_a_path() {
+        let page = |url: &str| ArchiSourceLogin::new(Box::new(NoMe)).with_login_page(url);
+        assert_eq!(
+            page("https://archisource.example/login?next=/fleet/")
+                .unwrap()
+                .login_page()
+                .as_deref(),
+            Some("https://archisource.example/login?next=/fleet/")
+        );
+        assert!(page("/login").is_ok());
+        for bad in [
+            "javascript:alert(1)",
+            "//evil.example",
+            "/a b",
+            "/\"x",
+            "https://x/<y>",
+        ] {
+            assert!(page(bad).is_err(), "{bad}");
+        }
+        assert_eq!(
+            TokenLogin::from_text(&"t".repeat(40)).unwrap().login_page(),
+            None
+        );
     }
 }

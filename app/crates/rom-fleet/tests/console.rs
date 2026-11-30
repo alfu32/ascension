@@ -99,6 +99,30 @@ fn the_console_api_drives_instances_through_the_router() {
     let origin = format!("http://{front}");
     let api = |p: &str| format!("/fleet/api/v1/{p}");
 
+    // The console page itself is open (the API is not); its files come with the binary.
+    let page = get(front, "/fleet/");
+    assert_eq!(page.status, 200);
+    let html = String::from_utf8_lossy(&page.body).into_owned();
+    assert!(html.contains("console.js") && html.contains("admin.css"));
+    assert!(
+        page.header("content-security-policy")
+            .is_some_and(|c| c.contains("script-src 'self'"))
+    );
+    for file in [
+        "console.js",
+        "console.css",
+        "admin.css",
+        "art/chrome/emblem.svg",
+    ] {
+        assert_eq!(get(front, &format!("/fleet/{file}")).status, 200, "{file}");
+    }
+    assert_eq!(get(front, "/fleet/nothing.js").status, 404);
+    assert_eq!(get(front, "/fleet/art/../../registry.sqlite").status, 404);
+    let session = get(front, &api("session"));
+    assert_eq!(session.status, 401);
+    assert_eq!(session.json()["auth"], "token");
+    assert!(session.json()["login"].is_null());
+
     // Nothing without a sign-in; a POST from elsewhere is refused before anything.
     assert_eq!(get(front, &api("instances")).status, 401);
     assert_eq!(get(front, &api("host")).status, 401);
@@ -163,6 +187,28 @@ fn the_console_api_drives_instances_through_the_router() {
     assert!(!text.contains(layout.root.to_str().unwrap()), "no paths");
     assert_eq!(list.json()["instances"][0]["state"], "running");
     assert_eq!(list.json()["instances"][0]["routes"]["play"], "/s/alpha/");
+    assert_eq!(list.json()["instances"][0]["game"], "running");
+    assert!(list.json()["instances"][0]["spark"].is_array());
+
+    // The create form's lists come from a running game's rules; a roster is checked, unaudited.
+    let choices = request(front, "GET", &api("choices?version=0.0.1"), &with, None).json();
+    assert_eq!(choices["from"], "alpha");
+    assert!(!choices["choices"]["styles"].as_array().unwrap().is_empty());
+    let checked = request(
+        front,
+        "POST",
+        &api("curfew"),
+        &with,
+        Some(
+            r#"{"rows":[{"days":[true,true,true,true,true,false,false],"from":"22:00","to":"07:00"}]}"#,
+        ),
+    );
+    assert_eq!(checked.status, 200);
+    assert_eq!(checked.json()["roster"], "mon-fri 22:00-07:00");
+    assert_eq!(
+        request(front, "POST", &api("curfew"), &with, Some(r#"{"rows":7}"#)).status,
+        400
+    );
 
     // The game through the router.
     let status = get(front, "/s/alpha/status");
@@ -250,6 +296,10 @@ fn the_console_api_drives_instances_through_the_router() {
     );
     assert_eq!(game_stop.json()["manager"]["game"]["state"], "stopped");
     assert_eq!(
+        request(front, "GET", &api("instances"), &with, None).json()["instances"][0]["game"],
+        "stopped"
+    );
+    assert_eq!(
         get(front, "/s/alpha/admin/").status,
         200,
         "the page stays up"
@@ -326,6 +376,9 @@ fn the_console_api_drives_instances_through_the_router() {
     // Usage, versions, the log, the audit.
     let host = request(front, "GET", &api("host"), &with, None).json();
     assert_eq!(host["instances"]["instances"], 1);
+    let light = request(front, "GET", &api("host?history=none"), &with, None).json();
+    assert!(light["history"].as_array().unwrap().is_empty());
+    assert!(!light["spark"].as_array().unwrap().is_empty());
     let details = request(front, "GET", &api("instances/alpha"), &with, None).json();
     assert_eq!(details["samples"].as_array().unwrap().len(), 1);
     let versions = request(front, "GET", &api("versions"), &with, None).json();
@@ -377,6 +430,10 @@ fn the_console_api_drives_instances_through_the_router() {
         assert!(actions.contains(&action), "{action} in {actions:?}");
     }
     assert!(
+        !actions.contains(&"curfew"),
+        "a roster check is not an action"
+    );
+    assert!(
         audit["audit"]
             .as_array()
             .unwrap()
@@ -426,7 +483,11 @@ fn archisource_sign_in_takes_its_session_with_the_permission() {
     );
     let console = Console::new(
         Arc::clone(&fleet),
-        Arc::new(rom_fleet::auth::ArchiSourceLogin::new(Box::new(FakeMe))),
+        Arc::new(
+            rom_fleet::auth::ArchiSourceLogin::new(Box::new(FakeMe))
+                .with_login_page("https://archisource.example/login")
+                .unwrap(),
+        ),
     );
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let front: SocketAddr = listener.local_addr().unwrap();
@@ -437,6 +498,14 @@ fn archisource_sign_in_takes_its_session_with_the_permission() {
     let origin = format!("http://{front}");
     let list = "/fleet/api/v1/instances";
     assert_eq!(get(front, list).status, 401);
+    let none = get(front, "/fleet/api/v1/session").json();
+    assert_eq!(none["auth"], "archisource");
+    assert_eq!(none["login"], "https://archisource.example/login");
+    assert_eq!(
+        get(front, "/fleet/").status,
+        200,
+        "the page asks for the sign-in"
+    );
     let other = request(front, "GET", list, &[("Cookie", "session=other")], None);
     assert_eq!(other.status, 401, "no ascension.fleet permission");
     let good = request(front, "GET", list, &[("Cookie", "session=good")], None);
@@ -490,4 +559,120 @@ fn archisource_sign_in_takes_its_session_with_the_permission() {
     );
     assert_eq!(audit.json()["audit"][0]["who"], "ada");
     assert_eq!(audit.json()["audit"][0]["action"], "save preset");
+}
+
+/// Found installing 0.167.0: `rom-fleet adopt` beside a running master wrote the registry, but
+/// the master's router answered 404 until it was restarted. The master now follows the file.
+#[test]
+fn an_adoption_beside_a_running_master_reaches_its_router() {
+    let _one = one_at_a_time();
+    let layout = Layout::new(folder("console-adopt"));
+    std::fs::create_dir_all(layout.bin()).unwrap();
+    std::fs::write(layout.game_binary(VERSION), b"stand-in").unwrap();
+    let master = Fleet::new(
+        FleetConfig::new(layout.clone()),
+        Registry::open(&layout.registry()).unwrap(),
+        Arc::new(FakeUnits::default()),
+        Arc::new(Mutex::new(FakeProbe::default())),
+    );
+    let console = Console::new(
+        Arc::clone(&master),
+        Arc::new(TokenLogin::from_text(LOGIN).unwrap()),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let front: SocketAddr = listener.local_addr().unwrap();
+    let handler = console::front(Arc::clone(&master), console);
+    std::thread::spawn(move || {
+        rom_fleet::http::accept_loop(listener, Arc::new(AtomicBool::new(false)), 16, handler)
+    });
+    assert_eq!(get(front, "/s/main/status").status, 404);
+    assert_eq!(get(front, "/status").status, 404);
+
+    // Today's server, and `rom-fleet adopt` as its own process would run it: another fleet on
+    // the same folder and registry file.
+    let state = layout.root.join("ascension-server");
+    let port = free_port();
+    let server = rom_net::Server::start(rom_net::ServerConfig {
+        port,
+        state_dir: state.clone(),
+        plan: rom_net::MatchPlan {
+            seed: 4,
+            humans: 2,
+            ..rom_net::MatchPlan::default()
+        },
+        autosave: None,
+        countdown: Duration::ZERO,
+        ..rom_net::ServerConfig::default()
+    })
+    .unwrap();
+    let cli = Fleet::new(
+        FleetConfig::new(layout.clone()),
+        Registry::open(&layout.registry()).unwrap(),
+        Arc::new(FakeUnits::default()),
+        Arc::new(Mutex::new(FakeProbe::default())),
+    );
+    cli.adopt("main", &state, port, VERSION, false, "Main")
+        .unwrap();
+    drop(cli);
+
+    // The running master answers for it at once, under /s/main/ and as the default.
+    let status = get(front, "/s/main/status");
+    assert_eq!(
+        status.status,
+        200,
+        "{}",
+        String::from_utf8_lossy(&status.body)
+    );
+    assert_eq!(status.json()["phase"], "lobby");
+    assert_eq!(get(front, "/status").status, 200);
+    server.stop();
+}
+
+/// Found in the 0.167.0 release run: a POST refused before its body was read (403 here) was
+/// closed with the body unread, so the client saw a reset instead of the answer. Every early
+/// refusal now reads the rest of the request before it closes.
+#[test]
+fn an_early_refusal_is_answered_never_reset() {
+    let layout = Layout::new(folder("console-refusals"));
+    let fleet = Fleet::new(
+        FleetConfig::new(layout.clone()),
+        Registry::open(&layout.registry()).unwrap(),
+        Arc::new(FakeUnits::default()),
+        Arc::new(Mutex::new(FakeProbe::default())),
+    );
+    let console = Console::new(
+        Arc::clone(&fleet),
+        Arc::new(TokenLogin::from_text(LOGIN).unwrap()),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let front: SocketAddr = listener.local_addr().unwrap();
+    let handler = console::front(Arc::clone(&fleet), console);
+    std::thread::spawn(move || {
+        rom_fleet::http::accept_loop(listener, Arc::new(AtomicBool::new(false)), 64, handler)
+    });
+    let origin = format!("http://{front}");
+    let body = format!(r#"{{"name":"alpha","pad":"{}"}}"#, "x".repeat(24 * 1024));
+    let too_big = "y".repeat(80 * 1024);
+    for round in 0..150 {
+        let cross = request(front, "POST", "/fleet/api/v1/instances", &[], Some(&body));
+        assert_eq!(cross.status, 403, "round {round}");
+        let unsigned = request(
+            front,
+            "POST",
+            "/fleet/api/v1/instances",
+            &[("Origin", &origin)],
+            Some(&body),
+        );
+        assert_eq!(unsigned.status, 401, "round {round}");
+        let nowhere = request(front, "POST", "/s/nothing/status", &[], Some(&body));
+        assert_eq!(nowhere.status, 404, "round {round}");
+        if round % 10 == 0 {
+            let big = request(front, "POST", "/s/nothing/status", &[], Some(&too_big));
+            assert!(
+                matches!(big.status, 404 | 413),
+                "round {round}: {}",
+                big.status
+            );
+        }
+    }
 }

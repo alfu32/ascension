@@ -12,3 +12,9 @@
 .fleet-down { margin-top: 12px; }
 .fleet-down .asc-log { max-height: 280px; }
 .fleet-message { margin: 12px 0 0; }
+
+/* Task 190: while the game is not running, the bar is the page; the admin page underneath
+   comes back with the game. */
+body.fleet-pending #app, body.fleet-game-down #app { display: none; }
+body.fleet-game-down .asc-manager.fleet-bar { min-height: 100vh; }
+.fleet-down-actions { margin-top: 12px; justify-content: flex-end; }

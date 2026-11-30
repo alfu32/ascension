@@ -7,6 +7,7 @@ mod form;
 mod models;
 mod presets;
 mod scripts;
+mod servers;
 mod simple;
 mod ui;
 

@@ -107,6 +107,9 @@ pub struct Fleet {
     routes: Routes,
     busy: Mutex<()>,
     live: Mutex<BTreeMap<String, Live>>,
+    games: Mutex<BTreeMap<String, String>>,
+    /// The registry file's modified time and length when the routes were last built.
+    registry_seen: Mutex<Option<(std::time::SystemTime, u64)>>,
     /// The version builds.
     pub builds: crate::versions::Builds,
 }
@@ -135,7 +138,13 @@ impl Fleet {
             routes: Arc::new(RwLock::new(Table::default())),
             busy: Mutex::new(()),
             live: Mutex::new(BTreeMap::new()),
+            games: Mutex::new(BTreeMap::new()),
+            registry_seen: Mutex::new(None),
         });
+        *fleet
+            .registry_seen
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = fleet.registry_stamp();
         fleet.refresh_routes();
         fleet
     }
@@ -195,6 +204,60 @@ impl Fleet {
                     map.remove(name);
                 }
             }
+        }
+    }
+
+    /// The state of an instance's game as its manager last told it (`running`, `stopped`,
+    /// `crashed`, …); `None` while its manager is down or for an adopted server.
+    pub fn game_state(&self, name: &str) -> Option<String> {
+        self.games.lock().ok()?.get(name).cloned()
+    }
+
+    /// Keeps the state of an instance's game.
+    pub fn set_game_state(&self, name: &str, state: Option<&str>) {
+        if let Ok(mut map) = self.games.lock() {
+            match state {
+                Some(state) => {
+                    map.insert(name.to_owned(), state.to_owned());
+                }
+                None => {
+                    map.remove(name);
+                }
+            }
+        }
+    }
+
+    /// Asks a running instance's manager for its game's state and keeps it.
+    pub fn read_game_state(&self, i: &Instance, timeout: Duration) -> Option<String> {
+        let state = (i.state == State::Running && !i.external)
+            .then(|| self.manager_call(i, "GET", "state", None, timeout).ok())
+            .flatten()
+            .filter(|a| a.status == 200)
+            .and_then(|a| a.json()["game"]["state"].as_str().map(str::to_owned));
+        self.set_game_state(&i.name, state.as_deref());
+        state
+    }
+
+    fn registry_stamp(&self) -> Option<(std::time::SystemTime, u64)> {
+        let meta = std::fs::metadata(self.layout().registry()).ok()?;
+        Some((meta.modified().ok()?, meta.len()))
+    }
+
+    /// Builds the routes again when the registry file changed since they were last built:
+    /// a change made outside this process (`rom-fleet adopt` beside a running master) reaches
+    /// the router at its next request, without a restart. One `stat` per call.
+    pub fn follow_registry(&self) {
+        let now = self.registry_stamp();
+        let changed = {
+            let Ok(mut seen) = self.registry_seen.lock() else {
+                return;
+            };
+            let changed = *seen != now;
+            *seen = now;
+            changed
+        };
+        if changed {
+            self.refresh_routes();
         }
     }
 
@@ -585,6 +648,19 @@ impl Fleet {
         body: Option<&Value>,
         timeout: Duration,
     ) -> Result<Answer, FleetError> {
+        self.page_call(i, method, &format!("manager/{route}"), body, timeout)
+    }
+
+    /// Calls the instance's page API (`/s/<name>/admin/api/<route>`) with the manager's key:
+    /// the manager's own routes, or the game's, passed on with its token.
+    pub fn page_call(
+        &self,
+        i: &Instance,
+        method: &str,
+        route: &str,
+        body: Option<&Value>,
+        timeout: Duration,
+    ) -> Result<Answer, FleetError> {
         let port = i
             .manager_port()
             .ok_or_else(|| refused("the instance has no manager"))?;
@@ -595,7 +671,7 @@ impl Fleet {
         http::call(
             SocketAddr::from(([127, 0, 0, 1], port)),
             method,
-            &format!("/s/{}/admin/api/manager/{route}", i.name),
+            &format!("/s/{}/admin/api/{route}", i.name),
             &[("Authorization", &auth)],
             body.as_deref(),
             timeout,
@@ -627,7 +703,43 @@ impl Fleet {
                     .to_owned(),
             ));
         }
+        self.set_game_state(name, body["game"]["state"].as_str());
         Ok(body)
+    }
+
+    /// The match options' choices (map styles, ages, factions, computer players) as the rules
+    /// of a running game give them, for the console's create form: from an instance on
+    /// `version` when one runs, else from any running instance. Refused when none runs.
+    pub fn choices(&self, version: Option<&str>) -> Result<Value, FleetError> {
+        let mut running: Vec<Instance> = self
+            .instances()?
+            .into_iter()
+            .filter(|i| i.state == State::Running && !i.external)
+            .collect();
+        running.sort_by_key(|i| Some(i.version.as_str()) != version);
+        for i in &running {
+            let Ok(answer) =
+                self.page_call(i, "GET", "match/options", None, Duration::from_secs(5))
+            else {
+                continue;
+            };
+            if answer.status != 200 {
+                continue;
+            }
+            let body = answer.json();
+            if body.get("choices").is_some_and(Value::is_object) {
+                return Ok(json!({
+                    "from": i.name,
+                    "version": i.version,
+                    "choices": body["choices"],
+                    "defaults": body.get("current").cloned().unwrap_or(Value::Null),
+                }));
+            }
+        }
+        Err(refused(
+            "no running game to read the rules' choices from: start an instance, or create \
+             this one with a preset or with its options left to its own page",
+        ))
     }
 
     /// A new version: a running instance's manager does it (and refuses during a match unless

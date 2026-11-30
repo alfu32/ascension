@@ -1,5 +1,24 @@
 # Editions
 
+**Current direction (owner, 2026-11-30, later the same day), verbatim:** "you know what, i'll
+just allow it, ill change the marketing structure, on;y sell the fleet, while the future hd
+version will have improved graphics."
+
+- **The game download is complete.** `rom`, `rom serve`, "Run a server" and hosting from the
+  command line stay in every download. Task 191 is cancelled.
+- **The fleet (`rom-fleet`) is the product that is sold.** It is not in the downloads; it is
+  built on the owner's server. Its source is in this public repository (all rights reserved).
+  Moving it to the private repository before the first sale is an open question.
+- **The gameplay features are free for everyone:** cooperative building (task 192), the
+  computer-assisted affairs (task 193) and team switching (task 196). The `hd` cargo feature
+  stays on by default, and the release builds use the defaults.
+- **HD is a future graphics edition:** better models, textures, rendering and sound. Its content
+  lives in the private repository (CLAUDE.md).
+
+The sections below record the plan this replaced, for reference.
+
+## Earlier plan (superseded the same day)
+
 The owner's product range, 2026-11-30 (verbatim):
 
 - "ascension RTS : free ( includes lan parties )"
@@ -35,6 +54,23 @@ time with cargo features.
 - **Per-player features** run only on the machine of the player who uses them and act through
   that player's ordinary orders. Such a feature, like the computer-assisted affairs, is absent
   from the free build, and matches remain shared between editions.
+
+## Releases (owner, 2026-11-30)
+
+One tag gives one GitHub release with three families of assets:
+- RTS, the game without `hd`;
+- HD, the game with `hd`;
+- the server bundle (`rom`, `rom-fleet`, the fleet's units and install notes, Linux only).
+
+Neither game family contains the server tools (task 191). The owner may delete published releases
+later.
+
+## Teams (owner, 2026-11-30)
+
+"team chosen at start for regular, teams switchable mid-game in HD edition."
+- **Every edition:** teams chosen at setup (task 195).
+- **HD:** switching teams during a match (task 196). The rule is in every build, so matches stay
+  shared, and only HD shows the controls.
 
 ## Licences, registration and expiry (not built yet)
 

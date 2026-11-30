@@ -289,12 +289,19 @@ impl Manager {
                 let index = rom_net::server::admin_page_file("")
                     .map(|(_, b)| String::from_utf8_lossy(b).into_owned())
                     .unwrap_or_default();
-                let index = index.replace(
-                    "<script src=\"admin.js\" defer></script>",
-                    "<link rel=\"stylesheet\" href=\"manager.css\">\n\
-                     <script src=\"manager.js\" defer></script>\n\
-                     <script src=\"admin.js\" defer></script>",
-                );
+                // The bar's files go before the page's; the page learns that a manager runs
+                // its game (task 190: it says so instead of naming the service manager).
+                let index = index
+                    .replace(
+                        "<script src=\"admin.js\" defer></script>",
+                        "<link rel=\"stylesheet\" href=\"manager.css\">\n\
+                         <script src=\"manager.js\" defer></script>\n\
+                         <script src=\"admin.js\" defer></script>",
+                    )
+                    .replace(
+                        "<div id=\"app\" class=\"asc-manager\">",
+                        "<div id=\"app\" class=\"asc-manager\" data-managed=\"fleet\">",
+                    );
                 Reply::file("text/html; charset=utf-8", index.as_bytes())
             }
             "manager.js" => Reply::file("text/javascript; charset=utf-8", SCRIPT.as_bytes()),
