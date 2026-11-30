@@ -92,7 +92,7 @@ fleet service is a Rust crate in this workspace and reuses it.
 ## 3. Instances
 
 **Name.** `[a-z0-9-]{1,24}`, unique, chosen at creation. The URL path is `/s/<name>/`.
-- The name `main` is the default instance: the old `/ws` and `/status` links reach it.
+- The instance flagged default (section 12) answers the old `/ws` and `/status` links.
 - Names are never reused while an archived instance still holds one.
 
 **Files** (all under `~/ascension-fleet/`):
@@ -267,9 +267,10 @@ CREATE TABLE audit (at TEXT, who TEXT, action TEXT, target TEXT, outcome TEXT);
 
 ## 10. Moving from today
 
-1. **Install:** build `rom-fleet` and install its unit. It takes the existing match as the
-   instance `main` by pointing at `~/ascension-server`, so nothing is copied or lost. It moves
-   to the new folder layout at a quiet moment.
+1. **Install:** build `rom-fleet` and install its unit. It registers today's server as the
+   instance `main`, flagged default, by pointing at `~/ascension-server`, so nothing is copied
+   or lost. It moves to the new folder layout at a quiet moment. Afterwards `main` is an
+   ordinary instance: it can be stopped, archived or lose the default flag.
 2. **nginx, once** (needs root, a one-time step for the owner): `/s/`, `/ws`, `/status` and
    `/fleet/api/` go to 127.0.0.1:18090. A player's old link `…/ws` keeps working through the
    default instance.
@@ -287,15 +288,19 @@ CREATE TABLE audit (at TEXT, who TEXT, action TEXT, target TEXT, outcome TEXT);
 | 3 | The console page on ArchiSource. The launcher's "public servers" list from `/s/`. | ArchiSource page (server); `rom-app` for the list |
 | 4 (later) | Several hosts: the registry gains a `host` column; a small agent on each host does the lifecycle and sampling; the router proxies to other hosts over a private network. Not built now; the records leave room for it. | — |
 
-## 12. Questions for the owner
+## 12. Decisions (owner, 2026-11-30)
 
-1. **Who may create instances:** only you (the ArchiSource admin), or also invited people with a
-   quota?
-2. **Public listing:** should public instances appear in the launcher (phase 3), or are links
-   enough?
-3. **Default limits:** 2 GB and one core per instance? The host has 11 GB and 2 cores, so about
-   four busy matches at once.
-4. **Versions side by side:** keep old versions for running matches (recommended), or move
-   every instance to the newest version on release?
-5. **Paths:** path-based (`/s/<name>/`) as specified, or a subdomain per instance? Subdomains
-   need a wildcard certificate through DNS validation; paths need nothing new.
+1. **Who creates instances:** only the owner, the ArchiSource admin with `ascension.fleet`.
+2. **Listing:** public instances are listed in the launcher (phase 3).
+3. **Limits:** 2 GB and one core per instance by default.
+4. **Versions:** old versions are kept for running matches. A release does not move instances.
+5. **Routing:** by path, `/s/<name>/`.
+
+**The default instance.** Nothing has to run all the time.
+- `main` is only the name today's server gets when it moves into the fleet.
+- "Default" is a flag the owner gives to at most one instance. The old `/ws` and `/status`
+  links (saved server addresses without a path) reach that instance.
+- With no instance flagged, those links answer 404 with "no default server: ask for the
+  server's link".
+- The `instance` table gains `is_default INTEGER NOT NULL DEFAULT 0`, with a partial unique
+  index so that at most one row is 1.
