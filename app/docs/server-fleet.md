@@ -125,7 +125,8 @@ fleet service is a Rust crate in this workspace and reuses it.
 instances/<name>/
   state/          rom serve --state-dir (match, saves, journal)
   instance.env    options for this instance (see below), mode 0600
-  admin.secret    the admin password, mode 0600, read through --admin-password-file
+  admin.secret    the instance page's password, mode 0600, read by its manager
+  admin.token     the access token, mode 0600, read by the game server (--admin-token-file)
 archive/<name>-<date>/   a removed instance's state, kept until purged
 registry.sqlite          the fleet's own records (section 6)
 presets.json             shared match presets (moved from today's controller)
@@ -143,7 +144,7 @@ CPUQuota=${ASC_CPU_QUOTA}
 ```
 
 - `serve-instance.sh` runs `rom-<version> serve --resume --state-dir … --bind 127.0.0.1
-  --port <port> --path /s/<name>/ --admin-password-file … $ASC_MATCH_ARGS [--curfew
+  --port <port> --path /s/<name>/ --admin-token-file … $ASC_MATCH_ARGS [--curfew
   "$ASC_CURFEW"]`. The roster is passed as one argument, as today's `serve.sh` does.
 - The unit is written once. Creating an instance writes its env file and runs
   `systemctl --user enable --now ascension@<name>`.
