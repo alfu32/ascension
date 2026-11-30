@@ -32,9 +32,20 @@ away from ArchiSource, so the console must stand alone.
 - The host is a setting, by default the official one.
 - A server on another version is shown greyed, with the reason.
 
+
+## Part C: the manager's page under the fleet (found in task 189's demonstration)
+
+- **While the game server is down,** the embedded admin page (task 187's) shows "Loading…" and
+  a row of "the game server is stopped" errors under the manager's bar. Hide or dim the embedded
+  sections, and show one clear state instead: the manager's bar with Start and the log lines.
+- **The note about restarts.** Under a manager, the embedded page's line "Starting, stopping and
+  restarting the server process stay with the system's service manager…" is wrong. The manager
+  does that from its bar, so say so, or hide the line when the page runs under a manager. The
+  game's admin API can report that it runs under a manager.
+
 ## Crates
 
-Part A: `rom-fleet`. Part B: `rom-app`, and `rom-net` if the list call fits there.
+Part A and C: `rom-fleet` (and `rom-net`'s page for C). Part B: `rom-app`, and `rom-net` if the list call fits there.
 
 ## Done when
 
