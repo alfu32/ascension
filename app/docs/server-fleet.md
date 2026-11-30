@@ -370,7 +370,8 @@ blocking sockets, no async runtime; no new dependency (it reuses `rusqlite`, `ht
 ```
 rom-fleet master [--root <dir>] [--bind 127.0.0.1] [--port 18095] [--auth token|archisource]
                  [--login-token-file <file>] [--archisource-url http://host:port]
-                 [--max-instances 20] [--build-script <file>] [--no-systemd]
+                 [--archisource-login <url>] [--max-instances 20] [--build-script <file>]
+                 [--no-systemd]
 rom-fleet master init-token [--login-token-file ~/.config/ascension/fleet-token]
 rom-fleet manager --instance <name> [--root <dir>] [--port <n>]
 rom-fleet adopt --name <name> --state-dir <dir> --port <p> --version <v> [--path-kept] [--title <t>]
@@ -386,7 +387,8 @@ units).
 
 | Path | Goes to |
 | --- | --- |
-| `/fleet/api/v1/…` | the console API (below); `/fleet/` itself is a placeholder until task 190 |
+| `/fleet/api/v1/…` | the console API (below) |
+| `/fleet/`, `console.js`, `console.css`, `admin.css`, `art/…` | the console page (task 190), open without a session; it asks for the sign-in |
 | `GET /s/` | the public listing: `{servers: [{name, title, version, players, phase, path}]}` of the public, running instances |
 | `/s/<name>` | 301 to `/s/<name>/` |
 | `/s/<name>/admin`, `/s/<name>/admin/…` | the instance's manager (port + 100) |
@@ -411,12 +413,27 @@ answering. An unknown name answers 404.
 | POST | `instances/<name>/default` | `{default: true|false}`: the default instance (at most one) |
 | POST | `instances/<name>/listing` | `{title?, public?}` |
 | GET | `versions` | also `build: {running, log, last}`, the build's log for the console |
+| GET | `host?history=none` | the host without its every-10-s history (task 190); `spark` (below) is always there |
+| GET | `choices?version=<v>` | the match options' lists (map styles, ages, computer players) from a running game's rules, preferring one on `<v>`: `{from, version, choices, defaults}`; 409 when no game runs (task 190) |
+| POST | `curfew` | `{rows}` or `{text}`: the curfew editor's check, as the admin page's (`rom_net::server::check_curfew`); not audited (task 190) |
 
 `POST instances` answers 201 with `{name, ready, password, token}`, the only time those two are
 shown; `token` and `password` rotations and `ticket` likewise return their secret once.
 `POST instances/<name>/purge` needs `{confirm: "<name>"}`. Errors are `{"error"}`: 400 for a value
 that cannot be used, 404 for no such instance, 409 for a refusal (with the limit or state that
 stopped it), 502 when systemd failed.
+
+Task 190 added to each instance in `GET instances`: `game` (the game's state as its manager last
+said: `running`, `stopped`, `crashed`, …; read by the sampler and after every action) and `spark`
+(the last 24 hours in 96 buckets of 15 minutes: `{at, cpu, mem, players}`, the processor's mean
+and the memory's and players' peak); `GET host` has `spark` likewise. Under `--auth archisource`
+`GET session` without a session also names `login`, the address of `--archisource-login`
+(`https://…` or a path on the site), which the page links to.
+
+**A change to the registry made outside the master** (`rom-fleet adopt` beside a running master,
+found installing 0.167.0) reaches the router at its next request: every request first compares the
+registry file's modified time and length with those of the last route build, and builds the
+routes again when they differ.
 
 **The manager** (`127.0.0.1:<port + 100>`, under `/s/<name>/admin/`):
 
@@ -432,6 +449,40 @@ stopped it), 502 when systemd failed.
 | `admin/api/…` (the rest) | passed on to the game with `Authorization: Bearer <admin.token>`; while the game is down 503 `{error, game}`, and `log` answers the manager's own last lines |
 
 The master calls the manager's routes with `Authorization: Bearer <manager.key>`.
+
+### The console page (task 190)
+
+`crates/rom-fleet/page/console.{html,js,css}`, compiled in; the admin page's `admin.css` and art
+come from `rom_net`, so both pages look alike. Plain script, nothing from elsewhere; it builds the
+page with `textContent` only and passes the answers' strict `Content-Security-Policy`.
+
+- **Sign-in:** the login token (`--auth token`), or under `--auth archisource` a link to its login
+  page and "Try again".
+- **Instances:** name with its badges (default, public, adopted) and title, version, the manager's
+  and the game's state, players, phase, game time, processor against the quota, memory against the
+  limit, disk and a 24-hour sparkline (processor cyan, memory gold); rows for all instances, the
+  host and the rest of the host. Polled every 10 s.
+- **An instance** (select its row): start, restart and stop its manager; start and stop its game;
+  Open admin (the window opens on the click, then follows the 60 s ticket); a new page password and
+  a new access token, each shown once in a box with Copy, kept only in the page's memory until
+  hidden or signed out; title and public; the default flag; another version, with "even during a
+  match"; archive, restore and purge (a confirmation, then the name typed); the log.
+- **New instance:** name, title, version, limits, public; the match left to its page, a preset, or
+  the options (the lists from `choices`, the admin page's curfew editor, "Save as preset").
+- **Versions** (remove an unused one; build a tag with its live log), **Presets** (use, edit,
+  delete) and **Audit**.
+
+**The manager's page while its game is down.** The manager's bar hides the admin page underneath
+while the game is not running (its calls would all fail) and shows one state: the game's state,
+Start, the last log lines and Sign out; when the game answers again it tells the page to load
+again. The manager marks the page it serves (`data-managed="fleet"`), and the page then says that
+starting and stopping are on the manager's bar instead of the system's service manager.
+
+**The launcher's public servers.** The Join form lists the public servers of a fleet host
+(`GET <host>/s/`, `rom_net::fetch_public_servers`, over TLS for `https://`): title, name, version,
+players and phase. Choosing one fills the address `https://<host>/s/<name>/`. The host is a
+setting (`servers_host`, by default the official host). A server on another version than the
+game is greyed, with the reason, and cannot be chosen.
 
 ### Files
 
@@ -490,6 +541,10 @@ The master calls the manager's routes with `Authorization: Bearer <manager.key>`
   and passed as one argument; the tag for `build-version.sh` is checked against
   `^\d+\.\d+\.\d+$` (and again in the script).
 - Answers carry a strict `Content-Security-Policy`, `X-Frame-Options: DENY` and `nosniff`.
+- Every answer of the master, the router and the managers ends by shutting its write side and
+  reading what the client still sends until it closes (at most 256 KiB or 2 s), so an early
+  refusal (401, 403, 404, 413, 429) of a request whose body was never read reaches the client
+  instead of a reset (found in the 0.167.0 release run; task 190).
 - No root at run time: user units, ports above 1024, files in the home folder.
 
 ### Install on the server
@@ -616,6 +671,13 @@ rotations, archive, restore, purge; adopting a running server and moving it in),
 a player joining through `/s/<name>/` and the default `/ws`, game stop and start, instance stop
 and start, the listing, usage, versions, the log and the audit; and `--auth archisource` with a
 fake `/api/me`).
+
+Task 190 added to `console.rs`: the page and its files without a session, `game` and `spark`,
+`choices` and `curfew`, `host?history=none`, the ArchiSource login link, an adoption beside a
+running master reaching its router, and 150 rounds of refused POSTs with 24 KiB bodies (403, 401,
+404, 413) that must each get their answer, never a reset. `rom-net`'s `listing` tests read a list
+(plain and chunked) from a local host; the launcher's `servers` tests the rows and the greyed
+reason.
 
 **The local demonstration** (`rom-fleet master --no-systemd`, the managers as its children,
 debug builds): two instances made through the console API (`alpha` and `weekend`, the latter with

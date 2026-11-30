@@ -177,6 +177,20 @@ pub(crate) fn connect(
     url: &ServerUrl,
     config: WebSocketConfig,
 ) -> Result<WebSocket<ClientStream>, NetError> {
+    let stream = open(url)?;
+    let (ws, _) = tungstenite::client::client_with_config(url.ws_url(), stream, Some(config))
+        .map_err(|error| match error {
+            tungstenite::HandshakeError::Failure(e) => NetError::Ws(e.to_string()),
+            tungstenite::HandshakeError::Interrupted(_) => {
+                NetError::Ws("the handshake timed out".into())
+            }
+        })?;
+    Ok(ws)
+}
+
+/// Opens a connection to a server: TCP, then TLS for `https://`, with the handshake's
+/// timeouts.
+pub(crate) fn open(url: &ServerUrl) -> Result<ClientStream, NetError> {
     let mut last = None;
     let mut tcp = None;
     for addr in (url.host.as_str(), url.connect_port()).to_socket_addrs()? {
@@ -196,19 +210,11 @@ pub(crate) fn connect(
     tcp.set_nodelay(true)?;
     tcp.set_read_timeout(Some(HANDSHAKE_TIMEOUT))?;
     tcp.set_write_timeout(Some(WRITE_TIMEOUT))?;
-    let stream = if url.secure {
-        tls(&url.host, tcp)?
+    if url.secure {
+        tls(&url.host, tcp)
     } else {
-        ClientStream::Plain(tcp)
-    };
-    let (ws, _) = tungstenite::client::client_with_config(url.ws_url(), stream, Some(config))
-        .map_err(|error| match error {
-            tungstenite::HandshakeError::Failure(e) => NetError::Ws(e.to_string()),
-            tungstenite::HandshakeError::Interrupted(_) => {
-                NetError::Ws("the handshake timed out".into())
-            }
-        })?;
-    Ok(ws)
+        Ok(ClientStream::Plain(tcp))
+    }
 }
 
 /// Runs a connection until either side closes it: queued frames are written, received ones

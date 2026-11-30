@@ -5,6 +5,9 @@
 
 (() => {
   const app = document.getElementById("app");
+  // Under a fleet manager (task 190) the game server is the manager's child: its bar above
+  // starts, stops and restarts it.
+  const managed = app.dataset.managed === "fleet";
 
   const DROP = {
     "pause-then-computer": ["Pause, then computer", "The match pauses for them, then a computer plays their side."],
@@ -728,7 +731,9 @@
           el("button", { class: "asc-button go", type: "button", disabled: state.busy || !paused, onclick: () => action("match/resume", {}) }, "Resume"),
           el("button", { class: "asc-button", type: "button", disabled: state.busy || !(playing || status?.phase === "finished"), title: "Save the match now; the save appears on the Saves tab", onclick: () => action("match/save", {}, (data) => { state.notice = `Saving as ${data.name}.`; }) }, "Save now"),
           el("button", { class: "asc-button gold", type: "button", onclick: () => { state.tab = "setup"; render(); } }, "New match…")),
-        el("p", { class: "asc-muted" }, "Starting, stopping and restarting the server process stay with the system's service manager; a stop saves the match and a restart resumes it.")),
+        el("p", { class: "asc-muted" }, managed
+          ? "Starting, stopping and restarting the game server are on the manager's bar above; this page stays up meanwhile. A stop saves the match and a start resumes it."
+          : "Starting, stopping and restarting the server process stay with the system's service manager; a stop saves the match and a restart resumes it.")),
       el("div", { class: "asc-row" },
         el("section", { class: "asc-panel" }, heading(null, "Match"),
           el("div", { class: "asc-value" }, status?.phase || "—"),
@@ -871,6 +876,13 @@
     }
     window.setInterval(poll, 10000);
   }
+
+  // The manager's bar says when its game server is back (task 190): load everything again.
+  window.addEventListener("asc-game-up", () => {
+    if (!state.signedIn) return;
+    state.error = "";
+    Promise.all([refresh(), loadOptions()]);
+  });
 
   start();
 })();

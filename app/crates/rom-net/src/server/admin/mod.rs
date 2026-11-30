@@ -155,6 +155,29 @@ pub fn page_file(sub: &str) -> Option<(&'static str, &'static [u8])> {
     }
 }
 
+/// The curfew editor's check (task 187), for this page and the fleet console's (task 190):
+/// `{"text": roster}` loads a roster into rows, `{"rows": […]}` writes rows as a roster; either
+/// way the answer is the roster, the rows, each row's problem, the whole's problem and the
+/// week's strip. An error is a body that cannot be read.
+pub fn check_curfew(body: &Value) -> Result<Value, String> {
+    if let Some(text) = body.get("text").and_then(Value::as_str) {
+        if text.len() > ROSTER_LIMIT {
+            return Err("the roster is too long".into());
+        }
+        return Ok(match curfew::rows_of(text) {
+            Ok(rows) => json!(curfew::check(rows)),
+            Err(problem) => json!({
+                "roster": "", "rows": [], "errors": [], "error": problem,
+                "strip": "0".repeat(curfew::STRIP_CELLS),
+            }),
+        });
+    }
+    let rows: Vec<curfew::Row> =
+        serde_json::from_value(body.get("rows").cloned().unwrap_or(Value::Null))
+            .map_err(|e| format!("rows: {e}"))?;
+    Ok(json!(curfew::check(rows)))
+}
+
 fn sha256(text: &[u8]) -> [u8; 32] {
     Sha256::digest(text).into()
 }
@@ -1119,22 +1142,9 @@ impl Admin {
         if apply {
             return self.apply_curfew(body);
         }
-        if let Some(text) = body.get("text").and_then(Value::as_str) {
-            if text.len() > ROSTER_LIMIT {
-                return Err(Reply::error("400 Bad Request", "the roster is too long"));
-            }
-            return Ok(match curfew::rows_of(text) {
-                Ok(rows) => Reply::ok(&json!(curfew::check(rows))),
-                Err(problem) => Reply::ok(&json!({
-                    "roster": "", "rows": [], "errors": [], "error": problem,
-                    "strip": "0".repeat(curfew::STRIP_CELLS),
-                })),
-            });
-        }
-        let rows: Vec<curfew::Row> =
-            serde_json::from_value(body.get("rows").cloned().unwrap_or(Value::Null))
-                .map_err(|e| Reply::error("400 Bad Request", &format!("rows: {e}")))?;
-        Ok(Reply::ok(&json!(curfew::check(rows))))
+        check_curfew(body)
+            .map(|checked| Reply::ok(&checked))
+            .map_err(|why| Reply::error("400 Bad Request", &why))
     }
 }
 

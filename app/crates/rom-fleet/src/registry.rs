@@ -159,6 +159,28 @@ pub struct HostSample {
     pub load1: Option<i64>,
 }
 
+/// One bucket of a sparkline.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Spark {
+    /// The bucket's start, Unix seconds.
+    pub at: i64,
+    /// Processor, percent of one core, the bucket's mean.
+    pub cpu: Option<i64>,
+    /// Memory, bytes, the bucket's peak.
+    pub mem: Option<i64>,
+    /// People connected, the bucket's peak (instances only).
+    pub players: Option<i64>,
+}
+
+fn spark_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Spark> {
+    Ok(Spark {
+        at: r.get(0)?,
+        cpu: r.get::<_, Option<f64>>(1)?.map(|c| c.round() as i64),
+        mem: r.get(2)?,
+        players: r.get(3)?,
+    })
+}
+
 /// One audit line.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct AuditLine {
@@ -413,6 +435,27 @@ impl Registry {
             .optional()?)
     }
 
+    /// An instance's samples since `since` in buckets of `bucket` seconds, for the console's
+    /// sparklines: the processor's mean and the memory's peak in each.
+    pub fn spark(&self, name: &str, since: i64, bucket: i64) -> Result<Vec<Spark>, FleetError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT at / ?3 * ?3, avg(cpu_pct), max(rss), max(players) FROM sample \
+             WHERE name = ?1 AND at >= ?2 GROUP BY 1 ORDER BY 1",
+        )?;
+        let rows = stmt.query_map(params![name, since, bucket.max(1)], spark_row)?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// The host's samples as [`Registry::spark`]: processor mean, memory used at its peak.
+    pub fn host_spark(&self, since: i64, bucket: i64) -> Result<Vec<Spark>, FleetError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT at / ?2 * ?2, avg(cpu_pct), max(mem_used), NULL FROM host_sample \
+             WHERE at >= ?1 GROUP BY 1 ORDER BY 1",
+        )?;
+        let rows = stmt.query_map(params![since, bucket.max(1)], spark_row)?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     /// Adds a host sample.
     pub fn add_host_sample(&self, s: &HostSample) -> Result<(), FleetError> {
         self.conn.execute(
@@ -598,6 +641,47 @@ mod tests {
         );
         assert_eq!(kept.iter().filter(|s| s.at > now - 3600).count(), 360);
         assert_eq!(r.host_samples(0).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn sparklines_take_the_mean_processor_and_the_peak_memory() {
+        let r = Registry::in_memory().unwrap();
+        for (at, cpu, rss) in [(900, 10, 5), (910, 30, 9), (1800, 50, 7), (100, 99, 99)] {
+            r.add_sample(
+                "a",
+                &Sample {
+                    at,
+                    cpu_pct: Some(cpu),
+                    rss: Some(rss),
+                    players: Some(1),
+                    ..Sample::default()
+                },
+            )
+            .unwrap();
+        }
+        let spark = r.spark("a", 900, 900).unwrap();
+        assert_eq!(spark.len(), 2);
+        assert_eq!(
+            (spark[0].at, spark[0].cpu, spark[0].mem),
+            (900, Some(20), Some(9))
+        );
+        assert_eq!(
+            (spark[1].at, spark[1].cpu, spark[1].mem),
+            (1800, Some(50), Some(7))
+        );
+        r.add_host_sample(&HostSample {
+            at: 1000,
+            cpu_pct: Some(40),
+            mem_used: Some(3),
+            ..HostSample::default()
+        })
+        .unwrap();
+        let host = r.host_spark(0, 900).unwrap();
+        assert_eq!(
+            (host[0].at, host[0].cpu, host[0].mem),
+            (900, Some(40), Some(3))
+        );
+        assert!(r.spark("b", 0, 900).unwrap().is_empty());
     }
 
     #[test]

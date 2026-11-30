@@ -2,6 +2,9 @@
 // The fleet manager's bar (task 189), above the admin page of `rom serve`: the game server's
 // state, start, stop, restart, upgrade and a new match in a fresh process; while the game is
 // down, its last log lines. Every text from the server goes into the page as text.
+// Task 190: while the game is not running, the admin page underneath (whose every call would
+// fail) is hidden and the bar is the page's one clear state; when the game is back, the admin
+// page is told to load again (the `asc-game-up` event).
 "use strict";
 
 (() => {
@@ -9,8 +12,26 @@
   bar.className = "asc-manager fleet-bar";
   bar.hidden = true;
   document.body.prepend(bar);
+  // Until the first state arrives, nothing of the admin page shows.
+  document.body.classList.add("fleet-pending");
 
-  const ui = { data: null, busy: false, message: "", error: "", version: "", force: false };
+  const ui = { data: null, busy: false, message: "", error: "", version: "", force: false, gameUp: null };
+
+  // Hides the admin page while the game is not running; tells it when the game is back.
+  function showGame(data) {
+    document.body.classList.remove("fleet-pending");
+    const up = !data || data.game.state === "running";
+    document.body.classList.toggle("fleet-game-down", !up);
+    if (data && up && ui.gameUp === false) window.dispatchEvent(new Event("asc-game-up"));
+    ui.gameUp = data ? up : null;
+  }
+
+  async function signOut() {
+    try {
+      await fetch("api/logout", { method: "POST", credentials: "same-origin", headers: { Accept: "application/json", "Content-Type": "application/json" }, body: "{}" });
+    } catch (_) { /* the page reloads either way */ }
+    window.location.reload();
+  }
 
   function el(tag, props, ...children) {
     const node = document.createElement(tag);
@@ -72,6 +93,7 @@
     const data = ui.data;
     bar.hidden = !data;
     bar.replaceChildren();
+    showGame(data);
     if (!data) return;
     const game = data.game;
     const state = game.state;
@@ -102,8 +124,12 @@
       ui.error ? el("div", { class: "asc-error fleet-message", role: "alert", text: ui.error }) : null,
       ui.message && !ui.error ? el("div", { class: "asc-notice fleet-message", text: ui.message }) : null,
       !running || state === "starting" ? el("div", { class: "fleet-down" },
-        el("div", { class: "asc-warn", text: state === "starting" ? "The game server is starting; this page stays up." : "The game server is not running; this page stays up. Its last log lines:" }),
-        el("div", { class: "asc-log", text: (data.log || []).join("\n") || "(no lines yet)" })) : null,
+        el("div", { class: "asc-warn", text: state === "starting"
+          ? "The game server is starting; the match's page comes back when it answers."
+          : `The game server is ${LABEL[state] ? LABEL[state].toLowerCase() : state}. This page stays up: press Start to run it again. The match's settings, seats and keys come back with it. Its last log lines:` }),
+        el("div", { class: "asc-log", text: (data.log || []).join("\n") || "(no lines yet)" }),
+        el("div", { class: "asc-actions fleet-down-actions" },
+          el("button", { class: "asc-button", type: "button", onclick: signOut }, "Sign out"))) : null,
     ];
     bar.append(...parts.filter(Boolean));
   }
