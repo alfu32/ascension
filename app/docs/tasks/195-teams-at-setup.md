@@ -39,6 +39,19 @@ mid-game in HD edition." The mid-game switch is task 196. See `app/docs/editions
    - The lobby shows the teams in colour bands.
    - The rankings panel and the end dialog group players by team.
 
+
+## From task 192 (cooperative building)
+
+- `World::allied(a, b)` (`rom-sim/src/vision.rs`) is the one place that decides alliance.
+  `World::set_team_for_setup` and the script line `team <owner> <team>` exist for tests; use
+  them, or replace them with the real setup path.
+- Once teams exist, a computer player could place a building with no border rule (such as a
+  wall) on an ally's land, and it would then belong to the ally. Check computer players' site
+  choice with cooperative building on, and keep them to their own land unless that is clearly
+  wanted.
+- The free build refuses `--cooperative-building on` for a new match. The owner has since made
+  every feature free (`docs/editions.md`), so this refusal can go.
+
 ## Crates
 
 `rom-sim` (team checks), `rom-match` (setup), `rom-net` (lobby, protocol, admin form), `rom-save`,
