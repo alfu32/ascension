@@ -124,6 +124,8 @@ For tick `T`, in the order the leader applied them before stepping to `T + 1`:
   owners of the ships bound there for a ship's visit. Followers expand the same body from the
   same universe recipe and add it.
 - `Curfew(on)` (task 184): the leader's clock switched the curfew on or off ("Curfew" below).
+- `CurfewRoster(text)` (task 188): the operator put a new curfew roster in force during play
+  ("Curfew" below); the switch it calls for follows as its own `Curfew(on)`.
 
 Built in task 85: `rom_match::MatchCore` (`lead`, `follow`, `apply`), `Input`, `Journal`,
 `Entry`; `World::record_accepted` and `World::take_accepted` in `rom-sim`; `rom_match::core`
@@ -293,7 +295,7 @@ location /ascension/ {
 
 | Item | As built |
 | --- | --- |
-| Messages | JSON objects tagged by `"type"`, one per text frame (`rom_net::protocol`). Journal entries are `{"order": {…}}`, `{"surface": {"body", "revealed_for"}}` and `{"curfew": {"on": true}}` (task 184); an empty `Turn` is about 40 bytes |
+| Messages | JSON objects tagged by `"type"`, one per text frame (`rom_net::protocol`). Journal entries are `{"order": {…}}`, `{"surface": {"body", "revealed_for"}}` `{"curfew": {"on": true}}` (task 184) and `{"curfew_roster": {"roster": "…"}}` (task 188); an empty `Turn` is about 40 bytes |
 | Added, C → S | `Done { tick }` (strict lockstep only, below); `NeedSnapshot` (a follower out of step or far behind); `Save { name? }` (host); `Pong` (answer to a server `Ping`); `Visit` carries an optional `seq` so a refusal can name it |
 | Added, S → C | `Denied { action, reason }` (speed, start or save by a non-host; lobby actions after the start); `Notice { text }`; `Bye { reason }` (the server stops, or the seat was joined from another connection) |
 | Fields added | `Welcome.host`; `Refused.detail` (words, naming both versions); `Start.wait_for_clients` and `Start.snapshot` (a snapshot follows: the world is the snapshot's, not the one built from the setup); `Snapshot.bytes`; `Chat.from` and `Chat.seat` from the server; `Seat.wait_seconds` while waiting; `Lobby.phase`, `countdown`, `speed`; `SeatInfo.player`, `state`, `host` |
@@ -441,6 +443,7 @@ the status code. POST bodies are JSON objects of at most 64 KiB.
 | `POST logout` | — | `{"ok"}`, cookie cleared | |
 | `GET session` | — | `{"ok"}` or 401 | |
 | `GET status` | — | `{status, match: {name, created}?, process: {memoryBytes, cpuPercent, uptimeSeconds}, host: {memoryTotalBytes, memoryUsedBytes, load1, cpus}}`; `status` is `GET /status`'s | |
+| `GET process` | — | `{pid, version, rules, protocol, uptimeSeconds, memoryBytes, memoryPeakBytes, cpuSeconds, cpuPercent, threads, stateBytes, stateMeasured}` (task 188, "Instance hooks" below) | |
 | `GET metrics` | — | `{points: [{at, memoryBytes, cpuPercent, systemMemoryBytes, systemCpuPercent}], pollSeconds}` | |
 | `GET match/options` | — | `{current, running: {name, options, created}?, choices, archived: [{name}], presets}` | |
 | `POST match/new` | `{"confirm": true, "name"?, "options"}` | `{kept}` (the name the old folder is kept under) | in-process new match |
@@ -457,6 +460,7 @@ the status code. POST bodies are JSON objects of at most 64 KiB.
 | `GET saves` | — | `{saves: [{name, sizeBytes, modified}], archived: [{name}]}` | |
 | `GET log` | — | `{lines: [...]}` | |
 | `POST curfew` | `{"rows": [{days: [7 × bool], from, to}]}` or `{"text"}` | `{roster, rows, errors, error, strip}` | (a check only) |
+| `POST curfew` | `{"roster"}`, or `"apply": true` beside `rows` or `text` | `{applied, roster, rows, curfewOn}`; a roster that does not read: 400 with `error` (and the rows' errors) | live (task 188) |
 
 `options` has the old controller's keys: `style`, `seed`, `humans`, `computers` (`[{profile,
 difficulty}]`), `age`, `speed`, `start_placement`, `on_disconnect`, `wait_seconds`,
@@ -508,6 +512,76 @@ location /admin/ {
 
 Pictures: `img/187-login.png`, `img/187-status.png`, `img/187-new-match.png` (with three curfew
 rows, two on Monday, and the week strip), `img/187-curfew-error.png` (a row without a day).
+
+## Instance hooks (task 188)
+
+Phase 1 of the server fleet (`docs/server-fleet.md`): what a companion needs from one `rom
+serve` to measure it, change its curfew and reach it behind a router. Every route takes the
+session or the token, as task 187's do, and none names a folder or a secret.
+
+**`GET admin/api/process`**, the process's figures:
+
+| Field | What | From |
+| --- | --- | --- |
+| `pid` | the process id | the operating system |
+| `version`, `rules`, `protocol` | the application version, the rules fingerprint, the protocol | the build |
+| `uptimeSeconds` | seconds since the process started | `/proc/self/stat` (field 22) against `/proc/uptime`; without `/proc`, since the page started |
+| `memoryBytes`, `memoryPeakBytes` | resident memory now and its peak | `VmRSS`, `VmHWM` in `/proc/self/status` |
+| `cpuSeconds` | processor time used, user and system | `/proc/self/stat` (fields 14 and 15, at 100 a second) |
+| `cpuPercent` | over the last 15 s, in percent of one processor | the page's own sampling |
+| `threads` | threads | `Threads` in `/proc/self/status` |
+| `stateBytes`, `stateMeasured` | the size of the files in the state folder (links not followed) and when it was measured (UTC) | measured on a request at most every 5 minutes, else the last measure |
+
+Without `/proc` the process's figures are `null`. The fleet still reads CPU and memory of the
+whole instance from its unit's cgroup (`docs/server-fleet.md`, section 7); these are the game
+server's own.
+
+**A live curfew change.** `POST admin/api/curfew` with `{"roster": "<text>"}` (the companion's
+call; `""` for none), or the editor's `rows` (or `text`) with `"apply": true`, puts the roster in
+force in the running match:
+
+- The roster is read by `rom_match::curfew` first; a roster that does not read, a row that is
+  wrong, a roster covering the whole week or text over 2,000 bytes is refused (400) and nothing
+  changes.
+- **In the lobby** it becomes the setup's roster (stored with the match; the lobby shows it).
+- **During play** it is a journalled host order, `Input::CurfewRoster(text)` → `Entry::CurfewRoster`
+  in the next turn ("Curfew" below), and the leader looks at its clock again at once: the answer's
+  `curfewOn` is the state under the new roster, before the next tick.
+- `GET /status` and the page show the roster in force; the match's options
+  (`match-info.json`) keep it, so the next "new match" form starts from it. The log says
+  `tick T: the curfew roster is now … UTC`.
+- On the page, the curfew editor of the New match tab has **Apply to the running match**, which
+  sends the editor's roster this way (after a confirmation) and changes nothing else.
+
+**Behind a proxy.** `--path` is the public prefix, the address the browser and the game see
+(`--path /s/main/`). The server answers both forms of every address:
+
+| A proxy that | nginx | The server receives |
+| --- | --- | --- |
+| keeps the prefix | `location /s/main/ { proxy_pass http://127.0.0.1:7401; }` (no URI part), or the fleet's router passing the path on | `/s/main/ws`, `/s/main/status`, `/s/main/admin/…` |
+| takes it off | `location /s/main/ { proxy_pass http://127.0.0.1:7401/; }` | `/ws`, `/status`, `/admin/…` |
+
+The rule: **set `--path` to the public prefix in both cases.** The admin page's cookie
+(`Path=<path>admin/`) and its redirect (`<path>admin`) name it, and the page addresses everything
+relative to where it was loaded. A stripped server started with `--path /` would still serve
+`/ws` and `/status`, but its cookie would say `Path=/admin/`, which the browser never sends to
+`/s/main/admin/`, so signing in would not stick. The proxy passes `Host` as the browser sent it
+(a POST's `Origin` is compared with it), `X-Forwarded-Proto` (the `Secure` cookie) and the
+WebSocket upgrade. An address under another prefix (`/s/other/…`) answers 404. Tested with a
+small proxy of each kind in `crates/rom-net/tests/admin.rs`: `/status` and
+`rom_net::server::fetch_status`, the page and its redirect, the sign-in's cookie, the API with the
+session and with the token, and a player joining over `/ws`.
+
+**What applies live, and what sets up a new match.**
+
+| Live: the running match, nothing restarts | A new match (`POST match/new`: set up in the process, task 187) | Neither: reading or files only |
+| --- | --- | --- |
+| pause, resume (`match/pause`, `match/resume`); save now (`match/save`); issue keys, withdraw unused keys (`keys`, `keys/withdraw-unused`); the curfew roster (`curfew` with a roster, task 188) | map style, seed, home planet size, start placement; seats: people, computers, factions; starting age; speed; gathering rate, research speed; city area; curfew (the new match's); what a drop does, the wait, the takeover; autosave interval; countdown | status, process figures, metrics, match options, the report, saves, the log; presets (`ascension-presets.json`); the curfew check |
+
+Not yet live through the API: the speed (the console's `speed P` and a host player change it
+during play), the autosave interval, what a drop does and the wait; each is set with a new match.
+A new version, a crash or a change of the process's own options (`--path`, `--port`, the secrets'
+files) needs a restart: systemd, or the fleet's manager (phase 2).
 
 ## As built (task 88): network play in the app
 
@@ -602,6 +676,26 @@ the first look switches it at once. A follower applying a switch it already has 
 between the switch and its turn) is not out of step. `GET /status` shows `curfew` (the roster)
 and `curfew_on`; the console's `status` line says "curfew" while one is in force; the server log
 has a line at each switch.
+
+**Changing the roster during play (task 188).** The operator may put another roster in force
+(`POST admin/api/curfew`, "Instance hooks" above). The leader applies `Input::CurfewRoster(text)`
+between two ticks: `MatchCore::apply` reads it (a roster that does not read is refused), and a
+roster different from the one in force replaces the world's (`World::change_curfew_roster`) and
+goes into the next turn's journal as `Entry::CurfewRoster(text)`, spelled as the game spells it,
+before the switch it calls for. Followers and replays apply the same entry (a follower given a
+roster that does not read is out of step); the roster counts in the state hash, as before, so a
+world that missed it is out of step too. Saves keep the roster in force in `match.curfew` (save
+format 31: the layout of format 30, which reads the same), so a load or a restart continues
+under it. The setup (`MatchSetup`, the `Start` message) stays the one the world was built from; a
+follower joining later gets the roster from its snapshot or the journal. A test runs a match
+whose roster changes twice, live, from the journal and from a save made between the changes, and
+compares the hashes (`crates/rom-match/tests/curfew.rs`).
+
+On every machine the HUD's panel and the four cues follow the roster in force in the world, read
+every loop turn (`curfew_view::CurfewWatch::cues`): a new roster replaces the cue schedule from
+the look that sees it, with no cue for a moment already past under the old roster or the new
+one; a match that started without a roster gets cues once one arrives, and an emptied roster
+takes the panel down at once.
 
 **Each machine's own clock** draws the HUD's curfew panel and plays the four cues (`docs/hud.md`,
 "Curfew"): presentation only. When the clocks differ the panel shows the state the match is in

@@ -781,6 +781,10 @@ curfew time and the time remaining. curfew start and end should be announced als
   A warning of a start is not given while the curfew before it is still on; a cue more than two
   minutes old (a machine that slept) is not played late, and nothing is announced at the first
   look when a match opens.
+  The roster is the one in force in the world, read every loop turn, as the panel's is: when the
+  operator changes it during play (task 188, `docs/network.md`), the cues follow the new roster
+  from the look that sees it, with nothing announced for a moment already past; a match that
+  started without a roster gets the panel and the cues once one arrives.
 - **The sounds** (`docs/sound.md`): `ui.curfew_start`, an evening bell tolling twice and falling
   a fifth over a soft low hum, and `ui.curfew_end`, three bright bells rising; at the alerts'
   level (0.6) and the warnings at half of it (0.3), in the Announcements category.

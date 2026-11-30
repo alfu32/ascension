@@ -3845,3 +3845,19 @@ network games. The rules are in `docs/network.md` ("Curfew") and the HUD in `doc
   `hash=18de088ac92ec4b0`, ascension `d75f72f81ad7b944`, unchanged).
 - **Lint views** stay empty; the seed loads as before.
 
+
+## Curfew roster during play (task 188)
+
+The operator may replace the curfew roster of a running match (`docs/network.md`, "Instance
+hooks"), through a journalled host entry. What the data holds:
+
+- **Saves, PART B: no new column.** `match.curfew` now holds the roster **in force** when the
+  match was saved, which the operator may have changed since the setup; before it was always the
+  setup's. **Save format 31**, the layout of format 30: format 30 reads the same, formats 13 to
+  29 load without a curfew as before. The schema text is unchanged (its comment on the column
+  still says "as the setup spells it", which is the spelling kept), so the rules fingerprint does
+  not change.
+- **State hash.** As in task 184: the roster enters it only when one is in force, so a world that
+  missed a change is out of step. Matches without a curfew keep their hashes (`rom playthrough
+  --seed 1`: `hash=18de088ac92ec4b0`, ascension `d75f72f81ad7b944`, unchanged).
+- **No rules row, no seed change; the lint views stay empty.**

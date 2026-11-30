@@ -58,8 +58,9 @@ pub struct MatchOptions {
     pub city_area: CityArea,
     /// The economy's pace (task 159): gathering rate and research time, 100 % by default.
     pub pace: crate::EconomyPace,
-    /// The curfew roster of the setup (task 184), as the setup wrote it; empty for none. The
-    /// simulation keeps it for the match's leader and the views and never reads it.
+    /// The curfew roster in force (task 184), as the setup wrote it or as a host entry replaced
+    /// it during play (task 188); empty for none. The simulation keeps it for the match's
+    /// leader and the views and never reads it.
     pub curfew: String,
 }
 

@@ -598,6 +598,11 @@ pub enum WireEntry {
         /// Whether it is in force from here on.
         on: bool,
     },
+    /// The curfew roster replaced by the operator during play (task 188).
+    CurfewRoster {
+        /// The roster as the game spells it; empty for none.
+        roster: String,
+    },
 }
 
 impl From<&Entry> for WireEntry {
@@ -609,6 +614,9 @@ impl From<&Entry> for WireEntry {
                 revealed_for: revealed_for.iter().map(|p| p.0).collect(),
             },
             Entry::Curfew(on) => Self::Curfew { on: *on },
+            Entry::CurfewRoster(roster) => Self::CurfewRoster {
+                roster: roster.clone(),
+            },
         }
     }
 }
@@ -622,6 +630,7 @@ impl From<WireEntry> for Entry {
                 revealed_for: revealed_for.into_iter().map(PlayerId).collect(),
             },
             WireEntry::Curfew { on } => Self::Curfew(on),
+            WireEntry::CurfewRoster { roster } => Self::CurfewRoster(roster),
         }
     }
 }
@@ -695,8 +704,9 @@ mod tests {
                     body: BodyId(12),
                     revealed_for: vec![PlayerId(1), PlayerId(3)],
                 },
-                // Task 184: the curfew's switch.
+                // Task 184: the curfew's switch; task 188: a new roster.
                 Entry::Curfew(true),
+                Entry::CurfewRoster("sat,sun 00:00-10:00".into()),
             ],
         };
         let text = encode(&turn(&journal));

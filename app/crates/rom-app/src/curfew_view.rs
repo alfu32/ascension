@@ -8,7 +8,8 @@ use rom_match::curfew::{Cue, cues_between, panel};
 use rom_render::{HudCurfew, HudSnapshot};
 use rom_sim::World;
 
-/// Remembers how far this machine's clock has been heard, so each cue plays once.
+/// Remembers the roster whose cues it plays and how far this machine's clock has been heard, so
+/// each cue plays once.
 #[derive(Debug, Default)]
 pub struct CurfewWatch {
     roster: Roster,
@@ -24,12 +25,20 @@ impl CurfewWatch {
         }
     }
 
-    /// The cues whose moments passed since the last look at `now` (UTC seconds); none at the
-    /// first look, so a match opened inside a warning's minute does not announce it late.
-    pub fn cues(&mut self, now: i64) -> Vec<Cue> {
+    /// The cues of the roster in force in the world (`roster`, its text as the world keeps it)
+    /// whose moments passed since the last look at `now` (UTC seconds). None at the first look,
+    /// so a match opened inside a warning's minute does not announce it late. A roster the
+    /// operator changed during play (task 188) replaces the schedule from this look on: nothing
+    /// is announced at that look, and no moment before it plays, of the old roster or the new.
+    pub fn cues(&mut self, roster: &str, now: i64) -> Vec<Cue> {
+        let changed = roster != self.roster.text();
+        if changed {
+            // The world only holds rosters that read; one that does not is no curfew.
+            self.roster = Roster::parse(roster).unwrap_or_default();
+        }
         let cues = match self.heard {
-            Some(heard) => cues_between(&self.roster, heard, now),
-            None => Vec::new(),
+            Some(heard) if !changed => cues_between(&self.roster, heard, now),
+            _ => Vec::new(),
         };
         self.heard = Some(self.heard.map_or(now, |heard| heard.max(now)));
         cues
@@ -57,16 +66,17 @@ mod tests {
 
     #[test]
     fn each_cue_plays_once_and_none_at_the_first_look() {
-        let roster = Roster::parse("tue 22:00-07:00").unwrap();
+        let text = "tue 22:00-07:00";
+        let roster = Roster::parse(text).unwrap();
         let mut watch = CurfewWatch::new(&roster);
         // Opened inside the warning's minute: nothing is announced late.
-        assert!(watch.cues(START - 299).is_empty());
+        assert!(watch.cues(text, START - 299).is_empty());
         let mut heard = Vec::new();
         // The loop looks a few times a second; the clock may stand still or step back.
         for at in (START - 299..START + 9 * 3600 + 5).step_by(1) {
-            heard.extend(watch.cues(at).into_iter().map(|cue| (at, cue)));
+            heard.extend(watch.cues(text, at).into_iter().map(|cue| (at, cue)));
             if at == START + 10 {
-                assert!(watch.cues(at - 5).is_empty(), "a clock stepping back");
+                assert!(watch.cues(text, at - 5).is_empty(), "a clock stepping back");
             }
         }
         let end = START + 9 * 3600;
@@ -78,6 +88,87 @@ mod tests {
                 (end, Cue::Ended),
             ]
         );
+    }
+
+    /// The cues heard looking once a second from `from` to `to` while the world's roster is
+    /// `roster_at(at)`.
+    fn listen(
+        watch: &mut CurfewWatch,
+        from: i64,
+        to: i64,
+        roster_at: impl Fn(i64) -> &'static str,
+    ) -> Vec<(i64, Cue)> {
+        let mut heard = Vec::new();
+        for at in from..to {
+            heard.extend(watch.cues(roster_at(at), at).into_iter().map(|c| (at, c)));
+        }
+        heard
+    }
+
+    #[test]
+    fn a_roster_changed_mid_match_gives_its_cues_and_none_of_the_old() {
+        // Task 188. The match starts with "tue 22:00-07:00"; at 21:50 the operator puts
+        // "tue 23:00-01:00" in force. The old roster's warning (21:55) and start (22:00) never
+        // play; the new one's four cues do.
+        let old = "tue 22:00-07:00";
+        let new = "tue 23:00-01:00";
+        let change = START - 600;
+        let mut watch = CurfewWatch::new(&Roster::parse(old).unwrap());
+        let heard = listen(&mut watch, START - 900, START + 4 * 3600, |at| {
+            if at < change { old } else { new }
+        });
+        let (eleven, one) = (START + 3600, START + 3 * 3600);
+        assert_eq!(
+            heard,
+            vec![
+                (eleven - 300, Cue::StartsSoon),
+                (eleven, Cue::Started { until: one }),
+                (one - 300, Cue::EndsSoon),
+                (one, Cue::Ended),
+            ]
+        );
+        // A roster put in force inside one of its periods (22:02, in "tue 21:00-23:00")
+        // announces no start that has passed: the panel shows it; its end's cues play.
+        let mut watch = CurfewWatch::new(&Roster::default());
+        let heard = listen(&mut watch, START - 60, START + 3601, |at| {
+            if at < START + 120 {
+                ""
+            } else {
+                "tue 21:00-23:00"
+            }
+        });
+        assert_eq!(
+            heard,
+            vec![
+                (START + 3600 - 300, Cue::EndsSoon),
+                (START + 3600, Cue::Ended)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_match_without_a_roster_gets_cues_once_one_arrives() {
+        let mut watch = CurfewWatch::new(&Roster::default());
+        let heard = listen(&mut watch, START - 3600, START + 2 * 3600, |at| {
+            if at < START - 1800 {
+                ""
+            } else {
+                "tue 22:00-23:00"
+            }
+        });
+        let end = START + 3600;
+        assert_eq!(
+            heard,
+            vec![
+                (START - 300, Cue::StartsSoon),
+                (START, Cue::Started { until: end }),
+                (end - 300, Cue::EndsSoon),
+                (end, Cue::Ended),
+            ]
+        );
+        // Emptied again: no more cues.
+        let quiet = listen(&mut watch, START + 2 * 3600, START + 26 * 3600, |_| "");
+        assert!(quiet.is_empty(), "{quiet:?}");
     }
 
     #[test]

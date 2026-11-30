@@ -13,7 +13,8 @@
 //! 2. whatever the host submits between two calls: the app's requeued orders after a step, its
 //!    clicks, camera visits and script lines, through [`MatchCore::apply`] or straight into the
 //!    world (`World::submit` records every accepted command), and the curfew's switch when the
-//!    host's clock calls for it ([`MatchCore::curfew_due`], task 184);
+//!    host's clock calls for it ([`MatchCore::curfew_due`], task 184), or a new curfew roster
+//!    from the operator (task 188);
 //! 3. the `inputs` given to [`MatchCore::lead`], in order;
 //! 4. the computer players, in player id order;
 //! 5. the colony governors;
@@ -49,6 +50,9 @@ pub enum Input {
     },
     /// The host's clock says the curfew starts (`true`) or ends (task 184).
     Curfew(bool),
+    /// The operator replaces the curfew roster during play (task 188): the roster's text,
+    /// empty for none. A roster that does not read is refused.
+    CurfewRoster(String),
 }
 
 /// One change of the world in a journal.
@@ -65,6 +69,9 @@ pub enum Entry {
     },
     /// The curfew switched on (`true`) or off by the leader's clock (task 184).
     Curfew(bool),
+    /// The curfew roster replaced during play (task 188), as the roster spells it; empty for
+    /// none. The switch the new roster calls for follows as its own entry.
+    CurfewRoster(String),
 }
 
 /// Everything that changed the world at one tick before it stepped.
@@ -119,7 +126,8 @@ pub struct MatchCore {
     pending: Vec<Entry>,
     /// Planets made since the last [`MatchCore::take_new_planets`], when the host wants them.
     new_planets: Option<Vec<(BodyId, SpherePlanet)>>,
-    /// The world's curfew roster, read once (task 184); empty when it has none.
+    /// The world's curfew roster, read when the core is made (task 184) and kept with it when
+    /// a host entry replaces it (task 188); empty when it has none.
     roster: Roster,
 }
 
@@ -226,10 +234,21 @@ impl MatchCore {
                 }
                 Ok(())
             }
+            Input::CurfewRoster(text) => {
+                let roster = Roster::parse(&text).map_err(|error| error.to_string())?;
+                if roster.text() != self.world.curfew_roster() {
+                    self.drain();
+                    self.world.change_curfew_roster(roster.text());
+                    self.pending
+                        .push(Entry::CurfewRoster(roster.text().to_owned()));
+                }
+                self.roster = roster;
+                Ok(())
+            }
         }
     }
 
-    /// The match's curfew roster (task 184); empty when it has none.
+    /// The match's curfew roster in force (tasks 184 and 188); empty when it has none.
     pub fn roster(&self) -> &Roster {
         &self.roster
     }
@@ -300,6 +319,13 @@ impl MatchCore {
                 }
                 // A snapshot taken between the switch and its turn already has it: no error.
                 Entry::Curfew(on) => self.world.set_curfew(*on),
+                // Likewise a new roster (task 188).
+                Entry::CurfewRoster(text) => {
+                    let roster = Roster::parse(text)
+                        .map_err(|error| desync(format!("entry {index}: {error}")))?;
+                    self.world.change_curfew_roster(roster.text());
+                    self.roster = roster;
+                }
             }
         }
         // Whatever a follower's host submitted is not the leader's: nothing is kept.

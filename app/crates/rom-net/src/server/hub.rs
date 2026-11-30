@@ -834,7 +834,71 @@ impl Hub {
                 let outcome = self.new_match(*next);
                 let _ = reply.send(outcome);
             }
+            Event::Curfew { roster, reply } => {
+                let outcome = self.change_curfew(roster);
+                let _ = reply.send(outcome);
+            }
         }
+    }
+
+    /// Replaces the curfew roster (the admin page, task 188); returns whether a curfew is in
+    /// force under it. Before the start it is the setup's. During play it is a host entry in
+    /// the next turn's journal, so followers, replays and saves hold it too, and the clock is
+    /// looked at again at once: the new roster decides on or off before the next tick. The
+    /// setup stays the one the world was built from.
+    fn change_curfew(&mut self, roster: rom_match::Roster) -> Result<bool, String> {
+        let shown = |text: &str| {
+            if text.is_empty() {
+                "none".to_owned()
+            } else {
+                format!("{text} UTC")
+            }
+        };
+        match self.phase {
+            Phase::Stopped => Err("the server is stopping".into()),
+            Phase::Lobby | Phase::Countdown(_) => {
+                if self.setup.curfew != roster.text() {
+                    self.setup.curfew = roster.text().to_owned();
+                    self.store_or_log();
+                    log(
+                        &self.config,
+                        &format!("the curfew roster is now {}", shown(roster.text())),
+                    );
+                    self.lobby_changed();
+                }
+                Ok(false)
+            }
+            Phase::Playing => {
+                let Some(core) = self.core.as_mut() else {
+                    return Err("the match is not under way".into());
+                };
+                if core.world().curfew_roster() != roster.text() {
+                    core.apply(Input::CurfewRoster(roster.text().to_owned()))?;
+                    // A snapshot made before the change would not carry it.
+                    self.snapshot = None;
+                    log(
+                        &self.config,
+                        &format!(
+                            "tick {}: the curfew roster is now {}",
+                            core.world().tick(),
+                            shown(roster.text())
+                        ),
+                    );
+                }
+                self.follow_curfew_clock();
+                self.lobby_changed();
+                Ok(self.core.as_ref().is_some_and(|c| c.world().curfew()))
+            }
+        }
+    }
+
+    /// The curfew roster in force: the world's during play (the operator may have replaced
+    /// the setup's, task 188), else the setup's.
+    fn curfew_roster(&self) -> String {
+        self.core.as_ref().map_or_else(
+            || self.setup.curfew.clone(),
+            |core| core.world().curfew_roster().to_owned(),
+        )
     }
 
     /// Ends this match and sets up another in its place (the admin page, task 187): the
@@ -1775,7 +1839,12 @@ impl Hub {
 
     fn lobby(&self) -> Lobby {
         Lobby {
-            settings: self.setup.clone(),
+            // The roster shown is the one in force; the setup a follower builds from is the
+            // `Start` message's.
+            settings: MatchSetup {
+                curfew: self.curfew_roster(),
+                ..self.setup.clone()
+            },
             seats: self.seats.iter().map(seat_info).collect(),
             phase: self.phase_name().into(),
             countdown: match self.phase {
@@ -1826,7 +1895,7 @@ impl Hub {
             snapshots_sent: self.snapshots_sent,
             last_save: self.last_save_name.clone(),
             on_disconnect: self.config.on_disconnect.key().into(),
-            curfew: self.setup.curfew.clone(),
+            curfew: self.curfew_roster(),
             curfew_on: self.core.as_ref().is_some_and(|c| c.world().curfew()),
             end_tick: self.finished.as_ref().map(|(end, _)| end.tick),
             end_reason: self

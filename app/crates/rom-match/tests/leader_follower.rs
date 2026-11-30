@@ -223,7 +223,7 @@ fn run(ticks: u64) -> Seen {
                 Entry::SurfaceAdded { body, revealed_for } => {
                     seen.surfaces.push((*body, revealed_for.clone()));
                 }
-                Entry::Curfew(_) => {}
+                Entry::Curfew(_) | Entry::CurfewRoster(_) => {}
             }
         }
         follower.follow(&outcome.journal).expect("in step");
