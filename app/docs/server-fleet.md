@@ -388,7 +388,7 @@ units).
 | Path | Goes to |
 | --- | --- |
 | `/fleet/api/v1/…` | the console API (below) |
-| `/fleet/`, `console.js`, `console.css`, `admin.css`, `art/…` | the console page (task 190), open without a session; it asks for the sign-in |
+| `/fleet/`, `console.js`, `console.css`, `admin.css`, `curfew.js`, `art/…` | the console page (task 190), open without a session; it asks for the sign-in. `curfew.js` is the admin page's curfew editor, shared (task 194) |
 | `GET /s/` | the public listing: `{servers: [{name, title, version, players, phase, path}]}` of the public, running instances |
 | `/s/<name>` | 301 to `/s/<name>/` |
 | `/s/<name>/admin`, `/s/<name>/admin/…` | the instance's manager (port + 100) |

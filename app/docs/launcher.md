@@ -119,8 +119,8 @@ toggle the rows are rebuilt in their simplest form from the week's quarter hours
 the next day's interval from 00:00 when together they last less than a day (Sunday into Monday
 too), intervals with the same From and To share one row with their days, and the rows go by the
 first day they name, then From; rows with a problem stay after them as they were. A toggle that
-would put the whole week under curfew is refused with the game's reason. The admin page's
-editor follows the same rules (`curfew.js`), checked against one table of cases
+would put the whole week under curfew is refused with the game's reason. The admin page and the
+fleet console share one editor that follows the same rules (`curfew.js`, served by both), checked against one table of cases
 (`launcher/curfew_cases.txt`). A row that
 cannot be valid (no day, From equal to To, a time that is not `HH:MM`) says why under it, and a
 roster that covers the whole week is refused; either keeps the final button off with its reason.

@@ -15,7 +15,6 @@
     computer: ["Computer at once", "A computer plays their side at once."],
   };
   const PLACEMENT = { separate: "Own home worlds", together: "Together on one planet" };
-  const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const TABS = [
     ["overview", "Overview", "cities"],
     ["setup", "New match", "flag"],
@@ -42,14 +41,6 @@
     busy: false,
     error: "",
     notice: "",
-    rows: [],
-    checked: null,
-    curfewPending: false,
-    // The strip's last toggle (task 194): the rows it wrote, its grid and the rows with a
-    // problem it kept; and why a toggle was refused.
-    strip: null,
-    stripRefused: "",
-    formToken: 0,
   };
 
   // ---- helpers
@@ -250,225 +241,22 @@
     }
   }
 
-  // ---- the curfew rows (the launcher's model, task 186)
+  // ---- the curfew editor (the launcher's model, task 186; shared with the fleet console in
+  // curfew.js, its strip an editor too, task 194)
 
-  let curfewTimer = null;
+  const curfew = AscCurfew.editor({
+    el,
+    svg,
+    check: (body) => api("curfew", body),
+    render: () => render(),
+    failed: (failure) => failed(failure),
+    roster: (text) => { if (state.form) state.form.curfew = text; },
+  });
 
   // Puts a set of options into the form and its roster into rows.
   function showOptions(options) {
-    const token = ++state.formToken;
     state.form = options;
-    state.rows = [];
-    state.checked = null;
-    state.curfewPending = false;
-    state.strip = null;
-    state.stripRefused = "";
-    if (options.curfew) {
-      api("curfew", { text: options.curfew }).then((checked) => {
-        if (state.formToken !== token) return;
-        state.rows = checked.rows || [];
-        state.checked = checked;
-        render();
-      }).catch(failed);
-    }
-  }
-
-  function rowsChanged() {
-    state.curfewPending = true;
-    if (!state.strip || !same(state.strip.rows, state.rows)) state.stripRefused = "";
-    render();
-    window.clearTimeout(curfewTimer);
-    curfewTimer = window.setTimeout(checkRows, 150);
-  }
-
-  async function checkRows() {
-    const rows = copy(state.rows);
-    try {
-      const checked = await api("curfew", { rows });
-      if (!same(rows, state.rows)) return;
-      state.checked = checked;
-      state.curfewPending = false;
-      if (!checked.error && checked.errors.every((e) => !e)) state.form.curfew = checked.roster;
-      render();
-    } catch (failure) { failed(failure); }
-  }
-
-  const curfewWrong = () => state.checked && (state.checked.error || state.checked.errors.some(Boolean)) && same(state.checked.rows, state.rows);
-
-  const minutesOf = (text) => {
-    const [h, m] = String(text).split(":").map(Number);
-    return h * 60 + m;
-  };
-  function timeOptions(withEnd, value) {
-    const list = [];
-    for (let m = 0; m <= (withEnd ? 1440 : 1425); m += 15) list.push(`${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
-    if (value && !list.includes(value)) list.push(value);
-    return list.map((t) => el("option", { value: t, text: t, selected: t === value }));
-  }
-
-  function rowNote(row) {
-    const days = row.days.map((on, i) => (on ? DAY_NAMES[i] : null)).filter(Boolean);
-    if (!days.length) return "";
-    const from = minutesOf(row.from), to = minutesOf(row.to);
-    if (to > from) return `${days.join(", ")} · ${row.from}–${row.to} UTC`;
-    if (days.length === 1) {
-      const next = DAY_NAMES[(row.days.indexOf(true) + 1) % 7];
-      return `${days[0]} ${row.from} until ${next} ${row.to} UTC (runs past midnight)`;
-    }
-    return `${days.join(", ")} · ${row.from} until ${row.to} the next day, UTC (runs past midnight)`;
-  }
-
-  function curfewEditor() {
-    const rows = state.rows;
-    const checked = state.checked;
-    const current = checked && same(checked.rows, rows);
-    // Handlers read the rows as they are now, not as they were when the page was drawn.
-    const setRow = (i, change) => { state.rows = state.rows.map((r, j) => (j === i ? { ...r, ...change } : r)); rowsChanged(); };
-    const pick = (i, days) => setRow(i, { days });
-    const toggle = (i, k) => setRow(i, { days: state.rows[i].days.map((on, j) => (j === k ? !on : on)) });
-    const items = rows.map((row, i) => {
-      const error = current ? checked.errors[i] : null;
-      const dayButtons = DAY_NAMES.map((d, k) => el("button", {
-        type: "button", class: `asc-segment day ${row.days[k] ? "active" : ""}`, "aria-pressed": row.days[k] ? "true" : "false",
-        onclick: () => toggle(i, k),
-      }, d));
-      const quick = [
-        ["Every day", [true, true, true, true, true, true, true]],
-        ["Weekdays", [true, true, true, true, true, false, false]],
-        ["Weekend", [false, false, false, false, false, true, true]],
-      ].map(([label, days]) => el("button", { type: "button", class: "asc-segment pick", onclick: () => pick(i, days) }, label));
-      return el("div", { class: `asc-interval ${error ? "wrong" : ""}`, role: "group", "aria-label": `Interval ${i + 1}` },
-        el("div", { class: "asc-interval-line" },
-          el("div", { class: "asc-segments", role: "group", "aria-label": "Days" }, dayButtons),
-          el("div", { class: "asc-segments", role: "group", "aria-label": "Quick picks" }, quick)),
-        el("div", { class: "asc-interval-line" },
-          el("div", { class: "asc-interval-times" },
-            el("label", {}, "From", el("select", { id: `curfew-from-${i}`, class: "asc-input time", "aria-label": `Interval ${i + 1}: from (UTC)`, onchange: (e) => setRow(i, { from: e.target.value }) }, timeOptions(false, row.from))),
-            el("label", {}, "To", el("select", { id: `curfew-to-${i}`, class: "asc-input time", "aria-label": `Interval ${i + 1}: to (UTC)`, onchange: (e) => setRow(i, { to: e.target.value }) }, timeOptions(true, row.to)))),
-          el("button", { type: "button", class: "asc-button danger", "aria-label": `Delete interval ${i + 1}`, onclick: () => { state.rows = state.rows.filter((_, j) => j !== i); rowsChanged(); } }, "Delete")),
-        error ? el("div", { class: "asc-interval-note wrong", role: "alert" }, error) : el("div", { class: "asc-interval-note" }, rowNote(row)));
-    });
-    return el("div", { class: "asc-curfew" },
-      items.length ? items : el("p", { class: "asc-muted" }, "No curfew: players may fight at any hour."),
-      el("div", { class: "asc-actions" },
-        el("button", { type: "button", class: "asc-button", onclick: () => { state.rows = [...state.rows, { days: [true, true, true, true, true, false, false], from: "22:00", to: "07:00" }]; rowsChanged(); } }, "Add interval"),
-        rows.length ? el("button", { type: "button", class: "asc-button danger", onclick: () => { state.rows = []; rowsChanged(); } }, "No curfew") : null),
-      current && checked.error ? el("div", { class: "asc-curfew-error", role: "alert" }, checked.error) : null,
-      weekStrip(stripBase()?.grid || null),
-      el("p", { class: "asc-muted asc-strip-help" }, "Click an hour on the strip to toggle it, or drag across hours to set them all; the intervals above are rebuilt in their simplest form."),
-      state.stripRefused ? el("div", { class: "asc-curfew-error", role: "alert" }, `Not changed: ${state.stripRefused}.`) : null);
-  }
-
-  // ---- the week strip as an editor (task 194): AscCurfew (curfew.js) holds the grid rules
-
-  // What the strip shows and edits: the grid, the rows with a problem a toggle keeps, and what
-  // is wrong with the roster as a whole; null while the rows are being checked.
-  function stripBase() {
-    if (state.strip && same(state.strip.rows, state.rows)) return state.strip;
-    const checked = state.checked;
-    if (checked && same(checked.rows, state.rows)) {
-      return { rows: state.rows, grid: AscCurfew.gridOf(checked.strip), keep: state.rows.filter((_, i) => checked.errors[i]), error: checked.error };
-    }
-    if (!state.rows.length && !state.curfewPending) return { rows: [], grid: AscCurfew.gridOf(""), keep: [], error: null };
-    return null;
-  }
-
-  // Sets `hours` under curfew (`on`) or free and rebuilds the rows in their simplest form; a
-  // change that would cover the whole week is refused with the reason.
-  function paintHours(hours, on) {
-    const base = stripBase();
-    if (!base) return;
-    if (base.error) { state.stripRefused = `correct the intervals first (${base.error})`; render(); return; }
-    const grid = AscCurfew.paint(base.grid, hours, on);
-    if (same(grid, base.grid)) return;
-    const out = AscCurfew.compact(grid);
-    if (out.error) { state.stripRefused = out.error; render(); return; }
-    state.rows = [...out.rows, ...copy(base.keep)];
-    state.strip = { rows: copy(state.rows), grid, keep: base.keep, error: null };
-    state.stripRefused = "";
-    rowsChanged();
-  }
-
-  // A drag over the strip: whether it puts hours under curfew, and the last hour it reached.
-  let stripDrag = null;
-
-  // The [day, hour] of the strip's cell under the pointer, or null.
-  function cellAt(event) {
-    const node = document.elementFromPoint(event.clientX, event.clientY);
-    if (!node || !node.classList || !node.classList.contains("cell")) return null;
-    return [Number(node.dataset.day), Number(node.dataset.hour)];
-  }
-
-  function stripMove(event) {
-    if (!stripDrag) return;
-    const at = cellAt(event);
-    if (!at || (at[0] === stripDrag.last[0] && at[1] === stripDrag.last[1])) return;
-    const hours = AscCurfew.crossed(stripDrag.last, at);
-    stripDrag.last = at;
-    paintHours(hours, stripDrag.on);
-  }
-
-  function stripEnd() {
-    stripDrag = null;
-    window.removeEventListener("pointermove", stripMove);
-    window.removeEventListener("pointerup", stripEnd);
-    window.removeEventListener("pointercancel", stripEnd);
-  }
-
-  // A press toggles its hour and starts a drag that sets every hour it crosses the same way:
-  // the opposite of this hour (an hour cut by a quarter-hour edge goes under curfew). The
-  // page is drawn again at each change, so the drag listens on the window.
-  function stripPress(event) {
-    if (event.button !== 0) return;
-    const at = cellAt(event);
-    const base = stripBase();
-    if (!at || !base) return;
-    event.preventDefault();
-    stripEnd();
-    stripDrag = { on: AscCurfew.hourOf(base.grid, at[0], at[1]) !== 2, last: at };
-    window.addEventListener("pointermove", stripMove);
-    window.addEventListener("pointerup", stripEnd);
-    window.addEventListener("pointercancel", stripEnd);
-    paintHours([at], stripDrag.on);
-  }
-
-  // 7 days × 24 hours, the curfew's quarter hours shaded, as the game will play them; an hour a
-  // quarter-hour edge cuts is half shaded. Each hour is a cell to click or drag across.
-  function weekStrip(grid) {
-    const label = 30, cell = 5, rowH = 14, top = 14;
-    const width = label + 96 * cell, height = top + 7 * (rowH + 2);
-    const parts = [];
-    for (const h of [0, 6, 12, 18, 24]) {
-      parts.push(svg("text", { x: label + h * 4 * cell - (h === 24 ? 12 : h ? 5 : 0), y: 10, text: String(h).padStart(2, "0") }));
-    }
-    for (let d = 0; d < 7; d++) {
-      const y = top + d * (rowH + 2);
-      parts.push(svg("text", { x: 0, y: y + 10, text: DAY_NAMES[d] }));
-      parts.push(svg("rect", { class: "day-back", x: label, y, width: 96 * cell, height: rowH }));
-      if (grid) {
-        for (let h = 0; h < 24; h++) {
-          if (AscCurfew.hourOf(grid, d, h) === 1) parts.push(svg("rect", { class: "part", x: label + h * 4 * cell, y, width: 4 * cell, height: rowH }));
-        }
-        let start = -1;
-        for (let q = 0; q <= 96; q++) {
-          const on = q < 96 && grid[d * 96 + q];
-          if (on && start < 0) start = q;
-          if (!on && start >= 0) {
-            parts.push(svg("rect", { class: "on", x: label + start * cell, y, width: (q - start) * cell, height: rowH }));
-            start = -1;
-          }
-        }
-      }
-    }
-    for (const h of [6, 12, 18]) parts.push(svg("line", { class: "grid", x1: label + h * 4 * cell, x2: label + h * 4 * cell, y1: top, y2: height }));
-    for (let d = 0; d < 7; d++) {
-      for (let h = 0; h < 24; h++) {
-        parts.push(svg("rect", { class: "cell", "data-day": d, "data-hour": h, x: label + h * 4 * cell, y: top + d * (rowH + 2), width: 4 * cell, height: rowH }));
-      }
-    }
-    const strip = svg("svg", { class: `asc-strip ${grid ? "editable" : ""}`, viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": "The week's curfew hours, UTC: click or drag across the hours to change them" }, parts);
-    strip.addEventListener("pointerdown", stripPress);
-    return strip;
+    curfew.load(options.curfew || "");
   }
 
   // ---- actions
@@ -643,8 +431,8 @@
     const presetChanged = state.selected && !same(form, presetOptions(state.selected));
     const style = c.styles.find((s) => s.key === form.style);
     const takeover = form.takeover || { profile: "balanced", difficulty: "moderate" };
-    const wrongCurfew = curfewWrong();
-    const pendingCurfew = state.curfewPending;
+    const wrongCurfew = curfew.wrong();
+    const pendingCurfew = curfew.pending();
 
     const setFactions = (list) => { const l = [...list]; while (l.length && !l[l.length - 1]) l.pop(); state.form.factions = l; };
     const setSeatFaction = (seat, key) => { const l = [...factions]; while (l.length <= seat) l.push(""); l[seat] = key; setFactions(l); render(); };
@@ -747,7 +535,7 @@
           group("Length of a game", el("strong", {}, lengthShort), lengthLong, "span"))),
       el("fieldset", { class: "asc-group" }, el("legend", {}, heading("curfew", "Curfew, UTC", "h3")),
         el("p", { class: "asc-muted" }, "Weekly hours when players cannot attack each other; building, gathering and research go on. Any number of intervals, several on the same day if need be."),
-        curfewEditor(),
+        curfew.view(),
         el("div", { class: "asc-actions" },
           el("button", { class: "asc-button", type: "button", disabled: state.busy || wrongCurfew || pendingCurfew, title: "Put this curfew in force in the running match now; nothing else changes", onclick: applyCurfew }, "Apply to the running match"))),
       el("fieldset", { class: "asc-group" }, el("legend", {}, heading("pic_scroll", "Rules", "h3")),
