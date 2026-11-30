@@ -10,8 +10,8 @@ license.workspace = true
 name = "rise-of-man"
 path = "src/main.rs"
 
-# Editions (docs/editions.md): `hd` offers the premium setup options, cooperative building
-# (task 192). On in development builds; the free release is built with --no-default-features.
+# Editions (docs/editions.md): `hd` is kept for the HD edition's own features (team switching in
+# play, task 196); the gameplay features are free, so it gates nothing yet. On by default.
 [features]
 default = ["hd"]
 hd = []

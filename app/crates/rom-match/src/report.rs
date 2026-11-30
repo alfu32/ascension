@@ -347,6 +347,49 @@ impl MatchReport {
         }
     }
 
+    /// The team a player shares with another player (task 195), or none when it plays alone.
+    pub fn shared_team(&self, p: &ReportPlayer) -> Option<u32> {
+        self.players
+            .iter()
+            .any(|q| q.id != p.id && q.team == p.team)
+            .then_some(p.team)
+    }
+
+    /// Whether some players share a team (task 195).
+    pub fn has_teams(&self) -> bool {
+        self.players.iter().any(|p| self.shared_team(p).is_some())
+    }
+
+    /// The players grouped by team (task 195): each team that holds more than one player with
+    /// its players, a player alone in its team on its own (`None`); groups in the order of
+    /// their best player, players in report order.
+    pub fn team_groups(&self) -> Vec<(Option<u32>, Vec<&ReportPlayer>)> {
+        let mut groups: Vec<(Option<u32>, Vec<&ReportPlayer>)> = Vec::new();
+        for p in &self.players {
+            match self.shared_team(p) {
+                Some(team) => match groups.iter_mut().find(|(t, _)| *t == Some(team)) {
+                    Some((_, members)) => members.push(p),
+                    None => groups.push((Some(team), vec![p])),
+                },
+                None => groups.push((None, vec![p])),
+            }
+        }
+        groups
+    }
+
+    /// The teams in words (task 195): "Team 1: Ann (Romans), Bob (Greeks) · Team 2: …"; empty
+    /// when nobody shares a team.
+    pub fn teams_text(&self) -> String {
+        self.team_groups()
+            .into_iter()
+            .filter_map(|(team, members)| {
+                let names: Vec<String> = members.iter().map(|p| p.label()).collect();
+                team.map(|team| format!("{}: {}", crate::team_name(team), names.join(", ")))
+            })
+            .collect::<Vec<_>>()
+            .join(" · ")
+    }
+
     /// A player's line.
     pub fn player(&self, id: PlayerId) -> Option<&ReportPlayer> {
         self.players.iter().find(|p| p.id == id)
@@ -415,7 +458,12 @@ impl MatchReport {
             .filter(|p| p.team == team)
             .map(ReportPlayer::label)
             .collect();
-        names.join(", ")
+        // A team of several is named as the setup named it (task 195).
+        if names.len() > 1 {
+            format!("{} ({})", crate::team_name(team), names.join(", "))
+        } else {
+            names.join(", ")
+        }
     }
 
     /// The standing of a player as a word or two.
@@ -488,6 +536,10 @@ impl MatchReport {
                 |(team, rule, tick)| format!("team {team}, {rule}, at {}", self.clock(*tick))
             )
         );
+        if self.has_teams() {
+            let _ = writeln!(out, "teams: {}", self.teams_text());
+        }
+        let teams = self.has_teams();
         let mut rows = vec![{
             let mut head = vec![
                 "player".to_owned(),
@@ -495,6 +547,9 @@ impl MatchReport {
                 "who".to_owned(),
                 "standing".to_owned(),
             ];
+            if teams {
+                head.insert(1, "team".to_owned());
+            }
             head.extend(Aspect::ALL.iter().map(|a| a.label().to_owned()));
             head
         }];
@@ -505,6 +560,13 @@ impl MatchReport {
                 if p.human { "human" } else { "computer" }.to_owned(),
                 self.standing_text(p),
             ];
+            if teams {
+                row.insert(
+                    1,
+                    self.shared_team(p)
+                        .map_or_else(|| "-".to_owned(), crate::team_name),
+                );
+            }
             for (i, aspect) in Aspect::ALL.iter().enumerate() {
                 let rank = p.ranks[i];
                 let lead = if self.leads(p, i) { "*" } else { "" };

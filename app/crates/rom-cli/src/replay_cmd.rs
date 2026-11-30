@@ -75,6 +75,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::er
         pace: Default::default(),
         curfew: Default::default(),
         cooperative_building: false,
+        teams: Vec::new(),
     };
     let (mut seed, mut ticks) = (None, None);
     while let Some(flag) = args.next() {
@@ -152,6 +153,7 @@ mod tests {
             pace: Default::default(),
             curfew: Default::default(),
             cooperative_building: false,
+            teams: Vec::new(),
         };
         let first = replay(&settings, 600).unwrap();
         assert_eq!(first.checks, 6);

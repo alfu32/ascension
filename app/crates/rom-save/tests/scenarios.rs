@@ -1558,3 +1558,62 @@ fn an_allys_construction_for_its_friend() {
     let e = w.entity(farm).unwrap();
     assert_eq!((e.owner, e.build_progress), (P1, None));
 }
+
+/// Task 195: teams chosen at setup (two against two, a team number of a choice and the team a
+/// player without one gets) save and load with every player, and both worlds fight on alike.
+#[test]
+fn two_teams_of_two_in_battle() {
+    let rules = rules();
+    let players = (0..=4)
+        .map(|n| Player {
+            id: PlayerId(n),
+            team: n,
+            faction: rules.id_of("nation.romans").unwrap(),
+            age: rules.id_of("age.ancient").unwrap(),
+            resources: BTreeMap::new(),
+            techs: BTreeMap::new(),
+        })
+        .collect();
+    let plain = rules.id_of("ter.plain").unwrap();
+    let map = MapGrid::new(64, 64, vec![plain; 64 * 64]).unwrap();
+    let mut w = World::new(rules.clone(), map, 7, players).unwrap();
+    for (player, team) in [(1, 2), (2, 7), (3, 2), (4, 7)] {
+        w.set_team_for_setup(PlayerId(player), team).unwrap();
+    }
+    let spearman = id(&w, "unit.spearman");
+    let body = BodyId(0);
+    for player in 1..=4_u32 {
+        for k in 0..3 {
+            w.place_for_setup(
+                spearman,
+                PlayerId(player),
+                at(body, 28_000 + player as i32 * 1500, 28_000 + k * 1500),
+            )
+            .unwrap();
+        }
+    }
+    ticks(&mut w, 60);
+    let path = temp_path("teams_saved");
+    rom_save::save(&path, &w, &info(&w), &ai()).unwrap();
+    let (mut loaded, _, _) = rom_save::load(&path, &rules).unwrap();
+    let teams = |w: &World| w.players().map(|p| (p.id.0, p.team)).collect::<Vec<_>>();
+    assert_eq!(teams(&loaded), [(0, 0), (1, 2), (2, 7), (3, 2), (4, 7)]);
+    assert!(loaded.allied(PlayerId(1), PlayerId(3)) && !loaded.allied(PlayerId(1), PlayerId(2)));
+    // `check` compares the seats of a match of two players; this one has four, so the world is
+    // compared here: the same state after the load and every tick of the battle after it.
+    assert_eq!(loaded.hash(), w.hash());
+    assert!(
+        loaded.snapshot() == w.snapshot(),
+        "state differs after load"
+    );
+    for step in 0..400 {
+        w.step();
+        loaded.step();
+        assert_eq!(
+            w.hash(),
+            loaded.hash(),
+            "diverged {} ticks after load",
+            step + 1
+        );
+    }
+}

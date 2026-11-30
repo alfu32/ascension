@@ -95,6 +95,10 @@ pub enum LobbyCommand {
     Choose(String),
     /// Ready, or not.
     Ready(bool),
+    /// Our seat plays in this team (task 195): 0 for none.
+    Team(u32),
+    /// Host: lock the teams, or unlock them (task 195).
+    LockTeams(bool),
     /// Host: start now; empty seats are played by computers.
     Start,
     /// A chat line to everyone.
@@ -234,6 +238,7 @@ pub fn plan_of(options: &Options, humans: u32) -> Result<MatchPlan, String> {
         pace: options.pace,
         curfew: options.curfew.clone(),
         cooperative_building: options.cooperative_building,
+        teams: options.teams.clone(),
         age: options.age,
         script,
         humans,
@@ -399,6 +404,8 @@ fn run(
             let message = match command {
                 LobbyCommand::Choose(faction) => ClientMessage::Choose { faction },
                 LobbyCommand::Ready(ready) => ClientMessage::Ready { ready },
+                LobbyCommand::Team(team) => ClientMessage::Team { team },
+                LobbyCommand::LockTeams(locked) => ClientMessage::LockTeams { locked },
                 LobbyCommand::Start => ClientMessage::Start,
                 LobbyCommand::Chat(text) => ClientMessage::Chat {
                     channel: rom_net::Channel::All,

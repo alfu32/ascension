@@ -356,6 +356,10 @@ fn find_spot(world: &World, colony: EntityId, site: DefId) -> Option<Pos> {
         let Ok(pos) = world.check_placement(c.owner, site, at) else {
             continue;
         };
+        // Never a site cooperative building would make an ally's (tasks 192, 195).
+        if world.construction_owner(c.owner, site, pos, 0) != c.owner {
+            continue;
+        }
         if found.contains(&pos)
             || world.city_covering(c.owner, pos) != Some(colony)
             || taken

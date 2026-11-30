@@ -61,7 +61,8 @@ controls! {
     ("gather-rate", 0, "100", "Gathering rate, percent: 100, 50, 25, 10, 5, 2 or 1. Every income drawn from the world (gatherers, farms and other yields, claimed resource bodies, trade deliveries) arrives at this share; units, combat, build and training times and costs are unchanged.", false),
     ("research-speed", 0, "100", "Research speed, percent of the normal speed: 1000, 500, 200, 100, 50, 25, 20, 10, 5 or 1; lower is slower. Every research, age advances included, takes 100 / speed of its time (25 %: four times as long); prices are unchanged.", false),
     ("curfew", 0, "", "Curfew: weekly hours in UTC during which no player may attack another, for long network games, e.g. mon-fri 22:00-07:00; sat,sun 00:00-10:00 (days mon to sun, ranges and lists, or daily; an interval may cross midnight). Moving, gathering, building and research go on. Blank: none.", false),
-    ("cooperative-building", 0, "off", "Cooperative building: on, your builders may build in an ally's territory, from your stock, and what they build is the ally's; off, everyone builds only in their own. HD edition.", false),
+    ("cooperative-building", 0, "off", "Cooperative building: on, your builders may build in an ally's territory, from your stock, and what they build is the ally's; off, everyone builds only in their own.", false),
+    ("teams", 0, "", "Teams, one per player in player order, comma-separated: a number from 1 to 4, or - for none (a team of one), e.g. 1,2,1,2. Teammates share vision, do not harm each other, pass each other's borders and win together. Blank: everyone on their own.", false),
     ("seed", 0, "1", "Map seed (unsigned integer). Random chooses a fresh seed.", false),
     ("players", 0, "4", "Number of players, at least 1; factions override this count.", false),
     ("factions", 0, "", "One faction per player, in selection order; blank uses the default mix.", false),
@@ -231,10 +232,6 @@ impl Form {
                 form.set(control.flag, text);
             }
         }
-        // A choice the HD edition stored stays out of another edition's form (task 192).
-        if !cfg!(feature = "hd") {
-            form.set("cooperative-building", "off");
-        }
         form
     }
 
@@ -361,10 +358,9 @@ pub(super) fn preset(index: usize, first_model: Option<&str>, planet: &str) -> F
 /// with the chosen style. The flags still parse on the command line.
 pub(super) const HIDDEN: [&str; 3] = ["sphere", "single-planet", "universe"];
 
-/// Whether the advanced form leaves a control out: one the launcher sets itself ([`HIDDEN`]), or
-/// a premium setup option in a build without its feature (task 192).
+/// Whether the advanced form leaves a control out: one the launcher sets itself ([`HIDDEN`]).
 pub(super) fn hidden(flag: &str) -> bool {
-    HIDDEN.contains(&flag) || (!cfg!(feature = "hd") && flag == "cooperative-building")
+    HIDDEN.contains(&flag)
 }
 
 impl Form {
@@ -622,6 +618,8 @@ mod tests {
             ("style", "test.style"),
             ("start-placement", "together"),
             ("city-area", "off"),
+            ("cooperative-building", "on"),
+            ("teams", "1,2,-,2"),
             ("gather-rate", "25"),
             ("research-speed", "25"),
             ("curfew", "mon-fri 22:00-07:00; sat,sun 00:00-10:00"),
@@ -687,9 +685,8 @@ mod tests {
             ("mute", "true"),
         ];
         let mut form = Form::default();
-        // Not listed: single-planet (excludes universe), host and serve (exclude connect), and
-        // cooperative-building (an HD edition's choice: `args` tests it in both editions).
-        assert_eq!(values.len() + 4, CONTROLS.len());
+        // Not listed: single-planet (excludes universe), host and serve (exclude connect).
+        assert_eq!(values.len() + 3, CONTROLS.len());
         for (key, value) in values {
             form.set(key, value);
         }
@@ -750,7 +747,7 @@ mod tests {
             );
         }
         assert!(CONTROLS.iter().any(|c| c.flag == "script"));
-        assert_eq!(CONTROLS.len(), 73);
+        assert_eq!(CONTROLS.len(), 74);
     }
 
     #[test]

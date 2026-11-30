@@ -48,8 +48,11 @@ pub struct MatchSettings {
     /// by default.
     pub curfew: crate::curfew::Roster,
     /// Whether builders may build in an ally's territory, for the ally (task 192); off by
-    /// default. Only an edition with the `hd` feature offers it in its setup forms.
+    /// default; every edition offers it (docs/editions.md).
     pub cooperative_building: bool,
+    /// The team each player chose (task 195), in player order: 0 for none (a team of one, the
+    /// default), otherwise 1 to [`crate::MAX_TEAMS`]; empty when nobody chose.
+    pub teams: Vec<u32>,
 }
 
 /// The map, planet or universe a match was built on.
@@ -144,6 +147,9 @@ impl MatchSettings {
         game.world
             .set_cooperative_building(self.cooperative_building)
             .map_err(|error| format!("the cooperative building option: {error}"))?;
+        // The teams chosen at setup (task 195), then a script's own team lines.
+        crate::teams::apply_teams(&mut game.world, &self.teams)?;
+        self.script.apply_teams(&mut game.world)?;
         // The match ends when no human is left in it (task 117).
         game.world
             .set_humans(&self.humans)

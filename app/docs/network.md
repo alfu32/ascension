@@ -707,19 +707,59 @@ Owner, GitHub issue #195: a player's builders may build in an ally's territory, 
 player's stock, and what they build belongs to the territory's owner. An ally is a player of the
 same team (the game has no alliances beyond teams yet); an enemy's or the neutral player's land
 stays closed. The rule is in `rom-sim` and in every build (`docs/database.md`, "Cooperative
-building"); only an edition built with `rom-app`'s `hd` feature offers it in its setup
-(`docs/editions.md`), and every edition joins, plays and continues such a match.
+building"). Every edition offers it since the owner made the gameplay features free
+(`docs/editions.md`; task 195 dropped the refusal of the build without `hd`).
 
 | Where | How it is set or shown |
 | --- | --- |
-| The launcher (HD) | Play, Host and Run a server: **Cooperative building** under City area; the advanced Game group's `cooperative-building` |
-| The app | `rise-of-man --cooperative-building on` (standalone, `--host`); the free edition refuses it for a new match and accepts it when continuing a save |
+| The launcher | Play, Host and Run a server: **Cooperative building** under City area; the advanced Game group's `cooperative-building` |
+| The app | `rise-of-man --cooperative-building on` (standalone, `--host`) |
 | The wire | `MatchSetup.cooperative_building` (absent is off), from `MatchPlan::cooperative_building`; the admin page's new match has it off |
 | The lobby | shows it when on ("Cooperative building: allies may build in each other's territory, …") |
 | The match report | lists it (app, `rom report` when on, `report.json`'s `cooperative_building`) |
 
 Computer players do not use it: they choose their sites with `World::check_placement`, which
-looks at their own land only.
+looks at their own land only, and leave out any site `World::construction_owner` would give an
+ally (task 195: a wall or other building with no border rule could otherwise stand on an ally's
+land and become the ally's).
+
+## Teams (task 195)
+
+Owner, 2026-11-30: "team chosen at start for regular, teams switchable mid-game in HD edition."
+Every edition chooses teams at setup; switching during a match is task 196.
+
+**The choice.** A team per seat, in player order: none (a team of one, the default) or a team
+from 1 to 4 (`rom_match::MAX_TEAMS`). When nobody chooses, every player keeps the team setup gives
+it (its own id) and the match is the match of before, hashes included. Otherwise the
+simulation's team of a player is its chosen number, and a player without one gets
+`MAX_TEAMS + id`, a team of its own no choice can name (`rom_match::team_values`, applied before
+the first tick by `World::set_team_for_setup`; a script's `team <owner> <team>` lines apply
+after it).
+
+**What a team means** (`World::allied`, `World::enemies`, `World::may_harm`: one team, one side):
+
+| Rule | Between teammates |
+| --- | --- |
+| Targets | no target acquisition, no shot, no splash or mine damage; an `attack` order on a teammate's unit or building is refused (`InvalidAttackTarget`) |
+| Vision | shared: every tile a teammate sees, and the units and buildings on it |
+| Borders | no attrition in a teammate's territory; borders never blocked movement; a teammate's gates open |
+| Building | only in one's own territory, unless the setup's cooperative building is on (task 192) |
+| Victory | conquest and territory count teams: the team wins together, every member `won` |
+| Chat | the allies channel reaches the sender's team |
+| Computers | never order an attack on a teammate (the brain's enemies are other teams); build on their own land only; the home guard answers armed enemies inside a teammate's borders within 40 tiles of one of its cities when none trouble its own (`rom-ai` `army::ally_intruders`) |
+
+**Where it travels.**
+
+| Where | How it is set or shown |
+| --- | --- |
+| The launcher | Play, Host and Run a server: **Teams**, a row per seat (You, remote players, computers), None or Team 1–4; the advanced Game group's `teams` |
+| The app | `rise-of-man --teams 1,2,-,2` (`-` or `0` for none; kept with a save's match arguments) |
+| The wire | `MatchSetup.teams` (absent or empty: none), from `MatchPlan::teams`; checked against the players (`rom_match::check_teams`) |
+| The lobby | the seats grouped by team in colour bands (cyan, red, green, amber; "On their own" last), a Team column; each person picks a team for their seat (`ClientMessage::Team { team }`) until the start; the host may lock and unlock the teams (`ClientMessage::LockTeams { locked }`, `Lobby.teams_locked`; a locked team change is refused "the host locked the teams"); `SeatInfo.team` |
+| `rom serve` admin page | New match: a team for every seat (people and computers) beside its nation (`MatchOptions.teams`); the Seats table and the finished match's ranking have a Team column; `/status` seats carry `team`, the ranking `shared_team` |
+| The save | `player.team` (as before: no new column, no format change) |
+| The match report | `ReportPlayer::team`; teams of more than one player are named ("Team 2"): the text report's `teams:` line and team column, the app's facts and its ranking grouped by team, the end dialog's "Teams: …" line and "Team 2 (…) won by …"; `report.json`'s `shared_team` |
+| The HUD | the rankings panel groups teammates under their team's heading and colour band, teams in the order of their best player, then the players on their own |
 
 ## Later (not in tasks 85–88)
 

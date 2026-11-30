@@ -46,6 +46,17 @@ pub const BAD: u32 = 0xeb6e64;
 /// Text on the gold plate.
 const ON_GOLD: u32 = 0x24170a;
 
+/// The colour band of a team chosen at setup (task 195), teams 1 to 4; any other team, or none,
+/// has the panels' line colour.
+pub fn team_colour(team: u32) -> u32 {
+    match team {
+        1 => CYAN,
+        2 => BAD,
+        3 => GOOD,
+        4 => WARN,
+        _ => LINE,
+    }
+}
 /// The font family every window uses; its bold face is bundled.
 pub const FONT: &str = "DejaVu Sans";
 /// The monospaced family for keys, commands and logs.

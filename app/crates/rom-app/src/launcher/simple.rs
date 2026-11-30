@@ -77,8 +77,10 @@ pub(super) const FIELDS: &[(&str, &str)] = &[
     ("placement", ""),
     // Whether the city area limits building (task 158): on or off.
     ("city_area", "on"),
-    // Whether builders may build in an ally's territory (task 192): off or on; HD only.
+    // Whether builders may build in an ally's territory (task 192): off or on.
     ("cooperative_building", "off"),
+    // The team of each seat in seat order (task 195): `1,2,-,2`, `-` for none; blank for none.
+    ("teams", ""),
     // The economy's pace (tasks 159, 166): gathering rate and research speed, in percent.
     ("gather_rate", "100"),
     ("research_speed", "100"),
@@ -235,6 +237,34 @@ impl Simple {
         (list.len() == players as usize).then(|| list.join(","))
     }
 
+    /// The team of each seat (task 195), as the command line spells it, for a match of
+    /// `players`: seats beyond the match are left out; `None` when nobody has a team.
+    pub fn teams(&self, players: u32) -> Result<Option<String>, String> {
+        let mut teams =
+            rom_match::parse_teams(self.get("teams")).map_err(|error| format!("Teams: {error}"))?;
+        teams.truncate(players as usize);
+        let text = rom_match::teams_text(&teams);
+        Ok((!text.is_empty()).then_some(text))
+    }
+
+    /// The team of seat `seat` (from 0) the form holds: 0 for none.
+    pub fn seat_team(&self, seat: usize) -> u32 {
+        rom_match::parse_teams(self.get("teams"))
+            .ok()
+            .and_then(|teams| teams.get(seat).copied())
+            .unwrap_or(0)
+    }
+
+    /// Puts seat `seat` (from 0) in team `team` (0 for none), keeping the other seats' teams.
+    pub fn set_seat_team(&mut self, seat: usize, team: u32) {
+        let mut teams = rom_match::parse_teams(self.get("teams")).unwrap_or_default();
+        if teams.len() <= seat {
+            teams.resize(seat + 1, 0);
+        }
+        teams[seat] = team;
+        self.set("teams", rom_match::teams_text(&teams));
+    }
+
     /// `profile:difficulty` for each of `count` computer seats; `none` when there are none.
     fn computers(&self, count: u32) -> String {
         if count == 0 {
@@ -310,10 +340,12 @@ impl Simple {
             _ => return Err("City area: on or off".into()),
         }
         match self.get("cooperative_building") {
-            // Only the HD edition offers it (task 192); another edition leaves a stored choice out.
-            "on" if cfg!(feature = "hd") => form.set("cooperative-building", "on"),
-            "on" | "off" => {}
+            "on" => form.set("cooperative-building", "on"),
+            "off" => {}
             _ => return Err("Cooperative building: on or off".into()),
+        }
+        if let Some(teams) = self.teams(players)? {
+            form.set("teams", teams);
         }
         match self.get("gather_rate").trim() {
             "100" => {}
@@ -764,17 +796,33 @@ mod tests {
             let options = simple.options(mode, &mix(), 1).unwrap();
             assert_eq!(options.city_area, rom_sim::CityArea::Free, "{mode:?}");
         }
-        // Task 192: cooperative building is off unless the HD edition's form turns it on; the
-        // free edition leaves the choice out.
+        // Task 192: cooperative building is off unless the form turns it on, in every edition.
         assert!(!options.cooperative_building);
         for mode in [Mode::Play, Mode::Host, Mode::Serve] {
             let mut simple = Simple::default();
             simple.set("cooperative_building", "on");
             let options = simple.options(mode, &mix(), 1).unwrap();
-            assert_eq!(
-                options.cooperative_building,
-                cfg!(feature = "hd"),
-                "{mode:?}"
+            assert!(options.cooperative_building, "{mode:?}");
+        }
+        // Task 195: no teams unless chosen; a seat's team reaches the match, seats beyond the
+        // match are left out, and a bad list is named.
+        assert!(options.teams.is_empty());
+        for mode in [Mode::Play, Mode::Host, Mode::Serve] {
+            let mut simple = Simple::default();
+            simple.set("computers", "2");
+            simple.set_seat_team(0, 1);
+            simple.set_seat_team(2, 1);
+            simple.set_seat_team(9, 3);
+            assert_eq!(simple.get("teams"), "1,-,1,-,-,-,-,-,-,3");
+            assert_eq!((simple.seat_team(2), simple.seat_team(1)), (1, 0));
+            let options = simple.options(mode, &mix(), 1).unwrap();
+            assert_eq!(options.teams, [1, 0, 1], "{mode:?}");
+            simple.set("teams", "1,7");
+            assert!(
+                simple
+                    .options(mode, &mix(), 1)
+                    .unwrap_err()
+                    .starts_with("Teams")
             );
         }
         // Task 159: the economy pace is 100 % unless the form slows it, in every such mode.

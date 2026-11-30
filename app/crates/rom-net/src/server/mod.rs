@@ -84,6 +84,9 @@ pub struct MatchPlan {
     pub curfew: rom_match::Roster,
     /// Whether builders may build in an ally's territory, for the ally (task 192).
     pub cooperative_building: bool,
+    /// The team of each seat chosen beforehand (task 195): 0 for none, otherwise 1 to
+    /// [`rom_match::MAX_TEAMS`]; people may change theirs in the lobby.
+    pub teams: Vec<u32>,
     /// Every player starts in the age of this ordinal.
     pub age: Option<i64>,
     /// Script setup lines (tests).
@@ -108,6 +111,7 @@ impl Default for MatchPlan {
             pace: rom_sim::EconomyPace::default(),
             curfew: rom_match::Roster::default(),
             cooperative_building: false,
+            teams: Vec::new(),
             age: None,
             script: String::new(),
             humans: 2,

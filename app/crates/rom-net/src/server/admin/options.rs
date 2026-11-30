@@ -82,6 +82,8 @@ pub(crate) struct MatchOptions {
     pub gather_rate: u32,
     pub research_speed: u32,
     pub factions: Vec<String>,
+    /// The team of each seat (task 195): 0 for none, otherwise 1 to [`rom_match::MAX_TEAMS`].
+    pub teams: Vec<u32>,
     pub takeover: Computer,
 }
 
@@ -105,6 +107,7 @@ impl Default for MatchOptions {
             gather_rate: 100,
             research_speed: 100,
             factions: Vec::new(),
+            teams: Vec::new(),
             takeover: Computer {
                 profile: "balanced".into(),
                 difficulty: "moderate".into(),
@@ -145,6 +148,7 @@ impl MatchOptions {
             gather_rate: plan.pace.gather_rate,
             research_speed: plan.pace.research_speed(),
             factions,
+            teams: plan.teams.clone(),
             takeover: Computer::of(&config.takeover),
         }
     }
@@ -180,6 +184,7 @@ impl MatchOptions {
             gather_rate: setup.gather_rate,
             research_speed: 10_000 / setup.research_time.max(1),
             factions: Vec::new(),
+            teams: setup.teams,
             ..launch
         })
     }
@@ -247,6 +252,7 @@ pub(crate) fn choices(rules: &Rules) -> Value {
         "research_speeds": EconomyPace::RESEARCH_SPEEDS,
         "home_size": {"min": HOME_SIZE.0, "max": HOME_SIZE.1},
         "seats": MAX_SEATS,
+        "teams": rom_match::MAX_TEAMS,
     })
 }
 
@@ -342,6 +348,11 @@ pub(crate) fn checked(raw: &MatchOptions, rules: &Rules) -> Result<MatchOptions,
             factions.len()
         ));
     }
+    let mut teams = raw.teams.clone();
+    while teams.last() == Some(&0) {
+        teams.pop();
+    }
+    rom_match::check_teams(&teams, seats)?;
     Ok(MatchOptions {
         style: raw.style.clone(),
         seed: within("seed", raw.seed, 0, 2_000_000_000)?,
@@ -365,6 +376,7 @@ pub(crate) fn checked(raw: &MatchOptions, rules: &Rules) -> Result<MatchOptions,
             &EconomyPace::RESEARCH_SPEEDS,
         )?,
         factions,
+        teams,
         takeover: known_computer(rules, &raw.takeover, "takeover")?,
     })
 }
@@ -406,6 +418,7 @@ pub(crate) fn new_match(o: &MatchOptions, rules: &Rules, archive_dir: &Path) -> 
             // Only an `hd` launcher's setup offers cooperative building (task 192); the admin
             // page does not.
             cooperative_building: false,
+            teams: o.teams.clone(),
             age: (Some(o.age) != first_age).then_some(o.age),
             script: String::new(),
             humans: o.humans,

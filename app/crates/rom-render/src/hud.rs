@@ -190,6 +190,11 @@ pub struct HudRanking {
     pub me: bool,
     /// Playing, defeated or ascended.
     pub standing: RankStanding,
+    /// The heading of the player's team when it shares one (task 195), "TEAM 2"; empty when
+    /// the player is on its own. Rows of one team come together; a heading starts each.
+    pub team: String,
+    /// The team's colour band (task 195); unused without a team.
+    pub team_colour: [u8; 4],
 }
 
 /// The dialog that tells a new age's story (task 133): drawn over the world and the HUD until
@@ -1860,19 +1865,34 @@ impl HudPainter {
             return;
         }
         let s = l.scale;
-        let (width, row_h, head, foot) = (RANKINGS_WIDTH, 20.0, 24.0, 20.0);
+        let (width, row_h, team_h, head, foot) = (RANKINGS_WIDTH, 20.0, 16.0, 24.0, 20.0);
         let x = l.width - (width + 12.0) * s;
         let top = (TOP_BAR_HEIGHT + 12.0) * s;
-        // Rows that fit above the bottom right panels.
+        // Rows that fit above the bottom right panels; a team's heading (task 195) takes a
+        // short line of its own before its first row.
         let floor = l.map(Group::BottomRight, Rect::new(0.0, 662.0, 0.0, 0.0)).y - 8.0 * s;
-        let room = ((floor - top) / s - head - foot - 8.0) / row_h;
-        let shown = rows.len().min(room.max(0.0) as usize);
-        if shown == 0 {
+        let room = (floor - top) / s - head - foot - 8.0;
+        let mut lines: Vec<(f32, Option<&HudRanking>, &str)> = Vec::new();
+        let mut used = 0.0;
+        for (i, row) in rows.iter().enumerate() {
+            let heading = !row.team.is_empty() && (i == 0 || rows[i - 1].team != row.team);
+            let need = row_h + if heading { team_h } else { 0.0 };
+            if used + need > room {
+                break;
+            }
+            if heading {
+                lines.push((used, None, row.team.as_str()));
+                used += team_h;
+            }
+            lines.push((used, Some(row), ""));
+            used += row_h;
+        }
+        if lines.is_empty() {
             return;
         }
         let at =
             |dx: f32, dy: f32, w: f32, h: f32| Rect::new(x + dx * s, top + dy * s, w * s, h * s);
-        let height = head + shown as f32 * row_h + foot + 8.0;
+        let height = head + used + foot + 8.0;
         let panel = at(0.0, 0.0, width, height);
         self.solid(panel, [8, 11, 18, 205]);
         self.frame(panel, s.max(1.0), [232, 201, 138, 160]);
@@ -1890,8 +1910,31 @@ impl HudPainter {
             Align::Right,
             MUTED,
         );
-        for (i, row) in rows.iter().take(shown).enumerate() {
-            let y = head + i as f32 * row_h;
+        for (dy, row, team) in lines {
+            let y = head + dy;
+            let Some(row) = row else {
+                // The team's heading: its name over a band of its colour.
+                let colour = rows
+                    .iter()
+                    .find(|r| r.team == team)
+                    .map_or(MUTED, |r| r.team_colour);
+                self.solid(
+                    at(3.0, y + 2.0, width - 6.0, team_h - 3.0),
+                    [colour[0], colour[1], colour[2], 60],
+                );
+                self.solid(at(3.0, y + 2.0, 3.0, team_h - 3.0), colour);
+                self.text_scaled(
+                    team,
+                    at(10.0, y, 200.0, team_h),
+                    (TextSize::Small, 0.75),
+                    Align::Left,
+                    WHITE,
+                );
+                continue;
+            };
+            if !row.team.is_empty() {
+                self.solid(at(3.0, y, 3.0, row_h), row.team_colour);
+            }
             let out = row.standing == RankStanding::Defeated;
             let grey = [110, 118, 128, 255];
             if row.me {
@@ -1945,7 +1988,7 @@ impl HudPainter {
             }
         }
         // The legend: what each bar is, and the key that hides the panel.
-        let y = head + shown as f32 * row_h + 5.0;
+        let y = head + used + 5.0;
         let mut dx = 10.0;
         for (label, colour) in ["MILITARY", "ECONOMY", "RESEARCH"]
             .into_iter()
@@ -3002,6 +3045,8 @@ mod ranking_tests {
             bars: [1000, 500, 0],
             me,
             standing,
+            team: String::new(),
+            team_colour: [0; 4],
         }
     }
 
@@ -3056,6 +3101,50 @@ mod ranking_tests {
                 ..HudOverlay::default()
             };
             assert_eq!(p.compose_with(&l, &snapshot, &hidden).len(), bare);
+        }
+    }
+
+    /// Task 195: players who share a team come under the team's heading in its colour; the
+    /// panel grows by the headings and stays clear of the minimap and the selection.
+    #[test]
+    fn teams_are_grouped_under_their_headings() {
+        let l = HudLayout::new(1280, 800, None);
+        let mut p = HudPainter::bake(l.scale).expect("artwork bakes");
+        let plain = p
+            .compose(
+                &l,
+                &HudSnapshot {
+                    rankings: four(),
+                    ..HudSnapshot::default()
+                },
+            )
+            .len();
+        let mut rows = four();
+        for (row, team) in rows
+            .iter_mut()
+            .zip(["TEAM 1", "TEAM 1", "TEAM 2", "TEAM 2"])
+        {
+            row.team = team.to_owned();
+            row.team_colour = [63, 208, 255, 255];
+        }
+        let snapshot = HudSnapshot {
+            rankings: rows,
+            ..HudSnapshot::default()
+        };
+        let quads = p.compose(&l, &snapshot).to_vec();
+        assert!(quads.len() > plain, "{plain} -> {}", quads.len());
+        let bands = quads
+            .iter()
+            .filter(|q| q.colour == [63, 208, 255, 255])
+            .count();
+        assert!(
+            bands >= 6,
+            "two headings and four rows carry the band: {bands}"
+        );
+        for q in &quads {
+            if q.colour == [63, 208, 255, 255] {
+                assert!(!q.dest.overlaps(&l.rect(Region::MinimapFrame)));
+            }
         }
     }
 

@@ -50,6 +50,17 @@ pub enum ClientMessage {
         /// A playable faction's key.
         faction: String,
     },
+    /// Lobby: the team this seat plays in (task 195): 0 for none, otherwise 1 to
+    /// [`rom_match::MAX_TEAMS`]. Refused once the host locked the teams.
+    Team {
+        /// The team.
+        team: u32,
+    },
+    /// Lobby, host only: lock the teams (no seat changes its team) or unlock them (task 195).
+    LockTeams {
+        /// Whether locked.
+        locked: bool,
+    },
     /// Lobby: ready, or not.
     Ready {
         /// Whether ready.
@@ -338,6 +349,13 @@ pub struct SeatInfo {
     pub state: SeatState,
     /// May start the match and set the speed.
     pub host: bool,
+    /// The seat's team (task 195): 0 for none, otherwise 1 to [`rom_match::MAX_TEAMS`].
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub team: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// The lobby: the match's settings and its seats.
@@ -354,6 +372,9 @@ pub struct Lobby {
     pub countdown: Option<u32>,
     /// Percent of 20 ticks a second.
     pub speed: u32,
+    /// The host locked the teams: no seat changes its team (task 195).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub teams_locked: bool,
 }
 
 /// A seat and its player.
@@ -421,6 +442,10 @@ pub struct MatchSetup {
     /// off. Every edition builds such a match; only an `hd` host offers it in its setup.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cooperative_building: bool,
+    /// The team of every player in player order (task 195): 0 for none, otherwise 1 to
+    /// [`rom_match::MAX_TEAMS`]; absent or empty when nobody chose one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub teams: Vec<u32>,
     /// Every player starts in the age of this ordinal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub age: Option<i64>,
@@ -465,6 +490,7 @@ impl MatchSetup {
             ));
         }
         let curfew = Roster::parse(&self.curfew).map_err(|error| error.to_string())?;
+        rom_match::check_teams(&self.teams, self.factions.len() as u32)?;
         let ai = self
             .ai
             .iter()
@@ -489,6 +515,7 @@ impl MatchSetup {
             pace,
             curfew,
             cooperative_building: self.cooperative_building,
+            teams: self.teams.clone(),
         })
     }
 }
@@ -766,6 +793,7 @@ mod tests {
             research_time: 400,
             curfew: "Mon-Fri 22:00-07:00".into(),
             cooperative_building: true,
+            teams: vec![1, 0, 1],
             age: Some(2),
             script: String::new(),
             ai: vec!["builder:tough".into()],
@@ -792,6 +820,24 @@ mod tests {
             serde_json::from_str(&text.replace(",\"cooperative_building\":true", "")).unwrap();
         assert!(!without.to_settings().unwrap().cooperative_building);
         assert!(!encode(&without).contains("cooperative_building"));
+        // Task 195: the teams travel; a setup without them has none, and a team out of range
+        // or one more than the players is refused.
+        assert_eq!(settings.teams, [1, 0, 1]);
+        assert!(text.contains("\"teams\":[1,0,1]"), "{text}");
+        let without: MatchSetup =
+            serde_json::from_str(&text.replace(",\"teams\":[1,0,1]", "")).unwrap();
+        assert!(without.to_settings().unwrap().teams.is_empty());
+        assert!(!encode(&without).contains("teams"));
+        for teams in [vec![5], vec![1, 1, 1, 1]] {
+            assert!(
+                MatchSetup {
+                    teams,
+                    ..setup.clone()
+                }
+                .to_settings()
+                .is_err()
+            );
+        }
         // Task 184: the roster is read and spelled as the setup spells it.
         assert_eq!(settings.curfew.text(), "mon-fri 22:00-07:00");
         assert!(

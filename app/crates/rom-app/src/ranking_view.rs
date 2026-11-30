@@ -37,15 +37,45 @@ impl RankingBoard {
 }
 
 /// Every player but nature, best score first (ties by id): colour, name, age, score and the
-/// military, economy and research parts as shares of the best player's part.
+/// military, economy and research parts as shares of the best player's part. Players who share
+/// a team (task 195) come together under its name, teams in the order of their best player,
+/// then the players on their own.
 pub fn rankings(world: &World, me: PlayerId) -> Vec<HudRanking> {
     let rules = world.rules();
+    let shared = rom_match::shared_teams(world);
+    let team_of = |id: PlayerId| {
+        shared
+            .iter()
+            .find(|(_, members)| members.contains(&id))
+            .map(|(team, _)| *team)
+    };
     let mut players: Vec<_> = world
         .players()
         .filter(|p| p.id != PlayerId(0))
         .map(|p| (p, world.score(p.id), world.score_parts(p.id)))
         .collect();
     players.sort_by_key(|(p, score, _)| (std::cmp::Reverse(*score), p.id));
+    if !shared.is_empty() {
+        // Each team where its best player stands among the teams; the lone players after.
+        let order: Vec<u32> = players.iter().filter_map(|(p, _, _)| team_of(p.id)).fold(
+            Vec::new(),
+            |mut seen, team| {
+                if !seen.contains(&team) {
+                    seen.push(team);
+                }
+                seen
+            },
+        );
+        players.sort_by_key(|(p, score, _)| {
+            (
+                team_of(p.id).map_or(usize::MAX, |t| {
+                    order.iter().position(|o| *o == t).unwrap_or(usize::MAX)
+                }),
+                std::cmp::Reverse(*score),
+                p.id,
+            )
+        });
+    }
     let best = |part: fn(&rom_sim::ScoreParts) -> i64| {
         players
             .iter()
@@ -83,6 +113,13 @@ pub fn rankings(world: &World, me: PlayerId) -> Vec<HudRanking> {
                     Some(PlayerStatus::Ascended) => RankStanding::Ascended,
                     _ => RankStanding::Playing,
                 },
+                team: team_of(p.id)
+                    .map(|t| rom_match::team_name(t).to_uppercase())
+                    .unwrap_or_default(),
+                team_colour: team_of(p.id).map_or([0; 4], |t| {
+                    let c = crate::style::team_colour(t);
+                    [(c >> 16) as u8, (c >> 8) as u8, c as u8, 255]
+                }),
             }
         })
         .collect()
@@ -217,6 +254,29 @@ mod tests {
             format!("AGE 1 OF {count}  ·  {ancient}")
         );
         assert_eq!(age_label(&w, PlayerId(9)), "");
+    }
+
+    /// Task 195: players who share a team come together under its name, in its colour, the
+    /// team of the best player first; a player on its own has no team; without teams the rows
+    /// are as before.
+    #[test]
+    fn rows_are_grouped_by_team() {
+        let mut w = world(4);
+        let id = |w: &World, key: &str| w.rules().id_of(key).unwrap();
+        for (n, x) in [(1u32, 10_000), (2, 40_000), (3, 70_000), (4, 40_000)] {
+            let y = if n == 4 { 80_000 } else { 20_000 };
+            w.spawn(id(&w, "bld.city"), PlayerId(n), Pos::flat(x, y))
+                .unwrap();
+        }
+        let before = rankings(&w, PlayerId(1));
+        assert!(before.iter().all(|r| r.team.is_empty()));
+        rom_match::apply_teams(&mut w, &[1, 0, 1]).unwrap();
+        let rows = rankings(&w, PlayerId(1));
+        let teams: Vec<&str> = rows.iter().map(|r| r.team.as_str()).collect();
+        assert_eq!(teams, ["TEAM 1", "TEAM 1", "", ""]);
+        assert_eq!(rows[0].team_colour, [0x3f, 0xd0, 0xff, 255]);
+        let names: Vec<&str> = rows.iter().take(2).map(|r| r.name.as_str()).collect();
+        assert!(names.contains(&"You"), "{names:?}");
     }
 
     #[test]

@@ -217,8 +217,9 @@ impl World {
         Ok(())
     }
 
-    /// Puts a player in a team before the first tick (test setups, the script line `team`;
-    /// task 192). Setup gives every player its own team; the neutral player stays in its own.
+    /// Puts a player in a team before the first tick: the teams a setup chose (task 195) and
+    /// the script line `team` (task 192). Setup gives every player its own team first; the
+    /// neutral player stays in its own.
     pub fn set_team_for_setup(&mut self, player: PlayerId, team: u32) -> Result<(), SimError> {
         if self.tick != 0 {
             return Err(SimError::InvalidOptions);

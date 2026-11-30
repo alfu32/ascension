@@ -9,7 +9,7 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyWindowHandle, App, AppContext, ClipboardItem, Context, Entity, InteractiveElement,
     IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, TitlebarOptions, Window, WindowBounds, WindowOptions, div, px, rgb, size,
+    Subscription, TitlebarOptions, Window, WindowBounds, WindowOptions, div, px, rgb, rgba, size,
 };
 use gpui_component::{
     Root,
@@ -199,7 +199,9 @@ impl LobbyView {
             div()
                 .flex()
                 .gap_2()
-                .child(header("Seat", 50.))
+                .child(div().w(px(4.)))
+                .child(header("Seat", 44.))
+                .child(header("Team", 80.))
                 .child(header("Name", 270.))
                 .child(header("Race or nation", 170.))
                 .child(header("Ready", 80.))
@@ -208,7 +210,36 @@ impl LobbyView {
         let Some(lobby) = &self.state.lobby else {
             return table.into_any_element();
         };
-        for seat in &lobby.seats {
+        // With teams chosen (task 195), the seats are grouped by team in colour bands: teams 1
+        // to 4, then the seats on their own.
+        let teams = lobby.seats.iter().any(|s| s.team > 0);
+        let mut order: Vec<&rom_net::SeatInfo> = lobby.seats.iter().collect();
+        if teams {
+            order.sort_by_key(|s| (s.team == 0, s.team, s.seat));
+        }
+        let mut band: Option<u32> = None;
+        for seat in order {
+            if teams && band != Some(seat.team) {
+                band = Some(seat.team);
+                let text = if seat.team == 0 {
+                    "On their own".to_owned()
+                } else {
+                    format!("Team {}", seat.team)
+                };
+                table = table.child(
+                    div()
+                        .mt(px(6.))
+                        .px(px(8.))
+                        .py(px(3.))
+                        .bg(rgba((style::team_colour(seat.team) << 8) | 0x40))
+                        .border_l_4()
+                        .border_color(rgb(style::team_colour(seat.team)))
+                        .text_size(px(12.))
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_color(rgb(style::TEXT))
+                        .child(SharedString::from(text.to_uppercase())),
+                );
+            }
             let ours = Some(seat.seat) == self.state.seat;
             let cell = |text: String, width: f32| {
                 div()
@@ -238,6 +269,11 @@ impl LobbyView {
                 SeatKind::Human if seat.ready => ("ready".to_owned(), style::GOOD),
                 SeatKind::Human => ("not yet".to_owned(), style::WARN),
             };
+            let team = if seat.team == 0 {
+                "—".to_owned()
+            } else {
+                format!("Team {}", seat.team)
+            };
             table = table.child(
                 div()
                     .flex()
@@ -247,7 +283,18 @@ impl LobbyView {
                     .border_t_1()
                     .border_color(rgb(style::LINE))
                     .text_color(rgb(if ours { style::GOLD } else { style::TEXT }))
-                    .child(cell(format!("{}", seat.seat + 1), 50.))
+                    .child(
+                        div()
+                            .w(px(4.))
+                            .h(px(20.))
+                            .bg(rgb(style::team_colour(seat.team))),
+                    )
+                    .child(cell(format!("{}", seat.seat + 1), 44.))
+                    .child(cell(team, 80.).text_color(rgb(if seat.team == 0 {
+                        style::MUTED
+                    } else {
+                        style::team_colour(seat.team)
+                    })))
                     .child(cell(name, 270.))
                     .child(cell(self.state.faction_name(&seat.faction), 170.))
                     .child(cell(ready, 80.).text_color(rgb(ready_colour)))
@@ -280,6 +327,29 @@ impl LobbyView {
                 ),
             );
         }
+        // The seat's team (task 195), until the host locks the teams.
+        let locked = self.state.lobby.as_ref().is_some_and(|l| l.teams_locked);
+        let open = in_lobby && !locked;
+        let mut teams = style::choices();
+        for team in 0..=rom_match::MAX_TEAMS {
+            let text = if team == 0 {
+                "None".to_owned()
+            } else {
+                format!("Team {team}")
+            };
+            teams = teams.child(
+                style::choice(("team", team as usize), text, mine.team == team).when(open, |c| {
+                    c.on_click(cx.listener(move |view, _, _, _| {
+                        view.session.send(LobbyCommand::Team(team));
+                    }))
+                }),
+            );
+        }
+        let team_hint = if locked {
+            "Your team: the host has locked the teams."
+        } else {
+            "Your team: teammates share vision, do not harm each other and win together."
+        };
         let ready = mine.ready;
         let look = if ready { Look::Plain } else { Look::Gold };
         div()
@@ -289,6 +359,8 @@ impl LobbyView {
             .child(style::heading("Your seat"))
             .child(style::hint("Your race or nation:"))
             .child(factions)
+            .child(style::hint(team_hint))
+            .child(teams)
             .child(
                 div().flex().gap_2().items_center().child(
                     style::button(
@@ -358,6 +430,7 @@ impl LobbyView {
             .lobby
             .as_ref()
             .is_some_and(|l| l.phase == "lobby" || l.phase == "countdown");
+        let locked = self.state.lobby.as_ref().is_some_and(|l| l.teams_locked);
         div()
             .flex()
             .flex_col()
@@ -400,6 +473,30 @@ impl LobbyView {
                     ),
             )
             .child(style::hint("Start now plays empty seats with computers."))
+            .child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .items_center()
+                    .child(
+                        style::button(
+                            "lock-teams",
+                            if locked { "Unlock teams" } else { "Lock teams" },
+                            Look::Plain,
+                            in_lobby,
+                        )
+                        .when(in_lobby, |b| {
+                            b.on_click(cx.listener(move |view, _, _, _| {
+                                view.session.send(LobbyCommand::LockTeams(!locked));
+                            }))
+                        }),
+                    )
+                    .child(style::hint(if locked {
+                        "Nobody changes team until you unlock them."
+                    } else {
+                        "Players pick their team until you lock them."
+                    })),
+            )
             .into_any_element()
     }
 
