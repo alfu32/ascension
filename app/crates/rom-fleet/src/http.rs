@@ -5,7 +5,9 @@
 
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
-use std::net::{IpAddr, SocketAddr, TcpStream};
+use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -447,6 +449,40 @@ pub fn call(
         headers,
         body,
     })
+}
+
+/// A request handler: the connection and its request's head.
+pub type Handler = Arc<dyn Fn(TcpStream, Request) + Send + Sync>;
+
+/// Accepts connections until `stop` is set, one thread each (at most `max` at once), reads
+/// each request's head and hands both to `handler`.
+pub fn accept_loop(listener: TcpListener, stop: Arc<AtomicBool>, max: usize, handler: Handler) {
+    let open = Arc::new(AtomicUsize::new(0));
+    for stream in listener.incoming() {
+        if stop.load(Ordering::SeqCst) {
+            break;
+        }
+        let Ok(mut stream) = stream else { continue };
+        if open.load(Ordering::SeqCst) >= max {
+            continue;
+        }
+        open.fetch_add(1, Ordering::SeqCst);
+        let (handler, open_here) = (Arc::clone(&handler), Arc::clone(&open));
+        let spawned = std::thread::Builder::new()
+            .name("rom-fleet conn".into())
+            .spawn(move || {
+                let _ = stream.set_nodelay(true);
+                let _ = stream.set_read_timeout(Some(HEAD_TIMEOUT));
+                let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
+                if let Ok(request) = read_request(&mut stream) {
+                    handler(stream, request);
+                }
+                open_here.fetch_sub(1, Ordering::SeqCst);
+            });
+        if spawned.is_err() {
+            open.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
 }
 
 /// Signed-in sessions: only the digest of each session's random token is kept.

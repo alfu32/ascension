@@ -20,7 +20,7 @@ pub mod manager;
 // pub mod master;
 pub mod options;
 pub mod registry;
-// pub mod router;
+pub mod router;
 pub mod secret;
 // pub mod systemd;
 pub mod versions;
