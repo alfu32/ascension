@@ -37,13 +37,15 @@ const PAGE_SCRIPT: &str = include_str!("../page/console.js");
 const PAGE_STYLE: &str = include_str!("../page/console.css");
 
 /// One of the console page's files by its address below `/fleet/`: the page, its script and
-/// style, and the admin page's style and art (`rom_net`'s, so both pages look alike).
+/// style, and the admin page's style, art and curfew editor (`rom_net`'s, so both pages look
+/// and edit alike).
 pub fn page_file(sub: &str) -> Option<(&'static str, &'static [u8])> {
     match sub {
         "" | "index.html" => Some(("text/html; charset=utf-8", PAGE.as_bytes())),
         "console.js" => Some(("text/javascript; charset=utf-8", PAGE_SCRIPT.as_bytes())),
         "console.css" => Some(("text/css; charset=utf-8", PAGE_STYLE.as_bytes())),
         "admin.css" => rom_net::server::admin_page_file("admin.css"),
+        "curfew.js" => rom_net::server::admin_page_file("curfew.js"),
         _ if sub.starts_with("art/") => rom_net::server::admin_page_file(sub),
         _ => None,
     }

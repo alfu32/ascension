@@ -318,4 +318,126 @@ mod tests {
         let none = check(Vec::new());
         assert_eq!((none.roster.as_str(), none.error), ("", None));
     }
+
+    /// The compaction table shared with the launcher (task 194).
+    const CASES: &str = include_str!("../../../../rom-app/src/launcher/curfew_cases.txt");
+
+    /// The cases of the table, `(name, painted, expected)`.
+    fn cases() -> Vec<[&'static str; 3]> {
+        CASES
+            .lines()
+            .filter(|line| !line.trim().is_empty() && !line.starts_with('#'))
+            .map(|line| {
+                let parts: Vec<&str> = line.split('|').map(str::trim).collect();
+                assert_eq!(parts.len(), 3, "{line}");
+                [parts[0], parts[1], parts[2]]
+            })
+            .collect()
+    }
+
+    /// The table's rows (`x...... 22:00-07:00; …`) as the editor's rows.
+    fn table_rows(text: &str) -> Vec<Row> {
+        if text == "none" {
+            return Vec::new();
+        }
+        text.split(';')
+            .map(|entry| {
+                let (days, times) = entry.trim().split_once(' ').unwrap();
+                let (from, to) = times.split_once('-').unwrap();
+                row(days, from, to)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_shared_compaction_table_draws_the_strips_it_paints() {
+        // The rows each case expects make, on the server's strip, the grid the case paints.
+        for [name, paint, expected] in cases() {
+            if expected.starts_with("refused: ") {
+                // The game refuses it too (here the one row is already a whole week).
+                let whole = check(table_rows(paint));
+                let reason = whole
+                    .error
+                    .or_else(|| whole.errors.into_iter().flatten().next());
+                assert_eq!(
+                    reason.as_deref(),
+                    expected.strip_prefix("refused: "),
+                    "{name}"
+                );
+                continue;
+            }
+            let painted: Vec<u8> = {
+                let mut strip = vec![b'0'; STRIP_CELLS];
+                for r in table_rows(paint) {
+                    let (from, to) = (minutes(&r.from).unwrap(), minutes(&r.to).unwrap());
+                    for day in (0..7).filter(|d| r.days[*d]) {
+                        for q in from / 15..to / 15 {
+                            strip[day * 96 + q as usize] = b'1';
+                        }
+                    }
+                }
+                strip
+            };
+            let checked = check(table_rows(expected));
+            assert_eq!(checked.error, None, "{name}");
+            assert_eq!(checked.strip.as_bytes(), painted.as_slice(), "{name}");
+        }
+    }
+
+    /// The admin page's `curfew.js` against the same table, with `node` when it is installed
+    /// (skipped, and said so, when it is not).
+    #[test]
+    fn the_page_script_compacts_the_shared_table() {
+        const HARNESS: &str = r##"
+const fs = require("fs");
+const C = require(process.argv[1]);
+const lines = fs.readFileSync(process.argv[2], "utf8").split("\n").filter((l) => l.trim() && !l.startsWith("#"));
+const mask = (t) => [...t].map((c) => c === "x");
+const minutes = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+const spell = (rows) => rows.length ? rows.map((r) => `${r.days.map((d) => (d ? "x" : ".")).join("")} ${r.from}-${r.to}`).join("; ") : "none";
+let failed = 0;
+for (const line of lines) {
+  const [name, paint, expected] = line.split("|").map((p) => p.trim());
+  let grid = C.gridOf("");
+  if (paint !== "none") for (const entry of paint.split(";")) {
+    const [days, times] = entry.trim().split(" ");
+    const [from, to] = times.split("-").map(minutes);
+    mask(days).forEach((on, d) => { if (on) for (let q = from / 15; q < to / 15; q++) grid[d * C.QUARTERS + q] = 1; });
+  }
+  const out = C.compact(grid);
+  const got = out.error ? `refused: ${out.error}` : spell(out.rows);
+  if (got !== expected) { failed++; console.log(`case "${name}": got "${got}", expected "${expected}"`); }
+}
+console.log(`${lines.length} cases, ${failed} failed`);
+process.exit(failed ? 1 : 0);
+"##;
+        let page = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/src/server/admin/page/curfew.js"
+        );
+        let table = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../rom-app/src/launcher/curfew_cases.txt"
+        );
+        let output = match std::process::Command::new("node")
+            .args(["-e", HARNESS, page, table])
+            .output()
+        {
+            Ok(output) => output,
+            Err(e) => {
+                eprintln!("node is not installed ({e}): curfew.js not run against the table");
+                return;
+            }
+        };
+        let said = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success(),
+            "{said}{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            said.contains(&format!("{} cases, 0 failed", cases().len())),
+            "{said}"
+        );
+    }
 }

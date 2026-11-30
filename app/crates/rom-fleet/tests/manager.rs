@@ -42,7 +42,8 @@ fn the_page_signs_in_passes_live_actions_on_and_survives_a_game_restart() {
     let page = get(addr, "/s/alpha/admin/");
     assert_eq!(page.status, 200);
     let html = String::from_utf8_lossy(&page.body);
-    assert!(html.contains("manager.js") && html.contains("admin.js"));
+    assert!(html.contains("manager.js") && html.contains("admin.js") && html.contains("curfew.js"));
+    assert_eq!(get(addr, "/s/alpha/admin/curfew.js").status, 200);
     assert_eq!(get(addr, "/admin/admin.css").status, 200);
     assert_eq!(get(addr, "/s/alpha/admin/manager.js").status, 200);
     assert_eq!(get(addr, "/s/alpha/admin/art/icons/cities.svg").status, 200);

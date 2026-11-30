@@ -115,6 +115,11 @@ pub(super) struct Launcher {
     curfew_unread: Vec<String>,
     curfew_inputs: Vec<[Entity<InputState>; 2]>,
     curfew_subscriptions: Vec<Subscription>,
+    /// A drag over the curfew week strip (task 194): whether it puts the hours under curfew,
+    /// and the last `(day, hour)` it reached.
+    curfew_drag: Option<(bool, (usize, usize))>,
+    /// Why the strip's last toggle was refused, until the curfew next changes.
+    curfew_refused: Option<String>,
     /// The Join form's public servers (task 190): the host they came from and the list, or
     /// why it could not be read; `None` until asked.
     servers: Option<(String, Result<Vec<rom_net::PublicServer>, String>)>,
@@ -202,6 +207,8 @@ impl Launcher {
             curfew_unread: Vec::new(),
             curfew_inputs: Vec::new(),
             curfew_subscriptions: Vec::new(),
+            curfew_drag: None,
+            curfew_refused: None,
             servers: None,
             servers_loading: false,
         };
@@ -227,6 +234,28 @@ impl Launcher {
         this.refresh_saves();
         this.prepare(window, cx);
         this.prepare_simple(window, cx);
+        // Test hook (task 194), for screenshots: `ROM_LAUNCHER_CURFEW_DRAG="4,22 4,23; 5,0 5,6"`
+        // drags over the curfew strip through the same handlers as the pointer, each `;` one
+        // drag through the `day,hour` cells given (Monday 0).
+        if let Ok(drags) = std::env::var("ROM_LAUNCHER_CURFEW_DRAG") {
+            for drag in drags.split(';') {
+                let cells: Vec<(usize, usize)> = drag
+                    .split_whitespace()
+                    .filter_map(|cell| {
+                        let (day, hour) = cell.split_once(',')?;
+                        let (day, hour) = (day.parse().ok()?, hour.parse().ok()?);
+                        (day < 7 && hour < 24).then_some((day, hour))
+                    })
+                    .collect();
+                if let Some((&(day, hour), rest)) = cells.split_first() {
+                    this.curfew_press(day, hour, window, cx);
+                    for &(day, hour) in rest {
+                        this.curfew_hover(day, hour, true, window, cx);
+                    }
+                    this.curfew_release();
+                }
+            }
+        }
         window.focus(&this.focus);
         cx.spawn(async |this, cx| {
             // Present the initial form after X11 has mapped the window, even without input.
@@ -895,6 +924,7 @@ impl Launcher {
 
     /// Writes the rows back as the roster text the forms keep.
     fn curfew_write(&mut self, cx: &mut Context<Self>) {
+        self.curfew_refused = None;
         let text = curfew::text_of(&self.curfew_rows, &self.curfew_unread);
         self.simple_change("curfew", text, cx);
     }
@@ -949,6 +979,71 @@ impl Launcher {
             self.curfew_rows.remove(index);
             self.curfew_fields(window, cx);
             self.curfew_write(cx);
+        }
+    }
+
+    /// A press on the week strip (task 194): toggles `hour` of `day` and starts a drag that
+    /// sets every hour it crosses the same way, the opposite of this hour (a part hour goes
+    /// under curfew).
+    fn curfew_press(
+        &mut self,
+        day: usize,
+        hour: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let grid = curfew::grid_of(&self.curfew_rows);
+        let on = curfew::hour_of(&grid, day, hour) != curfew::Hour::Full;
+        self.curfew_drag = Some((on, (day, hour)));
+        self.curfew_paint(&[(day, hour)], on, window, cx);
+    }
+
+    /// The pointer over `hour` of `day` on the week strip: a drag in progress paints the hours
+    /// it crossed since the last one; without the button held the drag is over.
+    fn curfew_hover(
+        &mut self,
+        day: usize,
+        hour: usize,
+        held: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((on, last)) = self.curfew_drag else {
+            return;
+        };
+        if !held {
+            self.curfew_drag = None;
+        } else if last != (day, hour) {
+            self.curfew_drag = Some((on, (day, hour)));
+            self.curfew_paint(&curfew::crossed(last, (day, hour)), on, window, cx);
+        }
+    }
+
+    /// The end of a drag over the week strip.
+    fn curfew_release(&mut self) {
+        self.curfew_drag = None;
+    }
+
+    /// Sets `hours` of the week strip under curfew (`on`) or free and rebuilds the rows in
+    /// their simplest form; a change that would cover the whole week is refused with the reason.
+    fn curfew_paint(
+        &mut self,
+        hours: &[(usize, usize)],
+        on: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match curfew::toggle(&self.curfew_rows, hours, on) {
+            Ok(None) => {}
+            Ok(Some(rows)) => {
+                self.curfew_rows = rows;
+                self.curfew_fields(window, cx);
+                self.curfew_write(cx);
+            }
+            Err(reason) => {
+                self.curfew_refused = Some(reason);
+                cx.notify();
+            }
         }
     }
 
