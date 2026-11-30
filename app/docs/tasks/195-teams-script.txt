@@ -1,0 +1,7 @@
+# Task 195: teams chosen at setup. Four players, two teams of two (player one and three in team 1,
+# two and four in team 2), the computers playing; a few game minutes at high speed so the scores
+# differ, then the rankings panel groups the players under their teams' headings.
+#   rise-of-man --universe --seed 1 --players 4 --teams 1,2,1,2 --size 1600x1000
+#     --script app/docs/tasks/195-teams-script.txt --after 16 --screenshot teams.png
+0 speed 3000
+4000 speed 100

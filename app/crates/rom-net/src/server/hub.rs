@@ -201,6 +201,8 @@ pub(crate) struct Hub {
     finished: Option<(rom_sim::MatchEnd, Vec<serde_json::Value>)>,
     /// Seats of remaining humans that chose to keep playing after the end.
     keep_playing: std::collections::BTreeSet<u32>,
+    /// The host locked the teams in the lobby (task 195).
+    teams_locked: bool,
 }
 
 /// The playable factions' keys.
@@ -256,6 +258,7 @@ fn setup_of(
         }
         factions.push(faction);
     }
+    rom_match::check_teams(&plan.teams, players).map_err(NetError::Match)?;
     let setup = MatchSetup {
         seed: plan.seed,
         style: plan.style.clone(),
@@ -268,6 +271,13 @@ fn setup_of(
         research_time: plan.pace.research_time,
         curfew: plan.curfew.text().to_owned(),
         cooperative_building: plan.cooperative_building,
+        teams: {
+            let mut teams = plan.teams.clone();
+            while teams.last() == Some(&0) {
+                teams.pop();
+            }
+            teams
+        },
         age: plan.age,
         script: plan.script.clone(),
         ai: plan.ai.iter().map(Spec::to_string).collect(),
@@ -308,6 +318,7 @@ impl Hub {
                 research_time: 100,
                 curfew: String::new(),
                 cooperative_building: false,
+                teams: Vec::new(),
                 age: None,
                 script: String::new(),
                 ai: Vec::new(),
@@ -338,6 +349,7 @@ impl Hub {
             key_counts_at: None,
             finished: None,
             keep_playing: Default::default(),
+            teams_locked: false,
         };
         if hub.config.resume && hub.db.match_row()?.is_some() {
             hub.resume()?;
@@ -386,7 +398,7 @@ impl Hub {
         log(
             &self.config,
             &format!(
-                "new match: seed {}, {} human seat(s), {} computer(s), style {}{}",
+                "new match: seed {}, {} human seat(s), {} computer(s), style {}{}{}",
                 plan.seed,
                 plan.humans,
                 plan.ai.len(),
@@ -395,6 +407,11 @@ impl Hub {
                     String::new()
                 } else {
                     format!(", curfew {} UTC", plan.curfew)
+                },
+                if rom_match::any_team(&plan.teams) {
+                    format!(", teams {}", rom_match::teams_text(&plan.teams))
+                } else {
+                    String::new()
                 }
             ),
         );
@@ -1039,6 +1056,36 @@ impl Hub {
                     self.lobby_changed();
                 }
             }
+            ClientMessage::Team { team } => {
+                if playing || self.phase == Phase::Stopped {
+                    denied(self, "Team", "the match has started");
+                } else if self.teams_locked {
+                    denied(self, "Team", "the host locked the teams");
+                } else if team > rom_match::MAX_TEAMS {
+                    denied(
+                        self,
+                        "Team",
+                        &format!(
+                            "a team is none or a number from 1 to {}",
+                            rom_match::MAX_TEAMS
+                        ),
+                    );
+                } else {
+                    self.set_team(index, team);
+                    self.store_or_log();
+                    self.lobby_changed();
+                }
+            }
+            ClientMessage::LockTeams { locked } => {
+                if !host {
+                    denied(self, "LockTeams", "only the host locks the teams");
+                } else if playing || self.phase == Phase::Stopped {
+                    denied(self, "LockTeams", "the match has started");
+                } else {
+                    self.teams_locked = locked;
+                    self.lobby_changed();
+                }
+            }
             ClientMessage::Ready { ready } => {
                 if !playing {
                     self.seats[index].ready = ready;
@@ -1495,6 +1542,32 @@ impl Hub {
         }
     }
 
+    /// Puts a seat in a team (task 195), keeping the setup's list one entry per seat at most,
+    /// without trailing nones.
+    fn set_team(&mut self, seat: usize, team: u32) {
+        let teams = &mut self.setup.teams;
+        if teams.len() <= seat {
+            teams.resize(seat + 1, 0);
+        }
+        teams[seat] = team;
+        while teams.last() == Some(&0) {
+            teams.pop();
+        }
+    }
+
+    /// A seat as the lobby and the status show it, with its team.
+    fn seat_info(&self, seat: &Seat) -> SeatInfo {
+        SeatInfo {
+            team: self
+                .setup
+                .teams
+                .get(seat.index as usize)
+                .copied()
+                .unwrap_or(0),
+            ..seat_info(seat)
+        }
+    }
+
     /// Builds the match and starts it; human seats nobody took are played by computers.
     fn begin(&mut self) {
         if matches!(self.phase, Phase::Playing | Phase::Stopped) {
@@ -1847,7 +1920,7 @@ impl Hub {
                 curfew: self.curfew_roster(),
                 ..self.setup.clone()
             },
-            seats: self.seats.iter().map(seat_info).collect(),
+            seats: self.seats.iter().map(|s| self.seat_info(s)).collect(),
             phase: self.phase_name().into(),
             countdown: match self.phase {
                 Phase::Countdown(until) => Some(
@@ -1859,6 +1932,7 @@ impl Hub {
                 _ => None,
             },
             speed: self.speed,
+            teams_locked: self.teams_locked,
         }
     }
 
@@ -1889,7 +1963,7 @@ impl Hub {
                 .filter(|s| s.state == SeatState::Waiting)
                 .map(Seat::name)
                 .collect(),
-            seats: self.seats.iter().map(seat_info).collect(),
+            seats: self.seats.iter().map(|s| self.seat_info(s)).collect(),
             keys: self.key_counts,
             connections: self.conns.len() as u32,
             hash_checks: self.hash_checks,
@@ -1931,6 +2005,7 @@ fn seat_info(seat: &Seat) -> SeatInfo {
         connected: seat.conn.is_some(),
         state: seat.state,
         host: seat.person.as_ref().is_some_and(|p| p.host),
+        team: 0,
     }
 }
 

@@ -46,6 +46,18 @@ enum Editor {
     Text,
 }
 
+/// The element ids of the teams field's rows, one per seat of the largest match (task 195).
+const SEAT_IDS: [&str; 8] = [
+    "team-seat-1",
+    "team-seat-2",
+    "team-seat-3",
+    "team-seat-4",
+    "team-seat-5",
+    "team-seat-6",
+    "team-seat-7",
+    "team-seat-8",
+];
+
 impl Launcher {
     /// A row of choices, `current` glowing; picking one calls `pick`.
     fn segmented(
@@ -248,10 +260,9 @@ impl Launcher {
         .into_any_element()
     }
 
-    /// Whether builders may build in an ally's territory, for the ally (task 192): the HD
-    /// edition's switch.
-    #[cfg(feature = "hd")]
-    fn cooperative_field(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// Whether builders may build in an ally's territory, for the ally (task 192); every edition
+    /// offers it (docs/editions.md).
+    fn cooperative_field(&self, cx: &mut Context<Self>) -> AnyElement {
         let current = match self.config.simple.get("cooperative_building") {
             "on" => "on",
             _ => "off",
@@ -265,28 +276,103 @@ impl Launcher {
             ("off".to_owned(), "Off".to_owned()),
             ("on".to_owned(), "In allies' territory".to_owned()),
         ];
-        Some(
-            style::field(
-                "Cooperative building",
-                Some(sentence.into()),
-                self.segmented(
-                    "cooperative-building",
-                    items,
-                    current,
-                    Rc::new(|this, key, _, cx| {
-                        this.simple_change("cooperative_building", key.to_owned(), cx)
-                    }),
-                    cx,
-                ),
-            )
-            .into_any_element(),
+        style::field(
+            "Cooperative building",
+            Some(sentence.into()),
+            self.segmented(
+                "cooperative-building",
+                items,
+                current,
+                Rc::new(|this, key, _, cx| {
+                    this.simple_change("cooperative_building", key.to_owned(), cx)
+                }),
+                cx,
+            ),
         )
+        .into_any_element()
     }
 
-    /// No cooperative building switch: the free edition (task 192).
-    #[cfg(not(feature = "hd"))]
-    fn cooperative_field(&self, _cx: &mut Context<Self>) -> Option<AnyElement> {
-        None
+    /// The seats of the match the form starts, in player order (task 195): their names as the
+    /// teams field shows them.
+    fn seat_names(&self, mode: Mode) -> Vec<String> {
+        let count = |key: &str| {
+            let (low, high) = Simple::bounds(key).unwrap_or((0, 0));
+            self.config
+                .simple
+                .get(key)
+                .trim()
+                .parse::<u32>()
+                .unwrap_or(low)
+                .clamp(low, high)
+        };
+        let (people, computers) = match mode {
+            Mode::Play => (1, count("opponents")),
+            Mode::Host => (1 + count("remote"), count("opponents")),
+            Mode::Serve => (count("humans"), count("computers")),
+            Mode::Join => (0, 0),
+        };
+        let mut names = Vec::new();
+        for n in 0..people {
+            names.push(match (mode, n) {
+                (Mode::Serve, n) => format!("Seat {}", n + 1),
+                (_, 0) => "You".to_owned(),
+                (_, n) => format!("Remote player {n}"),
+            });
+        }
+        names.extend((1..=computers).map(|n| format!("Computer {n}")));
+        names.truncate(SEAT_IDS.len());
+        names
+    }
+
+    /// A team for every seat, the computers included (task 195): none (a team of one) or a
+    /// team from 1 to 4, a row of choices each.
+    fn teams_field(&self, mode: Mode, cx: &mut Context<Self>) -> AnyElement {
+        let names = self.seat_names(mode);
+        let mut rows = div().flex().flex_col().gap(px(6.));
+        for (seat, name) in names.iter().enumerate() {
+            let current = self.config.simple.seat_team(seat).to_string();
+            let items = std::iter::once(("0".to_owned(), "None".to_owned()))
+                .chain((1..=rom_match::MAX_TEAMS).map(|t| (t.to_string(), format!("Team {t}"))))
+                .collect();
+            let pick: Pick = Rc::new(move |this, key, _, cx| {
+                let mut simple = this.config.simple.clone();
+                simple.set_seat_team(seat, key.parse().unwrap_or(0));
+                let teams = simple.get("teams").to_owned();
+                this.simple_change("teams", teams, cx)
+            });
+            let team = self.config.simple.seat_team(seat);
+            rows = rows.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .child(
+                        div()
+                            .w(px(4.))
+                            .h(px(26.))
+                            .flex_shrink_0()
+                            .bg(rgb(style::team_colour(team))),
+                    )
+                    .child(
+                        div()
+                            .w(px(130.))
+                            .flex_shrink_0()
+                            .text_size(px(12.))
+                            .child(SharedString::from(name.clone())),
+                    )
+                    .child(self.segmented(SEAT_IDS[seat], items, &current, pick, cx)),
+            );
+        }
+        style::field(
+            "Teams",
+            Some(
+                "Teammates share vision, do not harm each other, pass each other's borders and \
+                 win together. None: on your own."
+                    .into(),
+            ),
+            rows,
+        )
+        .into_any_element()
     }
 
     /// The economy's pace (tasks 159, 166, 183): gathering rate and research speed, one above
@@ -767,7 +853,7 @@ impl Launcher {
                     )),
             )
             .child(self.city_area_field(cx))
-            .children(self.cooperative_field(cx))
+            .child(self.cooperative_field(cx))
             .child(self.pace_fields(cx))
             .child(self.speed_field(cx))
             .child(style::heading("Setup"))
@@ -800,7 +886,8 @@ impl Launcher {
                         Some("With none, you are alone on the map.".into()),
                         self.stepper("opponents", cx),
                     ))
-                    .child(difficulty(self, cx));
+                    .child(difficulty(self, cx))
+                    .child(self.teams_field(mode, cx));
                 if mode == Mode::Host {
                     column = column
                         .child(style::heading("Network"))
@@ -858,6 +945,7 @@ impl Launcher {
                             )),
                     )
                     .child(difficulty(self, cx))
+                    .child(self.teams_field(mode, cx))
                     .child(self.drop_field(cx))
                     .child(self.network_times());
             }

@@ -27,6 +27,10 @@ fn colour(id: PlayerId) -> u32 {
 pub fn end_lines(report: &MatchReport, me: Option<PlayerId>) -> Vec<String> {
     let mut lines: Vec<String> = report.end_line(me).into_iter().collect();
     lines.extend(report.winner_line());
+    // The teams of the match (task 195).
+    if report.has_teams() {
+        lines.push(format!("Teams: {}.", report.teams_text()));
+    }
     lines
 }
 
@@ -41,6 +45,14 @@ pub fn report_element(report: &MatchReport, me: Option<PlayerId>, width: f32) ->
         (
             "Cooperative building",
             report.cooperative_building_text().to_owned(),
+        ),
+        (
+            "Teams",
+            if report.has_teams() {
+                report.teams_text()
+            } else {
+                "none".to_owned()
+            },
         ),
         ("Length", report.clock(report.length())),
         ("End", report.end_text()),
@@ -132,80 +144,122 @@ fn ranking(report: &MatchReport, me: Option<PlayerId>) -> AnyElement {
         head = head.child(cell(aspect.label().to_owned(), aspect_width, GOLD, true));
     }
     let mut table = div().flex().flex_col().gap_1().child(head);
-    for p in &report.players {
-        let mut row = div()
-            .flex()
-            .flex_row()
-            .items_start()
-            .gap_2()
-            .px_2()
-            .py_1()
-            .rounded(px(4.))
-            .bg(rgb(if Some(p.id) == me { ME } else { ROW }))
-            .text_sm()
-            .child(
+    // Players are grouped by team when some share one (task 195), each team under its name.
+    let grouped = report.has_teams();
+    for (team, members) in report.team_groups() {
+        if grouped {
+            let band = crate::style::team_colour(team.unwrap_or(0));
+            table = table.child(
                 div()
-                    .w(px(widths[0]))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(div().size(px(10.)).rounded(px(2.)).bg(rgb(colour(p.id))))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child(div().text_color(rgb(TEXT)).child(p.name.clone()))
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(rgb(MUTED))
-                                    .child(p.nation.clone()),
-                            ),
-                    ),
-            )
-            .child(cell(p.race.clone(), widths[1], TEXT, false))
-            .child(cell(
-                if p.human { "human" } else { "computer" }.to_owned(),
-                widths[2],
-                TEXT,
-                false,
-            ))
-            .child(cell(report.standing_text(p), widths[3], TEXT, false));
-        for (index, aspect) in Aspect::ALL.iter().enumerate() {
-            let rank = p.ranks[index];
-            let leader = report.leads(p, index);
-            row = row.child(
-                div()
-                    .w(px(aspect_width))
-                    .flex_none()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        div()
-                            .text_color(rgb(if leader { GOLD } else { TEXT }))
-                            .font_weight(if leader {
-                                gpui::FontWeight::BOLD
-                            } else {
-                                gpui::FontWeight::NORMAL
-                            })
-                            .child(if leader {
-                                format!("{} · leader", ordinal(rank))
-                            } else {
-                                ordinal(rank)
-                            }),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(rgb(MUTED))
-                            .child(report.cell(p, *aspect)),
-                    ),
+                    .mt(px(4.))
+                    .px_2()
+                    .border_l_4()
+                    .border_color(rgb(band))
+                    .text_xs()
+                    .font_weight(gpui::FontWeight::BOLD)
+                    .text_color(rgb(GOLD))
+                    .child(team.map_or_else(|| "On their own".to_owned(), rom_match::team_name)),
             );
         }
-        table = table.child(row);
+        for p in members {
+            table = table.child(player_row(report, me, p, widths, aspect_width));
+        }
     }
     table.into_any_element()
+}
+
+/// One player's row of the ranking table.
+fn player_row(
+    report: &MatchReport,
+    me: Option<PlayerId>,
+    p: &rom_match::ReportPlayer,
+    widths: [f32; 4],
+    aspect_width: f32,
+) -> AnyElement {
+    let cell = |text: String, w: f32, colour: u32, bold: bool| {
+        let d = div()
+            .w(px(w))
+            .flex_none()
+            .overflow_hidden()
+            .text_color(rgb(colour))
+            .child(SharedString::from(text));
+        if bold {
+            d.font_weight(gpui::FontWeight::BOLD)
+        } else {
+            d
+        }
+    };
+    let mut row = div()
+        .flex()
+        .flex_row()
+        .items_start()
+        .gap_2()
+        .px_2()
+        .py_1()
+        .rounded(px(4.))
+        .bg(rgb(if Some(p.id) == me { ME } else { ROW }))
+        .text_sm()
+        .child(
+            div()
+                .w(px(widths[0]))
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(div().size(px(10.)).rounded(px(2.)).bg(rgb(colour(p.id))))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(div().text_color(rgb(TEXT)).child(p.name.clone()))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgb(MUTED))
+                                .child(p.nation.clone()),
+                        ),
+                ),
+        )
+        .child(cell(p.race.clone(), widths[1], TEXT, false))
+        .child(cell(
+            if p.human { "human" } else { "computer" }.to_owned(),
+            widths[2],
+            TEXT,
+            false,
+        ))
+        .child(cell(report.standing_text(p), widths[3], TEXT, false));
+    for (index, aspect) in Aspect::ALL.iter().enumerate() {
+        let rank = p.ranks[index];
+        let leader = report.leads(p, index);
+        row = row.child(
+            div()
+                .w(px(aspect_width))
+                .flex_none()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .text_color(rgb(if leader { GOLD } else { TEXT }))
+                        .font_weight(if leader {
+                            gpui::FontWeight::BOLD
+                        } else {
+                            gpui::FontWeight::NORMAL
+                        })
+                        .child(if leader {
+                            format!("{} · leader", ordinal(rank))
+                        } else {
+                            ordinal(rank)
+                        }),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgb(MUTED))
+                        .child(report.cell(p, *aspect)),
+                ),
+        );
+    }
+    row.into_any_element()
 }
 
 /// The charts, two to a row, with one legend.

@@ -209,8 +209,12 @@ impl Ground {
         }
         self.previews.set(self.previews.get() + 1);
         match view.world.check_placement(view.me, subject, pos) {
-            Ok(pos) => Site::At(pos),
-            Err(_) => Site::Nowhere,
+            // A site that cooperative building would make an ally's (task 192) is left alone:
+            // a computer builds on its own land (task 195).
+            Ok(pos) if view.world.construction_owner(view.me, subject, pos, 0) == view.me => {
+                Site::At(pos)
+            }
+            _ => Site::Nowhere,
         }
     }
 

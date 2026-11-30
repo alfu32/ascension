@@ -189,6 +189,8 @@
     if (o.research_speed != null && o.research_speed !== 100) parts.push(`research speed ${o.research_speed} %`);
     const chosen = (o.factions || []).map((f, i) => (f ? `seat ${i + 1} ${nameOf(c.factions, f) || f}` : null)).filter(Boolean);
     if (chosen.length) parts.push(`factions: ${chosen.join(", ")}`);
+    const teams = (o.teams || []).map((t, i) => (t ? `seat ${i + 1} team ${t}` : null)).filter(Boolean);
+    if (teams.length) parts.push(`teams: ${teams.join(", ")}`);
     const t = o.takeover;
     if (t && (t.profile !== "balanced" || t.difficulty !== "moderate")) {
       parts.push(`takeover: ${nameOf(c.profiles, t.profile) || t.profile} ${(nameOf(c.difficulties, t.difficulty) || t.difficulty).toLowerCase()}`);
@@ -541,6 +543,7 @@
     const computers = form.computers || [];
     const seats = form.humans + computers.length;
     const factions = form.factions || [];
+    const teams = form.teams || [];
     const runningOptions = data.running?.options || data.current;
     const changed = !same(form, runningOptions);
     const presetList = data.presets || [];
@@ -552,15 +555,20 @@
 
     const setFactions = (list) => { const l = [...list]; while (l.length && !l[l.length - 1]) l.pop(); state.form.factions = l; };
     const setSeatFaction = (seat, key) => { const l = [...factions]; while (l.length <= seat) l.push(""); l[seat] = key; setFactions(l); render(); };
+    // Teams (task 195): 0 for none, by seat, without trailing nones.
+    const setTeams = (list) => { const l = [...list]; while (l.length && !l[l.length - 1]) l.pop(); state.form.teams = l; };
+    const setSeatTeam = (seat, team) => { const l = [...teams]; while (l.length <= seat) l.push(0); l[seat] = team; setTeams(l); render(); };
     const setHumans = (n) => {
       const l = [...factions]; while (l.length < seats) l.push("");
-      if (n > form.humans) l.splice(form.humans, 0, ""); else l.splice(n, form.humans - n);
-      state.form = { ...form, humans: n }; setFactions(l); render();
+      const t = [...teams]; while (t.length < seats) t.push(0);
+      if (n > form.humans) { l.splice(form.humans, 0, ""); t.splice(form.humans, 0, 0); } else { l.splice(n, form.humans - n); t.splice(n, form.humans - n); }
+      state.form = { ...form, humans: n }; setFactions(l); setTeams(t); render();
     };
     const addComputer = () => setField("computers", [...computers, { profile: c.profiles.find((p) => p.key === "balanced")?.key || c.profiles[0]?.key, difficulty: c.difficulties.find((d) => d.key === "easiest")?.key || c.difficulties[0]?.key }]);
     const removeComputer = (i) => {
       const l = [...factions]; l.splice(form.humans + i, 1);
-      state.form = { ...form, computers: computers.filter((_, j) => j !== i) }; setFactions(l); render();
+      const t = [...teams]; t.splice(form.humans + i, 1);
+      state.form = { ...form, computers: computers.filter((_, j) => j !== i) }; setFactions(l); setTeams(t); render();
     };
     const setComputer = (i, spec) => setField("computers", computers.map((x, j) => (j === i ? spec : x)));
     const races = [];
@@ -575,6 +583,9 @@
         el("option", { value: "", selected: !factions[seat] }, fallback ? `Default · ${fallback}` : "Default"),
         races.map((r) => el("optgroup", { label: r.name }, r.factions.map((f) => el("option", { value: f.key, selected: factions[seat] === f.key }, f.name)))));
     };
+    const teamSelect = (seat, who) => el("select", { id: `team-${seat}`, class: "asc-input asc-seat-team", "aria-label": `${who}: team`, onchange: (e) => setSeatTeam(seat, Number(e.target.value)) },
+      el("option", { value: 0, selected: !teams[seat] }, "No team"),
+      Array.from({ length: c.teams || 4 }, (_, k) => el("option", { value: k + 1, selected: teams[seat] === k + 1 }, `Team ${k + 1}`)));
     const [lengthShort, lengthLong] = lengthText(form);
     const blocked = state.busy || wrongCurfew || pendingCurfew;
 
@@ -602,8 +613,9 @@
       const i = seat - form.humans;
       return el("div", { class: "asc-seat" },
         el("span", { class: "asc-seat-name" }, who, el("small", {}, human ? "person" : "computer")),
-        human ? el("span", { class: "asc-span2" }, "Joins with a key; may pick another nation in the lobby.") : specSelects(computers[i], (spec) => setComputer(i, spec), who, `computer-${i}`),
+        human ? el("span", { class: "asc-span2" }, "Joins with a key; may pick another nation and team in the lobby.") : specSelects(computers[i], (spec) => setComputer(i, spec), who, `computer-${i}`),
         factionSelect(seat, who),
+        teamSelect(seat, who),
         human ? el("span", {}) : el("button", { class: "asc-button", type: "button", "aria-label": `Remove the computer in seat ${seat + 1}`, onclick: () => removeComputer(i) }, "Remove"));
     });
 
@@ -630,7 +642,7 @@
             el("button", { class: "asc-button small", type: "button", "aria-label": "One person more", disabled: seats >= c.seats, onclick: () => setHumans(form.humans + 1) }, "+")), "Seats for players who join with a key."),
           group("Computer opponents", el("div", { class: "asc-actions" },
             el("button", { class: "asc-button", type: "button", disabled: seats >= c.seats, onclick: addComputer }, "Add a computer"),
-            el("span", { class: "asc-muted" }, `${seats} of ${c.seats} seats`)), "With none, the people play alone.")),
+            el("span", { class: "asc-muted" }, `${seats} of ${c.seats} seats`)), "With none, the people play alone. Teammates share vision, do not harm each other and win together.")),
         el("div", { class: "asc-seats" }, seatRows)),
       el("fieldset", { class: "asc-group" }, el("legend", {}, heading("clock", "Pace", "h3")),
         el("div", { class: "asc-fields" },
@@ -760,17 +772,18 @@
     return el("section", { class: "asc-panel" }, heading("population", "Seats"),
       el("p", { class: "asc-muted" }, `Phase ${status.phase} · tick ${status.tick} · speed ${status.speed} % · when someone drops: ${DROP[status.on_disconnect]?.[0] || status.on_disconnect} · hash checks ${status.hash_checks} · snapshots sent ${status.snapshots_sent}${status.last_save ? ` · last save ${status.last_save}` : ""}`),
       el("div", { class: "asc-table-wrap" }, el("table", { class: "asc-table" },
-        el("thead", {}, el("tr", {}, ["Seat", "Name", "Faction", "Kind", "State", "Ready"].map((h) => el("th", {}, h)))),
+        el("thead", {}, el("tr", {}, ["Seat", "Name", "Faction", "Team", "Kind", "State", "Ready"].map((h) => el("th", {}, h)))),
         el("tbody", {}, status.seats.map((seat) => el("tr", {},
           el("td", {}, `${seat.seat}${seat.host ? " (host)" : ""}`), el("td", {}, seat.name), el("td", {}, nameOf(factions, seat.faction) || seat.faction),
+          el("td", {}, seat.team ? `Team ${seat.team}` : "—"),
           el("td", {}, seat.kind), el("td", {}, el("span", { class: `asc-pill ${seat.state}` }, seat.state)), el("td", {}, seat.ready ? "yes" : "—")))))),
       status.waiting_for?.length ? el("p", { class: "asc-muted" }, `Waiting for: ${status.waiting_for.join(", ")}`) : null,
       status.phase === "finished" ? [
         el("h3", { class: "asc-heading asc-spaced" }, "Match finished"),
         el("p", { class: "asc-muted" }, `${status.end_reason === "last_standing" ? "Only human players are left; they may keep playing." : "No human player is left."} Ended at game time ${gameTime(status.end_tick)} (tick ${status.end_tick}). Start a new match on the New match tab; this one is kept with its report.`),
         el("div", { class: "asc-table-wrap" }, el("table", { class: "asc-table" },
-          el("thead", {}, el("tr", {}, ["Rank", "Player", "Nation", "Played by", "Standing", "Score"].map((h) => el("th", {}, h)))),
-          el("tbody", {}, ranking.map((p) => el("tr", {}, el("td", {}, p.rank), el("td", {}, p.name), el("td", {}, p.nation), el("td", {}, p.human ? "human" : "computer"), el("td", {}, p.standing), el("td", {}, p.score)))))),
+          el("thead", {}, el("tr", {}, ["Rank", "Player", "Nation", "Team", "Played by", "Standing", "Score"].map((h) => el("th", {}, h)))),
+          el("tbody", {}, ranking.map((p) => el("tr", {}, el("td", {}, p.rank), el("td", {}, p.name), el("td", {}, p.nation), el("td", {}, p.shared_team ? `Team ${p.shared_team}` : "—"), el("td", {}, p.human ? "human" : "computer"), el("td", {}, p.standing), el("td", {}, p.score)))))),
       ] : null,
       el("div", { class: "asc-actions asc-spaced" }, el("button", { class: "asc-button", type: "button", disabled: state.busy, onclick: downloadReport }, "Download the match report (JSON)")),
       el("p", { class: "asc-muted" }, "A new match with other settings is started on the New match tab."));

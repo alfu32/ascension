@@ -176,7 +176,7 @@ select.asc-input option, select.asc-input optgroup { background: var(--navy1); c
 .asc-stepper { display: flex; align-items: center; gap: 8px; }
 .asc-stepper output { min-width: 28px; text-align: center; font-size: 18px; font-weight: 700; color: var(--text); }
 .asc-seats { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
-.asc-seat { display: grid; grid-template-columns: 92px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 6px; align-items: center; }
+.asc-seat { display: grid; grid-template-columns: 92px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, .8fr) auto; gap: 6px; align-items: center; }
 .asc-seat-name { font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--gold); }
 .asc-seat-name small { display: block; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--muted); }
 .asc-seat .asc-span2 { grid-column: span 2; color: var(--muted); font-size: 12px; }

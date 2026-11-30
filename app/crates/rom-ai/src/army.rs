@@ -819,6 +819,63 @@ pub(crate) fn intruders(view: &View<'_>, memory: &Memory) -> Option<(Pos, i64)> 
     nearest.map(|(_, pos)| (pos, strength))
 }
 
+/// How far from its nearest city a computer goes to help a teammate (task 195), milli-tiles.
+const ALLY_REACH: u64 = 40_000;
+
+/// Armed enemy units seen lately inside a teammate's borders (task 195), within
+/// [`ALLY_REACH`] of an own city on the same body: the one nearest an own city, and the
+/// strength of them all. None without a teammate.
+pub(crate) fn ally_intruders(view: &View<'_>, memory: &Memory) -> Option<(Pos, i64)> {
+    let me = view.me;
+    let world = view.world;
+    if !world
+        .players()
+        .any(|p| p.id != me && p.id != rom_sim::PlayerId(0) && world.allied(me, p.id))
+    {
+        return None;
+    }
+    let mut nearest: Option<(u64, Pos)> = None;
+    let mut strength = 0;
+    for e in memory.enemies.values() {
+        let value = view::strength(view.rules, e.type_id);
+        if e.building
+            || e.tick + RECENT_TICKS < view.tick
+            || value <= 0
+            || view.cat.is_sea_unit(e.type_id)
+        {
+            continue;
+        }
+        let ally = world
+            .territory_owner_on_body(
+                e.pos.body,
+                e.pos.face,
+                e.pos.x.div_euclid(1000),
+                e.pos.y.div_euclid(1000),
+            )
+            .is_some_and(|owner| owner != me && world.allied(me, owner));
+        if !ally {
+            continue;
+        }
+        let Some(d) = view
+            .cities
+            .iter()
+            .filter(|c| c.pos.body == e.pos.body)
+            .map(|c| view.distance(c.pos, e.pos))
+            .filter(|d| *d <= ALLY_REACH)
+            .min()
+        else {
+            continue;
+        };
+        strength += value;
+        if nearest
+            .is_none_or(|(nd, np)| (d, e.pos.face, e.pos.x, e.pos.y) < (nd, np.face, np.x, np.y))
+        {
+            nearest = Some((d, e.pos));
+        }
+    }
+    nearest.map(|(_, pos)| (pos, strength))
+}
+
 /// The military manager's measure of a lost war (task 76): an enemy holds its capital, or the
 /// armed intruders inside its borders outweigh its own fighters twice over.
 pub(crate) fn facing_defeat(view: &View<'_>, memory: &Memory) -> bool {
@@ -888,7 +945,8 @@ pub(crate) fn command(plan: &mut Plan<'_>, memory: &mut Memory, cmd: &Command<'_
     // is weaker than the intruders. Against a force far stronger than all of them they
     // hold at the nearest city, under its guns, instead of marching out to die.
     // Intruders count once they have been seen for the difficulty's reaction time.
-    let mut intruder = intruders(&plan.view, memory);
+    // With none at home, the guard helps a teammate whose borders are within reach (task 195).
+    let mut intruder = intruders(&plan.view, memory).or_else(|| ally_intruders(&plan.view, memory));
     if intruder.is_some() {
         memory.intruded_since.get_or_insert(tick);
     } else {

@@ -16,6 +16,7 @@ pub mod report;
 pub mod script_setup;
 pub mod settings;
 pub mod setup;
+pub mod teams;
 
 pub use computer::{ComputerPlayers, DEFAULT_SPEC, Spec, TickReport, load_match, save_match};
 pub use content::{
@@ -32,6 +33,10 @@ pub use setup::{
     build_match, build_match_in_age, build_sphere_match, build_sphere_match_in_age,
     build_universe_match, builder_type, city_type, default_factions, planet_surface, start_age,
     universe_setup,
+};
+pub use teams::{
+    MAX_TEAMS, any_team, apply_teams, check_teams, parse_teams, shared_teams, team_name,
+    team_values, teams_text,
 };
 
 /// A stable hash of the embedded schema, seed and model files the rules are built from: two

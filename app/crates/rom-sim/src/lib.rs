@@ -523,6 +523,8 @@ mod support_tests;
 #[cfg(test)]
 mod tally_tests;
 #[cfg(test)]
+mod team_tests;
+#[cfg(test)]
 mod turned_footprint_tests;
 #[cfg(test)]
 mod victory_tests;

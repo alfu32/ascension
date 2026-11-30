@@ -191,12 +191,17 @@ pub(crate) fn wishes(view: &View<'_>, weights: &Weights, memory: &Memory, wishes
 }
 
 /// Whether every site can be placed and keeps clear of own buildings (other than the
-/// fortifications), resources and gather sites: a line never shuts a way the player uses.
+/// fortifications), resources and gather sites: a line never shuts a way the player uses. A
+/// site that cooperative building would make an ally's (task 192) is not the town's (task 195).
 fn clear(view: &View<'_>, sites: &[LineSite]) -> bool {
     let rules = view.rules;
     !sites.is_empty()
         && sites.iter().all(|s| {
             s.check.is_ok()
+                && view
+                    .world
+                    .construction_owner(view.me, s.subject, s.pos, s.facing)
+                    == view.me
                 && view
                     .world
                     .entities_in_radius(s.pos, CLEAR)

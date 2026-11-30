@@ -20,7 +20,8 @@ pub fn end_key(reason: EndReason) -> &'static str {
     }
 }
 
-/// One line per player for `/status`: id, name, human, standing, score and overall rank.
+/// One line per player for `/status`: id, name, human, team shared with others (task 195),
+/// standing, score and overall rank.
 pub fn ranking(report: &MatchReport) -> Vec<Value> {
     report
         .players
@@ -31,6 +32,7 @@ pub fn ranking(report: &MatchReport) -> Vec<Value> {
                 "name": p.name,
                 "nation": p.nation,
                 "human": p.human,
+                "shared_team": report.shared_team(p),
                 "standing": report.standing_text(p),
                 "score": p.score,
                 "rank": p.ranks[0],
@@ -63,6 +65,8 @@ pub fn report_json(report: &MatchReport) -> Value {
                 "race": p.race,
                 "human": p.human,
                 "team": p.team,
+                // The team the player shares with others (task 195); null when alone.
+                "shared_team": report.shared_team(p),
                 "standing": standing,
                 "defeated_tick": defeated_tick,
                 "defeated_by": defeated_by,

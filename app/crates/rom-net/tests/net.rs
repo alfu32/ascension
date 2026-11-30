@@ -679,3 +679,70 @@ fn the_curfew_reaches_every_machine() {
     assert_eq!(status.curfew, roster);
     assert!(status.curfew_on, "{status:?}");
 }
+
+/// Task 195: the plan's teams reach the lobby; a person picks a team there until the host
+/// locks the teams, and the status shows every seat's team.
+#[test]
+fn the_lobby_carries_a_players_team_choice() {
+    let _one = one_at_a_time();
+    let server = Server::start(config(
+        "teams",
+        MatchPlan {
+            teams: vec![0, 0, 2],
+            ai: vec![Spec::default()],
+            ..plan(2, "map.solar")
+        },
+    ))
+    .unwrap();
+    let host_key = server.add_keys(1, true).unwrap().remove(0);
+    let key = server.add_keys(1, false).unwrap().remove(0);
+    let (ada, _) = hello(&server.local_url(), &Credential::Key(host_key), "Ada").unwrap();
+    let (bob, _) = hello(&server.local_url(), &Credential::Key(key), "Bob").unwrap();
+    let teams = |lobby: &rom_net::Lobby| lobby.seats.iter().map(|s| s.team).collect::<Vec<_>>();
+    bob.send(&ClientMessage::Team { team: 2 });
+    let lobby = wait_for(
+        &bob,
+        |m| matches!(m, ServerMessage::Lobby(l) if teams(l) == [0, 2, 2]),
+    );
+    let Some(ServerMessage::Lobby(lobby)) = lobby else {
+        panic!("Bob's team never reached the lobby");
+    };
+    assert_eq!(lobby.settings.teams, [0, 2, 2]);
+    assert!(!lobby.teams_locked);
+    // Only the host locks; then nobody changes a team, until it is unlocked.
+    bob.send(&ClientMessage::LockTeams { locked: true });
+    let denied = wait_for(&bob, |m| matches!(m, ServerMessage::Denied { .. }));
+    assert_eq!(
+        denied,
+        Some(ServerMessage::Denied {
+            action: "LockTeams".into(),
+            reason: "only the host locks the teams".into()
+        })
+    );
+    ada.send(&ClientMessage::LockTeams { locked: true });
+    assert!(
+        wait_for(
+            &bob,
+            |m| matches!(m, ServerMessage::Lobby(l) if l.teams_locked)
+        )
+        .is_some()
+    );
+    bob.send(&ClientMessage::Team { team: 1 });
+    let denied = wait_for(&bob, |m| matches!(m, ServerMessage::Denied { .. }));
+    assert_eq!(
+        denied,
+        Some(ServerMessage::Denied {
+            action: "Team".into(),
+            reason: "the host locked the teams".into()
+        })
+    );
+    ada.send(&ClientMessage::LockTeams { locked: false });
+    ada.send(&ClientMessage::Team { team: 1 });
+    let status = until(&server, "Ada's team", |s| {
+        s.seats.iter().map(|seat| seat.team).collect::<Vec<_>>() == [1, 2, 2]
+    });
+    assert!(status.seats[0].host);
+    ada.send(&ClientMessage::Team { team: 9 });
+    assert!(wait_for(&ada, |m| matches!(m, ServerMessage::Denied { .. })).is_some());
+    server.stop();
+}

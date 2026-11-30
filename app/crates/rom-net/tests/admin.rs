@@ -507,6 +507,8 @@ fn presets_round_trip_starting_from_the_slow_games() {
         json!({ "factions": ["nation.nobody"] }),
         json!({ "curfew": "funday 10:00-11:00" }),
         json!({ "home_size": "128" }),
+        json!({ "teams": [5] }),
+        json!({ "teams": [1, 1, 1, 1] }),
     ] {
         let answer = browser.post("presets", &json!({ "name": "Bad", "options": bad }));
         assert_eq!(answer.status, 400, "{bad}: {}", answer.body);
@@ -606,6 +608,7 @@ fn a_new_match_sets_the_old_one_aside_and_starts_with_the_options_given() {
         "factions": ["", before["choices"]["factions"][1]["key"]],
         "on_disconnect": "idle", "wait_seconds": 300,
         "curfew": "sat,sun 00:00-10:00", "gather_rate": 10, "research_speed": 10,
+        "teams": [1, 0, 1, 0],
     });
     let refused = browser.post("match/new", &json!({ "name": "Test", "options": options }));
     assert_eq!(refused.status, 400, "confirm is needed");
@@ -630,6 +633,14 @@ fn a_new_match_sets_the_old_one_aside_and_starts_with_the_options_given() {
         status["status"]["seats"][1]["faction"],
         before["choices"]["factions"][1]["key"]
     );
+    // Task 195: the seats' teams, as chosen.
+    let teams: Vec<&Value> = status["status"]["seats"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| &s["team"])
+        .collect();
+    assert_eq!(teams, [&json!(1), &Value::Null, &json!(1)]);
     assert_eq!(status["match"]["name"], "Test match");
     assert_eq!(
         browser.get("keys").json(),
@@ -639,6 +650,7 @@ fn a_new_match_sets_the_old_one_aside_and_starts_with_the_options_given() {
     assert_eq!(after["running"]["name"], "Test match");
     assert_eq!(after["running"]["options"]["seed"], 11);
     assert_eq!(after["running"]["options"]["gather_rate"], 10);
+    assert_eq!(after["running"]["options"]["teams"], json!([1, 0, 1]));
     assert_eq!(after["archived"], json!([{ "name": kept }]));
     let saves = browser.get("saves").json();
     assert_eq!(saves["archived"], json!([{ "name": kept }]));

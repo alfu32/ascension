@@ -83,15 +83,20 @@ every machine applies its setup lines (they favour player one, the first seat); 
 lines (camera, clicks) run on the host's game only.
 
 **Forms.** One header, the side (race cards, then the nation: a row of choices, or a dropdown
-for a race with many), opponents (stepper) and difficulty (choices), for Host the network
+for a race with many), opponents (stepper) and difficulty (choices), **Teams** (task 195: a row
+per seat, You, the remote players and the computers, in player order, each *None*, the default,
+or *Team 1* to *Team 4*, with the team's colour band; in Run a server the seats; `--teams
+1,2,-,2`, the advanced Game group's field of the same name; `docs/network.md`, "Teams"), for Host
+the network
 (remote players stepper, port, what happens when a player drops, how many seconds the match
 waits for them and the autosave minutes; task 183), and the map: picture cards
 of the six map styles with a line each from the rules (systems, share of the galaxy), start
 placement, seed, speed, **City area** (task 158: *Limits building*, the default, or *Anywhere in
 the borders*; `--city-area on|off`, the advanced Game group's switch of the same name),
-in the HD edition only **Cooperative building** (task 192: *Off*, the default, or *In allies'
-territory*; `--cooperative-building on|off`, the advanced Game group's field of the same name;
-`docs/editions.md`, `docs/network.md`, "Cooperative building"),
+**Cooperative building** (task 192: *Off*, the default, or *In allies' territory*;
+`--cooperative-building on|off`, the advanced Game group's field of the same name; every edition
+since the owner made the gameplay features free, `docs/editions.md`; `docs/network.md`,
+"Cooperative building"),
 **Gathering rate** and **Research speed** (task 159: 100, 50, 25, 10, 5 or 2 % of every income
 from the world; task 166: 1000, 500, 200, 100, 50, 25, 20, 10 or 5 % of the normal research
 speed, lower being slower; task 183 added 1 % to both; `--gather-rate`, `--research-speed`, the advanced Game group's fields

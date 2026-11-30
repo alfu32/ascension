@@ -93,7 +93,7 @@ impl ScriptSetup {
     }
 
     /// Puts the players the script names in their teams; applying it twice changes nothing.
-    fn apply_teams(&self, world: &mut rom_sim::World) -> Result<(), String> {
+    pub fn apply_teams(&self, world: &mut rom_sim::World) -> Result<(), String> {
         for (owner, team) in &self.teams {
             world
                 .set_team_for_setup(rom_sim::PlayerId(*owner), *team)

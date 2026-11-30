@@ -3898,7 +3898,31 @@ forms (`docs/editions.md`). What the data holds:
   matches without it keep their hashes (`rom playthrough --seed 1`: `hash=18de088ac92ec4b0`,
   ascension `d75f72f81ad7b944`, unchanged).
 - **Lint views** stay empty; the seed loads as before.
+- **Every edition (task 195).** The owner made the gameplay features free (`docs/editions.md`):
+  every edition offers the switch, and the free build no longer refuses it for a new match.
 - **Picture.** `img/192-ally-built-farm.png`: player one's builders raised a farm in its ally's
   city area; it stands in the ally's blue, and the hover line reads "Ally · Farm"
   (`docs/tasks/192-cooperative-script.txt`, whose `team 2 1` line puts the two players in one
   team for the test).
+
+## Teams chosen at setup (task 195)
+
+Owner, 2026-11-30: "team chosen at start for regular, teams switchable mid-game in HD edition."
+A team per seat, none or 1 to 4, chosen in the launcher's forms, the lobby, `--teams` or the admin
+page (`docs/network.md`, "Teams", which also lists what a team means rule by rule).
+
+- **No rules row, no schema change.** A setup choice, not a rule: `MatchSettings::teams`,
+  `MatchSetup.teams`, `MatchPlan::teams` and the admin page's `MatchOptions.teams` carry it, and
+  `rom_match::apply_teams` puts it in `player.team` before the first tick. The save keeps
+  `player.team` as it always did (`INTEGER NOT NULL DEFAULT 0`, no CHECK to widen), so the save
+  format stays 32 and the rules fingerprint is unchanged.
+- **Team numbers.** A chosen team keeps its number; a player without one in a match where others
+  chose gets `MAX_TEAMS + id` (4 + id). With no choice every player keeps its own id as before, so
+  matches without teams keep their hashes (`rom playthrough --seed 1`: `hash=18de088ac92ec4b0`,
+  ascension `d75f72f81ad7b944`, unchanged).
+- **The rules already counted teams.** Vision, combat (`World::enemies`, `World::may_harm`),
+  attrition, gates, capture, victory and the allies' chat were written against `player.team`;
+  task 195 adds tests that confirm each with teams set the way setup sets them
+  (`rom-sim/src/team_tests.rs`, `rom-match/tests/teams.rs`, `rom-save/tests/scenarios.rs`
+  `two_teams_of_two_in_battle`).
+- **Lint views** stay empty; the seed loads as before.
