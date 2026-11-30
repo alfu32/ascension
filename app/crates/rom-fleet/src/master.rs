@@ -34,6 +34,8 @@ pub struct FleetConfig {
     pub limits: crate::router::Limits,
     /// `build-version.sh`.
     pub build_script: PathBuf,
+    /// The game ports allocated (7401–7499).
+    pub ports: (u16, u16),
 }
 
 impl FleetConfig {
@@ -45,6 +47,7 @@ impl FleetConfig {
             max_instances: 20,
             ready_wait: Duration::from_secs(30),
             limits: crate::router::Limits::default(),
+            ports: crate::layout::PORTS,
         }
     }
 }
@@ -442,8 +445,8 @@ impl Fleet {
         };
         self.admit(name, memory_max)?;
         let port = self
-            .with_registry(Registry::free_port)?
-            .ok_or_else(|| refused("no free port in 7401–7499"))?;
+            .with_registry(|r| r.free_port_in(self.config.ports))?
+            .ok_or_else(|| refused("no free game port"))?;
         if self.layout().instance(name).exists() {
             return Err(refused(format!("a folder for {name} is in the way")));
         }
@@ -705,8 +708,8 @@ impl Fleet {
         self.within_count()?;
         self.admit(name, i.memory_max)?;
         let port = self
-            .with_registry(Registry::free_port)?
-            .ok_or_else(|| refused("no free port in 7401–7499"))?;
+            .with_registry(|r| r.free_port_in(self.config.ports))?
+            .ok_or_else(|| refused("no free game port"))?;
         std::fs::create_dir_all(self.layout().root.join("instances"))?;
         std::fs::rename(
             self.layout().archive().join(&folder),

@@ -10,8 +10,8 @@
 //!
 //! Plain threads and blocking sockets; no async runtime. Nothing here touches a simulation.
 
-// pub mod auth;
-// pub mod console;
+pub mod auth;
+pub mod console;
 pub mod game;
 pub mod host;
 pub mod http;
@@ -23,6 +23,7 @@ pub mod registry;
 pub mod router;
 pub mod secret;
 pub mod systemd;
+pub mod usage;
 pub mod versions;
 
 /// Everything that can go wrong in the fleet.

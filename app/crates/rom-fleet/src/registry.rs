@@ -353,8 +353,13 @@ impl Registry {
 
     /// The lowest free game port in 7401–7499.
     pub fn free_port(&self) -> Result<Option<u16>, FleetError> {
+        self.free_port_in(PORTS)
+    }
+
+    /// The lowest free game port in a range.
+    pub fn free_port_in(&self, range: (u16, u16)) -> Result<Option<u16>, FleetError> {
         let used: Vec<u16> = self.instances()?.iter().filter_map(|i| i.port).collect();
-        Ok((PORTS.0..=PORTS.1).find(|p| !used.contains(p)))
+        Ok((range.0..=range.1).find(|p| !used.contains(p)))
     }
 
     /// Adds an instance's sample.
