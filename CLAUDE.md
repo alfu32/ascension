@@ -52,6 +52,12 @@ The current state of every task is in `app/docs/tasks/STATUS.md`.
 - Simulation fixed at 20 ticks per game second; game speed is a user setting.
 - SQLite is the authoring and save format; the tick loop never runs SQL.
 - In-match HUD is drawn by raylib; all other screens are GPUI.
+- **Editions (owner, 2026-11-30):** RTS (free, LAN), HD, CAFE, OP, BUSINESS
+  (`app/docs/editions.md`). One codebase; premium features behind cargo features, on in
+  development builds, off in the free release. A rule feature lives in every build and only an
+  edition can switch it on in a match; a per-player feature is absent from the free build. The
+  server command line and the fleet are not in the free download (task 191). An expired licence
+  only reminds; nothing is blocked.
 - **Licence (owner, 2026-11-28):** the free version is "all rights reserved" (`LICENSE`).
   People may download it from the official channels and play it, host it free of charge and show
   it in videos and streams. Redistribution, modification, reuse and commercial use need the
