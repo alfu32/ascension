@@ -3925,4 +3925,11 @@ page (`docs/network.md`, "Teams", which also lists what a team means rule by rul
   task 195 adds tests that confirm each with teams set the way setup sets them
   (`rom-sim/src/team_tests.rs`, `rom-match/tests/teams.rs`, `rom-save/tests/scenarios.rs`
   `two_teams_of_two_in_battle`).
+- **Measured.** `rom playthrough --seed 1`: `hash=18de088ac92ec4b0`, ascension
+  `d75f72f81ad7b944`, unchanged. `rom duel --profiles balanced:moderate,balanced:easiest --seeds
+  1..20`: 19–0, 1 draw, mean tick 48 775, unchanged.
 - **Lint views** stay empty; the seed loads as before.
+- **Pictures.** `img/195-play-form-teams.png` (the Play form, a team per seat),
+  `img/195-lobby-teams.png` (a hosted match's lobby, seats grouped in their teams' bands) and
+  `img/195-rankings-by-team.png` (the HUD rankings under their teams' headings,
+  `docs/tasks/195-teams-script.txt`).
