@@ -84,6 +84,7 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts/release -p 'test_*.py' -v
           python3 -m unittest discover -s packaging/microsoft-store-kit/source -p 'test_*.py' -v
+          python3 -m unittest discover -s packaging/snapstore/source -p 'test_*.py' -v
 
   linux:
     needs: tag

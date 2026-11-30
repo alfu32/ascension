@@ -1,0 +1,19 @@
+{
+  "note": "The Snap Store listing and the snap's own metadata (scripts/release/snap.py reads name, title, summary and description from here, so the two always agree). build_listing.py writes ../listing.md and ../upload/ from this file.",
+  "name": "ascension",
+  "title": "Ascension",
+  "summary": "Real-time strategy from the first villages to a galactic federation",
+  "description": "Lead a people from its first village to the stars.\n\nFound cities on a round planet, gather food, timber and metal, trade at the market, research at the library and raise armies, then take them to the stars.\n\n* **Fifteen ages**, from the Ancient Age to the Galactic Federation. Nations merge into continental blocs, and the blocs unite as humanity.\n* **Round planets and star systems**: zoom from a city street out to the globe, the star system, its star cluster and the whole galaxy.\n* **Over the sea, through the air, down from orbit**: cogs and landing ships, swimming, jetpacks, drop pods, and buildings that lift off and fly to other worlds.\n* **Starships**: claim resource worlds, found colonies and jump between systems, unless an enemy inhibitor holds your fleet at the edge of its system.\n* **Computer players** with four personalities and six difficulties, acting at a human pace and exploring other worlds as you do.\n* **Play together**: teams chosen at setup, cooperative building between teammates, games on your own network, public servers listed in the launcher, and dedicated servers with their own admin page.\n* **Long games**: slow presets from an evening to a week, and a weekly curfew during which nobody can attack.\n* **The Ascension**: a player who has researched everything may ascend, if rivals do not stop them first, and then bring barren moons to life.\n\nThe interface is in English. The game needs graphics with Vulkan and OpenGL 3.3 drivers, a keyboard and a mouse.\n\nFree to download and play. All rights reserved: https://github.com/alfu32/ascension/blob/main/LICENSE",
+  "categories": ["Games", "Entertainment"],
+  "license": "Proprietary",
+  "website": "https://ascension-euw-1.duckdns.org/",
+  "contact": "https://github.com/alfu32/ascension/issues",
+  "source_code": "https://github.com/alfu32/ascension",
+  "privacy_policy": "https://ascension-euw-1.duckdns.org/privacy",
+  "screenshots": [
+    {"file": "01-city-and-dogfight.png", "source": "app/docs/img/orbital-dogfight.png", "caption": "A city of the space ages on its round home planet, with aircraft fighting overhead"},
+    {"file": "02-shield-line.png", "source": "app/docs/img/156-up.png", "caption": "A shield line holds attackers back in the Spacefaring Age"},
+    {"file": "03-galaxy.png", "source": "app/docs/img/162-galaxy-view.png", "caption": "The galaxy view: every star cluster on the galactic disk"},
+    {"file": "04-launcher.png", "source": "app/docs/img/183-presets.png", "caption": "Quick matches, galactic wars and slow games from an evening to a week"}
+  ]
+}

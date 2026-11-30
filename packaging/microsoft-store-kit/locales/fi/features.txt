@@ -1,7 +1,10 @@
-Pyöreät planeetat: zoomaa kaupungin kadulta koko maapalloon ja tähtikarttaan
-Neljätoista aikakautta ensimmäisistä kylistä galaktisiin imperiumeihin
+Pyöreät planeetat: zoomaa kaupungin kadulta koko maapalloon, tähtijärjestelmään ja koko galaksiin
+Viisitoista aikakautta, ensimmäisistä kylistä Galaktiseen liittoon
 Kansakunnat sulautuvat mantereellisiksi blokeiksi ja yhdistyvät lopulta ihmiskunnaksi
+Laivat, uiminen, rakettireput, laskeutumiskapselit kiertoradalta ja rakennukset, jotka nousevat ilmaan ja lentävät muihin maailmoihin
 Tähtijärjestelmät, resurssimaailmat, siirtokunnat, ladatut hypyt ja hyppyestimet
-Tietokonevastustajat, joilla on neljä luonnetta ja kuusi vaikeustasoa
-Verkkopeli: isännöi peliä, liity kertakäyttöavaimella tai aja palvelinta
+Tietokonepelaajat, joilla on neljä luonnetta ja kuusi vaikeustasoa ja jotka toimivat ihmisen tahdissa
+Asetuksissa valittavat joukkueet ja joukkuetovereiden yhteinen rakentaminen
+Verkkopeli: julkiset palvelimet käynnistimessä, kertakäyttöiset avaimet, omat palvelimet ja ulkonaliikkumiskielto pitkiin peleihin
+Hitaiden pelien esiasetukset pitkästä illasta viikkoon
 Ylenny, herätä elottomat kuut eloon ja maalaa uusia maailmoja

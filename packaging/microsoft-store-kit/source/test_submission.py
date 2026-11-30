@@ -103,7 +103,8 @@ class GeneratedListingTests(unittest.TestCase):
         records = {r['locale']: r for r in kit.local_records(self.locales)}
         for field in ('Title', 'ShortDescription', 'Description', 'Feature1', 'Feature7', 'SearchTerm1',
                       'MinimumHardwareReq1', 'RecommendedHardwareReq1', 'ReleaseNotes', 'DesktopScreenshot1',
-                      'DesktopScreenshot10', 'StoreLogo300x300', 'PromoImage1920x1080'):
+                      'DesktopScreenshot10', 'DesktopScreenshotCaption1', 'DesktopScreenshotCaption10',
+                      'StoreLogo300x300', 'PromoImage1920x1080'):
             row = self.rows[field]
             for index, locale in enumerate(self.locales, start=4):
                 self.assertTrue(row[index], f'{field} is empty for {locale}')
@@ -113,6 +114,21 @@ class GeneratedListingTests(unittest.TestCase):
             self.assertEqual(self.rows['ShortDescription'][index], want, locale)
         self.assertEqual(self.rows['DesktopScreenshotCaption1'][self.header.index('en-us')],
                          json.loads((kit.SOURCE / 'screenshots.json').read_text())['screenshots'][0]['caption'])
+
+    def test_every_language_has_its_own_captions(self):
+        shots = json.loads((kit.SOURCE / 'screenshots.json').read_text())['screenshots']
+        for record in kit.local_records(self.locales):
+            if record['locale'] in ('en', 'en-us'):
+                continue
+            self.assertEqual(len(record['captions']), len(shots), record['locale'])
+            self.assertNotEqual(record['captions'][0], shots[0]['caption'], record['locale'])
+            row = self.rows['DesktopScreenshotCaption1']
+            self.assertEqual(row[self.header.index(record['locale'])], record['captions'][0])
+
+    def test_short_descriptions_show_whole(self):
+        # The field takes 1000 characters, but some Store views show only the first 270.
+        for record in kit.local_records(self.locales):
+            self.assertLessEqual(len(record['ShortDescription']), 270, record['locale'])
 
     def test_lengths_and_search_terms_within_partner_center_limits(self):
         shots = json.loads((kit.SOURCE / 'screenshots.json').read_text())['screenshots']
@@ -143,7 +159,8 @@ class GeneratedListingTests(unittest.TestCase):
         for locale in self.locales:
             folder = kit.BASE / 'locales' / locale
             for name in ('title.txt', 'short-description.txt', 'description.txt', 'features.txt', 'keywords.txt',
-                         'minimum-hardware.txt', 'recommended-hardware.txt', 'release-notes.txt', 'listing.json'):
+                         'minimum-hardware.txt', 'recommended-hardware.txt', 'release-notes.txt', 'captions.txt',
+                         'listing.json'):
                 self.assertTrue((folder / name).is_file(), f'{locale}/{name}')
 
 

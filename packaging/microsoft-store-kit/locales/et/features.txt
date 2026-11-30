@@ -1,7 +1,10 @@
-Ümmargused planeedid: suumi linnatänavalt kogu maakerale ja tähekaardile
-Neliteist ajastut, esimestest küladest galaktiliste impeeriumideni
+Ümmargused planeedid: suumi linnatänavalt välja kogu maakerani, tähesüsteemini ja kogu galaktikani
+Viisteist ajastut, esimestest küladest Galaktilise Föderatsioonini
 Rahvad sulanduvad mandriblokkideks ja ühinevad lõpuks inimkonnaks
+Laevad, ujumine, reaktiivseljakotid, dessantkapslid orbiidilt ning hooned, mis tõusevad õhku ja lendavad teistesse maailmadesse
 Tähesüsteemid, ressursimaailmad, kolooniad, laetud hüpped ja hüppeinhibiitorid
-Arvutivastased nelja iseloomu ja kuue raskusastmega
-Võrgumäng: korralda mäng, liitu ühekordse võtmega või käivita server
+Arvutimängijad nelja iseloomu ja kuue raskusastmega, kes tegutsevad inimlikus tempos
+Seadistamisel valitud meeskonnad ja meeskonnakaaslaste ühine ehitamine
+Võrgumäng: avalikud serverid käivitis, ühekordsed võtmed, pühendatud serverid ja komandanditund pikkade mängude jaoks
+Aeglaste mängude eelseadistused pikast õhtust nädalani
 Tõuse üles, ärata elutud kuud ellu ja maali uusi maailmu

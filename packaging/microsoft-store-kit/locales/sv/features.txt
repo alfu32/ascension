@@ -1,7 +1,10 @@
-Runda planeter: zooma från en stadsgata ut till hela jordklotet och stjärnkartan
-Fjorton tidsåldrar, från de första byarna till galaktiska imperier
+Runda planeter: zooma från en stadsgata ut till hela jordklotet, stjärnsystemet och hela galaxen
+Femton tidsåldrar, från de första byarna till Galaktiska federationen
 Nationer smälter samman till kontinentala block och enas till slut som mänskligheten
+Fartyg, simning, jetpacks, landningskapslar från omloppsbana och byggnader som lyfter och flyger till andra världar
 Stjärnsystem, resursvärldar, kolonier, laddade hopp och hoppinhibitorer
-Datormotståndare med fyra personligheter och sex svårighetsgrader
-Nätverksspel: var värd, gå med med en engångsnyckel eller kör en server
+Datorspelare med fyra personligheter och sex svårighetsgrader som agerar i mänsklig takt
+Lag som väljs vid inställningen och gemensamt byggande mellan lagkamrater
+Onlinespel: offentliga servrar i startprogrammet, engångsnycklar, dedikerade servrar och utegångsförbud för långa spel
+Förinställningar för långsamma spel, från en lång kväll till en vecka
 Stig upp, ge sedan liv åt karga månar och måla nya världar

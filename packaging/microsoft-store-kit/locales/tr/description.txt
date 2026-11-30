@@ -1,9 +1,13 @@
 Bir halkı ilk köyünden yıldızlara kadar yönetin.
 
-Yuvarlak bir gezegende şehirler kurun, yiyecek, kereste ve metal toplayın, pazarda ticaret yapın, kütüphanede araştırma yapın ve ordular kurun. İlk Çağ'dan Galaktik İmparatorluklar'a on dört çağı geçin; bu sırada uluslar kıtasal bloklarda birleşir, bloklar da insanlık olarak bir olur.
+Yuvarlak bir gezegende şehirler kurun, yiyecek, kereste ve metal toplayın, pazarda ticaret yapın, kütüphanede araştırma yapın ve ordular toplayın. İlk Çağ'dan Galaktik Federasyon'a on beş çağ boyunca ilerleyin; bu sırada uluslar kıtasal bloklarda birleşir, bloklar da insanlık olarak bir araya gelir.
 
-Uzaya ulaşın; görüş ana gezegeninizden yıldız sisteminize ve yıldız haritasına açılır. Kaynak dünyalarını yıldız gemilerinizle sahiplenin, koloniler kurun ve rotalar boyunca sistemler arasında atlayın; tabii bir düşman engelleyici filonuzu kendi sisteminin kıyısında tutmazsa.
+Ordunuzu koglar ve çıkarma gemileriyle denizden geçirin, boğazları yüzerek aşın, jetpaklerle surların üstünden atlayın ve askerleri yörüngeden iniş kapsülleriyle indirin. Kalkış motorlu binalar kaybedilen bir savaştan uçup kaçar: gezegenin üzerinden, yıldız sisteminin içinden ve son çağlarda başka yıldızlara.
+
+Füzyon Çağı'ndan itibaren görüş, ana gezegeninizden yıldız sisteminize, ardından onun yıldız kümesine ve tüm galaksiye açılır. Yıldız gemilerinizle kaynak dünyalarını sahiplenin, koloniler kurun ve sistemler arasında atlayın; ancak bir düşman engelleyicisi filonuzu kendi sisteminin kenarında tutabilir.
 
 Sabit bir son yok: her şeyi araştırmış bir oyuncu, rakipleri onu önce durdurmazsa yükselebilir ve ardından çorak uydulara hayat verebilir.
 
-Bilgisayar rakiplerine karşı ya da ağ üzerinden arkadaşlarınızla oynayın. Arayüz İngilizcedir.
+Zorluk düzeylerine göre insan temposunda hareket eden ve sizin gibi başka dünyaları keşfeden bilgisayar oyuncularına karşı oynayın. Ya da arkadaşlarınızla oynayın: kurulumda takımları seçin, maç izin veriyorsa takım arkadaşlarınızın topraklarında inşa edin, kendi ağınızda oyun barındırın, başlatıcıda listelenen herkese açık bir sunucuya katılın ya da kendi yönetim sayfası olan özel bir sunucu çalıştırın. Uzun çevrim içi oyunlar kimsenin saldıramadığı haftalık bir sokağa çıkma yasağı belirleyebilir; yavaş ön ayarlar ise bir maçı bir akşamdan bir haftaya kadar uzatır.
+
+Arayüz İngilizcedir.

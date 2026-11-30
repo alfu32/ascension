@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Pack a strict-confinement Snap (core24 base, mesa-2404 GPU content):
-ascension_<version>_<arch>.snap plus a .sha256 sidecar. Snap Store name:
-packaging/snapstore.
+ascension_<version>_<arch>.snap plus a .sha256 sidecar. Snap Store name, title,
+summary and description: packaging/snapstore/source/listing.json, the text of the store
+listing (task 197), so the snap's metadata and the store page agree.
 
 The game window is GPUI (Vulkan) showing raylib's offscreen image (OpenGL).
 core24 provides libc, libstdc++ and xkbcommon; mesa-2404 provides OpenGL/EGL,
@@ -17,6 +18,7 @@ Requires `snap` (snapd) and mksquashfs.
 """
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -28,7 +30,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
 
 ROOT = common.ROOT
-NAME = (ROOT / "packaging/snapstore").read_text().strip()
+LISTING = json.loads((ROOT / "packaging/snapstore/source/listing.json").read_text(encoding="utf-8"))
+NAME = LISTING["name"]
 BINARIES = (common.GAME_BIN, common.CLI_BIN)
 
 # Loaded by GPUI (X11, keyboard, Vulkan loader) and raylib's GLFW window, and
@@ -68,16 +71,11 @@ PROVIDED = {
 }
 
 SNAP_YAML = """name: {name}
-title: Ascension
+title: {title}
 version: '{version}'
-summary: Real-time strategy from early history to an age of galactic empires
+summary: {summary}
 description: |
-  Lead a people through fourteen ages, from the first villages to starships.
-  Found cities on a round planet, research, trade and raise armies; reach
-  space, claim resource worlds and cross between star systems by charged
-  jumps along routes. Nations grow into continental blocs and finally into
-  united humanity. Play against computer opponents or with others through a
-  network server.
+{description}
 base: core24
 architectures: [{arch}]
 plugs:
@@ -123,6 +121,14 @@ if [ -d "$SNAP/usr/share/X11/xkb" ]; then
 fi
 exec "$SNAP/gpu-2404/bin/gpu-2404-provider-wrapper" "$SNAP/opt/{app}/{binary}" "$@"
 """
+
+
+def listing_fields(listing=LISTING) -> dict[str, str]:
+    """Title, summary and description for snap.yaml: JSON strings are valid YAML scalars, and the
+    description is a literal block indented by two spaces."""
+    description = "\n".join(f"  {line}" if line else "" for line in listing["description"].splitlines())
+    return {"title": json.dumps(listing["title"]), "summary": json.dumps(listing["summary"]),
+            "description": description}
 
 
 def snap_arch(arch: str) -> str:
@@ -224,7 +230,8 @@ def stage(root: Path, version: str, arch: str, bin_dir: Path, libs: dict[str, Pa
     desktop = "\n".join(l for l in desktop.splitlines() if not l.startswith("X-AppImage-")) + "\n"
     (root / f"meta/gui/{app}.desktop").write_text(desktop)
     (root / "meta/snap.yaml").write_text(SNAP_YAML.format(
-        name=NAME, version=version, arch=snap_arch(arch), game=common.GAME_BIN, cli=common.CLI_BIN))
+        name=NAME, version=version, arch=snap_arch(arch), game=common.GAME_BIN, cli=common.CLI_BIN,
+        **listing_fields()))
 
 
 def main():
