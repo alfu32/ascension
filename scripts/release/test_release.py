@@ -95,6 +95,13 @@ class SnapTests(unittest.TestCase):
         self.assertLessEqual(len(snap.LISTING["title"]), 40)
         self.assertIn("license: Proprietary\n", snap.SNAP_YAML)
 
+    def test_snap_yaml_apps_carry_no_desktop_key(self):
+        # snap.yaml's schema has no `desktop` under apps; the store refuses the upload
+        # ("Additional properties are not allowed ('desktop' was unexpected)"). snapd finds
+        # meta/gui/<app>.desktop by itself.
+        apps = snap.SNAP_YAML[snap.SNAP_YAML.index("apps:"):]
+        self.assertNotRegex(apps, r"(?m)^\s+desktop:")
+
     def test_library_closure_skips_what_core24_and_mesa_provide(self):
         deps = {
             "libXcursor.so.1": ["libXrender.so.1", "libXfixes.so.3", "libX11.so.6", "libc.so.6"],
