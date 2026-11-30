@@ -12,6 +12,10 @@ use crate::args;
 /// The most players in one match.
 const MAX_PLAYERS: u32 = 8;
 
+/// The game speeds the simple forms offer (task 186), in percent of the normal 20 ticks a
+/// second; the game and `rom serve` take any speed from 1 to 10 000.
+pub(super) const SPEEDS: [u32; 6] = [25, 50, 100, 150, 200, 300];
+
 /// The four things the simple launcher starts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Mode {
@@ -327,8 +331,9 @@ impl Simple {
         }
         let curfew = self.get("curfew").trim();
         if !curfew.is_empty() {
-            let roster = rom_match::Roster::parse(curfew)
-                .map_err(|error| format!("Curfew: {}", error.problem))?;
+            // The editor's rows (task 186): a bad row is named with its reason.
+            let roster =
+                super::curfew::check(curfew).map_err(|error| format!("Curfew: {error}"))?;
             form.set("curfew", roster.text());
         }
         form.set("ai", self.computers(computers));
@@ -788,6 +793,55 @@ mod tests {
             }
             simple.set("research_speed", "400");
             assert!(simple.options(mode, &mix(), 1).is_err(), "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn the_speed_choice_reaches_the_launch_arguments() {
+        // Task 186: every speed the simple forms offer, in Play, Host and Run a server.
+        for mode in [Mode::Play, Mode::Host, Mode::Serve] {
+            for speed in SPEEDS {
+                let mut simple = Simple::default();
+                simple.set("speed", speed.to_string());
+                let form = simple.form(mode, &mix(), 1).unwrap();
+                let arguments = form.arguments();
+                let given = arguments
+                    .iter()
+                    .position(|a| a == "--speed")
+                    .map(|at| arguments[at + 1].as_str());
+                // 100 is the command line's default and is left off it.
+                let expected = (speed != 100).then(|| speed.to_string());
+                assert_eq!(given, expected.as_deref(), "{mode:?} {speed}");
+                let options = simple.options(mode, &mix(), 1).unwrap();
+                assert_eq!(options.speed_pct, speed, "{mode:?}");
+                assert_eq!(args::parse(arguments).unwrap(), options, "{mode:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_curfew_rows_reach_the_launch_arguments() {
+        let text = "mon 08:00-10:00; mon 20:00-23:00; sat,sun 22:00-07:00";
+        for mode in [Mode::Play, Mode::Host, Mode::Serve] {
+            let mut simple = Simple::default();
+            simple.set("curfew", text);
+            let options = simple.options(mode, &mix(), 1).unwrap();
+            assert_eq!(options.curfew.text(), text, "{mode:?}");
+            // A row that cannot be valid keeps the final button off, with its reason.
+            simple.set("curfew", "mon 08:00-10:00; 20:00-23:00");
+            assert_eq!(
+                simple.options(mode, &mix(), 1).unwrap_err(),
+                "Curfew: in row 2, choose at least one day",
+                "{mode:?}"
+            );
+            simple.set("curfew", "daily 00:00-24:00");
+            assert!(
+                simple
+                    .options(mode, &mix(), 1)
+                    .unwrap_err()
+                    .starts_with("Curfew: it covers the whole week"),
+                "{mode:?}"
+            );
         }
     }
 

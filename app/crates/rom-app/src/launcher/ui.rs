@@ -16,6 +16,7 @@ use gpui_component::{
     slider::{SliderEvent, SliderState},
 };
 
+use super::curfew::{self, End};
 use super::form::{CONTROLS, Config, Form, GROUPS, command_line, preset};
 use super::models;
 use super::presets::{self, Preset};
@@ -108,6 +109,12 @@ pub(super) struct Launcher {
     volume_sliders: BTreeMap<&'static str, Entity<SliderState>>,
     /// The form's editors must be made again (a game changed the Sound settings).
     stale_fields: bool,
+    /// The curfew editor (task 186): its rows, the entries of the roster that are not rows,
+    /// and each row's From and To fields.
+    curfew_rows: Vec<curfew::Row>,
+    curfew_unread: Vec<String>,
+    curfew_inputs: Vec<[Entity<InputState>; 2]>,
+    curfew_subscriptions: Vec<Subscription>,
 }
 
 /// Lists this short are drawn as a row of choices; longer ones as a dropdown.
@@ -116,8 +123,8 @@ const SEGMENTS: usize = 7;
 mod view;
 
 /// The simple forms' text fields.
-const TEXT_FIELDS: [&str; 10] = [
-    "seed", "speed", "port", "url", "key", "name", "bind", "autosave", "wait", "curfew",
+const TEXT_FIELDS: [&str; 8] = [
+    "seed", "port", "url", "key", "name", "bind", "autosave", "wait",
 ];
 
 impl Launcher {
@@ -179,6 +186,10 @@ impl Launcher {
             music_began: Instant::now(),
             volume_sliders: BTreeMap::new(),
             stale_fields: false,
+            curfew_rows: Vec::new(),
+            curfew_unread: Vec::new(),
+            curfew_inputs: Vec::new(),
+            curfew_subscriptions: Vec::new(),
         };
         // The bundled scripts live beside the settings, where a game can read them.
         if let Err(error) = scripts::install(&this.path) {
@@ -742,7 +753,6 @@ impl Launcher {
                     .default_value(self.config.simple.get(key).to_owned());
                 match key {
                     "seed" => input.placeholder("Random"),
-                    "curfew" => input.placeholder("None: mon-fri 22:00-07:00; sat,sun 00:00-10:00"),
                     _ => input,
                 }
             });
@@ -789,6 +799,114 @@ impl Launcher {
             self.nation_selects.insert(race.key.clone(), state);
         }
         self.prepare_setup(window, cx);
+        self.prepare_curfew(window, cx);
+    }
+
+    /// Reads the remembered roster into the curfew editor's rows (task 186).
+    fn prepare_curfew(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (rows, unread) = curfew::rows_of(self.config.simple.get("curfew"));
+        self.curfew_rows = rows;
+        self.curfew_unread = unread;
+        self.curfew_fields(window, cx);
+    }
+
+    /// Makes each row's From and To fields again, from the rows.
+    fn curfew_fields(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.curfew_inputs.clear();
+        self.curfew_subscriptions.clear();
+        for (index, row) in self.curfew_rows.iter().enumerate() {
+            let fields = [End::From, End::To].map(|end| {
+                let input = cx.new(|cx| {
+                    InputState::new(window, cx)
+                        .default_value(row.time(end).to_owned())
+                        .placeholder("HH:MM")
+                });
+                self.curfew_subscriptions.push(cx.subscribe_in(
+                    &input,
+                    window,
+                    move |this, input, event: &InputEvent, _, cx| {
+                        if matches!(event, InputEvent::Change) {
+                            let value = input.read(cx).value().to_string();
+                            if let Some(row) = this.curfew_rows.get_mut(index)
+                                && row.time(end) != value
+                            {
+                                row.set_time(end, &value);
+                                this.curfew_write(cx);
+                            }
+                        }
+                    },
+                ));
+                input
+            });
+            self.curfew_inputs.push(fields);
+        }
+    }
+
+    /// Writes the rows back as the roster text the forms keep.
+    fn curfew_write(&mut self, cx: &mut Context<Self>) {
+        let text = curfew::text_of(&self.curfew_rows, &self.curfew_unread);
+        self.simple_change("curfew", text, cx);
+    }
+
+    /// Turns one day of row `index` on or off.
+    fn curfew_day(&mut self, index: usize, day: usize, cx: &mut Context<Self>) {
+        if let Some(row) = self.curfew_rows.get_mut(index) {
+            row.days[day] = !row.days[day];
+            self.curfew_write(cx);
+        }
+    }
+
+    /// Gives row `index` the days of a quick pick.
+    fn curfew_pick(&mut self, index: usize, pick: curfew::Pick, cx: &mut Context<Self>) {
+        if let Some(row) = self.curfew_rows.get_mut(index) {
+            row.days = pick.days();
+            self.curfew_write(cx);
+        }
+    }
+
+    /// Moves one end of row `index` by a quarter hour and shows it in its field.
+    fn curfew_step(
+        &mut self,
+        index: usize,
+        end: End,
+        up: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(row) = self.curfew_rows.get_mut(index) else {
+            return;
+        };
+        row.step(end, up);
+        let value = row.time(end).to_owned();
+        let slot = usize::from(end == End::To);
+        if let Some(input) = self.curfew_inputs.get(index).map(|f| f[slot].clone()) {
+            input.update(cx, |input, cx| input.set_value(value, window, cx));
+        }
+        self.curfew_write(cx);
+    }
+
+    /// Adds a row ("Add interval").
+    fn curfew_add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.curfew_rows.push(curfew::Row::default());
+        self.curfew_fields(window, cx);
+        self.curfew_write(cx);
+    }
+
+    /// Deletes row `index`.
+    fn curfew_delete(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if index < self.curfew_rows.len() {
+            self.curfew_rows.remove(index);
+            self.curfew_fields(window, cx);
+            self.curfew_write(cx);
+        }
+    }
+
+    /// Drops an entry of the roster that could not be read as a row.
+    fn curfew_drop_unread(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index < self.curfew_unread.len() {
+            self.curfew_unread.remove(index);
+            self.curfew_write(cx);
+        }
     }
 
     /// The forms' starting age and setup script dropdowns, from the remembered values.

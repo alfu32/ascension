@@ -92,12 +92,24 @@ the borders*; `--city-area on|off`, the advanced Game group's switch of the same
 **Gathering rate** and **Research speed** (task 159: 100, 50, 25, 10, 5 or 2 % of every income
 from the world; task 166: 1000, 500, 200, 100, 50, 25, 20, 10 or 5 % of the normal research
 speed, lower being slower; task 183 added 1 % to both; `--gather-rate`, `--research-speed`, the advanced Game group's fields
-of the same names), **Curfew, UTC** (task 184: a weekly roster of hours without attacks between
-players, `mon-fri 22:00-07:00; sat,sun 00:00-10:00`, blank for none; `--curfew "<roster>"`, the
-advanced Game group's field of the same name; a bad roster keeps the final button off with its
-reason; `docs/network.md`, "Curfew"),
-starting age and start script. Back is plain, the final button gold;
-the reason it is off stays beside it.
+of the same names), **Game speed %** (task 186: 25, 50, 100, 150, 200 or 300 % of the normal
+20 ticks a second, a row of choices in Play, Host and Run a server alike; a speed set in the
+advanced launcher, which takes 1 to 10 000, shows after them, chosen),
+starting age and start script. Under the side (the shorter column), **Curfew, UTC** (task 184: hours without
+attacks between players; `--curfew "<roster>"`; `docs/network.md`, "Curfew") is an editor of
+intervals (task 186), one row each: seven day toggles with the quick picks *Every day*,
+*Weekdays* and *Weekend*, **From** and **To** in UTC (typed as `HH:MM`, or moved a quarter hour
+by − and +; a To not later than From runs past midnight and the row says until when, "until Tue
+07:00"), and **Delete**. **Add interval** adds a row; any number of rows may share a day. A week
+strip under the rows (seven days of 24 hours) shades the curfew as the parsed roster plays it,
+intervals joined and crossing midnight; the heading line gives the hours a week. A row that
+cannot be valid (no day, From equal to To, a time that is not `HH:MM`) says why under it, and a
+roster that covers the whole week is refused; either keeps the final button off with its reason.
+The rows are kept as the roster text, one entry per row (`mon 08:00-10:00; mon
+20:00-23:00; sat,sun 22:00-07:00`), so presets and saved forms keep working and an old roster
+reads back into rows; an entry that cannot be read as a row stays in the text, shown with its
+reason and a Delete. The advanced Game group keeps the plain text field. Back is plain, the
+final button gold; the reason it is off stays beside it.
 
 **Advanced.** The workflows are a carousel of picture cards (Play, Play on one planet, Demo,
 Model gallery, One model, Bench). "Play (single planet)" became Play on the Planet style: one
@@ -141,7 +153,7 @@ forms below are unchanged in what they start.) The window opened on four large c
 
 | Choice | Starts | Form |
 | --- | --- | --- |
-| Play | a standalone game | your race or nation, computer opponents (0–7) and their difficulty, map style (Planet, Solar, Cluster, Sector, Quadrant, Galaxy), seed (blank = random) |
+| Play | a standalone game | your race or nation, computer opponents (0–7) and their difficulty, map style (Planet, Solar, Cluster, Sector, Quadrant, Galaxy), seed (blank = random), speed (task 186) |
 | Host a game | standalone with a server: you play, others join | the Play fields, remote players (1–7), port (7400), when a player drops, speed |
 | Join a game | a client | server address (`http://` or `https://`), key, your name; **Rejoin** when a seat token is remembered for that address |
 | Run a server | a server, no game window | listen address, port, human seats, computer seats, difficulty, map style, seed, speed, when a player drops, autosave minutes |
