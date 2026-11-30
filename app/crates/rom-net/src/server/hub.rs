@@ -16,7 +16,7 @@ use rom_sim::{Command, PlayerId};
 use serde::{Deserialize, Serialize};
 use tungstenite::{Bytes, Message};
 
-use super::{DisconnectPolicy, Event, Operator, ServerConfig};
+use super::{DisconnectPolicy, Event, MatchPlan, NewMatch, Operator, ServerConfig};
 use crate::NetError;
 use crate::keys;
 use crate::protocol::{
@@ -216,6 +216,72 @@ fn playable(rules: &Rules) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The setup of a new match from its plan, every choice checked against the rules, and the
+/// faction of each seat (the plan's, else the default mix).
+fn setup_of(
+    rules: &Rules,
+    plan: &MatchPlan,
+    takeover: &Spec,
+) -> Result<(MatchSetup, Vec<String>), NetError> {
+    let players = plan.humans + plan.ai.len() as u32;
+    if plan.humans == 0 {
+        return Err(NetError::Match("a network match needs a human seat".into()));
+    }
+    if let Some(style) = &plan.style
+        && !rules
+            .id_of(style)
+            .is_some_and(|id| rules.map_styles.contains_key(&id))
+    {
+        return Err(NetError::Match(format!("unknown map style {style:?}")));
+    }
+    for spec in plan.ai.iter().chain([takeover]) {
+        if !rules.ai_profiles.contains_key(&spec.profile)
+            || !rules.ai_difficulties.contains_key(&spec.difficulty)
+        {
+            return Err(NetError::Match(format!("unknown computer player {spec}")));
+        }
+    }
+    let playable = playable(rules);
+    let defaults: Vec<String> = rom_match::default_factions(rules, players)
+        .into_iter()
+        .map(|f| rules.key(f).to_owned())
+        .collect();
+    let mut factions = Vec::new();
+    for (seat, default) in defaults.into_iter().enumerate() {
+        let faction = plan.factions.get(seat).cloned().unwrap_or(default);
+        if !playable.contains(&faction) {
+            return Err(NetError::Match(format!(
+                "{faction:?} is not a playable faction"
+            )));
+        }
+        factions.push(faction);
+    }
+    let setup = MatchSetup {
+        seed: plan.seed,
+        style: plan.style.clone(),
+        factions: factions.clone(),
+        map: plan.map,
+        home_size: plan.home_size,
+        start_placement: plan.start_placement.clone(),
+        city_area: plan.city_area.clone(),
+        gather_rate: plan.pace.gather_rate,
+        research_time: plan.pace.research_time,
+        curfew: plan.curfew.text().to_owned(),
+        age: plan.age,
+        script: plan.script.clone(),
+        ai: plan.ai.iter().map(Spec::to_string).collect(),
+        humans: (1..=plan.humans).collect(),
+    };
+    // Check the setup reads before anyone joins.
+    setup.to_settings().map_err(NetError::Match)?;
+    Ok((setup, factions))
+}
+
+/// Checks a new match's plan as setting it up would, without setting it up (the admin page).
+pub(crate) fn check_plan(rules: &Rules, plan: &MatchPlan, takeover: &Spec) -> Result<(), NetError> {
+    setup_of(rules, plan, takeover).map(|_| ())
+}
+
 fn log(config: &ServerConfig, line: &str) {
     (config.log)(line);
 }
@@ -225,8 +291,8 @@ impl Hub {
         config: ServerConfig,
         db: StateDb,
         status: Arc<Mutex<Status>>,
+        rules: Arc<Rules>,
     ) -> Result<Self, NetError> {
-        let rules = Arc::new(rom_match::load_rules().map_err(NetError::Match)?);
         let speed = config.speed.clamp(1, 10_000);
         let mut hub = Self {
             setup: MatchSetup {
@@ -287,57 +353,8 @@ impl Hub {
     fn plan(&mut self) -> Result<(), NetError> {
         let plan = self.config.plan.clone();
         let players = plan.humans + plan.ai.len() as u32;
-        if plan.humans == 0 {
-            return Err(NetError::Match("a network match needs a human seat".into()));
-        }
-        let rules = &self.rules;
-        if let Some(style) = &plan.style
-            && !rules
-                .id_of(style)
-                .is_some_and(|id| rules.map_styles.contains_key(&id))
-        {
-            return Err(NetError::Match(format!("unknown map style {style:?}")));
-        }
-        for spec in plan.ai.iter().chain([&self.config.takeover]) {
-            if !rules.ai_profiles.contains_key(&spec.profile)
-                || !rules.ai_difficulties.contains_key(&spec.difficulty)
-            {
-                return Err(NetError::Match(format!("unknown computer player {spec}")));
-            }
-        }
-        let playable = playable(rules);
-        let defaults: Vec<String> = rom_match::default_factions(rules, players)
-            .into_iter()
-            .map(|f| rules.key(f).to_owned())
-            .collect();
-        let mut factions = Vec::new();
-        for (seat, default) in defaults.into_iter().enumerate() {
-            let faction = plan.factions.get(seat).cloned().unwrap_or(default);
-            if !playable.contains(&faction) {
-                return Err(NetError::Match(format!(
-                    "{faction:?} is not a playable faction"
-                )));
-            }
-            factions.push(faction);
-        }
-        self.setup = MatchSetup {
-            seed: plan.seed,
-            style: plan.style.clone(),
-            factions: factions.clone(),
-            map: plan.map,
-            home_size: plan.home_size,
-            start_placement: plan.start_placement.clone(),
-            city_area: plan.city_area.clone(),
-            gather_rate: plan.pace.gather_rate,
-            research_time: plan.pace.research_time,
-            curfew: plan.curfew.text().to_owned(),
-            age: plan.age,
-            script: plan.script.clone(),
-            ai: plan.ai.iter().map(Spec::to_string).collect(),
-            humans: (1..=plan.humans).collect(),
-        };
-        // Check the setup reads before anyone joins.
-        self.setup.to_settings().map_err(NetError::Match)?;
+        let (setup, factions) = setup_of(&self.rules, &plan, &self.config.takeover)?;
+        self.setup = setup;
         self.seats = (0..players)
             .map(|index| {
                 let human = index < plan.humans;
@@ -813,6 +830,86 @@ impl Hub {
             }
             Event::Message { id, message } => self.message(id, message),
             Event::Operator(operator) => self.operator(operator),
+            Event::NewMatch { next, reply } => {
+                let outcome = self.new_match(*next);
+                let _ = reply.send(outcome);
+            }
+        }
+    }
+
+    /// Ends this match and sets up another in its place (the admin page, task 187): the
+    /// match is saved, everyone is told and disconnected, the state folder is set aside under
+    /// a dated name in `next.archive_dir`, and a fresh folder gets the new match's lobby.
+    /// Returns the name the old folder is kept under (never a path).
+    fn new_match(&mut self, next: NewMatch) -> Result<Option<String>, String> {
+        let mut config = self.config.clone();
+        config.resume = false;
+        config.plan = next.plan;
+        config.speed = next.speed;
+        config.on_disconnect = next.on_disconnect;
+        config.wait = next.wait;
+        config.takeover = next.takeover;
+        config.autosave = next.autosave;
+        config.countdown = next.countdown;
+        setup_of(&self.rules, &config.plan, &config.takeover).map_err(|e| e.to_string())?;
+        if std::fs::create_dir_all(&next.archive_dir).is_err() {
+            log(
+                &self.config,
+                "a new match was asked for, but the folder for earlier matches cannot be made",
+            );
+            return Err("the folder for earlier matches cannot be made".into());
+        }
+        if self.core.is_some() {
+            self.save(None);
+        } else {
+            self.store_or_log();
+        }
+        self.broadcast(&ServerMessage::Bye {
+            reason: "a new match is being set up".into(),
+        });
+        for id in self.conns.keys() {
+            close(&self.conns, *id, "a new match is being set up");
+        }
+        self.conns.clear();
+        let dir = self.db.dir().to_owned();
+        let kept = match super::admin::set_aside(&dir, &next.archive_dir) {
+            Ok(kept) => kept,
+            Err(error) => {
+                log(
+                    &self.config,
+                    &format!("the match folder could not be set aside: {}", error.kind()),
+                );
+                return Err("the match folder could not be set aside; the match goes on".into());
+            }
+        };
+        let fresh = StateDb::open(&dir).and_then(|db| {
+            Hub::new(
+                config,
+                db,
+                Arc::clone(&self.status),
+                Arc::clone(&self.rules),
+            )
+        });
+        match fresh {
+            Ok(hub) => {
+                *self = hub;
+                log(
+                    &self.config,
+                    &format!(
+                        "a new match was set up from the admin page; the previous one is kept as {}",
+                        kept.as_deref().unwrap_or("nothing (it was empty)")
+                    ),
+                );
+                Ok(kept)
+            }
+            Err(error) => {
+                log(
+                    &self.config,
+                    &format!("the new match could not be set up: {error}; stopping"),
+                );
+                self.phase = Phase::Stopped;
+                Err("the new match could not be set up; the server stops".into())
+            }
         }
     }
 

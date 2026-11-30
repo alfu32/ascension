@@ -159,6 +159,15 @@ impl StateDb {
         )?)
     }
 
+    /// Deletes the keys nobody has used yet (lost or exposed ones; the server reads keys at every
+    /// `Hello`, so they stop working at once) and returns how many. Used keys stay: their seats
+    /// are held by seat tokens, not keys.
+    pub fn withdraw_unused_keys(&self) -> Result<usize, NetError> {
+        Ok(self
+            .conn
+            .execute("DELETE FROM net_key WHERE used IS NULL", [])?)
+    }
+
     /// What `key` admits, without using it.
     pub fn check_key(&self, key: &str) -> Result<KeyCheck, NetError> {
         let row: Option<(Option<i64>, bool)> = self
@@ -291,6 +300,9 @@ mod tests {
         assert_eq!(db.check_key(&keys[0]).unwrap(), KeyCheck::Used);
         assert_eq!(db.check_key("NOPE").unwrap(), KeyCheck::Unknown);
         assert_eq!(db.key_counts().unwrap(), KeyCounts { unused: 1, used: 1 });
+        assert_eq!(db.withdraw_unused_keys().unwrap(), 1);
+        assert_eq!(db.key_counts().unwrap(), KeyCounts { unused: 0, used: 1 });
+        assert_eq!(db.check_key(&keys[1]).unwrap(), KeyCheck::Unknown);
         let host = db.add_keys(1, true).unwrap();
         assert_eq!(
             db.check_key(&host[0]).unwrap(),
@@ -299,7 +311,7 @@ mod tests {
         // A second connection (another process: `rom keys add`) sees and adds keys.
         let other = StateDb::open(&dir).unwrap();
         other.add_keys(1, false).unwrap();
-        assert_eq!(db.key_counts().unwrap().unused, 3);
+        assert_eq!(db.key_counts().unwrap().unused, 2);
         let stored: String = db
             .conn
             .query_row("SELECT group_concat(digest) FROM net_key", [], |r| r.get(0))

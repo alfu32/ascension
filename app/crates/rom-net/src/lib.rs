@@ -28,7 +28,8 @@ pub use protocol::{
     SeatInfo, SeatKind, SeatState, ServerMessage, VERSION, WireCommand, WireEntry,
 };
 pub use server::{
-    DisconnectPolicy, Limits, Log, MatchPlan, Operator, Server, ServerConfig, ServerHandle, Status,
+    AdminConfig, AdminSecret, DisconnectPolicy, Limits, Log, MatchPlan, Operator, Server,
+    ServerConfig, ServerHandle, Status,
 };
 pub use state::{KeyCounts, StateDb};
 pub use url::ServerUrl;

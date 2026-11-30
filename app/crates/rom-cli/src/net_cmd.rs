@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use rom_match::Spec;
 use rom_net::{
-    ClientOptions, Credential, DisconnectPolicy, MatchPlan, Operator, Server, ServerConfig,
-    StateDb, Status,
+    AdminConfig, AdminSecret, ClientOptions, Credential, DisconnectPolicy, MatchPlan, Operator,
+    Server, ServerConfig, StateDb, Status,
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -22,7 +22,8 @@ const SERVE_USAGE: &str = "usage: rom serve [--bind <addr>] [--port <n>] [--path
 [--home-size <n>] [--start-placement <separate|together>] [--city-area <on|off>] [--gather-rate <pct>] [--research-speed <pct>] [--curfew \"<roster>\"] [--age <ordinal>] [--humans <n>] \
 [--ai <profile:difficulty,...|none>] [--factions <key,key,...>] [--speed <percent>] \
 [--on-disconnect <pause-then-computer|idle|computer>] [--wait-seconds <n>] [--takeover <profile:difficulty>] \
-[--autosave-minutes <n>] [--countdown-seconds <n>]";
+[--autosave-minutes <n>] [--countdown-seconds <n>] [--admin-password-file <file>] \
+[--admin-token-file <file>] [--admin-presets <file>] [--admin-archive-dir <dir>]";
 
 const KEYS_USAGE: &str = "usage: rom keys <add <n>|list> [--state-dir <dir>]";
 
@@ -91,6 +92,36 @@ fn summary(status: &Status) -> String {
     )
 }
 
+/// One of the admin page's secrets (task 187): from a file (re-read when it changes) or an
+/// environment variable, never from a command-line value, which the process list would show.
+/// `None` when neither is given.
+fn admin_secret(
+    file: Option<&PathBuf>,
+    variable: &str,
+    from_file: fn(&std::path::Path) -> std::result::Result<AdminSecret, String>,
+    from_text: fn(&str) -> std::result::Result<AdminSecret, String>,
+) -> Result<Option<AdminSecret>> {
+    if let Some(file) = file {
+        warn_if_readable_by_others(file);
+        return Ok(Some(from_file(file)?));
+    }
+    match std::env::var(variable) {
+        Ok(text) => Ok(Some(from_text(&text)?)),
+        Err(_) => Ok(None),
+    }
+}
+
+#[cfg(unix)]
+fn warn_if_readable_by_others(file: &std::path::Path) {
+    use std::os::unix::fs::PermissionsExt;
+    if std::fs::metadata(file).is_ok_and(|m| m.permissions().mode() & 0o077 != 0) {
+        println!("warning: an admin secret's file can be read by other users; chmod 600 it");
+    }
+}
+
+#[cfg(not(unix))]
+fn warn_if_readable_by_others(_file: &std::path::Path) {}
+
 /// `rom serve`.
 pub fn serve(mut args: impl Iterator<Item = String>) -> Result<()> {
     let mut config = ServerConfig {
@@ -99,6 +130,8 @@ pub fn serve(mut args: impl Iterator<Item = String>) -> Result<()> {
     };
     let mut plan = MatchPlan::default();
     let mut keys = None;
+    let (mut password_file, mut token_file) = (None, None);
+    let (mut presets_file, mut archive_dir) = (None, None);
     while let Some(flag) = args.next() {
         if flag == "--resume" {
             config.resume = true;
@@ -154,11 +187,43 @@ pub fn serve(mut args: impl Iterator<Item = String>) -> Result<()> {
                 config.autosave = (minutes > 0).then(|| Duration::from_secs(minutes * 60));
             }
             "--countdown-seconds" => config.countdown = Duration::from_secs(value.parse()?),
+            "--admin-password-file" => password_file = Some(PathBuf::from(value)),
+            "--admin-token-file" => token_file = Some(PathBuf::from(value)),
+            "--admin-presets" => presets_file = Some(PathBuf::from(value)),
+            "--admin-archive-dir" => archive_dir = Some(PathBuf::from(value)),
             _ => return Err(format!("unknown argument: {flag}; {SERVE_USAGE}").into()),
         }
     }
     let humans = plan.humans;
     config.plan = plan;
+    let mut admin = AdminConfig::new(&config.state_dir);
+    admin.password = admin_secret(
+        password_file.as_ref(),
+        "ROM_ADMIN_PASSWORD",
+        AdminSecret::password_file,
+        AdminSecret::password,
+    )?;
+    admin.token = admin_secret(
+        token_file.as_ref(),
+        "ROM_ADMIN_TOKEN",
+        AdminSecret::token_file,
+        AdminSecret::token,
+    )?;
+    if let Some(file) = presets_file {
+        admin.presets_file = file;
+    }
+    if let Some(dir) = archive_dir {
+        admin.archive_dir = dir;
+    }
+    match (admin.password.is_some(), admin.token.is_some()) {
+        (false, false) => println!(
+            "the admin page is off: no password (--admin-password-file, ROM_ADMIN_PASSWORD) \
+             and no token (--admin-token-file, ROM_ADMIN_TOKEN)"
+        ),
+        (false, true) => println!("the admin API answers the token only: no password, no page"),
+        _ => {}
+    }
+    config.admin = admin.is_on().then_some(admin);
     let stop = Arc::new(AtomicBool::new(false));
     on_signal(&stop)?;
     println!(
