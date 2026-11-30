@@ -817,7 +817,7 @@
         el("div", { class: "asc-title" },
           el("div", { class: "asc-kicker" }, "Server administration"),
           el("h1", {}, "Ascension Server"),
-          el("p", {}, `Release ${status?.version || "—"} · rules ${status?.rules || "—"} · players join `, el("code", {}, `${window.location.origin}/`))),
+          el("p", {}, `Release ${status?.version || "—"} · rules ${status?.rules || "—"} · players join `, el("code", {}, `${window.location.origin}${window.location.pathname.replace(/admin\/.*$/, "")}`))),
         el("div", { class: "asc-actions" },
           el("button", { class: "asc-button", type: "button", disabled: state.busy, onclick: () => { refresh(); loadOptions(); } }, state.busy ? "Working…" : "Refresh"),
           el("button", { class: "asc-button", type: "button", onclick: () => api("logout", {}).catch(() => {}).finally(() => { state.signedIn = false; render(); }) }, "Sign out"))),

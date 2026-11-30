@@ -5195,6 +5195,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "rom-fleet"
+version = "0.166.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "httparse",
+ "rom-match",
+ "rom-net",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "signal-hook",
+ "thiserror 2.0.21",
+ "tungstenite",
+]
+
+[[package]]
 name = "rom-geo"
 version = "0.166.0"
 

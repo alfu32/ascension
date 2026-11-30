@@ -1,0 +1,27 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
+# One instance of the server fleet (task 189, app/docs/server-fleet.md): its manager, which runs
+# the instance's game server (rom serve) as a child process in this unit's cgroup. Stopping the
+# unit stops both; the game saves on SIGTERM. The memory and processor limits are set by the
+# fleet with `systemctl --user set-property` (systemd does not expand variables in them).
+# Install: ~/.config/systemd/user/ascension-manager@.service (no root).
+[Unit]
+Description=Ascension instance %i (fleet manager and its game server)
+After=network.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=%h/ascension-fleet/bin/rom-fleet manager --instance %i --root %h/ascension-fleet
+Restart=on-failure
+RestartSec=5
+KillMode=control-group
+TimeoutStopSec=90
+MemoryMax=2G
+CPUQuota=100%
+NoNewPrivileges=yes
+PrivateTmp=yes
+UMask=0077
+
+[Install]
+WantedBy=default.target

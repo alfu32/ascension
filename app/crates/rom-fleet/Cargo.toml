@@ -1,0 +1,27 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
+[package]
+name = "rom-fleet"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "The server fleet: a master (registry, router, console API, usage, versions) and one manager per game server instance"
+
+[[bin]]
+name = "rom-fleet"
+path = "src/main.rs"
+
+[dependencies]
+rom-net = { path = "../rom-net", default-features = false }
+rom-match.workspace = true
+rusqlite.workspace = true
+thiserror.workspace = true
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+httparse = "=1.10.1"
+sha2 = "=0.10.9"
+getrandom = "=0.3.4"
+signal-hook = { version = "=0.3.18", default-features = false }
+
+[dev-dependencies]
+tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }

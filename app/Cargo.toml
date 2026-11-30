@@ -9,6 +9,7 @@ members = [
     "crates/rom-save",
     "crates/rom-match",
     "crates/rom-net",
+    "crates/rom-fleet",
     "crates/rom-kit",
     "crates/rom-models",
     "crates/rom-render",
