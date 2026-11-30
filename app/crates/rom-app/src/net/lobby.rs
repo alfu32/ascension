@@ -487,6 +487,17 @@ impl Render for LobbyView {
                 setup.curfew
             ))));
         }
+        // The host's cooperative building (task 192): every edition shows it.
+        if state
+            .lobby
+            .as_ref()
+            .is_some_and(|l| l.settings.cooperative_building)
+        {
+            page = page.child(style::hint(SharedString::from(
+                "Cooperative building: allies may build in each other's territory, for the \
+                 territory's owner",
+            )));
+        }
         if let Some(error) = state.error.clone() {
             page = page.child(
                 style::panel()

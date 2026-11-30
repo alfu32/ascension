@@ -38,6 +38,10 @@ pub fn report_element(report: &MatchReport, me: Option<PlayerId>, width: f32) ->
         ("City area", report.city_area_text().to_owned()),
         ("Economy", report.pace_text()),
         ("Curfew", report.curfew_text()),
+        (
+            "Cooperative building",
+            report.cooperative_building_text().to_owned(),
+        ),
         ("Length", report.clock(report.length())),
         ("End", report.end_text()),
         (

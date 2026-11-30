@@ -4,6 +4,9 @@
 use crate::{Command, EntityId, Order, PlayerId, SimError, World};
 use rom_rules::{DefId, EntityClass, LimitScope, ProductionMode, RampMode};
 
+/// Resource amounts in resource id order.
+type Price = Vec<(DefId, i64)>;
+
 impl World {
     /// Grants a nonnegative resource amount for scenario setup.
     pub fn grant(
@@ -87,10 +90,12 @@ impl World {
             .chain(self.pending.iter().map(|(o, _)| o))
     }
 
+    /// Checks a production order and returns the price to pay and, for a construction raised
+    /// for an ally (task 192), that ally.
     pub(crate) fn validate_economy_order(
         &self,
         command: &mut Command,
-    ) -> Result<(Vec<(DefId, i64)>, Option<PlayerId>), SimError> {
+    ) -> Result<(Price, Option<PlayerId>), SimError> {
         let mode = match command.kind.as_str() {
             "train" => ProductionMode::Train,
             "research" => ProductionMode::Research,

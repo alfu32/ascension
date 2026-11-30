@@ -89,6 +89,9 @@ waits for them and the autosave minutes; task 183), and the map: picture cards
 of the six map styles with a line each from the rules (systems, share of the galaxy), start
 placement, seed, speed, **City area** (task 158: *Limits building*, the default, or *Anywhere in
 the borders*; `--city-area on|off`, the advanced Game group's switch of the same name),
+in the HD edition only **Cooperative building** (task 192: *Off*, the default, or *In allies'
+territory*; `--cooperative-building on|off`, the advanced Game group's field of the same name;
+`docs/editions.md`, `docs/network.md`, "Cooperative building"),
 **Gathering rate** and **Research speed** (task 159: 100, 50, 25, 10, 5 or 2 % of every income
 from the world; task 166: 1000, 500, 200, 100, 50, 25, 20, 10 or 5 % of the normal research
 speed, lower being slower; task 183 added 1 % to both; `--gather-rate`, `--research-speed`, the advanced Game group's fields

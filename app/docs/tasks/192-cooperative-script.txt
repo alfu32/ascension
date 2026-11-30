@@ -1,0 +1,16 @@
+# Task 192: cooperative building. Player two is player one's ally (one team) with a city 36 tiles
+# east of player one's; player one's starting builders put a farm in the ally's city area, through
+# the palette and a click as a person would. The farm is player two's, in its colours, and player
+# one paid for it.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --cooperative-building on
+#     --size 1600x1000 --script app/docs/tasks/192-cooperative-script.txt --after 14
+#     --screenshot coop.png
+0 team 2 1
+0 place 2 bld.city @36,0
+0 grant res.timber 5000
+0 speed 2000
+1 box builders
+2 hud tab 0
+3 hud slot 1
+4 click @24,0
+1400 speed 100

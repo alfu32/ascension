@@ -7,7 +7,7 @@ use std::path::PathBuf;
 pub const USAGE: &str = "usage: rise-of-man [--bench <seconds>] [--screenshot <file.png>] \
 [--size <width>x<height>] [--scale <percent>] [--style <key>] [--seed <n>] [--players <n>] [--factions <key,key,...>] [--ai <profile:difficulty,...|none>] [--watch] \
 [--map-size <width>x<height>] [--sphere <n>] [--single-planet] [--orbit <lon_deg>,<lat_deg>,<distance>,<heading_deg>] [--camera <x>,<y>,<distance>,<yaw_deg>,<pitch_deg>] [--boxes <n>] [--demo] \
-[--universe] [--start-placement <separate|together>] [--city-area <on|off>] [--gather-rate <percent>] [--research-speed <percent>] [--curfew \"<roster>\"] [--zoom-all] [--zoom-out] [--age <ordinal>] [--view <surface|globe|system|cluster|quadrant|galaxy>[,home]] [--speed <percent>] [--stress-units <n>] [--after <seconds>] [--start-markers] [--no-chrome] [--no-hud] [--hud-scale <percent>] [--stats] \
+[--universe] [--start-placement <separate|together>] [--city-area <on|off>] [--gather-rate <percent>] [--research-speed <percent>] [--curfew \"<roster>\"] [--cooperative-building <on|off>] [--zoom-all] [--zoom-out] [--age <ordinal>] [--view <surface|globe|system|cluster|quadrant|galaxy>[,home]] [--speed <percent>] [--stress-units <n>] [--after <seconds>] [--start-markers] [--no-chrome] [--no-hud] [--hud-scale <percent>] [--stats] \
 [--sun <orbit|fixed|low|midnight>] [--graticule <on|off>] [--grass <on|off>] [--detail <min|medium|max|ultra>] [--projectiles <on|off>] [--look-at <terrain>[+<terrain>][,<distance>]] \
 [--mute] [--volume <percent>] [--music-volume <percent>] [--units-volume <percent>] [--buildings-volume <percent>] [--environment-volume <percent>] [--announcements-volume <percent>] [--mute-unfocused <on|off>] \
 [--middle-drag <turn|pan>] [--invert-horizontal-turn] [--invert-vertical-turn] \
@@ -81,6 +81,9 @@ pub struct Options {
     pub pace: rom_sim::EconomyPace,
     /// The curfew roster (`--curfew "mon-fri 22:00-07:00"`, task 184); empty for none.
     pub curfew: rom_match::Roster,
+    /// Whether builders may build in an ally's territory, for the ally
+    /// (`--cooperative-building on|off`, task 192). Only an `hd` build starts a match with it.
+    pub cooperative_building: bool,
     /// Map seed.
     pub seed: u64,
     /// Number of players.
@@ -254,6 +257,7 @@ impl Default for Options {
             city_area: rom_sim::CityArea::LimitsBuilding,
             pace: rom_sim::EconomyPace::default(),
             curfew: rom_match::Roster::default(),
+            cooperative_building: false,
             seed: 1,
             players: 4,
             factions: None,
@@ -365,6 +369,7 @@ impl Options {
             city_area: self.city_area,
             pace: self.pace,
             curfew: self.curfew.clone(),
+            cooperative_building: self.cooperative_building,
         }
     }
 }
@@ -434,6 +439,18 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
                             rom_sim::EconomyPace::research_speed_choices()
                         )
                     })?;
+            }
+            "--cooperative-building" => {
+                let text = value("--cooperative-building")?;
+                options.cooperative_building = match text.trim().to_ascii_lowercase().as_str() {
+                    "on" => true,
+                    "off" => false,
+                    _ => {
+                        return Err(format!(
+                            "--cooperative-building expects on or off, got {text:?}"
+                        ));
+                    }
+                };
             }
             "--curfew" => {
                 options.curfew = rom_match::Roster::parse(&value("--curfew")?)
@@ -741,6 +758,11 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
     if options.connect.is_some() && options.key.is_none() && options.token.is_none() {
         return Err("--connect needs --key (or --token to take a seat again)".into());
     }
+    // Only the HD edition starts a match with cooperative building (task 192); every edition
+    // continues a saved one.
+    if !cfg!(feature = "hd") && options.cooperative_building && options.load.is_none() {
+        return Err("--cooperative-building on needs the HD edition".into());
+    }
     Ok(options)
 }
 
@@ -748,13 +770,14 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
 /// what a save keeps so loading can regenerate the same terrain, planets and looks. Window,
 /// camera and automation options are left out.
 pub fn match_arguments(arguments: &[String]) -> Vec<String> {
-    const WITH_VALUE: [&str; 14] = [
+    const WITH_VALUE: [&str; 15] = [
         "--style",
         "--start-placement",
         "--city-area",
         "--gather-rate",
         "--research-speed",
         "--curfew",
+        "--cooperative-building",
         "--seed",
         "--players",
         "--factions",
@@ -1402,6 +1425,35 @@ mod tests {
         assert_eq!(
             match_arguments(&args(&["--curfew", "tue 22:00-07:00", "--stats"])),
             ["--curfew", "tue 22:00-07:00"]
+        );
+    }
+
+    /// Task 192: cooperative building parses, is off by default, reaches the match and is kept
+    /// with a save's arguments; only the HD edition starts a match with it, every edition
+    /// continues a saved one.
+    #[test]
+    fn cooperative_building_parses_and_reaches_the_match() {
+        assert!(!parse(args(&[])).unwrap().cooperative_building);
+        assert!(parse(args(&["--cooperative-building", "maybe"])).is_err());
+        let on = parse(args(&["--cooperative-building", "on"]));
+        if cfg!(feature = "hd") {
+            let settings = on
+                .unwrap()
+                .match_settings(rom_match::ScriptSetup::default());
+            assert!(settings.cooperative_building);
+        } else {
+            assert!(on.unwrap_err().contains("HD edition"));
+        }
+        let saved = parse(args(&[
+            "--load",
+            "match.db",
+            "--cooperative-building",
+            "on",
+        ]));
+        assert!(saved.unwrap().cooperative_building);
+        assert_eq!(
+            match_arguments(&args(&["--cooperative-building", "on", "--stats"])),
+            ["--cooperative-building", "on"]
         );
     }
 

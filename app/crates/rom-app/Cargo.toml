@@ -10,6 +10,12 @@ license.workspace = true
 name = "rise-of-man"
 path = "src/main.rs"
 
+# Editions (docs/editions.md): `hd` offers the premium setup options, cooperative building
+# (task 192). On in development builds; the free release is built with --no-default-features.
+[features]
+default = ["hd"]
+hd = []
+
 [dependencies]
 gpui.workspace = true
 gpui-component.workspace = true

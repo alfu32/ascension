@@ -253,7 +253,7 @@ impl Script {
                     Some(
                         "grant-age" | "grant" | "drain" | "grant-tech" | "place" | "place-space"
                         | "place-orbit" | "colony" | "colony-far" | "auto-colony"
-                        | "ascension-ready" | "research-all" | "jump-in",
+                        | "ascension-ready" | "research-all" | "jump-in" | "team",
                     ),
                 ) => {
                     continue;

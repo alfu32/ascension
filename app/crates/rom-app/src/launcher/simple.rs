@@ -77,6 +77,8 @@ pub(super) const FIELDS: &[(&str, &str)] = &[
     ("placement", ""),
     // Whether the city area limits building (task 158): on or off.
     ("city_area", "on"),
+    // Whether builders may build in an ally's territory (task 192): off or on; HD only.
+    ("cooperative_building", "off"),
     // The economy's pace (tasks 159, 166): gathering rate and research speed, in percent.
     ("gather_rate", "100"),
     ("research_speed", "100"),
@@ -304,6 +306,12 @@ impl Simple {
             "on" => {}
             "off" => form.set("city-area", "off"),
             _ => return Err("City area: on or off".into()),
+        }
+        match self.get("cooperative_building") {
+            // Only the HD edition offers it (task 192); another edition leaves a stored choice out.
+            "on" if cfg!(feature = "hd") => form.set("cooperative-building", "on"),
+            "on" | "off" => {}
+            _ => return Err("Cooperative building: on or off".into()),
         }
         match self.get("gather_rate").trim() {
             "100" => {}
@@ -753,6 +761,19 @@ mod tests {
             simple.set("city_area", "off");
             let options = simple.options(mode, &mix(), 1).unwrap();
             assert_eq!(options.city_area, rom_sim::CityArea::Free, "{mode:?}");
+        }
+        // Task 192: cooperative building is off unless the HD edition's form turns it on; the
+        // free edition leaves the choice out.
+        assert!(!options.cooperative_building);
+        for mode in [Mode::Play, Mode::Host, Mode::Serve] {
+            let mut simple = Simple::default();
+            simple.set("cooperative_building", "on");
+            let options = simple.options(mode, &mix(), 1).unwrap();
+            assert_eq!(
+                options.cooperative_building,
+                cfg!(feature = "hd"),
+                "{mode:?}"
+            );
         }
         // Task 159: the economy pace is 100 % unless the form slows it, in every such mode.
         assert_eq!(
