@@ -311,6 +311,7 @@ impl Units for DirectUnits {
         let child = Command::new(&self.program)
             .args(["manager", "--instance", name, "--root"])
             .arg(&self.root)
+            .env_remove("ROM_FLEET_LOGIN_TOKEN")
             .stdin(Stdio::null())
             .spawn()
             .map_err(|e| FleetError::Command(format!("the manager cannot start: {}", e.kind())))?;
@@ -324,6 +325,9 @@ impl Units for DirectUnits {
         let Some(mut child) = self.children.lock().ok().and_then(|mut c| c.remove(name)) else {
             return Ok(());
         };
+        if child.try_wait().ok().flatten().is_some() {
+            return Ok(());
+        }
         let _ = Command::new("kill")
             .args(["-TERM", &child.id().to_string()])
             .status();

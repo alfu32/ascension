@@ -358,3 +358,264 @@ CREATE TABLE audit (at TEXT, who TEXT, action TEXT, target TEXT, outcome TEXT);
   server's link".
 - The `instance` table gains `is_default INTEGER NOT NULL DEFAULT 0`, with a partial unique
   index so that at most one row is 1.
+
+## 13. As built (task 189, fleet phase 2)
+
+The crate `rom-fleet` (one binary, `crates/rom-fleet/`) and `scripts/fleet/`. Plain threads and
+blocking sockets, no async runtime; no new dependency (it reuses `rusqlite`, `httparse`,
+`sha2`, `getrandom`, `serde`, `signal-hook` and, for tests, `tungstenite`). It depends on
+`rom-net` without TLS and on nothing graphical; `rom-net` gained one public helper,
+`server::admin_page_file`, so the manager serves task 187's page files.
+
+```
+rom-fleet master [--root <dir>] [--bind 127.0.0.1] [--port 18090] [--auth token|archisource]
+                 [--login-token-file <file>] [--archisource-url http://host:port]
+                 [--max-instances 20] [--build-script <file>] [--no-systemd]
+rom-fleet master init-token [--login-token-file ~/.config/ascension/fleet-token]
+rom-fleet manager --instance <name> [--root <dir>] [--port <n>]
+rom-fleet adopt --name <name> --state-dir <dir> --port <p> --version <v> [--path-kept] [--title <t>]
+```
+
+`--root` defaults to `$ROM_FLEET_ROOT`, else `~/ascension-fleet`. `--no-systemd` runs the
+managers as the master's own child processes (a local demonstration; the real host uses the
+units).
+
+### Routes
+
+**The master** (`127.0.0.1:18090`, nginx in front):
+
+| Path | Goes to |
+| --- | --- |
+| `/fleet/api/v1/…` | the console API (below); `/fleet/` itself is a placeholder until task 190 |
+| `GET /s/` | the public listing: `{servers: [{name, title, version, players, phase, path}]}` of the public, running instances |
+| `/s/<name>` | 301 to `/s/<name>/` |
+| `/s/<name>/admin`, `/s/<name>/admin/…` | the instance's manager (port + 100) |
+| `/s/<name>/…` (`ws`, `status`) | the instance's game server, HTTP or WebSocket, with no hop through the manager |
+| `/ws`, `/status` | the default instance's game server; 404 "no default server: ask for the server's link" without one |
+
+The router passes the path on as it came (the game runs with `--path /s/<name>/`, which also
+answers the stripped form, task 188); for an adopted server still running at `--path /` it takes
+`/s/<name>` off (the registry's `strip`). Both forms are tested against real servers. It adds
+`X-Real-IP`, `X-Forwarded-For` and `X-Forwarded-Proto` (believing nginx's only from this machine),
+refuses bodies over 64 KiB (413) and chunked bodies (411), drops a WebSocket with no traffic either
+way for 10 minutes, and answers 503 with a short page while an instance is stopped, failed or not
+answering. An unknown name answers 404.
+
+**The console API** `/fleet/api/v1/`: every route of section 9, plus
+
+| Method | Route | Does |
+| --- | --- | --- |
+| POST | `login` | `{token}` (`--auth token`): the session cookie; under `--auth archisource` 400, the ArchiSource session is used instead |
+| POST | `logout` | ends the session |
+| GET | `session` | `{ok, who, auth}` or 401 with `auth` |
+| POST | `instances/<name>/default` | `{default: true|false}`: the default instance (at most one) |
+| POST | `instances/<name>/listing` | `{title?, public?}` |
+| GET | `versions` | also `build: {running, log, last}`, the build's log for the console |
+
+`POST instances` answers 201 with `{name, ready, password, token}`, the only time those two are
+shown; `token` and `password` rotations and `ticket` likewise return their secret once.
+`POST instances/<name>/purge` needs `{confirm: "<name>"}`. Errors are `{"error"}`: 400 for a value
+that cannot be used, 404 for no such instance, 409 for a refusal (with the limit or state that
+stopped it), 502 when systemd failed.
+
+**The manager** (`127.0.0.1:<port + 100>`, under `/s/<name>/admin/`):
+
+| Route | Does |
+| --- | --- |
+| `GET admin/`, `admin.css`, `admin.js`, `art/…` | task 187's page, with the manager's bar (`manager.js`, `manager.css`) |
+| `GET admin/login/ticket?t=…` | checks the console's ticket (HMAC-SHA256 over instance, expiry and nonce, keyed with `manager.key`; 60 s; once), sets the session, 303 to the page |
+| `POST admin/api/login`, `logout`, `GET session` | the password sign-in (`admin.secret`) and the session, as task 187's |
+| `GET admin/api/manager/state` | `{instance, game: {state, version, pid, seconds, lastExit, restarts}, versions, log}` (`log`: the last 50 lines while the game is down) |
+| `POST admin/api/manager/game/start`, `game/stop`, `game/restart` | the game server alone; the page stays up |
+| `POST admin/api/manager/upgrade` | `{version, force}`: refused during a match unless forced; when the match does not come up on the new version the old one is started again and the answer says why |
+| `POST admin/api/manager/fresh` | `{confirm: true, options?}`: a new match in a fresh process: the game stops, its state folder moves to `instances/<name>/matches/<UTC date>`, it starts again |
+| `admin/api/…` (the rest) | passed on to the game with `Authorization: Bearer <admin.token>`; while the game is down 503 `{error, game}`, and `log` answers the manager's own last lines |
+
+The master calls the manager's routes with `Authorization: Bearer <manager.key>`.
+
+### Files
+
+```
+~/ascension-fleet/
+  bin/rom-fleet, bin/rom-<version>, bin/build-version.sh
+  instances/<name>/instance.env   0600: ASC_VERSION, ASC_PORT, ASC_MATCH_ARGS, ASC_CURFEW,
+                                  ASC_MEMORY_MAX, ASC_CPU_QUOTA, ASC_GAME (on|off),
+                                  ASC_STATE_DIR (an adopted server's own folder)
+  instances/<name>/admin.secret   0600, the page's password
+  instances/<name>/admin.token    0600, the game's access token (--admin-token-file)
+  instances/<name>/manager.key    0600, the key of tickets and of the master's calls
+  instances/<name>/state/         the game's state folder
+  instances/<name>/matches/       earlier matches (the game's --admin-archive-dir)
+  archive/<name>-<UTC date>/      an archived instance's folder
+  registry.sqlite                 0600
+  presets.json                    the shared presets (the games' --admin-presets)
+```
+
+**What differs from sections 3 and 6, and why:**
+
+- The access token reaches the game as a file (`--admin-token-file`), not as `ROM_ADMIN_TOKEN`
+  in the environment, so a rotation needs no restart and the token is in no process's
+  environment.
+- systemd does not expand variables in `MemoryMax=` and `CPUQuota=`; the master sets them per
+  instance with `systemctl --user set-property` (the template carries the defaults, 2 G and
+  100 %). The manager reads `instance.env` itself, so the unit needs no `EnvironmentFile=`.
+- `instance.port` may be NULL: an archived instance frees its port. The table also has
+  `is_default` (with the partial unique index), `external` (adopted, still under its own
+  service), `strip` and `archived_as`.
+- The manager's port is the game's + 100 (7501–7599; 7500 for an adopted 7400).
+- An instance's manager keeps the game's wanted state (`ASC_GAME`), so a manager restarted by
+  systemd does not start a game the owner stopped. A game that crashes is started again at most
+  three times in ten minutes; then it waits for "start" on the page. The unit keeps systemd's
+  `StartLimitBurst`.
+
+### Security
+
+- Secrets (login token, admin passwords, access tokens, manager keys) are 256-bit values from
+  the operating system in files of mode 0600, written through a new file and a rename. The
+  registry keeps only the token's SHA-256. Every comparison is of digests, in constant time.
+- Sessions (console and manager) are 32 random bytes from the operating system; only their
+  digest is kept; cookies are `HttpOnly`, `SameSite=Strict`, limited to `/fleet/` or
+  `/s/<name>/admin/`, `Secure` behind https, 12 h.
+- Failed sign-ins, wrong tickets and wrong keys are limited per address: 5 a minute, then a wait
+  of 30 s doubling up to an hour, during which even the right secret is refused (429).
+- Every POST and DELETE from a browser needs the page's own `Origin` (or `Referer`), else 403.
+- The login token comes from a file (refused when others can read it) or the environment, never
+  a flag value. `init-token` prints it once.
+- No answer and no log line carries a filesystem path or a secret: game and journal lines have
+  the fleet, state and home folders replaced by names and other absolute paths by `[path]`;
+  `key:` lines are masked. Errors from file operations name only their kind.
+- No shell sees user text. Every command (`systemctl`, `journalctl`, `df`, `kill`, the game,
+  `build-version.sh`) runs from an argument list. Match options are checked by type, range and
+  character set before they reach `instance.env`; the curfew roster is read as the game reads it
+  and passed as one argument; the tag for `build-version.sh` is checked against
+  `^\d+\.\d+\.\d+$` (and again in the script).
+- Answers carry a strict `Content-Security-Policy`, `X-Frame-Options: DENY` and `nosniff`.
+- No root at run time: user units, ports above 1024, files in the home folder.
+
+### Install on the server
+
+1. **The binary** (on the host, about 4 minutes on 2 cores):
+   ```sh
+   cd <a checkout of the repository>/app && git fetch --tags && git checkout <release>
+   CARGO_BUILD_JOBS=1 nice cargo build --release --locked -p rom-fleet -p rom-cli
+   mkdir -p ~/ascension-fleet/bin
+   install -m 0755 target/release/rom-fleet ~/ascension-fleet/bin/rom-fleet
+   install -m 0755 target/release/rom ~/ascension-fleet/bin/rom-<version>
+   install -m 0755 ../scripts/fleet/build-version.sh ~/ascension-fleet/bin/build-version.sh
+   ```
+2. **The units:**
+   ```sh
+   mkdir -p ~/.config/systemd/user
+   cp ../scripts/fleet/ascension-manager@.service ../scripts/fleet/ascension-fleet.service \
+      ~/.config/systemd/user/
+   systemctl --user daemon-reload
+   loginctl enable-linger "$USER"   # once, if user units must run without a login session
+   ```
+3. **The login token:** `~/ascension-fleet/bin/rom-fleet master init-token` writes
+   `~/.config/ascension/fleet-token` (mode 0600) and prints the token once; keep it in a password
+   manager. Running it again rotates it.
+4. **The master:** `systemctl --user enable --now ascension-fleet.service`.
+5. **Adopting `main`** (today's server, still running under `ascension.service` on port 7400 at
+   `--path /`):
+   ```sh
+   ~/ascension-fleet/bin/rom-fleet adopt --name main --state-dir ~/ascension-server \
+       --port 7400 --version <its version> --title "Ascension"
+   ```
+   It is registered without copying, flagged default, and the router reaches it at `/s/main/`
+   and through the old `/ws` and `/status`. The command prints the new page password once. To
+   move it in at a quiet moment: `systemctl --user disable --now ascension.service`, then "start"
+   `main` in the console (`POST /fleet/api/v1/instances/main/start`); its manager runs the game on
+   the same folder and port. Afterwards `serve.sh` and `ascension.service` can go.
+6. **nginx, once (root):** the map in the `http` context (for example
+   `/etc/nginx/conf.d/ascension-fleet-map.conf`), the locations in the site's `server` block,
+   replacing the old `/ws`, `/status` and `/ascension/admin/api/` locations:
+
+```nginx
+# http context
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+```
+
+```nginx
+# server block: the fleet (task 189)
+location /s/ {
+    proxy_pass http://127.0.0.1:18090;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_buffering off;
+    proxy_read_timeout 900s;
+    proxy_send_timeout 900s;
+    client_max_body_size 64k;
+}
+location = /ws {
+    proxy_pass http://127.0.0.1:18090;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_buffering off;
+    proxy_read_timeout 900s;
+    proxy_send_timeout 900s;
+}
+location = /status {
+    proxy_pass http://127.0.0.1:18090;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+location /fleet/ {
+    proxy_pass http://127.0.0.1:18090;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    client_max_body_size 64k;
+    proxy_read_timeout 600s;
+}
+```
+
+`proxy_read_timeout` is above the router's 10-minute idle limit, so the router decides when an
+idle game connection ends; the long read timeout on `/fleet/` covers an upgrade that waits for
+the new version to load. Then `nginx -t && systemctl reload nginx`.
+
+### Tests
+
+`crates/rom-fleet/tests/`: `router.rs` (HTTP and WebSocket through the router to a real `rom_net`
+server that keeps the prefix and to one behind a stripping route, the admin page through a
+manager with the forwarded protocol, the body limit, the default instance on `/ws` and `/status`,
+503 when stopped, the idle WebSocket), `manager.rs` (the page, password and ticket sign-in, live
+actions passed on with the token, a token rotation, the game stopped and started under the page,
+a fresh match, the sign-in limit), `lifecycle.rs` (fake units and a fake host: create, files and
+modes, admission refusals, the instance limit, ports, stop, start, a failed unit, the default,
+rotations, archive, restore, purge; adopting a running server and moving it in), `console.rs`
+(the API refused without a sign-in, then end to end with in-process managers: create, ticket,
+a player joining through `/s/<name>/` and the default `/ws`, game stop and start, instance stop
+and start, the listing, usage, versions, the log and the audit; and `--auth archisource` with a
+fake `/api/me`).
+
+**The local demonstration** (`rom-fleet master --no-systemd`, the managers as its children,
+debug builds): two instances made through the console API (`alpha` and `weekend`, the latter with
+a curfew), a game client (`rom client …/s/alpha/`) joining `alpha` through the router, the
+instance's page opened with a console ticket, the game server stopped and started under the page,
+and a new match ("Tuesday league": Solar, three people and a computer, a curfew, half pace) set up
+through the page's API. Without systemd there are no cgroup figures, so the memory and processor
+samples stay empty there; players, tick and disk are sampled.
+
+- `img/189-manager-page.png`: `alpha`'s page through `/s/alpha/admin/` with the manager's bar;
+  the page now names the address players join, `…/s/alpha/` (task 187's page showed the origin
+  only).
+- `img/189-game-down.png`: the game server stopped; the page stays up with its state and last
+  log lines.
+- `img/189-new-match.png`: the new match set up from the page, after the game's restart.

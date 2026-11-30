@@ -199,8 +199,12 @@ fn master(mut args: impl Iterator<Item = String>) -> Result<()> {
         std::thread::sleep(Duration::from_millis(200));
     }
     rom_fleet::log("stopping on a signal");
-    drop(fleet);
-    drop(units);
+    if direct {
+        // The managers are this process's children here: stop them (their games save).
+        for i in fleet.instances()?.iter().filter(|i| !i.external) {
+            let _ = units.stop(&i.name);
+        }
+    }
     Ok(())
 }
 

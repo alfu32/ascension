@@ -84,7 +84,7 @@
       game.restarts ? `${game.restarts} restart${game.restarts === 1 ? "" : "s"} after a crash` : null,
       !running && game.lastExit ? `last exit: ${game.lastExit}` : null,
     ].filter(Boolean).join(" · ");
-    bar.append(
+    const parts = [
       el("div", { class: "fleet-row" },
         el("span", { class: "fleet-name", text: data.instance }),
         el("span", { class: `asc-state ${CLASS[state] || "off"}`, role: "status" }, el("span", { class: "asc-dot" }), `Game server: ${LABEL[state] || state}`),
@@ -104,7 +104,8 @@
       !running || state === "starting" ? el("div", { class: "fleet-down" },
         el("div", { class: "asc-warn", text: state === "starting" ? "The game server is starting; this page stays up." : "The game server is not running; this page stays up. Its last log lines:" }),
         el("div", { class: "asc-log", text: (data.log || []).join("\n") || "(no lines yet)" })) : null,
-    );
+    ];
+    bar.append(...parts.filter(Boolean));
   }
 
   async function poll() {
