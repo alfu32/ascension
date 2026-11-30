@@ -141,6 +141,20 @@ const ART: &[(&str, &[u8], &str)] = &[
     asset!("maps/map.solar.jpg", "launcher/maps/map.solar.jpg", JPG),
 ];
 
+/// One of the page's files by its address below `<path>admin/` (`""`, `admin.css`, `art/…`):
+/// its media type and bytes. The fleet's manager serves the same page (task 189).
+pub fn page_file(sub: &str) -> Option<(&'static str, &'static [u8])> {
+    match sub {
+        "" | "index.html" => Some(("text/html; charset=utf-8", INDEX.as_bytes())),
+        "admin.css" => Some(("text/css; charset=utf-8", STYLE.as_bytes())),
+        "admin.js" => Some(("text/javascript; charset=utf-8", SCRIPT.as_bytes())),
+        _ => sub
+            .strip_prefix("art/")
+            .and_then(|name| ART.iter().find(|(n, _, _)| *n == name))
+            .map(|(_, bytes, kind)| (*kind, *bytes)),
+    }
+}
+
 fn sha256(text: &[u8]) -> [u8; 32] {
     Sha256::digest(text).into()
 }
@@ -594,17 +608,9 @@ impl Admin {
 
     /// The page's files.
     fn page(sub: &str) -> Reply {
-        match sub {
-            "" | "index.html" => Reply::file("text/html; charset=utf-8", INDEX.as_bytes()),
-            "admin.css" => Reply::file("text/css; charset=utf-8", STYLE.as_bytes()),
-            "admin.js" => Reply::file("text/javascript; charset=utf-8", SCRIPT.as_bytes()),
-            _ => match sub
-                .strip_prefix("art/")
-                .and_then(|name| ART.iter().find(|(n, _, _)| *n == name))
-            {
-                Some((_, bytes, kind)) => Reply::file(kind, bytes),
-                None => Reply::error("404 Not Found", "not found"),
-            },
+        match page_file(sub) {
+            Some((kind, bytes)) => Reply::file(kind, bytes),
+            None => Reply::error("404 Not Found", "not found"),
         }
     }
 
