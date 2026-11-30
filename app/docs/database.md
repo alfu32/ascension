@@ -3898,3 +3898,7 @@ forms (`docs/editions.md`). What the data holds:
   matches without it keep their hashes (`rom playthrough --seed 1`: `hash=18de088ac92ec4b0`,
   ascension `d75f72f81ad7b944`, unchanged).
 - **Lint views** stay empty; the seed loads as before.
+- **Picture.** `img/192-ally-built-farm.png`: player one's builders raised a farm in its ally's
+  city area; it stands in the ally's blue, and the hover line reads "Ally · Farm"
+  (`docs/tasks/192-cooperative-script.txt`, whose `team 2 1` line puts the two players in one
+  team for the test).
