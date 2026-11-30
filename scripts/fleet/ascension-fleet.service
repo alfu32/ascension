@@ -1,0 +1,19 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
+# The server fleet's master (task 189, app/docs/server-fleet.md): the registry, the router on
+# 127.0.0.1:18090 behind nginx, the console API, usage figures, versions and the managers' units.
+# The login token is read from a file of mode 0600 (`rom-fleet master init-token`), never from
+# the command line. Install: ~/.config/systemd/user/ascension-fleet.service (no root).
+[Unit]
+Description=Ascension server fleet (master)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=%h/ascension-fleet/bin/rom-fleet master --root %h/ascension-fleet --login-token-file %h/.config/ascension/fleet-token
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=default.target

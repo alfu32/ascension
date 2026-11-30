@@ -13,16 +13,16 @@
 // pub mod auth;
 // pub mod console;
 pub mod game;
-// pub mod host;
+pub mod host;
 pub mod http;
 pub mod layout;
 pub mod manager;
-// pub mod master;
+pub mod master;
 pub mod options;
 pub mod registry;
 pub mod router;
 pub mod secret;
-// pub mod systemd;
+pub mod systemd;
 pub mod versions;
 
 /// Everything that can go wrong in the fleet.
