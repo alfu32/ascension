@@ -1,7 +1,10 @@
-Okrągłe planety: przybliżaj od ulicy w mieście po cały glob i mapę gwiazd
-Czternaście epok, od pierwszych wiosek po galaktyczne imperia
+Okrągłe planety: przybliżaj od ulicy w mieście po cały glob, układ gwiezdny i całą galaktykę
+Piętnaście epok, od pierwszych wiosek do Federacji Galaktycznej
 Narody łączą się w bloki kontynentalne, a w końcu jednoczą się jako ludzkość
+Statki, pływanie, plecaki odrzutowe, kapsuły desantowe z orbity i budynki, które startują i lecą na inne światy
 Układy gwiezdne, światy surowców, kolonie, ładowane skoki i inhibitory skoków
-Przeciwnicy komputerowi o czterech charakterach i sześciu poziomach trudności
-Gra sieciowa: hostuj grę, dołącz kluczem jednorazowym lub uruchom serwer
+Gracze komputerowi o czterech osobowościach i sześciu poziomach trudności, działający w ludzkim tempie
+Drużyny wybierane w ustawieniach i wspólne budowanie członków drużyny
+Gra online: publiczne serwery w programie uruchamiającym, jednorazowe klucze, własne serwery i godzina policyjna dla długich gier
+Ustawienia powolnych gier, od długiego wieczoru do tygodnia
 Dokonaj wniebowstąpienia, tchnij życie w jałowe księżyce i maluj nowe światy

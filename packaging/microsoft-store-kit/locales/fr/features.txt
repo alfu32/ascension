@@ -1,7 +1,10 @@
-Planètes rondes : zoomez d'une rue de la ville jusqu'au globe entier et à la carte des étoiles
-Quatorze âges, des premiers villages aux empires galactiques
+Planètes rondes : zoomez d'une rue de la ville jusqu'au globe, au système stellaire et à la galaxie entière
+Quinze âges, des premiers villages à la Fédération galactique
 Les nations fusionnent en blocs continentaux puis s'unissent enfin en une seule humanité
+Navires, nage, jetpacks, capsules larguées depuis l'orbite, et bâtiments qui décollent et volent vers d'autres mondes
 Systèmes stellaires, mondes de ressources, colonies, sauts chargés et inhibiteurs de saut
-Adversaires de l'ordinateur avec quatre personnalités et six niveaux de difficulté
-Jeu en réseau : hébergez une partie, rejoignez-la avec une clé à usage unique ou lancez un serveur
+Joueurs ordinateur à quatre personnalités et six difficultés, qui agissent à un rythme humain
+Équipes choisies à la configuration, et construction coopérative entre coéquipiers
+Jeu en ligne : serveurs publics dans le lanceur, clés à usage unique, serveurs dédiés et couvre-feu pour les longues parties
+Préréglages pour parties lentes, d'une longue soirée à une semaine
 Accomplissez l'Ascension, puis donnez vie à des lunes stériles et peignez de nouveaux mondes

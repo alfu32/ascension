@@ -1,9 +1,13 @@
 Povedite jedan narod od njegovog prvog sela do zvezda.
 
-Osnivajte gradove na okrugloj planeti, prikupljajte hranu, drvo i metal, trgujte na pijaci, istražujte u biblioteci i podižite vojske. Prođite kroz četrnaest doba, od Starog veka do Galaktičkih carstava, dok se nacije stapaju u kontinentalne blokove, a blokovi se ujedinjuju kao čovečanstvo.
+Osnivajte gradove na okrugloj planeti, sakupljajte hranu, drvo i metal, trgujte na pijaci, istražujte u biblioteci i podižite vojske. Prođite kroz petnaest doba, od Antičkog doba do Galaktičke federacije, dok se nacije stapaju u kontinentalne blokove, a blokovi se ujedinjuju kao čovečanstvo.
 
-Stignite do svemira i pogled se otvara od vaše matične planete do vašeg zvezdanog sistema i zvezdane karte. Zauzimajte svetove resursa svojim svemirskim brodovima, osnivajte kolonije i skačite između sistema duž ruta, osim ako neprijateljski inhibitor ne zadrži vašu flotu na ivici svog sistema.
+Prevezite vojsku preko mora kogovima i desantnim brodovima, preplivajte moreuze, preskačite zidine mlaznim rancima i spuštajte trupe sa orbite u desantnim kapsulama. Zgrade sa motorima za poletanje odlete iz izgubljene bitke: preko planete, kroz zvezdani sistem i, u poslednjim dobima, do drugih zvezda.
+
+Od Doba fuzije pogled se širi sa matične planete na vaš zvezdani sistem, zatim na njegovo zvezdano jato i celu galaksiju. Zauzimajte svetove resursa svojim zvezdanim brodovima, osnivajte kolonije i skačite između sistema, osim ako neprijateljski inhibitor ne zadrži vašu flotu na ivici svog sistema.
 
 Nema unapred određenog kraja: igrač koji je istražio sve može se uzneti, ako ga suparnici pre toga ne zaustave, a zatim udahnuti život pustim mesecima.
 
-Igrajte protiv računarskih protivnika ili sa prijateljima preko mreže. Interfejs je na engleskom.
+Igrajte protiv računarskih igrača koji deluju ljudskim tempom prema svojoj težini i istražuju druge svetove baš kao i vi. Ili igrajte sa prijateljima: izaberite timove pri podešavanju, gradite na teritoriji saigrača ako meč to dozvoljava, budite domaćin igre na svojoj mreži, pridružite se javnom serveru sa spiska u pokretaču ili pokrenite namenski server sa sopstvenom administratorskom stranicom. Duge onlajn igre mogu odrediti nedeljni policijski čas tokom kog niko ne može da napada, a spora unapred podešena podešavanja razvlače meč od jedne večeri do nedelju dana.
+
+Interfejs je na engleskom jeziku.

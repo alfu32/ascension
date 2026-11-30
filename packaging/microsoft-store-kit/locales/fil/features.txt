@@ -1,7 +1,10 @@
-Bilog na mga planeta: mag-zoom mula sa isang kalye ng lungsod hanggang sa buong globo at mapa ng mga bituin
-Labing-apat na panahon, mula sa mga unang nayon hanggang sa mga imperyong galaktiko
+Mga bilog na planeta: mag-zoom mula sa kalye ng lungsod hanggang sa buong globo, sa sistemang bituin at sa buong galaxy
+Labinlimang panahon, mula sa mga unang nayon hanggang sa Galactic Federation
 Nagsasanib ang mga bansa sa mga bloke ng kontinente at sa huli ay nagkakaisa bilang sangkatauhan
+Mga barko, paglangoy, jetpack, drop pod mula sa orbit, at mga gusaling lumilipad patungo sa ibang mga mundo
 Mga sistemang bituin, mundo ng yaman, kolonya, kargadong talon at inhibitor ng talon
-Mga kalabang kompyuter na may apat na personalidad at anim na antas ng hirap
-Laro sa network: mag-host, sumali gamit ang isang beses na susi, o magpatakbo ng server
+Mga computer player na may apat na personalidad at anim na antas ng hirap, na kumikilos sa bilis ng tao
+Mga koponang pinipili sa setup, at sama-samang pagtatayo ng magkakakampi
+Online na laro: mga pampublikong server sa launcher, isang-gamit na susi, dedicated server at curfew para sa mahahabang laro
+Mga preset para sa mabagal na laro, mula sa mahabang gabi hanggang isang linggo
 Umakyat, bigyang-buhay ang mga tigang na buwan at magpinta ng mga bagong mundo

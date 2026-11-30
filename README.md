@@ -388,7 +388,8 @@ same server on a desktop. Details, options and a service file:
 `.github/workflows/release.yaml` builds every package at a version tag (the tag equals
 `version` in `app/Cargo.toml`, with no `v` prefix) and publishes the release only when every
 job passed. The release helpers are in `scripts/release/`, the package sources in
-`packaging/`, and the Microsoft Store listing kit in `packaging/microsoft-store-kit/`.
+`packaging/`, the Microsoft Store listing kit in `packaging/microsoft-store-kit/` and the Snap
+Store listing kit in `packaging/snapstore/`.
 
 ### Design documents
 

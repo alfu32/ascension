@@ -62,16 +62,24 @@ def title_block(w, y, scale):
 
 
 def titled(w, h, seed):
-    size = min(w * .6, h * .42)
-    body = surface(w, h, seed) + horizon(w, h, h * .8) + emblem((w - size) / 2, h * .08, size)
-    return wrap(w, h, body + title_block(w, h * .08 + size + w * .12, w * .105))
+    """Box and poster art: the emblem and the name, all in the top two-thirds (the Store may
+    lay text over the bottom third)."""
+    size = min(w * .5, h * .34)
+    top = h * .06
+    scale = w * .095
+    title = top + size + scale * 1.05
+    assert title + scale * .95 < h * 2 / 3
+    body = surface(w, h, seed) + horizon(w, h, h * .8) + emblem((w - size) / 2, top, size)
+    return wrap(w, h, body + title_block(w, title, scale))
 
 
 def promo():
+    """16:9 super hero art: no title or other text, no interface, key imagery above the
+    bottom third and in the centre."""
     w, h = 1920, 1080
-    size = 520
-    body = surface(w, h, 7) + horizon(w, h, 880) + emblem((w - size) / 2, 70, size)
-    return wrap(w, h, body + title_block(w, 720, 120))
+    size = 600
+    body = surface(w, h, 7) + horizon(w, h, 820) + emblem((w - size) / 2, 100, size)
+    return wrap(w, h, body)
 
 
 def icon():

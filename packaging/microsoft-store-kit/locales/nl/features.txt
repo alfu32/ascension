@@ -1,7 +1,10 @@
-Ronde planeten: zoom van een straat in de stad uit naar de hele wereldbol en de sterrenkaart
-Veertien tijdperken, van de eerste dorpen tot galactische rijken
+Ronde planeten: zoom van een straat in de stad uit naar de hele aardbol, het sterrenstelsel en het hele melkwegstelsel
+Vijftien tijdperken, van de eerste dorpen tot de Galactische Federatie
 Naties smelten samen tot continentale blokken en verenigen zich ten slotte als mensheid
+Schepen, zwemmen, jetpacks, landingscapsules vanuit een baan en gebouwen die opstijgen en naar andere werelden vliegen
 Sterrenstelsels, grondstofwerelden, kolonies, geladen sprongen en sprongremmers
-Computertegenstanders met vier persoonlijkheden en zes moeilijkheidsgraden
-Netwerkspel: host een spel, doe mee met een eenmalige sleutel of draai een server
+Computerspelers met vier persoonlijkheden en zes moeilijkheidsgraden, die op menselijk tempo handelen
+Teams gekozen bij de instellingen, en samen bouwen met teamgenoten
+Online spelen: openbare servers in de launcher, eenmalige sleutels, eigen servers en een avondklok voor lange spellen
+Voorinstellingen voor langzame spellen, van een lange avond tot een week
 Stijg op, breng dan leven op dorre manen en schilder nieuwe werelden

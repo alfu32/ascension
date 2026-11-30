@@ -1,6 +1,7 @@
 # Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Unit tests for the release helpers: python3 -m unittest discover -s scripts/release -p 'test_*.py' -v"""
 
+import json
 import re
 import sys
 import tempfile
@@ -88,6 +89,12 @@ class SnapTests(unittest.TestCase):
         self.assertEqual(snap.snap_name("1.2.3", "x86_64"), "ascension_1.2.3_amd64.snap")
         self.assertEqual(snap.snap_name("1.2.3", "aarch64"), "ascension_1.2.3_arm64.snap")
 
+    def test_snap_metadata_is_the_store_listing(self):
+        self.assertEqual(snap.LISTING["license"], "Proprietary")
+        self.assertLessEqual(len(snap.LISTING["summary"]), 78)
+        self.assertLessEqual(len(snap.LISTING["title"]), 40)
+        self.assertIn("license: Proprietary\n", snap.SNAP_YAML)
+
     def test_library_closure_skips_what_core24_and_mesa_provide(self):
         deps = {
             "libXcursor.so.1": ["libXrender.so.1", "libXfixes.so.3", "libX11.so.6", "libc.so.6"],
@@ -139,6 +146,12 @@ class SnapTests(unittest.TestCase):
             self.assertIn('LD_LIBRARY_PATH="$SNAP/usr/lib', launcher)
             self.assertTrue((root / "usr/lib/libXi.so.6").is_file())
             self.assertTrue((root / "usr/share/doc/ascension/README.md").is_file())
+            # The store listing's text (task 197), as valid YAML.
+            self.assertIn(f"summary: {json.dumps(snap.LISTING['summary'])}\n", meta)
+            self.assertIn("title: \"Ascension\"\n", meta)
+            body = meta.split("description: |\n", 1)[1].split("\nbase: core24", 1)[0]
+            self.assertEqual("\n".join(line[2:] for line in body.splitlines()), snap.LISTING["description"])
+            self.assertTrue(all(line.startswith("  ") or not line for line in body.splitlines()))
             desktop = common.parse_desktop((root / "meta/gui/ascension.desktop").read_text())["Desktop Entry"]
             self.assertEqual(desktop["Icon"], "${SNAP}/meta/gui/ascension.png")
             self.assertEqual(desktop["Exec"], "ascension")

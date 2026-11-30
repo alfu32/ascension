@@ -1,7 +1,10 @@
-Planete rotunde: apropie imaginea de la o stradă din oraș la întregul glob și la harta stelelor
-Paisprezece epoci, de la primele sate la imperiile galactice
+Planete rotunde: mărește de la o stradă din oraș până la întregul glob, sistemul stelar și întreaga galaxie
+Cincisprezece epoci, de la primele sate la Federația Galactică
 Națiunile se contopesc în blocuri continentale și, în final, se unesc ca omenire
+Nave, înot, rucsacuri reactive, capsule de debarcare de pe orbită și clădiri care decolează și zboară spre alte lumi
 Sisteme stelare, lumi de resurse, colonii, salturi încărcate și inhibitori de salt
-Adversari controlați de calculator cu patru personalități și șase niveluri de dificultate
-Joc în rețea: găzduiește un joc, intră cu o cheie de unică folosință sau rulează un server
+Jucători controlați de computer cu patru personalități și șase niveluri de dificultate, care acționează într-un ritm omenesc
+Echipe alese la configurare și construcție în cooperare între coechipieri
+Joc online: servere publice în lansator, chei de unică folosință, servere dedicate și oră de stingere pentru jocurile lungi
+Presetări pentru jocuri lente, de la o seară lungă la o săptămână
 Ascensionează, adu viață pe luni sterpe și pictează lumi noi

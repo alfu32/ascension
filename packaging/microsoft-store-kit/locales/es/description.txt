@@ -1,9 +1,13 @@
 Guía a un pueblo desde su primera aldea hasta las estrellas.
 
-Funda ciudades en un planeta redondo, reúne alimento, madera y metal, comercia en el mercado, investiga en la biblioteca y levanta ejércitos. Avanza por catorce eras, de la Edad Antigua a los Imperios Galácticos, mientras las naciones se funden en bloques continentales y los bloques se unen como humanidad.
+Funda ciudades en un planeta redondo, recoge alimentos, madera y metal, comercia en el mercado, investiga en la biblioteca y levanta ejércitos. Avanza a través de quince eras, desde la Antigüedad hasta la Federación Galáctica, mientras las naciones se funden en bloques continentales y los bloques se unen como humanidad.
 
-Alcanza el espacio y la vista se abre desde tu planeta natal hasta tu sistema estelar y el mapa estelar. Reclama mundos de recursos con tus naves, funda colonias y salta entre sistemas por rutas, salvo que un inhibidor enemigo retenga tu flota en el borde de su sistema.
+Lleva tu ejército por mar en cocas y buques de desembarco, cruza estrechos a nado, salta murallas con mochilas propulsoras y lanza tropas desde la órbita en cápsulas de descenso. Los edificios con motores de despegue huyen volando de una batalla perdida: a través del planeta, por el sistema estelar y, en las últimas eras, hacia otras estrellas.
+
+Desde la Era de la Fusión la vista se abre de tu planeta natal a tu sistema estelar, luego a su cúmulo estelar y a toda la galaxia. Reclama mundos de recursos con tus naves estelares, funda colonias y salta entre sistemas, a menos que un inhibidor enemigo retenga tu flota en el borde de su sistema.
 
 No hay un final fijo: quien lo haya investigado todo puede ascender, si sus rivales no lo detienen antes, y después dar vida a lunas yermas.
 
-Juega contra oponentes controlados por el ordenador o con amigos en red. La interfaz está en inglés.
+Juega contra jugadores de la computadora que actúan a un ritmo humano según su dificultad y exploran otros mundos como tú. O juega con amigos: elige equipos en la configuración, construye en el territorio de tus compañeros si la partida lo permite, aloja una partida en tu red, únete a un servidor público de la lista del lanzador o ejecuta un servidor dedicado con su propia página de administración. Las partidas largas en línea pueden fijar un toque de queda semanal durante el cual nadie puede atacar, y los ajustes lentos alargan una partida de una velada a una semana.
+
+La interfaz está en inglés.
