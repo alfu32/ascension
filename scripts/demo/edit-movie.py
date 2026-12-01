@@ -312,12 +312,22 @@ def compose(run, number, t0, out):
     parts = ["[0:v]trim=end=%.3f,setpts=PTS-STARTPTS,fps=30,tpad=stop_mode=clone:stop_duration=%.3f,"
              "%s[v0]" % (last, max(0.0, begin - last), fit)]
     clock_end = begin
+    last_wall = 0.0
+    for n in (1, 2):
+        for record in read_jsonl(os.path.join(run, "events%d.jsonl" % n)):
+            last_wall = max(last_wall, record["wall"])
     for index, (path, info) in enumerate(segments, 1):
         inputs += ["-i", path]
         gap = max(0.0, (info["start_wall"] - t0) - clock_end) if index > 1 else 0.0
-        parts.append("[%d:v]fps=30,setpts=PTS-STARTPTS,tpad=start_mode=clone:start_duration=%.3f,%s[v%d]"
-                     % (index, gap, fit, index))
-        clock_end = max(clock_end, info["start_wall"] - t0) + probe(path)[2]
+        length = probe(path)[2]
+        # A recording that could not keep 30 frames a second (a busy computer) holds fewer frames
+        # than its wall-clock time: it is stretched to the time it covered, so that the picture
+        # keeps step with the sound and the logs (frames are repeated).
+        end_wall = segments[index][1]["start_wall"] if index < len(segments) else last_wall
+        stretch = max(1.0, (end_wall - info["start_wall"]) / length) if length > 1 else 1.0
+        parts.append("[%d:v]setpts=(PTS-STARTPTS)*%.5f,fps=30,tpad=start_mode=clone:start_duration=%.3f,%s[v%d]"
+                     % (index, stretch, gap, fit, index))
+        clock_end = max(clock_end, info["start_wall"] - t0) + length * stretch
     names = "".join("[v%d]" % i for i in range(len(segments) + 1))
     graph = ";".join(parts) + ";%sconcat=n=%d:v=1:a=0[v]" % (names, len(segments) + 1)
     target = os.path.join(out, "picture.mkv")

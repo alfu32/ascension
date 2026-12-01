@@ -76,3 +76,12 @@ source, read only; anything else playing on the computer is in it too.
 The camera is not moved by the autopilot: each window shows its player's home city and view until
 a person moves the camera, so the picture shows the town, the HUD and what the HUD says. The
 setup is a tour of the Host or Join form, then the lobby (both players ready), then the match.
+
+## Frame rate on a busy computer
+
+The game's own recording stamps frames with the time they arrive (`-use_wallclock_as_timestamps`) and
+fills gaps by repeating frames, so a recording is as long as the time it covers. The first full take
+(before this was done) lost about 18 % of its time to a loaded computer (a video of 44 minutes for 54);
+the edit stretches such a recording to the time it covers, so the picture keeps step with the sound and
+the logs on average, though not frame for frame where the drops were. Record with nothing else heavy
+running.

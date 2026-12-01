@@ -59,7 +59,18 @@ fn encoder(path: &PathBuf, width: u32, height: u32) -> Option<std::process::Chil
             "bgra",
         ])
         .args(["-video_size", &format!("{width}x{height}")])
-        .args(["-framerate", &FPS.to_string(), "-i", "-"])
+        // Frames are stamped with the time they arrive, so a computer too busy to keep 30 a
+        // second makes the picture hold (frames repeated), never run faster than the sound.
+        .args([
+            "-use_wallclock_as_timestamps",
+            "1",
+            "-i",
+            "-",
+            "-fps_mode",
+            "cfr",
+            "-r",
+        ])
+        .arg(FPS.to_string())
         .args([
             "-vf",
             "crop=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
