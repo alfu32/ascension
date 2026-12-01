@@ -226,7 +226,7 @@ impl Narrator {
             n => number_word(n),
         };
         // "it" for one unit of a singular name, "they" otherwise.
-        let single = count == 1 && !name.to_lowercase().ends_with('s');
+        let single = count == 1 && !is_plural_name(name);
         let about = sentence(&rules.def(id).descr).or_else(|| strength(rules, id, single));
         let facts = Self::facts("train", name, count, about.as_deref().unwrap_or(""));
         if rushed {
@@ -242,7 +242,7 @@ impl Narrator {
             );
         }
         // A name that is already a plural ("Citizens") is trained "some".
-        let (number, noun) = if count == 1 && !name.to_lowercase().ends_with('s') {
+        let (number, noun) = if count == 1 && !is_plural_name(name) {
             (number, name.to_lowercase())
         } else if count == 1 {
             ("some".to_owned(), plural)
@@ -399,6 +399,12 @@ fn article(name: &str) -> &'static str {
     }
 }
 
+/// Whether a name from the rules is a plural already ("Citizens", "Spearmen").
+fn is_plural_name(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    lower.ends_with('s') || lower.ends_with("men")
+}
+
 /// The plural of a name from the rules.
 fn plural(name: &str) -> String {
     let lower = name.to_lowercase();
@@ -505,6 +511,9 @@ mod tests {
         assert_eq!(plural("Archer"), "archers");
         assert_eq!(plural("Cavalry"), "cavalries");
         assert_eq!(plural("Pikemen"), "pikemen");
+        assert!(
+            is_plural_name("Spearmen") && is_plural_name("Slingers") && !is_plural_name("Archer")
+        );
         assert_eq!(article("Archery range"), "an");
         assert_eq!(number_word(5), "five");
         assert_eq!(

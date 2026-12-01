@@ -17,11 +17,26 @@ into a master, then an edit that cuts between the two players by what happens.
 | Recording | `scripts/demo/record-movie.sh` | starts both instances, finds each one's current window with read-only `xwininfo` (`find-window.py`: the match window, else the lobby, else the launcher, on the instance's monitor), captures only that window with `ffmpeg -f x11grab -window_id` (so no desktop bar), and encodes one master per instance (x264 superfast crf 18, Matroska, picture only). `start.json` holds the shared start. It prints the expected size an hour first and refuses to start when the free space is below 3 times the expected total. |
 | Edit | `scripts/demo/edit-movie.py` | builds the two movies from the masters, the WAVs and the logs. |
 
+## Windows
+
+`ROM_WINDOW_AT` and `ROM_WINDOW_SIZE` are asked of the window manager, which GPUI's X11 backend cannot
+tell where a window goes (its display is the whole desktop) and which maximises large windows onto
+a monitor of its own choice. So each window, once it exists, is looked up by its process id and title
+(`placement::settle`, read-only X queries) and, as a toolkit does for its own window, restored,
+moved to the monitor of `ROM_WINDOW_AT` and maximised again with EWMH `_NET_WM_STATE` requests, until
+it stands there for two looks. Launcher and lobby draw their own frame while `ROM_WINDOW_AT` is set.
+Instance 1 ends maximised on HDMI-2, instance 2 on eDP-1 below GNOME's bar. The recorder captures a
+launcher or lobby window only once it is maximised, wholly inside its instance's monitor and steady,
+and stops that capture if its geometry changes. The host listens on 127.0.0.1 (`--bind`), so the
+lobby shows that address and no machine name.
+
 ## The two movies
 
 The organiser (instance 1: the Host a game tour, the lobby, its play, its own sound) and the guest
 (instance 2: the Join a game tour, the lobby, its play, its own sound) each make a full movie, cut
-into parts of at most 14:50. Per part: `part-NN.mp4` (x264 medium crf 20, AAC 192 kbps), `part-NN.srt`
+into parts of at most 14:50, 1920x1080 (the 1882-wide window padded centred on black), the black
+before the launcher's first frame trimmed, each part's sound normalised to -16 LUFS (two-pass `loudnorm`).
+Per part: `part-NN.mp4` (x264 medium crf 20, AAC 192 kbps), `part-NN.srt`
 and `part-NN-voice.tsv` (start, end, subject, mood, text; one speaker). Subtitles are not burned in.
 `edit-movie.py <run> --dry-run` prints the parts and the lines. `--pip` is the mixed movie for later:
 the main player full frame with the other in an inset, cutting between them at lulls; it is as it

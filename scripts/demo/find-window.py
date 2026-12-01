@@ -69,7 +69,11 @@ def main():
         return
     score, window_id, w, h, x, y = sorted(found, reverse=True)[0]
     inside = any(top <= y and y + h <= bottom for top, bottom in bands)
-    if x < 0 or x + w > right or not inside:
+    state = run("xprop", "-id", window_id, "_NET_WM_STATE")
+    if "MAXIMIZED_VERT" not in state or "MAXIMIZED_HORZ" not in state:
+        # the game places its own windows (moves and maximises them): wait for the final state
+        print("BAD", window_id, "not maximised yet: %dx%d+%d+%d" % (w, h, x, y))
+    elif x < 0 or x + w > right or not inside:
         print("BAD", window_id, "outside the allowed area: %dx%d+%d+%d" % (w, h, x, y))
     else:
         print("OK", window_id, w, h, x, y)

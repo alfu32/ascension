@@ -106,6 +106,11 @@ controls! {
     ("screenshot", 4, "", "Write a PNG to this path after the first frame, then exit.", false),
     ("after", 4, "1", "Seconds after the first frame before taking a screenshot.", false),
     ("bench", 4, "", "Run for this many positive seconds, print measurements and exit.", false),
+    ("autopilot", 4, "", "A computer player plays your own seat, profile:difficulty (a recorded gameplay movie, docs/demo-movie.md).", false),
+    ("event-log", 4, "", "Write the notable moments of your match, a JSON line each, to this file (a gameplay movie's edit).", false),
+    ("record-video", 4, "", "Record the game's own frames at 30 a second to this file (needs ffmpeg).", false),
+    ("audio-record", 4, "", "Record the final sound mix to this WAV file.", false),
+    ("audio-silent", 4, "false", "Keep the speakers silent while recording the sound.", true),
     ("script", 0, "", "A setup script: a rich start, a big battle, or your own file.", false),
     ("host", 5, "", "Play and let others join: the port to listen on (1–65535, usually 7400). With --serve, the server's port (default 7400). Blank: standalone.", false),
     ("remote-players", 5, "1", "Other people's seats in a hosted or served match, 1–8.", false),
@@ -667,6 +672,11 @@ mod tests {
             ("screenshot", "a path's screenshot.png"),
             ("after", "3"),
             ("bench", "2"),
+            ("autopilot", "test.profile:test.difficulty"),
+            ("event-log", "events.jsonl"),
+            ("record-video", "game.mkv"),
+            ("audio-record", "mix.wav"),
+            ("audio-silent", "true"),
             ("script", "a script.txt"),
             ("remote-players", "3"),
             ("connect", "https://play.example.org/ascension/"),
@@ -749,7 +759,7 @@ mod tests {
             );
         }
         assert!(CONTROLS.iter().any(|c| c.flag == "script"));
-        assert_eq!(CONTROLS.len(), 75);
+        assert_eq!(CONTROLS.len(), 80);
     }
 
     #[test]
