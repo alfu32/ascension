@@ -3,8 +3,8 @@
 //! research the brain decided on, it selects the entity, opens the palette's tab and page, shows
 //! the button armed and gives the order through the button's own action (`PickEvent::HudClick`,
 //! the code a click runs); a construction then shows its placement ghost for a moment and is
-//! placed with a click at the chosen site. One sequence at a time, with human pauses. Orders of
-//! other kinds, and any sequence that cannot be completed (a button not found or a step stuck),
+//! placed with a click at the chosen site. One sequence at a time, with human pauses; orders that
+//! come while one plays, orders of other kinds, and any sequence that cannot be completed (a button not found or a step stuck),
 //! are given as the brain made them, so the economy never waits on the picture. It only makes the
 //! events the window's own pointer would make; nothing here touches the simulation.
 
@@ -18,12 +18,12 @@ use rom_rules::{DefKind, EntityClass};
 use rom_sim::{Command, PlayerId, World};
 
 /// Pause after each step of a sequence.
-const AFTER_SELECT: Duration = Duration::from_millis(1300);
-const AFTER_TAB: Duration = Duration::from_millis(1000);
-const AFTER_PAGE: Duration = Duration::from_millis(800);
-const AFTER_PRESS: Duration = Duration::from_millis(1100);
+const AFTER_SELECT: Duration = Duration::from_millis(900);
+const AFTER_TAB: Duration = Duration::from_millis(700);
+const AFTER_PAGE: Duration = Duration::from_millis(600);
+const AFTER_PRESS: Duration = Duration::from_millis(900);
 /// The most a sequence may take before the brain's own order is given instead.
-const STUCK: Duration = Duration::from_secs(25);
+const STUCK: Duration = Duration::from_secs(12);
 
 #[derive(Debug)]
 enum Step {
@@ -98,7 +98,11 @@ impl HudDriver {
     pub fn push(&mut self, world: &World, me: PlayerId, commands: Vec<Command>) -> Vec<Command> {
         let mut direct = Vec::new();
         for command in commands {
-            if command.player == me && Self::tab_of(world, &command).is_some() {
+            // One sequence is played at a time, at the pace a viewer can follow. An order that
+            // comes while one is under way is given at once: the game runs faster than a
+            // person's hands, and the economy must not wait on the picture.
+            let free = self.current.is_none() && self.queue.is_empty();
+            if free && command.player == me && Self::tab_of(world, &command).is_some() {
                 self.queue.push_back(command);
             } else {
                 direct.push(command);
