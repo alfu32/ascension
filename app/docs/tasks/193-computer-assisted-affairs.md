@@ -11,6 +11,18 @@ premium and should only be active in the premium version."
 Owner, 2026-11-30: matches can be shared. A player with the assistant may play with free players.
 See `app/docs/editions.md`.
 
+## Since this card was written
+
+Task 198 (0.173.0) built `--autopilot <profile:difficulty>` (`crates/rom-app/src/autopilot.rs`):
+a `rom_ai::Brain` running for this machine's own seat, giving its orders through the person's
+order sink, optionally driving the HUD (`hud_driver`) and the camera (`camera_director.rs`).
+Build the two assistants on it:
+- run only the chosen managers (civilian: economy, build, research when ticked; defense:
+  militia and the army's home defence), not the whole brain;
+- switch them on and off at any time in the match from the HUD;
+- no camera director and no HUD driving for the assistant: the person keeps the camera and the
+  HUD.
+
 ## What it is
 
 Two assistants, which a human player switches on and off separately at any time during a match:
