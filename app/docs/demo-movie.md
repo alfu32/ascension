@@ -21,12 +21,12 @@ into a master, then an edit that cuts between the two players by what happens.
 
 ## Encounters without destruction
 
-Both sides start together on one planet (`placement` Together in the host tour, Cluster map, seed 6),
+Both sides start together on one planet (`placement` Together in the host tour, Cluster map, seed 5),
 the organiser's autopilot is `balanced:easiest` and the guest's `builder:easiest` (`AUTOPILOT1`,
 `AUTOPILOT2`). `rom ai-match --universe --style map.many_worlds --start-placement together
 --research-speed 500 --ticks 198000` (the flag is new) over three seeds: seed 5 12/12 cities, first
 contact at tick 105 901; seed 6 11/11 cities, first contact at 42 421; seed 7 9/11 cities, no contact;
-all Playing, nobody defeated. Balanced against balanced was crushing in seed 6 (one side ended with 10
+all Playing, nobody defeated. Seed 5 was chosen after seeds 11 to 16 were run at the same settings (11 and 12 ruined one side, 16 hurt one, 13 to 15 met late or never) and a start frame of both sides was looked at: both on open grass land of one planet with trees at hand. Balanced against balanced was crushing in seed 6 (one side ended with 10
 buildings and 5 units), and builder against builder let one side be defeated in seed 6 (tick 80 000), so
 the mixed pair and the fixed seed are the setting; no data value or code was changed.
 

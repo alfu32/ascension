@@ -20,7 +20,7 @@ highlight none
 scroll 100
 wait 1
 highlight seed
-set seed 6
+set seed 5
 wait 1.5
 highlight style
 set style map.many_worlds

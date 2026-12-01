@@ -37,7 +37,7 @@ FPS="${FPS:-30}"
 CRF="${CRF:-18}"
 PRESET="${PRESET:-superfast}"
 AUTOPILOT="${AUTOPILOT:-balanced:easiest}"
-# The organiser plays balanced, the guest builds; with the host tour's seed 6 and both on one planet
+# The organiser plays balanced, the guest builds; with the host tour seed 5 and both on one planet
 # they meet from about tick 42 000 and neither is defeated in 198 000 ticks (docs/demo-movie.md).
 AUTOPILOT1="${AUTOPILOT1:-balanced:easiest}"   # the organiser (instance 1)
 AUTOPILOT2="${AUTOPILOT2:-builder:easiest}"    # the guest (instance 2)
