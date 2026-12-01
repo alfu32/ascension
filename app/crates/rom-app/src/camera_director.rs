@@ -32,11 +32,24 @@ const ZOOM_HOLD: Duration = Duration::from_secs(5);
 /// Eye distance from the target, in tiles, that frames each kind of shot: a building fills about
 /// a third of the frame's height, an army about a quarter, a battle its fighters; the town wide.
 const HOME: f32 = 48.0;
-/// The slow orbit: radians a second (2.5 degrees), started this long into a hold, for at most this
-/// long: 15 to 20 degrees, always the same way.
-const TURN_RATE: f32 = 0.0436;
-const TURN_AFTER: Duration = Duration::from_secs(3);
-const TURN_FOR: Duration = Duration::from_secs(8);
+/// No shot goes closer than this many tiles of eye distance (times the age's scale): about a
+/// town block, 28 tiles across, fits the frame.
+const MIN_SHOT: f32 = 26.0;
+/// How much wider the shots are by age: by the age's ordinal (a small table, no names). The
+/// cities of later ages cover more ground, and the view range grows with the age: ancient to
+/// classical tight (ordinals 0 to 3), medieval to industrial wider (4 to 8), later wider still.
+fn age_scale(ordinal: i64) -> f32 {
+    match ordinal {
+        ..=3 => 1.0,
+        4..=8 => 1.7,
+        _ => 2.6,
+    }
+}
+/// A turn about the subject to see what the last view hid: 60 to 120 degrees, eased over 1.6 s,
+/// one way, once a shot, started as the camera arrives. The angles are chosen so that the view
+/// angle is not the same twice running.
+const TURN_FOR: Duration = Duration::from_millis(1600);
+const TURN_ANGLES: [f32; 4] = [90.0, 120.0, 70.0, 105.0];
 /// A peek around: about this often when nothing new happens; the pan is a third of a screen wide
 /// and takes two seconds each way (well under a quarter of a screen a second).
 const PEEK_EVERY: Duration = Duration::from_secs(75);
@@ -65,14 +78,16 @@ pub struct Director {
     age: Option<i64>,
     started: bool,
     distance: f32,
+    scale: f32,
     zoom_every: Duration,
     /// A zoom under way: its target and the reversals counted when it began.
     zooming: Option<(f32, u32)>,
     sampled: u64,
     /// When the camera arrived at the shot being held, and whether it has turned for it.
     arrived: Instant,
-    turning: Option<Instant>,
+    turning: Option<(Instant, f32)>,
     turned: bool,
+    headings: Vec<f32>,
     /// A peek around under way (its pan is in the queue), and when the next one may start.
     peeking: bool,
     next_peek: Instant,
@@ -114,12 +129,14 @@ impl Director {
             age: None,
             started: false,
             distance: HOME,
+            scale: 1.0,
             zoom_every,
             zooming: None,
             sampled: 0,
             arrived: now,
             turning: None,
             turned: false,
+            headings: vec![0.0],
             peeking: false,
             next_peek: now + PEEK_EVERY,
             shot_pos: None,
@@ -217,6 +234,8 @@ impl Director {
             .age
             .replace(age.unwrap_or(0))
             .is_some_and(|was| Some(was) != age);
+        // The shots of the new age band are framed wider from the age zoom out on.
+        self.scale = age_scale(age.unwrap_or(0));
         if advanced || now >= self.next_zoom {
             self.next_zoom = now + self.zoom_every;
             self.stop_turn(bridge, world, log);
@@ -277,6 +296,11 @@ impl Director {
         log: &mut Option<EventLog>,
     ) {
         let from = bridge.orbit_distance().unwrap_or(target);
+        let target = if target < 1.0e5 {
+            target.max(MIN_SHOT) * self.scale
+        } else {
+            target
+        };
         if target < 1.0e5 && (target / from).ln().abs() < 0.10 {
             return;
         }
@@ -388,31 +412,56 @@ impl Director {
         }
     }
 
-    /// The slow orbit while a shot holds, and the peek around now and then.
+    /// The turn that shows the other side of a shot, as the camera arrives; at most one a shot.
     fn hold(
         &mut self,
         world: &World,
-        viewed: BodyId,
+        _viewed: BodyId,
         bridge: &RenderBridge,
         log: &mut Option<EventLog>,
         now: Instant,
     ) {
-        if self.turning.is_some_and(|stop| now >= stop) {
-            self.stop_turn(bridge, world, log);
+        if let Some((start, total)) = self.turning {
+            let u = (now.duration_since(start).as_secs_f32() / TURN_FOR.as_secs_f32()).min(1.0);
+            if u >= 1.0 {
+                self.stop_turn(bridge, world, log);
+            } else {
+                // A rate that eases in and out and adds up to `total` radians.
+                let rate = total * 6.0 * u * (1.0 - u) / TURN_FOR.as_secs_f32();
+                bridge.set_turn_rate(Some(rate.max(1.0e-4)));
+            }
+            return;
         }
         let calm = log.as_ref().is_none_or(|l| !l.speaking_for_under(1.0));
-        if self.turning.is_none()
-            && !self.turned
+        if !self.turned
             && calm
-            && now >= self.arrived + TURN_AFTER
-            && self.held_until > now + Duration::from_secs(4)
+            && now >= self.arrived
+            && self.held_until > now + Duration::from_secs(3)
         {
-            let span = (self.held_until - now).min(TURN_FOR);
-            bridge.set_turn_rate(Some(TURN_RATE));
-            self.turning = Some(now + span);
+            // An angle that leaves the view unlike the last two.
+            let last = self
+                .headings
+                .iter()
+                .rev()
+                .take(2)
+                .copied()
+                .collect::<Vec<_>>();
+            let degrees = TURN_ANGLES
+                .into_iter()
+                .find(|a| {
+                    let next = (self.headings.last().copied().unwrap_or(0.0) + a).rem_euclid(360.0);
+                    last.iter().all(|h| {
+                        let d = (next - h).abs() % 360.0;
+                        d.min(360.0 - d) >= 40.0
+                    })
+                })
+                .unwrap_or(TURN_ANGLES[0]);
+            let next = (self.headings.last().copied().unwrap_or(0.0) + degrees).rem_euclid(360.0);
+            self.headings.push(next);
+            self.turning = Some((now, degrees.to_radians()));
             self.turned = true;
+            bridge.set_turn_rate(Some(1.0e-4));
             if let Some(log) = log.as_mut() {
-                let degrees = TURN_RATE.to_degrees() * span.as_secs_f32();
                 log.zoom_event(
                     world,
                     "rotate",
@@ -420,7 +469,6 @@ impl Director {
                 );
             }
         }
-        let _ = viewed;
     }
 
     /// Queues a smooth move to `target`: along the tiles of the face, eased; a jump across faces.

@@ -742,6 +742,44 @@ pub fn run_match(rules: &Arc<Rules>, request: &Request) -> Result<MatchResult, S
             }
         }
     }
+    // Where each capital stands (the movie picks its seed by this): the distance between the
+    // first two, and the resource nodes within 40 tiles of each, by resource.
+    for (i, home) in homes.iter().enumerate() {
+        let Some(home) = home else { continue };
+        let apart = homes
+            .iter()
+            .enumerate()
+            .find(|(j, h)| *j != i && h.is_some())
+            .and_then(|(_, h)| h.as_ref())
+            .and_then(|other| world.vector(*home, *other))
+            .map_or(-1, |(dx, dy)| (dx as f64).hypot(dy as f64) as i64 / 1000);
+        let mut near: std::collections::BTreeMap<String, u32> = std::collections::BTreeMap::new();
+        for e in world.entities() {
+            let Some(node) = rules
+                .entity_types
+                .get(&e.type_id)
+                .and_then(|t| t.node.as_ref())
+            else {
+                continue;
+            };
+            if e.pos.body == home.body
+                && e.pos.face == home.face
+                && (e.pos.x - home.x).abs() < 40_000
+                && (e.pos.y - home.y).abs() < 40_000
+            {
+                *near
+                    .entry(rules.key(node.resource_id).to_owned())
+                    .or_default() += 1;
+            }
+        }
+        println!(
+            "start player={} face={} at={},{} tiles_to_other={apart} nodes_within_40={near:?}",
+            i + 1,
+            home.face,
+            home.x / 1000,
+            home.y / 1000
+        );
+    }
     let home_cluster: Vec<Option<u32>> = (0..count)
         .map(|i| {
             let body = universe.as_ref()?.starts.get(i)?.0;

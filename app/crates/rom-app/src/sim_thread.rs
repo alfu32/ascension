@@ -898,6 +898,12 @@ fn run(
             .map_err(|error| eprintln!("rise-of-man: {error}"))
             .ok()
     });
+    // The autopilot plays its orders through the HUD like a person (selection, tab, page,
+    // button); `ROM_NO_HUD_DRIVER` gives them directly instead.
+    let mut hud_driver = (autopilot.is_some() && std::env::var_os("ROM_NO_HUD_DRIVER").is_none())
+        .then(crate::hud_driver::HudDriver::default);
+    // The new-age splash is read for a few seconds, then closed by the same action as its button.
+    let mut splash_since: Option<Instant> = None;
     let mut director = autopilot
         .is_some()
         .then(|| crate::camera_director::Director::new(me));
@@ -1389,9 +1395,20 @@ fn run(
                 }
             }
             if let Some(pilot) = autopilot.as_mut() {
-                let given = pilot.turn(&mut game.sink(&mut outbox));
-                if let Some(log) = event_log.as_mut() {
-                    log.note_orders(game.world(), &given);
+                if let Some(driver) = hud_driver.as_mut() {
+                    let thought = pilot.think(game.world());
+                    let direct = driver.push(game.world(), me, thought);
+                    for command in &direct {
+                        let _ = game.sink(&mut outbox).submit(command.clone());
+                    }
+                    if let Some(log) = event_log.as_mut() {
+                        log.note_orders(game.world(), &direct);
+                    }
+                } else {
+                    let given = pilot.turn(&mut game.sink(&mut outbox));
+                    if let Some(log) = event_log.as_mut() {
+                        log.note_orders(game.world(), &given);
+                    }
                 }
             }
             let journal = match &mut game {
@@ -1485,10 +1502,35 @@ fn run(
                 }
             }
         }
+        if let Some(driver) = hud_driver.as_mut() {
+            let palette = controller.hud_palette(game.world());
+            let turn = driver.turn(game.world(), me, palette.as_ref());
+            if let (Some(command), Some(log)) = (turn.begins.as_ref(), event_log.as_mut()) {
+                log.note_orders(game.world(), std::slice::from_ref(command));
+            }
+            for pick in turn.picks {
+                handle_pick(&mut controller, &mut game.sink(&mut outbox), link, pick);
+            }
+            for command in turn.direct {
+                let _ = game.sink(&mut outbox).submit(command);
+            }
+        }
         if let Some(log) = event_log.as_mut() {
             log.observe(game.world(), || format!("{:?}", bridge.view_state()));
         }
-        if let (Some(director), Some(host)) = (director.as_mut(), host.as_ref()) {
+        let splash = autopilot.is_some() && link.age_dialog_open();
+        if splash {
+            let since = *splash_since.get_or_insert_with(Instant::now);
+            if since.elapsed() >= Duration::from_millis(3600) {
+                link.close_age_dialog();
+                splash_since = None;
+            }
+        } else {
+            splash_since = None;
+        }
+        if let (Some(director), Some(host)) = (director.as_mut(), host.as_ref())
+            && !splash
+        {
             director.turn(game.world(), host.viewed, bridge, &mut event_log);
         }
         // One snapshot for the ticks of this turn, at most one a display frame; a click is

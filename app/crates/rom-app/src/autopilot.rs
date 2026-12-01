@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use rom_ai::Brain;
 use rom_rules::Rules;
-use rom_sim::{Command, PlayerId};
+use rom_sim::{Command, PlayerId, World};
 
 use crate::computer::Spec;
 use crate::selection::OrderSink;
@@ -39,6 +39,20 @@ impl Autopilot {
         )
         .map(|brain| Self { brain })
         .map_err(|error| format!("autopilot {spec}: {error}"))
+    }
+
+    /// Asks the brain for this tick's orders without giving them (the HUD driver plays them);
+    /// each is taken as accepted.
+    pub fn think(&mut self, world: &World) -> Vec<Command> {
+        let tick = world.tick();
+        if !self.brain.thinks_at(tick) {
+            return Vec::new();
+        }
+        let commands = self.brain.think(world, tick);
+        for _ in &commands {
+            self.brain.accepted();
+        }
+        commands
     }
 
     /// Asks the brain for this tick's orders and gives them through `sink`; call before the

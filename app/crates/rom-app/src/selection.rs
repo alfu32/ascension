@@ -2656,6 +2656,12 @@ impl Controller {
     // ----- palette -------------------------------------------------------------------------
 
     /// The palette of the current selection, with the action behind each slot.
+    /// The palette the HUD shows for the current selection, tab and page (the autopilot reads
+    /// it to find a button, as a person reads the screen).
+    pub fn hud_palette(&self, world: &World) -> Option<rom_render::HudPalette> {
+        self.palette(world).map(|(palette, _)| palette)
+    }
+
     fn palette(&self, world: &World) -> Option<(HudPalette, Vec<(usize, Action)>)> {
         let me = self.me();
         // An ascended player commands nothing material: it may descend (task 76), bring moons

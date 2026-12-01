@@ -225,7 +225,10 @@ impl Narrator {
         if self.told.get(&key).is_some_and(|at| now - at < REPEAT) {
             return;
         }
-        if self.say(world, mood, text, facts) {
+        let wording = text.clone();
+        let said = self.say(world, mood, text, facts);
+        // A line that waits for its slot counts as told too, or it would be queued again.
+        if said || self.pending.as_ref().is_some_and(|p| p.text == wording) {
             self.told.insert(key, now);
         }
     }
