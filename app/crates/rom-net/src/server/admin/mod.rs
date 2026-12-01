@@ -73,6 +73,8 @@ const COOKIE: &str = "rom_admin";
 const INDEX: &str = include_str!("page/index.html");
 const STYLE: &str = include_str!("page/admin.css");
 const SCRIPT: &str = include_str!("page/admin.js");
+/// The curfew strip's grid and compaction (task 194), loaded before the page's script.
+const CURFEW_SCRIPT: &str = include_str!("page/curfew.js");
 
 const SVG: &str = "image/svg+xml";
 const JPG: &str = "image/jpeg";
@@ -148,6 +150,7 @@ pub fn page_file(sub: &str) -> Option<(&'static str, &'static [u8])> {
         "" | "index.html" => Some(("text/html; charset=utf-8", INDEX.as_bytes())),
         "admin.css" => Some(("text/css; charset=utf-8", STYLE.as_bytes())),
         "admin.js" => Some(("text/javascript; charset=utf-8", SCRIPT.as_bytes())),
+        "curfew.js" => Some(("text/javascript; charset=utf-8", CURFEW_SCRIPT.as_bytes())),
         _ => sub
             .strip_prefix("art/")
             .and_then(|name| ART.iter().find(|(n, _, _)| *n == name))

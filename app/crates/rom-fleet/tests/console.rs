@@ -104,12 +104,27 @@ fn the_console_api_drives_instances_through_the_router() {
     assert_eq!(page.status, 200);
     let html = String::from_utf8_lossy(&page.body).into_owned();
     assert!(html.contains("console.js") && html.contains("admin.css"));
+    // Task 194: the curfew editor shared with the admin page loads before the console's script.
+    let (shared, own) = (
+        html.find("src=\"curfew.js\"").expect("curfew.js linked"),
+        html.find("src=\"console.js\"").unwrap(),
+    );
+    assert!(shared < own);
+    let script = get(front, "/fleet/curfew.js");
+    assert_eq!(script.status, 200);
+    assert!(
+        script
+            .header("content-type")
+            .is_some_and(|t| t.starts_with("text/javascript"))
+    );
+    assert!(String::from_utf8_lossy(&script.body).contains("AscCurfew"));
     assert!(
         page.header("content-security-policy")
             .is_some_and(|c| c.contains("script-src 'self'"))
     );
     for file in [
         "console.js",
+        "curfew.js",
         "console.css",
         "admin.css",
         "art/chrome/emblem.svg",

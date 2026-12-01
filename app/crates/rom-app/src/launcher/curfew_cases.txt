@@ -1,0 +1,30 @@
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
+# The curfew strip's compaction (task 194): week grids and the rows they compact to. Checked by
+# the launcher's Rust function (rom-app launcher/curfew.rs, `compact`) and by the admin page's
+# script (rom-net server/admin/page/curfew.js, `compact`, run with node by rom-net's tests).
+#
+# One case a line: name | painted | expected.
+# - painted: entries separated by ";", each "<days> HH:MM-HH:MM" with From before To on the
+#   same day; the quarter hours [From, To) of each marked day are put under curfew. "none"
+#   paints nothing.
+# - days: seven characters, Monday first, "x" for a day and "." for none.
+# - expected: the rows in order, "<days> HH:MM-HH:MM" separated by ";" (a To not later than
+#   From ends the next day), "none" for no rows, or "refused: <reason>".
+two separate hours on one day | x...... 08:00-09:00; x...... 11:00-12:00 | x...... 08:00-09:00; x...... 11:00-12:00
+adjacent hours join | x...... 08:00-09:00; x...... 09:00-10:00 | x...... 08:00-10:00
+a run across midnight | x...... 22:00-24:00; .x..... 00:00-07:00 | x...... 22:00-07:00
+sunday into monday | ......x 22:00-24:00; x...... 00:00-07:00 | ......x 22:00-07:00
+the same hours on monday to friday | xxxxx.. 22:00-24:00; .xxxxx. 00:00-07:00 | xxxxx.. 22:00-07:00
+all seven days | xxxxxxx 22:00-24:00; xxxxxxx 00:00-07:00 | xxxxxxx 22:00-07:00
+quarter-hour edges kept | x...... 22:15-24:00; .x..... 00:00-06:45 | x...... 22:15-06:45
+an evening with no morning after it | ..x.... 20:00-24:00 | ..x.... 20:00-24:00
+a morning alone | ...x... 00:00-06:00 | ...x... 00:00-06:00
+a whole day | x...... 00:00-24:00 | x...... 00:00-24:00
+a run longer than a day | x...... 22:00-24:00; .x..... 00:00-24:00; ..x.... 00:00-07:00 | x...... 22:00-24:00; .x..... 00:00-24:00; ..x.... 00:00-07:00
+a run of exactly a day | x...... 07:00-24:00; .x..... 00:00-07:00 | x...... 07:00-24:00; .x..... 00:00-07:00
+ordered by first day, then from | ......x 20:00-21:00; x...... 05:00-06:00; x...... 01:00-02:00 | x...... 01:00-02:00; x...... 05:00-06:00; ......x 20:00-21:00
+weekday nights and weekend mornings | xxxxx.. 22:00-24:00; .xxxx.. 00:00-07:00; .....xx 00:00-10:00 | xxxx... 22:00-07:00; ....x.. 22:00-10:00; ......x 00:00-10:00
+a row from sunday to monday names sunday first | ......x 22:00-24:00; x...... 22:00-24:00; xx..... 00:00-07:00; ...x... 12:00-13:00 | ...x... 12:00-13:00; x.....x 22:00-07:00
+nothing | none | none
+one quarter hour left free | xxxxxx. 00:00-24:00; ......x 00:00-23:45 | xxxxxx. 00:00-24:00; ......x 00:00-23:45
+a whole week is refused | xxxxxxx 00:00-24:00 | refused: it covers the whole week: there would be no time left to fight

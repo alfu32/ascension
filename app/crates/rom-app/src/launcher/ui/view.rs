@@ -7,8 +7,9 @@ use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, ClipboardItem, Context, InteractiveElement, IntoElement, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, px, relative, rgb, rgba,
+    AnyElement, ClipboardItem, Context, InteractiveElement, IntoElement, MouseButton,
+    MouseMoveEvent, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    px, relative, rgb, rgba,
 };
 use gpui_component::input::Input;
 use gpui_component::select::Select;
@@ -30,6 +31,10 @@ use crate::style::{self, Look};
 
 /// The week strip's shade of curfew hours: the HUD's cyan, half seen.
 const CURFEW_SHADE: u32 = 0x3fd0ff99;
+/// The half shade of an hour that a quarter-hour edge cuts (task 194).
+const CURFEW_PART: u32 = 0x3fd0ff38;
+/// An hour of the strip under the pointer.
+const CURFEW_HOVER: u32 = 0xe8c98a40;
 
 /// What a choice does when picked: the launcher, the chosen key, the window.
 type Pick = Rc<dyn Fn(&mut Launcher, &str, &mut Window, &mut Context<Launcher>)>;
@@ -706,7 +711,13 @@ impl Launcher {
     }
 
     /// The week strip: seven days of 24 hours, the curfew shaded as the match will play it.
-    fn curfew_week(week: &[Vec<(u32, u32)>; 7]) -> AnyElement {
+    /// Each hour is a cell (task 194): a click toggles it, a drag sets every hour it crosses;
+    /// an hour cut by a quarter-hour edge is half shaded.
+    fn curfew_week(
+        week: &[Vec<(u32, u32)>; 7],
+        grid: &curfew::Grid,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let fraction = |minutes: u32| relative(minutes as f32 / curfew::DAY as f32);
         let mut hours = div().relative().flex_1().h(px(13.));
         for hour in (0..=24).step_by(3) {
@@ -768,6 +779,31 @@ impl Launcher {
                         .bg(rgba(CURFEW_SHADE)),
                 );
             }
+            let mut cells = div().absolute().inset_0().flex();
+            for hour in 0..24 {
+                let part = curfew::hour_of(grid, day, hour) == curfew::Hour::Part;
+                cells = cells.child(
+                    div()
+                        .flex_1()
+                        .h_full()
+                        .cursor_pointer()
+                        .when(part, |cell| cell.bg(rgba(CURFEW_PART)))
+                        .hover(|cell| cell.bg(rgba(CURFEW_HOVER)))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, window, cx| {
+                                this.curfew_press(day, hour, window, cx)
+                            }),
+                        )
+                        .on_mouse_move(cx.listener(
+                            move |this, event: &MouseMoveEvent, window, cx| {
+                                let held = event.pressed_button == Some(MouseButton::Left);
+                                this.curfew_hover(day, hour, held, window, cx)
+                            },
+                        )),
+                );
+            }
+            track = track.child(cells);
             strip = strip.child(
                 div()
                     .flex()
@@ -785,7 +821,16 @@ impl Launcher {
                     .child(track),
             );
         }
-        strip.into_any_element()
+        strip
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, _| this.curfew_release()),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _, _, _| this.curfew_release()),
+            )
+            .into_any_element()
     }
 
     /// The curfew editor (task 186): a list of intervals, "Add interval" and the week strip,
@@ -861,7 +906,17 @@ impl Launcher {
                 .map(|roster| curfew::week(&roster))
                 .unwrap_or_default(),
         };
-        column.child(Self::curfew_week(&week)).into_any_element()
+        let grid = curfew::grid_of(&self.curfew_rows);
+        column = column
+            .child(Self::curfew_week(&week, &grid, cx))
+            .child(style::hint(
+                "Click an hour on the strip to toggle it, or drag across hours to set them all; \
+                 the intervals above are rebuilt in their simplest form.",
+            ));
+        if let Some(reason) = &self.curfew_refused {
+            column = column.child(style::status(format!("Not changed: {reason}."), true));
+        }
+        column.into_any_element()
     }
 
     /// The map section shared by Play, Host and Run a server.

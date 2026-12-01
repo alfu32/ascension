@@ -91,7 +91,8 @@ apps:
   {name}:
     command: bin/{game}
     common-id: io.github.alfu32.ascension
-    desktop: meta/gui/ascension.desktop
+    # No `desktop:` key: snap.yaml does not allow one (the store refuses it); snapd finds
+    # meta/gui/<app>.desktop by itself.
     # network: joining a server; network-bind: hosting a match or running a server.
     # audio-playback: the game's sound (task 125).
     plugs: [home, removable-media, desktop, desktop-legacy, wayland, x11, opengl, gpu-2404, network, network-bind, audio-playback]
