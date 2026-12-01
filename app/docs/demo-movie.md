@@ -49,7 +49,7 @@ The organiser (instance 1: the Host a game tour, the lobby, its play, its own so
 (instance 2: the Join a game tour, the lobby, its play, its own sound) each make a full movie, cut
 into parts of at most 14:50, 1920x1080 (the 1882-wide window padded centred on black), the black
 before the launcher's first frame trimmed, each part's sound normalised to -16 LUFS (two-pass `loudnorm`).
-Per part: `part-NN.mp4` (x264 medium crf 20, AAC 192 kbps), `part-NN.srt`
+Per part: `part-NN.mp4` (x264 medium crf 20, AAC 192 kbps), `part-NN.srt` and `part-NN.vtt` (the same captions, SubRip and WebVTT)
 and `part-NN-voice.tsv` (start, end, subject, mood, text; one speaker). Subtitles are not burned in.
 `edit-movie.py <run> --dry-run` prints the parts and the lines. `--pip` is the mixed movie for later:
 the main player full frame with the other in an inset, cutting between them at lulls; it is as it

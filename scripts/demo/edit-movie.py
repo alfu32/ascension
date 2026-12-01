@@ -14,7 +14,8 @@ The deliverable is two full movies, one per side, each cut into parts of at most
 seconds (890 = 14:50): the organiser (instance 1: the Host a game tour, the lobby, then its
 play) in movie-organiser/ and the guest (instance 2: the Join a game tour, the lobby, its play)
 in movie-guest/. Each part is part-NN.mp4 (the master's picture with that side's own sound, x264
-medium crf 20, AAC 192 kbps), part-NN.srt, part-NN-voice.tsv (start, end, subject, mood, text;
+medium crf 20, AAC 192 kbps), part-NN.srt and part-NN.vtt (the same captions as SubRip and
+WebVTT), part-NN-voice.tsv (start, end, subject, mood, text;
 one speaker; times from the part's start). Subtitles are not burned in.
 
 --pip is the mixed movie for later: the picture-in-picture edit that cuts between the players
@@ -177,10 +178,21 @@ def subtitles(views, shots, first_play):
     return sorted(out)
 
 
-def srt_time(seconds):
+def srt_time(seconds, mark=","):
     millis = int(round(seconds * 1000))
-    return "%02d:%02d:%02d,%03d" % (millis // 3600000, millis // 60000 % 60,
-                                     millis // 1000 % 60, millis % 1000)
+    return "%02d:%02d:%02d%s%03d" % (millis // 3600000, millis // 60000 % 60,
+                                      millis // 1000 % 60, mark, millis % 1000)
+
+
+def write_captions(out, number, mine):
+    """Writes part-NN.srt and part-NN.vtt (WebVTT) with the same cues."""
+    base = os.path.join(out, "part-%02d" % number)
+    with open(base + ".srt", "w", encoding="utf-8") as srt, \
+            open(base + ".vtt", "w", encoding="utf-8") as vtt:
+        vtt.write("WEBVTT\n\n")
+        for i, (a, b, _, _, text) in enumerate(mine, 1):
+            srt.write("%d\n%s --> %s\n%s\n\n" % (i, srt_time(a), srt_time(b), text))
+            vtt.write("%d\n%s --> %s\n%s\n\n" % (i, srt_time(a, "."), srt_time(b, "."), text))
 
 
 def parts(lengths, limit):
@@ -412,10 +424,7 @@ def side_movie(args, run, view, number, t0, name, duration):
                                "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
         command += ["-vf", FIT, "-c:v", "libx264", "-preset", "medium", "-crf", "20", plain]
         subprocess.run(command, check=True)
-        srt = os.path.join(out, "part-%02d.srt" % part)
-        with open(srt, "w", encoding="utf-8") as f:
-            for i, (a, b, _, _, text) in enumerate(mine, 1):
-                f.write("%d\n%s --> %s\n%s\n\n" % (i, srt_time(a), srt_time(b), text))
+        write_captions(out, part, mine)
         with open(os.path.join(out, "part-%02d-voice.tsv" % part), "w", encoding="utf-8") as f:
             f.write("start\tend\tsubject\tmood\ttext\n")
             for a, b, who, mood, text in mine:
@@ -499,10 +508,7 @@ def main():
         os.remove(listing)
         mine = [(a - begin, min(b, end) - begin, who, mood, text) for a, b, who, mood, text, _
                 in lines if begin <= a < end]
-        srt = os.path.join(out, "part-%02d.srt" % number)
-        with open(srt, "w", encoding="utf-8") as f:
-            for i, (a, b, _, _, text) in enumerate(mine, 1):
-                f.write("%d\n%s --> %s\n%s\n\n" % (i, srt_time(a), srt_time(b), text))
+        write_captions(out, number, mine)
         with open(os.path.join(out, "part-%02d-voice.tsv" % number), "w", encoding="utf-8") as f:
             f.write("start\tend\tsubject\tmood\ttext\n")
             for a, b, who, mood, text in mine:
