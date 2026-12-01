@@ -9,7 +9,7 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyWindowHandle, App, AppContext, ClipboardItem, Context, Entity, InteractiveElement,
     IntoElement, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, TitlebarOptions, Window, WindowBounds, WindowOptions, div, px, rgb, rgba, size,
+    Subscription, TitlebarOptions, Window, WindowOptions, div, px, rgb, rgba,
 };
 use gpui_component::{
     Root,
@@ -27,17 +27,20 @@ pub fn open(cx: &mut App, ctx: WindowCtx, session: Session) -> Result<(), String
         Some(name) => format!("{} · Lobby · {name}", crate::args::window_title()),
         None => format!("{} · Lobby", crate::args::window_title()),
     };
+    let (width, height) = crate::placement::window_size().unwrap_or((1280., 800.));
     let options = WindowOptions {
-        window_bounds: Some(WindowBounds::centered(size(px(1280.), px(800.)), cx)),
+        window_bounds: Some(crate::placement::bounds(px(width), px(height), cx)),
         titlebar: Some(TitlebarOptions {
             title: Some(title.clone().into()),
             ..Default::default()
         }),
         app_id: Some("rise-of-man-lobby".into()),
+        window_decorations: crate::placement::decorations(),
         ..Default::default()
     };
     cx.open_window(options, move |window, cx| {
         window.set_window_title(&title);
+        crate::placement::settle(&title);
         let view = cx.new(|cx| LobbyView::new(ctx, session, window, cx));
         cx.new(|cx| Root::new(view, window, cx))
     })

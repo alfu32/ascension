@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 /// Usage text printed for `--help` and after argument errors.
 pub const USAGE: &str = "usage: rise-of-man [--bench <seconds>] [--screenshot <file.png>] \
-[--size <width>x<height>] [--scale <percent>] [--style <key>] [--seed <n>] [--players <n>] [--factions <key,key,...>] [--ai <profile:difficulty,...|none>] [--watch] \
+[--size <width>x<height>] [--scale <percent>] [--style <key>] [--seed <n>] [--players <n>] [--factions <key,key,...>] [--ai <profile:difficulty,...|none>] [--watch] [--autopilot <profile:difficulty>] [--event-log <file>] [--record-video <file.mkv>] [--audio-record <file.wav>] [--audio-silent] \
 [--map-size <width>x<height>] [--sphere <n>] [--single-planet] [--orbit <lon_deg>,<lat_deg>,<distance>,<heading_deg>] [--camera <x>,<y>,<distance>,<yaw_deg>,<pitch_deg>] [--boxes <n>] [--demo] \
 [--universe] [--start-placement <separate|together>] [--city-area <on|off>] [--gather-rate <percent>] [--research-speed <percent>] [--curfew \"<roster>\"] [--cooperative-building <on|off>] [--teams <team,team,...>] [--zoom-all] [--zoom-out] [--age <ordinal>] [--view <surface|globe|system|cluster|quadrant|galaxy>[,home]] [--speed <percent>] [--stress-units <n>] [--after <seconds>] [--start-markers] [--no-chrome] [--no-hud] [--hud-scale <percent>] [--stats] \
 [--sun <orbit|fixed|low|midnight>] [--graticule <on|off>] [--grass <on|off>] [--detail <min|medium|max|ultra>] [--projectiles <on|off>] [--look-at <terrain>[+<terrain>][,<distance>]] \
@@ -100,6 +100,17 @@ pub struct Options {
     /// Player one is a computer player too, so a match can be watched; `--ai` then starts
     /// with player one's choice.
     pub watch: bool,
+    /// A computer player plays this machine's own seat (`--autopilot profile:difficulty`,
+    /// task 198), through ordinary orders; in a network match the client sends them.
+    pub autopilot: Option<crate::computer::Spec>,
+    /// Write this player's notable moments to this file, a JSON line each (task 198).
+    pub event_log: Option<PathBuf>,
+    /// Record the game's own frames at 30 frames a second to this file (`--record-video`).
+    pub record_video: Option<PathBuf>,
+    /// Record the final sound mix to this WAV file (`--audio-record`, task 198).
+    pub audio_record: Option<PathBuf>,
+    /// Keep the speakers silent while recording (`--audio-silent`).
+    pub audio_silent: bool,
     /// Map size in tiles.
     pub map_size: (u32, u32),
     /// Home planet face size in a universe (64..=512), or a single sphere (16..=512).
@@ -267,6 +278,11 @@ impl Default for Options {
             ai: Vec::new(),
             no_ai: false,
             watch: false,
+            autopilot: None,
+            event_log: None,
+            record_video: None,
+            audio_record: None,
+            audio_silent: false,
             map_size: (256, 256),
             sphere: None,
             single_planet: false,
@@ -510,6 +526,21 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
             "--boxes" => options.boxes = number("--boxes", &value("--boxes")?)?,
             "--demo" => options.demo = true,
             "--watch" => options.watch = true,
+            "--event-log" => options.event_log = Some(PathBuf::from(value("--event-log")?)),
+            "--record-video" => {
+                options.record_video = Some(PathBuf::from(value("--record-video")?))
+            }
+            "--audio-record" => {
+                options.audio_record = Some(PathBuf::from(value("--audio-record")?))
+            }
+            "--audio-silent" => options.audio_silent = true,
+            "--autopilot" => {
+                let text = value("--autopilot")?;
+                options.autopilot = Some(
+                    crate::computer::Spec::parse(text.trim())
+                        .map_err(|e| format!("--autopilot: {e}"))?,
+                );
+            }
             "--universe" => options.universe = true,
             "--single-planet" => options.single_planet = true,
             "--zoom-all" => options.zoom_all = true,
@@ -1190,6 +1221,17 @@ mod tests {
             ])
         );
         assert!(parse(args(&["--factions", "a,,b"])).is_err());
+    }
+
+    #[test]
+    fn parses_the_autopilot() {
+        assert_eq!(parse(args(&[])).unwrap().autopilot, None);
+        let o = parse(args(&["--autopilot", "builder:easiest"])).unwrap();
+        assert_eq!(o.autopilot.unwrap().to_string(), "builder:easiest");
+        let o = parse(args(&["--autopilot", "balanced"])).unwrap();
+        assert_eq!(o.autopilot.unwrap().to_string(), "balanced:moderate");
+        assert!(parse(args(&["--autopilot", "a:b:c"])).is_err());
+        assert!(parse(args(&["--autopilot"])).is_err());
     }
 
     #[test]

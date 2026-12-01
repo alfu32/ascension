@@ -608,7 +608,11 @@ fn begin(
         speed,
         slots.bridge.clone(),
         host,
-        Extras::default(),
+        Extras {
+            autopilot: options.autopilot.clone().map(|spec| (spec, options.seed)),
+            event_log: options.event_log.clone(),
+            ..Extras::default()
+        },
     )
     .map_err(|error| format!("could not start the simulation thread: {error}"))
 }

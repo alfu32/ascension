@@ -17,7 +17,7 @@ mod placement;
 mod table;
 
 pub use decode::{DecodeError, Pcm, SoundBank, decode};
-pub use engine::{AudioEngine, EngineStatus};
+pub use engine::{AudioEngine, EngineStatus, Recording};
 pub use mixer::{
     AMBIENT_LEVEL, Admission, CROSSFADE_SECONDS, Command, DUCK_GAIN, EFFECT_LEVEL,
     FOREGROUND_PRIORITY, LIMIT_LEVEL, LOOP_SLOTS, MAX_VOICES, MUSIC_LEVEL, Mixer, PER_SOUND_LIMIT,

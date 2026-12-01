@@ -136,6 +136,9 @@ struct Shared {
     camera: Mutex<Option<Camera>>,
     input: Mutex<Vec<InputEvent>>,
     mailbox: FrameMailbox,
+    /// The newest finished frame kept for a recording (task 198), while `tap_on`.
+    tap: Mutex<Option<Frame>>,
+    tap_on: AtomicBool,
     terrain: Mutex<Option<Arc<TerrainScene>>>,
     planet: Mutex<Option<(Arc<PlanetScene>, OrbitSettings)>>,
     /// The loaded planet painted since (task 77): only what changed is re-baked.
@@ -529,6 +532,17 @@ impl RenderBridge {
         self.shared.mailbox.take()
     }
 
+    /// Starts keeping a copy of the newest finished frame for [`RenderBridge::tapped_frame`] (a
+    /// recording of the game's own pixels, task 198).
+    pub fn enable_frame_tap(&self) {
+        self.shared.tap_on.store(true, Ordering::Release);
+    }
+
+    /// The newest finished frame, left in place (it can be read again until a newer one comes).
+    pub fn tapped_frame(&self) -> Option<Frame> {
+        lock(&self.shared.tap).clone()
+    }
+
     /// Timings of the last second.
     pub fn stats(&self) -> RenderStats {
         *lock(&self.shared.stats)
@@ -602,6 +616,8 @@ impl Shared {
             camera: Mutex::new(None),
             input: Mutex::new(Vec::new()),
             mailbox: FrameMailbox::default(),
+            tap: Mutex::new(None),
+            tap_on: AtomicBool::new(false),
             terrain: Mutex::new(None),
             planet: Mutex::new(None),
             repaint: Mutex::new(None),
@@ -1913,12 +1929,16 @@ fn publish_frame(shared: &Shared, sequence: &mut u64, ready: ReadyFrame) {
         *lock(&shared.snapshot) = Some(Arc::clone(&pixels));
     }
     lock(&shared.response).frame_published(frame, *sequence);
-    shared.mailbox.publish(Frame {
+    let frame = Frame {
         pixels,
         width,
         height,
         sequence: *sequence,
-    });
+    };
+    if shared.tap_on.load(Ordering::Acquire) {
+        *lock(&shared.tap) = Some(frame.clone());
+    }
+    shared.mailbox.publish(frame);
 }
 
 /// Draws each view of a review sheet into its cell of `target`.

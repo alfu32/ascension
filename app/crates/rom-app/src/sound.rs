@@ -157,12 +157,14 @@ fn state() -> std::sync::MutexGuard<'static, Option<State>> {
 }
 
 /// Starts the process's audio engine with `settings`; `mute` (`--mute`) makes it silent. Tests
-/// never call it: without it every sound call does nothing.
-pub fn install(settings: Settings, mute: bool) {
+/// never call it: without it every sound call does nothing. With a `recording` it also writes the
+/// final mix to a WAV file (task 198), the speakers silent if it says so; a muted engine records
+/// nothing.
+pub fn install_recording(settings: Settings, mute: bool, recording: Option<rom_audio::Recording>) {
     let engine = Arc::new(if mute {
         AudioEngine::silent()
     } else {
-        AudioEngine::new()
+        AudioEngine::recording(recording)
     });
     *state() = Some(State {
         engine,

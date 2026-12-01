@@ -67,6 +67,21 @@ const STAT_WORDS: &[(&str, &str, Unit)] = &[
     ("orbital_drop", "orbital drop", Unit::Flag),
 ];
 
+/// Whether the tooltips have words for stat `key` (not just the key itself): a listed stat, or an
+/// income, cost or interception of a known resource or projectile kind.
+pub fn stat_has_words(rules: &Rules, key: &str) -> bool {
+    let resource = |prefix: &str| {
+        key.strip_prefix(prefix)
+            .and_then(|suffix| rules.id_of(&format!("res.{suffix}")))
+            .is_some_and(|id| rules.resources.contains_key(&id))
+    };
+    resource("income.")
+        || resource("cost.")
+        || key == "cost.all"
+        || key.starts_with("intercept.")
+        || STAT_WORDS.iter().any(|(k, _, _)| *k == key)
+}
+
 /// Game ticks per second, for amounts in ticks.
 const TICKS_PER_SECOND: i64 = crate::sim_thread::TICKS_PER_SECOND as i64;
 

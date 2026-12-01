@@ -9,16 +9,14 @@ mod presets;
 mod scripts;
 mod servers;
 mod simple;
+mod tour;
 mod ui;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use gpui::{
-    App, AppContext, Application, KeyBinding, TitlebarOptions, WindowBounds, WindowOptions, px,
-    size,
-};
+use gpui::{App, AppContext, Application, KeyBinding, TitlebarOptions, WindowOptions, px, size};
 use gpui_component::Root;
 use rom_rules::Rules;
 
@@ -407,9 +405,15 @@ pub(crate) fn run(arguments: &[String]) -> ExitCode {
         }
     };
     // The launcher's controls click (task 125), as loud as the Sound settings say.
-    crate::sound::install(
+    // `ROM_AUDIO_RECORD=<file.wav>` records the launcher's own sound, `ROM_AUDIO_SILENT=1` keeps
+    // the speakers quiet meanwhile (task 198; the game takes `--audio-record`).
+    crate::sound::install_recording(
         config.form.sound_settings(),
         config.form.get("mute") == "true",
+        std::env::var_os("ROM_AUDIO_RECORD").map(|path| rom_audio::Recording {
+            path: path.into(),
+            silent: std::env::var_os("ROM_AUDIO_SILENT").is_some(),
+        }),
     );
     let failed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let app_failed = failed.clone();
@@ -428,19 +432,22 @@ pub(crate) fn run(arguments: &[String]) -> ExitCode {
                 Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?))
             })
             .filter(|(w, h)| (640.0..=7680.0).contains(w) && (480.0..=4320.0).contains(h))
+            .or_else(crate::placement::window_size)
             .unwrap_or((1280., 800.));
         let options = WindowOptions {
-            window_bounds: Some(WindowBounds::centered(size(px(width), px(height)), cx)),
+            window_bounds: Some(crate::placement::bounds(px(width), px(height), cx)),
             window_min_size: Some(size(px(960.), px(640.))),
             titlebar: Some(TitlebarOptions {
                 title: Some(format!("Rise of Man · Launcher {}", crate::args::VERSION).into()),
                 ..Default::default()
             }),
             app_id: Some("rise-of-man-launcher".into()),
+            window_decorations: crate::placement::decorations(),
             ..Default::default()
         };
         let opened = cx.open_window(options, move |window, cx| {
             window.set_window_title(&format!("Rise of Man · Launcher {}", crate::args::VERSION));
+            crate::placement::settle(&format!("Rise of Man · Launcher {}", crate::args::VERSION));
             let view = cx.new(|cx| {
                 ui::Launcher::new(config, catalog, path, executable, warning, window, cx)
             });

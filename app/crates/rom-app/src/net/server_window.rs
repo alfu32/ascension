@@ -73,6 +73,7 @@ pub fn run(options: &Options) -> ExitCode {
             ..Default::default()
         };
         let opened = cx.open_window(window_options, move |window, cx| {
+            crate::placement::settle(&title);
             window.set_window_title(&title);
             let view = cx.new(|cx| ServerView::new(options, app_shared, window, cx));
             cx.new(|cx| Root::new(view, window, cx))

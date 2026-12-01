@@ -53,7 +53,17 @@ pub fn run(options: &Options, arguments: &[String]) -> ExitCode {
     bridge.publish_render_scale(options.scale);
     bridge.publish_hud_options(!options.no_hud, options.hud_scale);
     // Sound (task 125): its own thread; silent with --mute or without a sound device.
-    crate::sound::install(options.sound, options.mute);
+    crate::sound::install_recording(
+        options.sound,
+        options.mute,
+        options
+            .audio_record
+            .clone()
+            .map(|path| rom_audio::Recording {
+                path,
+                silent: options.audio_silent,
+            }),
+    );
     // A network match (task 88) starts in the lobby; its world comes from the server's start.
     let network = options.connect.is_some() || options.host.is_some();
     let started = if options.gallery.is_some() || options.model.is_some() {
@@ -189,6 +199,14 @@ pub(crate) fn open_match_window(
     sim_link: SimLink,
 ) -> Result<(), String> {
     let options = &ctx.options;
+    if let Some(path) = &options.record_video {
+        // The game's own frames, at 30 a second, to a file (task 198); it ends with the process.
+        static RECORDER: std::sync::Mutex<Option<crate::recorder::Recorder>> =
+            std::sync::Mutex::new(None);
+        if let Ok(mut slot) = RECORDER.lock() {
+            slot.get_or_insert_with(|| crate::recorder::Recorder::start(&ctx.bridge, path));
+        }
+    }
     let (width, height) = options.size;
     let canvas = size(px(width as f32), px(height as f32));
     let mut window_options = WindowOptions {
@@ -259,8 +277,10 @@ pub(crate) fn open_match_window(
     } else {
         let stats = options.stats;
         let size = options.size;
-        window_options.window_bounds = Some(WindowBounds::centered(canvas, cx));
+        window_options.window_bounds =
+            Some(crate::placement::bounds(canvas.width, canvas.height, cx));
         cx.open_window(window_options, move |window, cx| {
+            crate::placement::settle(&crate::args::window_title());
             let view = world_view(
                 &bridge,
                 &shutdown,
@@ -280,7 +300,7 @@ pub(crate) fn open_match_window(
 /// The desktop's own title bar and borders (server-side decorations) unless `--no-chrome`
 /// asks for a bare window.
 fn decorations(options: &Options) -> WindowDecorations {
-    if options.no_chrome {
+    if options.no_chrome || crate::placement::decorations().is_some() {
         WindowDecorations::Client
     } else {
         WindowDecorations::Server
@@ -580,6 +600,8 @@ fn start_simulation(
             dialog_holds: options.script.is_none()
                 && options.bench_seconds.is_none()
                 && options.screenshot.is_none(),
+            autopilot: options.autopilot.clone().map(|spec| (spec, options.seed)),
+            event_log: options.event_log.clone(),
         },
     )
     .map_err(|error| format!("could not start the simulation thread: {error}"))

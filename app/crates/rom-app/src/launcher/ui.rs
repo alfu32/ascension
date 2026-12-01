@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement,
-    Render, Styled, Subscription, Window, actions, div,
+    Render, ScrollHandle, Styled, Subscription, Window, actions, div,
 };
 use gpui_component::{
     input::{InputEvent, InputState},
@@ -21,7 +21,8 @@ use super::form::{CONTROLS, Config, Form, GROUPS, command_line, preset};
 use super::models;
 use super::presets::{self, Preset};
 use super::scripts;
-use super::simple::Mode;
+use super::simple::{Mode, Simple};
+use super::tour::{self, Step};
 use super::{Catalog, Choice};
 
 actions!(rom_launcher, [Back, Confirm]);
@@ -124,6 +125,10 @@ pub(super) struct Launcher {
     /// why it could not be read; `None` until asked.
     servers: Option<(String, Result<Vec<rom_net::PublicServer>, String>)>,
     servers_loading: bool,
+    /// The control a tour rings (task 198), by field key.
+    highlight: Option<String>,
+    /// The scroll position of the simple forms, which a tour moves.
+    form_scroll: ScrollHandle,
 }
 
 /// Lists this short are drawn as a row of choices; longer ones as a dropdown.
@@ -211,6 +216,8 @@ impl Launcher {
             curfew_refused: None,
             servers: None,
             servers_loading: false,
+            highlight: None,
+            form_scroll: ScrollHandle::new(),
         };
         // The bundled scripts live beside the settings, where a game can read them.
         if let Err(error) = scripts::install(&this.path) {
@@ -342,6 +349,19 @@ impl Launcher {
                 _ => Screen::Home,
             };
         }
+        // `ROM_LAUNCHER_TOUR=<file>` plays a tour of steps (task 198, `launcher/tour.rs`).
+        if let Some(path) = std::env::var_os("ROM_LAUNCHER_TOUR") {
+            match std::fs::read_to_string(&path)
+                .map_err(|e| format!("{}: {e}", path.to_string_lossy()))
+                .and_then(|text| tour::parse(&text))
+            {
+                Ok(steps) => this.play_tour(steps, window, cx),
+                Err(error) => {
+                    eprintln!("launcher: tour: {error}");
+                    this.message = Some(format!("Tour: {error}"));
+                }
+            }
+        }
         // `ROM_LAUNCHER_START=1` presses the form's final button, or on the home screen Play.
         if std::env::var_os("ROM_LAUNCHER_START").is_some() {
             let screen = this.screen;
@@ -383,6 +403,128 @@ impl Launcher {
             .detach();
         }
         this
+    }
+
+    /// Plays a tour's steps one after another, visibly, on the launcher's own state.
+    fn play_tour(&mut self, steps: Vec<Step>, window: &Window, cx: &mut Context<Self>) {
+        cx.spawn_in(window, async move |this, cx| {
+            let executor = cx.background_executor().clone();
+            let pause = move |ms: u64| executor.timer(Duration::from_millis(ms));
+            for step in steps {
+                match step {
+                    Step::Wait(seconds) => pause((seconds * 1000.0) as u64).await,
+                    Step::WaitFile(path, limit) => {
+                        let path = PathBuf::from(tour::expand(&path.to_string_lossy()));
+                        let began = Instant::now();
+                        while tour::first_line(&path).is_none()
+                            && began.elapsed().as_secs_f64() < limit
+                        {
+                            pause(250).await;
+                        }
+                    }
+                    Step::Screen(name) => {
+                        let screen = match name.as_str() {
+                            "play" => Screen::Form(Mode::Play),
+                            "host" => Screen::Form(Mode::Host),
+                            "join" => Screen::Form(Mode::Join),
+                            "server" => Screen::Form(Mode::Serve),
+                            _ => Screen::Home,
+                        };
+                        let _ = this.update_in(cx, |this, window, cx| {
+                            this.form_scroll
+                                .set_offset(gpui::point(gpui::px(0.), gpui::px(0.)));
+                            this.go(screen, window, cx)
+                        });
+                    }
+                    Step::Highlight(key) => {
+                        let _ = this.update(cx, |this, cx| {
+                            this.highlight = key;
+                            cx.notify();
+                        });
+                    }
+                    Step::Scroll(percent) => {
+                        let Ok(from) = this.update(cx, |this, _| this.form_scroll.offset().y)
+                        else {
+                            return;
+                        };
+                        for i in 1..=12 {
+                            let _ = this.update(cx, |this, cx| {
+                                let max = this.form_scroll.max_offset().height;
+                                let to = -max * (percent / 100.0);
+                                let at = from + (to - from) * (i as f32 / 12.0);
+                                this.form_scroll.set_offset(gpui::point(gpui::px(0.), at));
+                                cx.notify();
+                            });
+                            pause(40).await;
+                        }
+                    }
+                    Step::Set(key, value) => {
+                        let value = match value.strip_prefix('@') {
+                            Some(file) => {
+                                tour::first_line(std::path::Path::new(&tour::expand(file)))
+                                    .unwrap_or_default()
+                            }
+                            None => value,
+                        };
+                        let target = value.parse::<i64>().ok();
+                        if Simple::bounds(&key).is_some()
+                            && let Some(target) = target
+                        {
+                            // A count steps there one press at a time, so it can be seen.
+                            for _ in 0..8 {
+                                let Ok(now) = this.update(cx, |this, _| {
+                                    this.config.simple.get(&key).trim().parse::<i64>().ok()
+                                }) else {
+                                    return;
+                                };
+                                let delta = match now {
+                                    Some(now) if now == target => break,
+                                    Some(now) => (target - now).signum(),
+                                    None => 0,
+                                };
+                                let _ = this.update(cx, |this, cx| {
+                                    if delta == 0 {
+                                        this.simple_change(&key, target.to_string(), cx);
+                                    } else {
+                                        this.simple_step(&key, delta, cx);
+                                    }
+                                });
+                                pause(450).await;
+                            }
+                        } else {
+                            let _ = this.update_in(cx, |this, window, cx| {
+                                this.tour_set(&key, value, window, cx)
+                            });
+                        }
+                    }
+                    Step::Start => {
+                        let _ = this.update(cx, |this, cx| match this.screen {
+                            Screen::Form(mode) => this.start(mode, cx),
+                            Screen::Home => this.play_chosen(cx),
+                            Screen::Advanced | Screen::Report => {}
+                        });
+                    }
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// A tour gives field `key` a value as a person would: through the field's own editor.
+    fn tour_set(&mut self, key: &str, value: String, window: &mut Window, cx: &mut Context<Self>) {
+        if key == "race" {
+            self.choose_nation(value, window, cx);
+            return;
+        }
+        if let Some(input) = TEXT_FIELDS
+            .iter()
+            .find(|k| **k == key)
+            .and_then(|k| self.simple_inputs.get(k).cloned())
+        {
+            let text = value.clone();
+            input.update(cx, |input, cx| input.set_value(text, window, cx));
+        }
+        self.simple_change(key, value, cx);
     }
 
     fn save(&mut self) {
