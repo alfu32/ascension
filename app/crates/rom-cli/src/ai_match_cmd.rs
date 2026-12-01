@@ -10,7 +10,7 @@ use rom_mapgen::{
 use rom_rules::{DefId, ResourceKind, Rules};
 use rom_sim::{BodyId, CityArea, EconomyPace, MatchOptions, Player, PlayerId, Pos, World};
 
-const USAGE: &str = "usage: rom ai-match --db <rules.db> --seed <n> --players <profile[:difficulty],...> --ticks <n> [--universe] [--trace <ticks>] [--city-area <on|off>] [--gather-rate <100|50|25|10|5|2|1>] [--research-speed <1000|500|200|100|50|25|20|10|5|1>] [--style <map style key>] [--start-age <age key>]";
+const USAGE: &str = "usage: rom ai-match --db <rules.db> --seed <n> --players <profile[:difficulty],...> --ticks <n> [--universe] [--trace <ticks>] [--city-area <on|off>] [--gather-rate <100|50|25|10|5|2|1>] [--research-speed <1000|500|200|100|50|25|20|10|5|1>] [--style <map style key>] [--start-age <age key>] [--start-placement <separate|together>]";
 /// Builders each player starts with, as in the application.
 const BUILDERS: usize = 5;
 /// Amount of every base resource each player starts with, as in the application.
@@ -1080,7 +1080,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::er
     let mut universe = false;
     let mut city_area = CityArea::default();
     let mut pace = EconomyPace::default();
-    let (mut style, mut start_age) = (None, None);
+    let (mut style, mut start_age, mut start_placement) = (None, None, None);
     while let Some(flag) = args.next() {
         if flag == "--universe" {
             universe = true;
@@ -1100,6 +1100,11 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::er
             "--research-speed" => pace.research_time = parse_research_speed(&value)?,
             "--style" => style = Some(value),
             "--start-age" => start_age = Some(value),
+            "--start-placement" => {
+                start_placement = Some(StartPlacement::parse(&value).ok_or_else(|| {
+                    format!("--start-placement expects separate or together, got {value:?}")
+                })?)
+            }
             _ => return Err(format!("unknown argument: {flag}").into()),
         }
     }
@@ -1112,7 +1117,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::er
         side: 0,
         map_seed: None,
         universe_style: style,
-        start_placement: None,
+        start_placement,
         city_area,
         pace,
         start_age,

@@ -898,6 +898,9 @@ fn run(
             .map_err(|error| eprintln!("rise-of-man: {error}"))
             .ok()
     });
+    let mut director = autopilot
+        .is_some()
+        .then(|| crate::camera_director::Director::new(me));
     let mut event_log = event_log.and_then(|path| {
         let mut log = crate::event_log::EventLog::open(&path, me)
             .map_err(|error| eprintln!("rise-of-man: {error}"))
@@ -1484,6 +1487,9 @@ fn run(
         }
         if let Some(log) = event_log.as_mut() {
             log.observe(game.world(), || format!("{:?}", bridge.view_state()));
+        }
+        if let (Some(director), Some(host)) = (director.as_mut(), host.as_ref()) {
+            director.turn(game.world(), host.viewed, bridge, &mut event_log);
         }
         // One snapshot for the ticks of this turn, at most one a display frame; a click is
         // answered at once.

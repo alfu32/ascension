@@ -10,6 +10,7 @@ mod args;
 mod ascension_view;
 mod autopilot;
 mod bench;
+mod camera_director;
 mod capital_view;
 mod chat;
 mod city_view;

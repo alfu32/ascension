@@ -19,8 +19,14 @@ wait 1.5
 highlight none
 scroll 100
 wait 1
+highlight seed
+set seed 6
+wait 1.5
 highlight style
 set style map.many_worlds
+wait 2
+highlight placement
+set placement together
 wait 2
 highlight speed
 set speed 300

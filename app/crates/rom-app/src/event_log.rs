@@ -45,7 +45,9 @@ pub struct EventLog {
     orders: u32,
     view: String,
     moved: bool,
+    camera_moved: bool,
     narrator: Option<crate::narration::Narrator>,
+    low: BTreeSet<rom_rules::DefId>,
 }
 
 impl EventLog {
@@ -71,7 +73,9 @@ impl EventLog {
             orders: 0,
             view: String::new(),
             moved: false,
+            camera_moved: false,
             narrator: None,
+            low: BTreeSet::new(),
         })
     }
 
@@ -98,6 +102,37 @@ impl EventLog {
     pub fn narrate(&mut self, path: &Path, seed: u64) -> Result<(), String> {
         self.narrator = Some(crate::narration::Narrator::open(path, self.me, seed)?);
         Ok(())
+    }
+
+    /// Whether the narrator has a line on screen (the camera director waits).
+    pub fn speaking(&self) -> bool {
+        self.narrator
+            .as_ref()
+            .is_some_and(crate::narration::Narrator::speaking)
+    }
+
+    /// Whether a line said now would be shown (the camera director moves only then, so the line
+    /// about its shot is never dropped).
+    pub fn can_speak(&self) -> bool {
+        self.narrator
+            .as_ref()
+            .is_none_or(crate::narration::Narrator::can_speak)
+    }
+
+    /// The camera director moves to `subject`: logged as an event and a camera move of this
+    /// second, and said by the narrator as the camera goes.
+    pub fn shot(
+        &mut self,
+        world: &World,
+        mood: crate::narration::Mood,
+        text: String,
+        subject: &str,
+    ) {
+        self.camera_moved = true;
+        self.write(world, "camera", subject);
+        if let Some(narrator) = self.narrator.as_mut() {
+            narrator.shot(world, mood, text, subject);
+        }
     }
 
     /// Counts the orders the player's autopilot gave, and has them narrated.
@@ -194,12 +229,13 @@ impl EventLog {
             "dealt": self.dealt,
             "taken": self.taken,
             "orders": self.orders,
-            "moved": self.moved,
+            "moved": self.moved || self.camera_moved,
             "busy": busy,
         });
         let _ = writeln!(self.file, "{line}");
         let _ = self.file.flush();
         (self.dealt, self.taken, self.orders) = (0, 0, 0);
+        self.camera_moved = false;
     }
 
     fn look(&mut self, world: &World) {
@@ -211,6 +247,21 @@ impl EventLog {
             if was.is_some_and(|was| was != age.ordinal) {
                 let detail = format!("age {}: {}", age.ordinal + 1, rules.def(player.age).name);
                 self.write(world, "age", &detail);
+            }
+        }
+        // A base resource that has run low (after the first minute).
+        if let Some(player) = world.players().find(|p| p.id == self.me) {
+            for (&resource, &amount) in &player.resources {
+                if !rules.resources.contains_key(&resource) || world.tick() < 1_200 {
+                    continue;
+                }
+                if amount < 40 {
+                    if self.low.insert(resource) {
+                        self.write(world, "low", &rules.def(resource).name.clone());
+                    }
+                } else if amount > 120 {
+                    self.low.remove(&resource);
+                }
             }
         }
         let mut cities = 0;

@@ -13,9 +13,21 @@ into a master, then an edit that cuts between the two players by what happens.
 | Window placement | `ROM_WINDOW_AT=x,y`, `ROM_WINDOW_SIZE=WxH`, `placement.rs` | the launcher, lobby and match windows of an instance open at that point of the desktop (a monitor's origin); the game window's size is `--size`. |
 | Event log | `--event-log <file>`, `event_log.rs` | one JSON line per notable moment with wall time and game time: `start`, `age`, `city`, `battle` (the first blow on this player after a game minute of calm, from the alerts), `liftoff`, `landing`, `aircraft`, `spacecraft`, `curfew`; and once a game second an `activity` line: hits dealt and taken, orders given, whether the camera's view changed, whether a construction, training or research is under way. Read-only on the world. |
 | Narration | `narration.rs`, `<event log>.narration.jsonl` | the autopilot speaks in the first person about what its orders build, train and research and what happens to it ("I'm going to build a granary: ...", "Oh no, I'm under attack!", "Quickly, let's train some archers!"). Moods: neutral, excited, alarmed, proud. Everything about a thing comes from the rules (names, the description the tooltips show, a unit's weapons, a technology's modifiers); the only words in code are templates, picked by a seeded generator. Pacing in wall time: a line every 6 to 8 s at most, at least 3 s of silence after one, a crowded lower priority dropped; a line is shown 70 ms a character, 2.5 to 6 s. Each line keeps its facts (`kind`, `item`, `count`, `reason`) so a later edit can word it in the third person. |
+| Camera director | `camera_director.rs` (runs with `--autopilot`) | moves the player's camera through the render bridge's own calls (`focus_surface`, the bridge's wheel event for the zoom), smoothly (20 eased steps over 1.6 s), holds each shot 8 s at least and never moves while a narration line is on screen or before the narrator may speak again (so the line about the shot is said). Subjects, first new one wins: a battle the player is in (alerts), a new city, a lift-off, a ship or aircraft, the newest building under construction or at work, the army when three or more fighters are on the move; after 40 s with nothing new it returns to something of the player's. After an age advance and every 210 s it zooms out and back. Every move is a `camera` event and marks the second's `moved` in the activity log. |
 | Sound | `--audio-record <file.wav>`, `--audio-silent`; for the launcher `ROM_AUDIO_RECORD`, `ROM_AUDIO_SILENT` (`rom-audio` `Recording`) | each process writes its final mix (16-bit stereo, the device's rate) to a WAV whose header stays true as it grows, with `<file>.wav.json` holding the wall-clock start. `--audio-silent` keeps the speakers quiet while recording (the guest). No speakers are captured and no mixer is touched. |
 | Recording | `scripts/demo/record-movie.sh` | starts both instances, finds each one's current window with read-only `xwininfo` (`find-window.py`: the match window, else the lobby, else the launcher, on the instance's monitor), captures only that window with `ffmpeg -f x11grab -window_id` (so no desktop bar), and encodes one master per instance (x264 superfast crf 18, Matroska, picture only). `start.json` holds the shared start. It prints the expected size an hour first and refuses to start when the free space is below 3 times the expected total. |
 | Edit | `scripts/demo/edit-movie.py` | builds the two movies from the masters, the WAVs and the logs. |
+
+## Encounters without destruction
+
+Both sides start together on one planet (`placement` Together in the host tour, Cluster map, seed 6),
+the organiser's autopilot is `balanced:easiest` and the guest's `builder:easiest` (`AUTOPILOT1`,
+`AUTOPILOT2`). `rom ai-match --universe --style map.many_worlds --start-placement together
+--research-speed 500 --ticks 198000` (the flag is new) over three seeds: seed 5 12/12 cities, first
+contact at tick 105 901; seed 6 11/11 cities, first contact at 42 421; seed 7 9/11 cities, no contact;
+all Playing, nobody defeated. Balanced against balanced was crushing in seed 6 (one side ended with 10
+buildings and 5 units), and builder against builder let one side be defeated in seed 6 (tick 80 000), so
+the mixed pair and the fixed seed are the setting; no data value or code was changed.
 
 ## Windows
 

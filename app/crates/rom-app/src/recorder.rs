@@ -81,7 +81,7 @@ fn record(bridge: &RenderBridge, path: &Path, stop: &AtomicBool) {
     let mut child = None;
     let mut size = (0, 0);
     // The window may still be placed and maximised when the first frames come: the file's size
-    // is that of the frames once they have been one size for two seconds.
+    // is that of the frames once they have been one size for half a second.
     let (mut candidate, mut steady) = ((0, 0), 0_u32);
     let mut next = Instant::now();
     let mut canvas: Vec<u8> = Vec::new();
@@ -103,7 +103,7 @@ fn record(bridge: &RenderBridge, path: &Path, stop: &AtomicBool) {
             let now_size = (frame.width, frame.height);
             steady = if now_size == candidate { steady + 1 } else { 0 };
             candidate = now_size;
-            if steady < 2 * FPS {
+            if steady < FPS / 2 {
                 continue;
             }
             size = now_size;

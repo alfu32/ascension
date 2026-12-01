@@ -35,6 +35,10 @@ FPS="${FPS:-30}"
 CRF="${CRF:-18}"
 PRESET="${PRESET:-superfast}"
 AUTOPILOT="${AUTOPILOT:-balanced:easiest}"
+# The organiser plays balanced, the guest builds; with the host tour's seed 6 and both on one planet
+# they meet from about tick 42 000 and neither is defeated in 198 000 ticks (docs/demo-movie.md).
+AUTOPILOT1="${AUTOPILOT1:-balanced:easiest}"   # the organiser (instance 1)
+AUTOPILOT2="${AUTOPILOT2:-builder:easiest}"    # the guest (instance 2)
 # The windows are asked to open at a monitor's origin (ROM_WINDOW_AT), but GNOME's window manager
 # places them itself (on the primary monitor, maximised when large): the position is not ours. The
 # capture therefore finds each instance's windows by process, and checks every one against the
@@ -107,7 +111,7 @@ master() { # n fifo, then extra inputs and maps from the environment of the call
         "$OUT/masters/instance$1.mkv" 2>"$OUT/ffmpeg-master$1.log"
 }
 T0="$(date +%s.%N)"
-printf '{"t0": %s, "fps": %s, "size": "%s", "autopilot": "%s", "organiser": 1, "guest": 2}\n' "$T0" "$FPS" "$WIN" "$AUTOPILOT" >"$OUT/start.json"
+printf '{"t0": %s, "fps": %s, "size": "%s", "autopilot": "%s,%s", "organiser": 1, "guest": 2}\n' "$T0" "$FPS" "$WIN" "$AUTOPILOT1" "$AUTOPILOT2" >"$OUT/start.json"
 master 1 "$FIFO1" & ENCODERS=($!)
 master 2 "$FIFO2" & ENCODERS+=($!)
 
@@ -181,9 +185,9 @@ launch() { # n at tour extra...
 }
 launch 1 "$AT1" host ROM_NET_KEYS="$WORK/keys" ROM_NET_START="$START_AFTER" \
     ROM_AUDIO_RECORD="$OUT/audio/launcher1.wav" \
-    ROM_LAUNCHER_APPEND="--autopilot $AUTOPILOT --size $WIN --bind 127.0.0.1 --event-log $OUT/events1.jsonl --record-video $OUT/video/game1.mkv --audio-record $OUT/audio/game1.wav"
+    ROM_LAUNCHER_APPEND="--autopilot $AUTOPILOT1 --size $WIN --bind 127.0.0.1 --event-log $OUT/events1.jsonl --record-video $OUT/video/game1.mkv --audio-record $OUT/audio/game1.wav"
 launch 2 "$AT2" join ROM_AUDIO_RECORD="$OUT/audio/launcher2.wav" ROM_AUDIO_SILENT=1 \
-    ROM_LAUNCHER_APPEND="--autopilot $AUTOPILOT --size $WIN --event-log $OUT/events2.jsonl --record-video $OUT/video/game2.mkv --audio-record $OUT/audio/game2.wav --audio-silent"
+    ROM_LAUNCHER_APPEND="--autopilot $AUTOPILOT2 --size $WIN --event-log $OUT/events2.jsonl --record-video $OUT/video/game2.mkv --audio-record $OUT/audio/game2.wav --audio-silent"
 
 feed one "${PIDS[0]}" "$FIFO1" 0 1080 & FEEDERS+=($!)
 feed two "${PIDS[1]}" "$FIFO2" 1112 2160 & FEEDERS+=($!)

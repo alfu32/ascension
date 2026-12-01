@@ -8,7 +8,7 @@
 //! it says about a thing comes from the rules: names, the description the tooltips show, a
 //! unit's weapons, a technology's modifiers; the only words in code are the templates.
 //!
-//! Pacing, in wall time because the movie runs on it: a line at most every 6 to 8 seconds, at
+//! Pacing, in wall time because the movie runs on it: a line at most every 8 to 10 seconds, at
 //! least 3 seconds of silence after the last one; when lines crowd, they are dropped, not delayed
 //! (an alarmed line may follow after the silence alone). A line is shown for 70
 //! milliseconds a character, between 2.5 and 6 seconds.
@@ -52,7 +52,7 @@ const MAX_CHARS: usize = 90;
 /// Silence after a line, seconds.
 const SILENCE: f64 = 3.0;
 /// How long a thing already told is not told again, seconds.
-const REPEAT: f64 = 60.0;
+const REPEAT: f64 = 45.0;
 /// How long after an attack a trained fighter is rushed, seconds.
 const ALARM: f64 = 40.0;
 
@@ -90,7 +90,7 @@ impl Narrator {
             rng: seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1,
             began: 0.0,
             ended: 0.0,
-            gap: 7.0,
+            gap: 8.0,
             told: BTreeMap::new(),
             alarmed_at: None,
             fighters: 0,
@@ -105,6 +105,25 @@ impl Narrator {
         (self.rng >> 8) as usize % count.max(1)
     }
 
+    /// Whether a line is on screen now.
+    pub fn speaking(&self) -> bool {
+        wall() < self.ended
+    }
+
+    /// Whether a line said now would be shown: the silence after the last one has passed and
+    /// its gap is over.
+    pub fn can_speak(&self) -> bool {
+        let now = wall();
+        now >= self.ended + SILENCE && now >= self.began + self.gap
+    }
+
+    /// A line about the camera's subject, said as the camera goes there (it skips the repeat
+    /// check; the director holds each shot long enough).
+    pub fn shot(&mut self, world: &World, mood: Mood, text: String, subject: &str) -> bool {
+        let facts = Self::facts("camera", subject, 1, "");
+        self.say(world, mood, text, facts)
+    }
+
     /// Writes the line if the pacing allows it; a lower priority than one still showing, or one
     /// too soon after the last, is dropped.
     fn say(&mut self, world: &World, mood: Mood, text: String, facts: serde_json::Value) -> bool {
@@ -117,7 +136,7 @@ impl Narrator {
         let seconds = (text.chars().count() as f64 * 0.07).clamp(2.5, 6.0);
         self.began = now;
         self.ended = now + seconds;
-        self.gap = 6.0 + self.pick(3) as f64;
+        self.gap = 8.0 + self.pick(3) as f64;
         let line = serde_json::json!({
             "wall": now,
             "tick": world.tick(),
@@ -227,7 +246,18 @@ impl Narrator {
         };
         // "it" for one unit of a singular name, "they" otherwise.
         let single = count == 1 && !is_plural_name(name);
-        let about = sentence(&rules.def(id).descr).or_else(|| strength(rules, id, single));
+        let works = rules
+            .entity_types
+            .get(&id)
+            .is_some_and(|t| t.builder.is_some() || !t.harvester.is_empty());
+        // A worker is not described by its weapon.
+        let about = sentence(&rules.def(id).descr).or_else(|| {
+            if works {
+                None
+            } else {
+                strength(rules, id, single)
+            }
+        });
         let facts = Self::facts("train", name, count, about.as_deref().unwrap_or(""));
         if rushed {
             self.alarmed_at = None;
@@ -318,6 +348,18 @@ impl Narrator {
                     Mood::Alarmed,
                     text,
                     Self::facts("attacked", detail, 1, "an enemy struck"),
+                );
+            }
+            "low" => {
+                let text = match self.pick(2) {
+                    0 => format!("I'm running low on {}.", detail.to_lowercase()),
+                    _ => format!("{} is running low.", detail),
+                };
+                self.say(
+                    world,
+                    Mood::Alarmed,
+                    text,
+                    Self::facts("low", detail, 1, "stock below 40"),
                 );
             }
             "liftoff" => {

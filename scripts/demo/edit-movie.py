@@ -266,6 +266,19 @@ def mix_audio(run, number, t0, out):
     return target
 
 
+def last_picture(path, before):
+    """The time of the last picture of the capture that is not black, before `before` seconds."""
+    out = subprocess.run(["ffmpeg", "-hide_banner", "-t", "%.3f" % before, "-i", path, "-vf",
+                          "blackdetect=d=0.2:pix_th=0.06", "-an", "-f", "null", "-"],
+                         capture_output=True, text=True, check=False).stderr
+    starts = [float(x) for x in re.findall(r"black_start:([0-9.]+)", out)]
+    ends = [float(x) for x in re.findall(r"black_end:([0-9.]+)", out)]
+    # a black stretch that runs to the end of the capture: the picture ends where it starts
+    if starts and (len(ends) < len(starts) or ends[-1] >= before - 0.5):
+        return max(0.5, starts[-1] - 0.05)
+    return before
+
+
 def compose(run, number, t0, out):
     """The side's picture on the masters' clock: the launcher and lobby capture up to the moment
     the game's own recording begins, then that recording. Returns (file, duration), or
@@ -279,10 +292,14 @@ def compose(run, number, t0, out):
         info = json.load(f)
     begin = max(0.5, info["start_wall"] - t0)
     width, height = info["width"], info["height"]
-    graph = ("[0:v]trim=end=%.3f,setpts=PTS-STARTPTS,fps=30,scale=%d:%d:force_original_aspect_ratio="
-             "decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:black,format=yuv420p[a];"
+    # The launcher and lobby capture ends before the game's first frame: its last picture is held
+    # across the gap (no black), instead of the feeder's black frames.
+    last = last_picture(pre, begin)
+    graph = ("[0:v]trim=end=%.3f,setpts=PTS-STARTPTS,fps=30,tpad=stop_mode=clone:stop_duration=%.3f,"
+             "scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:black,"
+             "format=yuv420p[a];"
              "[1:v]fps=30,format=yuv420p,setpts=PTS-STARTPTS[b];[a][b]concat=n=2:v=1:a=0[v]"
-             % (begin, width, height, width, height))
+             % (last, max(0.0, begin - last), width, height, width, height))
     target = os.path.join(out, "picture.mkv")
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", pre, "-i", game,
                     "-filter_complex", graph, "-map", "[v]", "-c:v", "libx264",
