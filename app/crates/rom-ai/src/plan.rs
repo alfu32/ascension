@@ -111,6 +111,12 @@ pub(crate) struct Plan<'a> {
     /// Where lost buildings stood, by the first type of their line: a building of the line
     /// goes there first when the ground is free (task 152).
     pub rebuild_at: BTreeMap<DefId, Vec<Pos>>,
+    /// Own entities this thought gives no order to: those the person ordered lately or keeps
+    /// in a control group, when a computer assists a person (task 193). Empty for a brain.
+    pub hands_off: BTreeSet<EntityId>,
+    /// Nothing of the player's is disbanded or pulled down: a computer assisting a person
+    /// (task 193) keeps what the person has.
+    pub gentle: bool,
 }
 
 impl<'a> Plan<'a> {
@@ -133,6 +139,8 @@ impl<'a> Plan<'a> {
             keep_for: BTreeSet::new(),
             city_terrains: BTreeSet::new(),
             rebuild_at: crate::rebuild::spots(memory),
+            hands_off: BTreeSet::new(),
+            gentle: false,
         }
         .with_first_sites(memory)
     }
@@ -192,7 +200,7 @@ impl<'a> Plan<'a> {
         target_entity: Option<EntityId>,
         target_pos: Option<Pos>,
     ) -> bool {
-        if self.held_by_curfew(kind, target_entity) {
+        if self.held_by_curfew(kind, target_entity) || self.hands_off.contains(&executor) {
             return false;
         }
         let grouped = self
@@ -225,7 +233,7 @@ impl<'a> Plan<'a> {
         target_entity: Option<EntityId>,
         target_pos: Option<Pos>,
     ) {
-        if !self.held_by_curfew(kind, target_entity) {
+        if !self.held_by_curfew(kind, target_entity) && !self.hands_off.contains(&executor) {
             self.push(executor, kind, subject, target_entity, target_pos);
         }
     }
@@ -415,7 +423,7 @@ impl<'a> Plan<'a> {
             .view
             .producers(ProductionMode::Train, unit)
             .into_iter()
-            .filter(|p| self.queue_of(p.id) < TRAIN_QUEUE)
+            .filter(|p| self.queue_of(p.id) < TRAIN_QUEUE && !self.hands_off.contains(&p.id))
             .min_by_key(|p| (self.queue_of(p.id), p.id))
             .map(|p| p.id)
         else {
@@ -480,7 +488,11 @@ impl<'a> Plan<'a> {
             .view
             .producers(ProductionMode::Research, tech)
             .into_iter()
-            .filter(|p| self.queue_of(p.id) < TRAIN_QUEUE && !self.researches(p.id))
+            .filter(|p| {
+                self.queue_of(p.id) < TRAIN_QUEUE
+                    && !self.researches(p.id)
+                    && !self.hands_off.contains(&p.id)
+            })
             .min_by_key(|p| (self.queue_of(p.id), p.id))
             .map(|p| p.id)
         else {

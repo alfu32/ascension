@@ -2087,3 +2087,77 @@ and 48:32 / 51:35 after; easy 45:01 / 45:01 and 45:00 / 45:24 before, 45:01 / 45
 after. The graces still decide when the low levels come, so they stay.
 `rom playthrough --seed 1` (the simulation's own bot, no computer player): `hash=18de088ac92ec4b0`,
 ascension `ascended_tick=64731 hash=d75f72f81ad7b944`, unchanged.
+
+## Computer-assisted affairs (task 193)
+
+A person can have a computer run two of their own affairs, each switched on and off at any time
+during the match from the HUD (`docs/hud.md`, "Assistant panel"). It is free for everyone: the code
+sits behind `rom-ai`'s `assist` feature, which `rom-app`'s `hd` feature (on by default) turns on;
+`cargo build -p rom-app --no-default-features` builds the game without it.
+
+- **What it is.** `rom_ai::Assistant`: a `Brain` for the person's seat of which only chosen
+  managers run. Profile `balanced` (the default computer's); the difficulty the person picks sets
+  only the pace (think interval, orders a minute, reaction and decision time, task 182; default
+  moderate). It makes no mistakes on purpose, sees only what the person sees (`sees_all` off),
+  keeps the profile's whole economy and gets no income bonus.
+- **Civilian affairs:** the economy manager's wishes and assignments (workers to resources, idle
+  workers put to work, unfinished buildings tended, traders on routes, workers trained for free
+  slots), the construction manager's buildings (houses, production, storage, gather sites,
+  unattended sites, lost buildings put back) and, when the person allows them, new cities and
+  colonies, and traders for the routes between the person's cities. Research and the ages only
+  when "Research" is ticked (off by default). It trains no soldiers, opens no opening book and
+  leaves the market to the person.
+- **What holds a town back.** In the first age the way to the next costs food and timber; a town
+  has at most five farms (`bld.farm` is limited per city), so its food levels off near 50 a period
+  and the age comes after about twelve game minutes (seed 11: age 1 at 12–14 minutes). From the
+  second age the research wants wealth, which no one gathers: it comes only from traders on routes
+  between the person's cities (or from the market, which the assistant does not use). A town
+  whose resources have no room for another site (`Economy::stuck`) while the person has not
+  allowed new cities is therefore stuck: the assistant says so once in the event line and in the
+  panel's title ("TOWN FULL: ALLOW NEW CITIES", `Assistant::wants_city`) and founds no city
+  itself. With new cities allowed it founds the second city, trains traders for the route (the
+  computer player's own trader wishes, `production::trader_wishes`) and wealth comes in.
+- **Defense affairs:** raided towns call up their militia (the militia manager); armed intruders
+  seen inside the territory (or a city's economic radius) are answered, once the pace's reaction
+  time has passed, by the fighters standing idle at home within 60 tiles, with an attack move to the
+  one nearest a city; a defender found outside the territory is walked back, and all of them return
+  to where they were called from once the intruders are gone. No order ever targets a place
+  outside the territory. Damaged defences and cities (a city struck down is raised again) are
+  repaired, two a thought at most; towers, batteries, walls and minefields are built where the
+  computer player would build them (construction and `fortify` wishes of buildings that carry
+  weapons, guard the orbit, hold territory without being a city, or are walls and minefields).
+- **The person stays in charge.** Whatever the person gave an order to in the last game minute
+  (heard from the match journal: the person's orders in it, the assistant's own recognised and
+  passed over) and every member of a control group is left alone: the plan marks them busy and
+  refuses any order to them (`Plan::hands_off`). The reserve the person sets is taken off every
+  resource before the plan spends. It disbands nothing and pulls nothing down (`Plan::gentle`).
+  It moves no camera and drives no HUD. Switching an affair off stops its orders from the next
+  tick; nothing it began is undone.
+- **One way in.** It returns ordinary orders, given through the person's order sink like clicks:
+  standalone the world takes them at once, in a network match the client sends them to the server
+  and every machine applies them from the journal, so other machines need nothing and a match with
+  an assistant replays from its journal.
+
+**Tests.** `rom-ai/tests/assist.rs` (feature `assist`):
+`civilian_affairs_grow_a_seat_and_replay_from_the_journal` (a seat left alone for eight game
+minutes at moderate pace: 1 → 8 buildings and 5 → 13 units, no research or military order; two runs
+alike, and the accepted orders alone replayed on a fresh world end in the same hash),
+`defense_answers_intruders_and_stays_in_the_territory` (no attack without intruders; four enemy
+soldiers inside the borders are met with attack moves, at least one falls, no order targets a place
+outside the territory, no own soldier is found outside it, three enemies at their own city are left
+alone; run twice alike), `what_the_person_ordered_or_grouped_is_left_alone`,
+`research_advances_the_age_and_a_town_without_room_wants_a_city` (research ticked: at least five
+technologies and the second age within fourteen game minutes, knowledge income, one city and the
+hint; the journal replays), `new_cities_bring_trade_and_wealth` (new cities allowed: a second city,
+wealth income from its traders, the journal replays), `spending_stops_at_the_reserve` (every purchase leaves at least the reserve; with everything in
+reserve nothing is bought), `switching_off_stops_the_orders_on_the_next_tick` (and the pace changes
+during play). `rom-app` `assist_view` tests: an assisted match led by a match core and followed
+from its journals ends in the same hash, the assistant's own orders are not taken for the
+person's, the person's are, and off means off.
+
+**Measured.** Brains are unchanged (the assistant's limits are empty or off for them):
+`rom playthrough --seed 1` `hash=18de088ac92ec4b0`, ascension `ascended_tick=64731
+hash=d75f72f81ad7b944`; `rom duel --profiles balanced:moderate,balanced:easiest --seeds 1..20`
+19–0 with one draw, mean tick 48 775, as on main. Screenshots: `img/193-assistant-panel.png`,
+`img/193-assistant-town.png` (sixteen game minutes with nobody giving an order, research and new
+cities allowed, `docs/tasks/193-assistant-town-script.txt`).

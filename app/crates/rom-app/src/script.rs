@@ -19,8 +19,9 @@
 //! `hud` takes `tab`, `arrow`, `slot`, `queue`, `tile`, `family` (a brush family listed beside
 //! the palette, task 114), `name` (the selected own city's name: opens its rename field, which
 //! then takes `type` and `key` as the chat does, task 144), `top` (the buttons beside the clock:
-//! `top 0` opens the diplomacy panel), `diplomacy` (the n-th button of the diplomacy panel) and
-//! `diplomacy-close` (task 196). `brush-down <point>`, `brush-move <point>` and `brush-up` press,
+//! `top 0` opens the diplomacy panel), `diplomacy` (the n-th button of the diplomacy panel),
+//! `diplomacy-close` (task 196), `assist` (the n-th toggle of the assistant's panel) and
+//! `assist-fold` (task 193). `brush-down <point>`, `brush-move <point>` and `brush-up` press,
 //! drag and release the left button with a brush in hand (task 150).
 //!
 //! Live names (resolved at the step, in entity id order): `relicN` = free carry nodes,
@@ -67,7 +68,8 @@
 //! screenshot shows what hovering it shows (task 151); `<entity>` is `city`, `builderN`, `#id`
 //! or a live name.
 //!
-//! `rankings` shows or hides the rankings panel, as F8 does (task 160).
+//! `rankings` shows or hides the rankings panel, as F8 does (task 160). `age-close` closes the
+//! new-age dialog if it is open, as a click does (task 193).
 //!
 //! `save <name>`, `quicksave` and `menu [main|save|load]` write a save or open the in-match menu;
 //! `end-page report` opens the match report instead of the end dialog when the match ends
@@ -149,6 +151,8 @@ pub enum ScriptAction {
     Input(Vec<rom_render::InputEvent>),
     /// Show or hide the rankings panel, as F8 does (task 160).
     ToggleRankings,
+    /// Close the new-age dialog if it is open, as a click does (task 193's screenshot).
+    CloseAgeDialog,
     /// The player orders the ascension at its library (task 76).
     Ascend(rom_sim::PlayerId),
     /// The person writes a line to a channel (tasks 76 and 94).
@@ -292,6 +296,10 @@ impl Script {
                 }
                 (Some(tick), Some("rankings")) => {
                     actions.push((tick, ScriptAction::ToggleRankings));
+                    continue;
+                }
+                (Some(tick), Some("age-close")) => {
+                    actions.push((tick, ScriptAction::CloseAgeDialog));
                     continue;
                 }
                 (Some(tick), Some("researchers")) => {
@@ -670,6 +678,8 @@ fn parse_line(
                 "top" => HudRegionKind::TopButton,
                 "diplomacy" => HudRegionKind::DiplomacyButton,
                 "diplomacy-close" => HudRegionKind::DiplomacyClose,
+                "assist" => HudRegionKind::AssistButton,
+                "assist-fold" => HudRegionKind::AssistFold,
                 "chat" => HudRegionKind::ChatLine,
                 "arrow" => HudRegionKind::PaletteArrow,
                 "slot" => HudRegionKind::CommandSlot,

@@ -363,9 +363,13 @@ pub(crate) fn wishes(
             });
         }
     }
-    // A trader for every free route once two cities stand far enough apart: one that walks
-    // for cities of one planet, one that flies (the space freighter) for cities on two
-    // planets of a star system.
+    trader_wishes(view, wishes);
+}
+
+/// A trader for every free route once two cities stand far enough apart: one that walks for
+/// cities of one planet, one that flies (the space freighter) for cities on two planets of a
+/// star system.
+pub(crate) fn trader_wishes(view: &View<'_>, wishes: &mut Vec<Wish>) {
     let walking = can_trade(view);
     let flying = can_trade_in_space(view);
     if walking || flying {

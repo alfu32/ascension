@@ -1,0 +1,6 @@
+# Task 193: civilian affairs and research on, new cities not allowed. After a few game minutes the
+# town's five farms are standing and the panel's title asks for new cities.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1600x1000 --speed 2000
+#     --script app/docs/tasks/193-assistant-hint-script.txt --after 20 --screenshot hint.png
+2 hud assist 0
+3 hud assist 1

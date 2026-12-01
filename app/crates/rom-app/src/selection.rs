@@ -932,6 +932,13 @@ impl Controller {
         self.set_selection(craft);
     }
 
+    /// Every entity in one of the person's control groups (task 193: the assistant leaves them
+    /// alone).
+    #[cfg(feature = "hd")]
+    pub fn grouped(&self) -> BTreeSet<EntityId> {
+        self.groups.iter().flatten().copied().collect()
+    }
+
     /// True once the player has issued any order; the demo then leaves player one alone.
     pub fn player_has_ordered(&self) -> bool {
         self.ordered
