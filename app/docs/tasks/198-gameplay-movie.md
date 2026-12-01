@@ -1,5 +1,13 @@
 # Task 198: A gameplay movie: two instances, computer-played, recorded window by window
 
+**As built (owner's later instructions, 2026-12-01):** two per-side movies (organiser: Host flow; guest:
+Join flow), first-person subtitles as .srt and a voice line list (no burned-in subtitles), each
+game's own sound, the game recorded from its own frames, launcher and lobby by window id only;
+the autopilot drives the HUD (selection, tab and page, button); a camera director (framing,
+minimum distance, age bands, purposeful rotation, peeks, no zoom reversals); the new-age splash
+closed; daylight; seed 5, both on one planet. The side-by-side plan below was replaced. See
+`docs/demo-movie.md`.
+
 The owner, 2026-12-01 (chat, verbatim): "we need to make a 15min movie of gameplay, 2 instances,
 one agent playing against another agent, make it fast, and mind that the agents do everything
 possible in the game but not enough to destroy each other. lets first try with low cost agents.
