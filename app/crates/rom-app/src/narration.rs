@@ -36,7 +36,26 @@ pub enum Mood {
     Proud,
 }
 
+/// A line waiting for its slot.
+#[derive(Debug)]
+struct Pending {
+    mood: Mood,
+    text: String,
+    facts: serde_json::Value,
+    at: f64,
+}
+
 impl Mood {
+    /// Alarmed over proud over the rest.
+    fn priority(self) -> u8 {
+        match self {
+            Self::Alarmed => 3,
+            Self::Proud => 2,
+            Self::Excited => 1,
+            Self::Neutral => 0,
+        }
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::Neutral => "neutral",
@@ -77,6 +96,7 @@ pub struct Narrator {
     alarmed_at: Option<f64>,
     fighters: usize,
     fighting: bool,
+    pending: Option<Pending>,
 }
 
 impl Narrator {
@@ -95,6 +115,7 @@ impl Narrator {
             alarmed_at: None,
             fighters: 0,
             fighting: false,
+            pending: None,
         })
     }
 
@@ -103,6 +124,28 @@ impl Narrator {
         self.rng ^= self.rng >> 7;
         self.rng ^= self.rng << 17;
         (self.rng >> 8) as usize % count.max(1)
+    }
+
+    /// Says the line that waited for its slot, if the slot has come and it is still fresh.
+    pub fn flush(&mut self, world: &World) {
+        let now = wall();
+        let Some(pending) = self.pending.take() else {
+            return;
+        };
+        if now - pending.at > 9.0 {
+            return;
+        }
+        if now < self.ended + SILENCE || now < self.began + self.gap {
+            self.pending = Some(pending);
+            return;
+        }
+        self.say(world, pending.mood, pending.text, pending.facts);
+    }
+
+    /// Whether a line began less than `seconds` ago and is still on screen.
+    pub fn speaking_for_under(&self, seconds: f64) -> bool {
+        let now = wall();
+        now < self.ended && now - self.began < seconds
     }
 
     /// Whether a line is on screen now.
@@ -130,7 +173,24 @@ impl Narrator {
         let now = wall();
         let crowded =
             now < self.ended + SILENCE || (now < self.began + self.gap && mood != Mood::Alarmed);
-        if crowded || text.chars().count() > MAX_CHARS {
+        if text.chars().count() > MAX_CHARS {
+            return false;
+        }
+        if crowded {
+            // Said when the slot comes, if that is soon and nothing more important wants it.
+            let free_at = (self.ended + SILENCE).max(self.began + self.gap);
+            let better = self
+                .pending
+                .as_ref()
+                .is_none_or(|p| mood.priority() > p.mood.priority() || now - p.at > 4.0);
+            if free_at - now <= 7.0 && better {
+                self.pending = Some(Pending {
+                    mood,
+                    text,
+                    facts,
+                    at: now,
+                });
+            }
             return false;
         }
         let seconds = (text.chars().count() as f64 * 0.07).clamp(2.5, 6.0);
@@ -348,6 +408,75 @@ impl Narrator {
                     Mood::Alarmed,
                     text,
                     Self::facts("attacked", detail, 1, "an enemy struck"),
+                );
+            }
+            "built" => {
+                let text = match self.pick(2) {
+                    0 => format!("My {} is finished.", detail.to_lowercase()),
+                    _ => format!("I have finished my {}.", detail.to_lowercase()),
+                };
+                self.say(
+                    world,
+                    Mood::Proud,
+                    text,
+                    Self::facts("built", detail, 1, ""),
+                );
+            }
+            "batch" => {
+                let text = format!(
+                    "{} more are ready now.",
+                    detail.split(' ').next().unwrap_or("Some")
+                );
+                let text = match detail.split_once(' ') {
+                    Some((n, name)) => format!("{} new {} are ready.", n, plural(name)),
+                    None => text,
+                };
+                self.say(
+                    world,
+                    Mood::Excited,
+                    text,
+                    Self::facts("batch", detail, 1, ""),
+                );
+            }
+            "researched" => {
+                let line = match self.pick(2) {
+                    0 => format!("{detail} is researched."),
+                    _ => format!("I have learned {detail}."),
+                };
+                self.say(
+                    world,
+                    Mood::Proud,
+                    line,
+                    Self::facts("researched", detail, 1, ""),
+                );
+            }
+            "stock" => {
+                let text = match detail.split_once(' ') {
+                    Some((n, name)) => format!("I now hold {n} {}.", name.to_lowercase()),
+                    None => format!("My stores grow: {detail}."),
+                };
+                self.say(
+                    world,
+                    Mood::Proud,
+                    text,
+                    Self::facts("stock", detail, 1, ""),
+                );
+            }
+            "people" => {
+                let text = format!("My people number {detail} now.");
+                self.say(
+                    world,
+                    Mood::Neutral,
+                    text,
+                    Self::facts("people", detail, 1, ""),
+                );
+            }
+            "enemy" => {
+                self.say(
+                    world,
+                    Mood::Alarmed,
+                    "I see an enemy over there!".into(),
+                    Self::facts("enemy", detail, 1, ""),
                 );
             }
             "low" => {

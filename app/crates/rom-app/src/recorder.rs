@@ -25,7 +25,7 @@ pub struct Recorder {
 }
 
 impl Recorder {
-    /// Starts recording the frames of `bridge` to `path` (Matroska, x264 superfast crf 18).
+    /// Starts recording the frames of `bridge` to `path` (Matroska, x264 superfast crf 18; a new file `name.N.mkv` when the window changes size).
     pub fn start(bridge: &RenderBridge, path: &Path) -> Recorder {
         bridge.enable_frame_tap();
         let stop = Arc::new(AtomicBool::new(false));
@@ -76,12 +76,24 @@ fn encoder(path: &PathBuf, width: u32, height: u32) -> Option<std::process::Chil
         .ok()
 }
 
+/// The file of segment `n`: the path itself, then `name.1.mkv`, `name.2.mkv`, ...
+fn segment_path(path: &Path, n: u32) -> PathBuf {
+    if n == 0 {
+        path.to_owned()
+    } else {
+        path.with_extension(format!("{n}.mkv"))
+    }
+}
+
 fn record(bridge: &RenderBridge, path: &Path, stop: &AtomicBool) {
     let path = path.to_owned();
-    let mut child = None;
+    let mut child: Option<std::process::Child> = None;
     let mut size = (0, 0);
-    // The window may still be placed and maximised when the first frames come: the file's size
-    // is that of the frames once they have been one size for half a second.
+    let mut segments = 0_u32;
+    // The window may still be placed and maximised when the first frames come, or change size
+    // later: a file keeps one size, and a new file (a segment) starts when the frames have
+    // been of another size for half a second. Until then the old file gets the frame cropped or
+    // padded.
     let (mut candidate, mut steady) = ((0, 0), 0_u32);
     let mut next = Instant::now();
     let mut canvas: Vec<u8> = Vec::new();
@@ -99,20 +111,23 @@ fn record(bridge: &RenderBridge, path: &Path, stop: &AtomicBool) {
         let Some(frame) = bridge.tapped_frame() else {
             continue;
         };
-        if child.is_none() {
-            let now_size = (frame.width, frame.height);
-            steady = if now_size == candidate { steady + 1 } else { 0 };
-            candidate = now_size;
-            if steady < FPS / 2 {
-                continue;
+        let now_size = (frame.width, frame.height);
+        steady = if now_size == candidate { steady + 1 } else { 0 };
+        candidate = now_size;
+        if now_size != size && steady >= FPS / 2 {
+            if let Some(mut old) = child.take() {
+                drop(old.stdin.take());
+                let _ = old.wait();
             }
             size = now_size;
-            child = encoder(&path, size.0, size.1);
+            let file = segment_path(&path, segments);
+            child = encoder(&file, size.0, size.1);
             canvas = vec![0; size.0 as usize * size.1 as usize * 4];
             let wall = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0.0, |d| d.as_secs_f64());
-            let side = path.with_extension("mkv.json");
+            let mut side = file.into_os_string();
+            side.push(".json");
             let _ = std::fs::write(
                 side,
                 format!(
@@ -120,13 +135,12 @@ fn record(bridge: &RenderBridge, path: &Path, stop: &AtomicBool) {
                     size.0, size.1
                 ),
             );
+            segments += 1;
         }
         let Some(stdin) = child.as_mut().and_then(|c| c.stdin.as_mut()) else {
-            return;
+            continue;
         };
-        // A frame of another size (the window was resized) is cropped or padded with black to the
-        // file's size, so the file keeps one size.
-        let written = if (frame.width, frame.height) == size {
+        let written = if now_size == size {
             stdin.write_all(frame.pixels.as_raw())
         } else {
             canvas.fill(0);

@@ -11,11 +11,12 @@
 //! the camera moved (the view's level, system or planet changed) and whether a construction, a
 //! training or a research is under way. The edit uses them to cut only in a lull.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use rom_rules::EntityClass;
 use rom_sim::{AlertKind, EntityId, PlayerId, World};
 
 use crate::sim_thread::TICKS_PER_SECOND;
@@ -48,6 +49,12 @@ pub struct EventLog {
     camera_moved: bool,
     narrator: Option<crate::narration::Narrator>,
     low: BTreeSet<rom_rules::DefId>,
+    sites: BTreeSet<EntityId>,
+    units: BTreeMap<rom_rules::DefId, u32>,
+    techs: BTreeSet<rom_rules::DefId>,
+    marks: BTreeMap<rom_rules::DefId, i64>,
+    people: u32,
+    enemy_seen: bool,
 }
 
 impl EventLog {
@@ -76,6 +83,12 @@ impl EventLog {
             camera_moved: false,
             narrator: None,
             low: BTreeSet::new(),
+            sites: BTreeSet::new(),
+            units: BTreeMap::new(),
+            techs: BTreeSet::new(),
+            marks: BTreeMap::new(),
+            people: 0,
+            enemy_seen: false,
         })
     }
 
@@ -102,6 +115,20 @@ impl EventLog {
     pub fn narrate(&mut self, path: &Path, seed: u64) -> Result<(), String> {
         self.narrator = Some(crate::narration::Narrator::open(path, self.me, seed)?);
         Ok(())
+    }
+
+    /// Logs a zoom of the camera director: `zoom` for a start or an end, `zoom_at` for the
+    /// distance now (every two seconds), so the log shows every move and hold.
+    pub fn zoom_event(&mut self, world: &World, kind: &str, detail: &str) {
+        self.camera_moved |= kind == "zoom";
+        self.write(world, kind, detail);
+    }
+
+    /// Whether a line began less than `seconds` ago (the camera does not start a slow move then).
+    pub fn speaking_for_under(&self, seconds: f64) -> bool {
+        self.narrator
+            .as_ref()
+            .is_some_and(|n| n.speaking_for_under(seconds))
     }
 
     /// Whether the narrator has a line on screen (the camera director waits).
@@ -147,6 +174,9 @@ impl EventLog {
     /// `view` words the camera's view (level, system and planet); `moved` is when it changes.
     pub fn observe(&mut self, world: &World, view: impl FnOnce() -> String) {
         let tick = world.tick();
+        if let Some(narrator) = self.narrator.as_mut() {
+            narrator.flush(world);
+        }
         if !self.started {
             self.started = true;
             self.write(world, "start", "match start");
@@ -238,6 +268,109 @@ impl EventLog {
         self.camera_moved = false;
     }
 
+    /// What the player's state gives to say: a building finished, a batch of units, research
+    /// done, a stock milestone, the people growing, an enemy in sight. Quiet during the first
+    /// minute, when everything is new.
+    fn progress(&mut self, world: &World) {
+        let rules = world.rules();
+        let started = world.tick() >= 1_200;
+        let mut sites = BTreeSet::new();
+        let mut units: BTreeMap<rom_rules::DefId, u32> = BTreeMap::new();
+        let mut finished = None;
+        let mut near = Vec::new();
+        for e in world.entities().filter(|e| e.owner == self.me) {
+            let Some(kind) = rules.entity_types.get(&e.type_id) else {
+                continue;
+            };
+            if e.build_progress.is_some() {
+                sites.insert(e.id);
+            } else if self.sites.contains(&e.id) {
+                finished = Some(e.type_id);
+            }
+            if kind.class == EntityClass::Unit {
+                *units.entry(e.type_id).or_default() += 1;
+                if !kind.weapons.is_empty() || kind.builder.is_none() {
+                    near.push(e.pos);
+                }
+            }
+        }
+        if started && let Some(id) = finished {
+            self.write(world, "built", &rules.def(id).name.clone());
+        }
+        self.sites = sites;
+        if started
+            && let Some((&id, &now)) = units
+                .iter()
+                .find(|(id, now)| **now >= self.units.get(id).copied().unwrap_or(0) + 2)
+        {
+            let more = now - self.units.get(&id).copied().unwrap_or(0);
+            self.write(world, "batch", &format!("{more} {}", rules.def(id).name));
+        }
+        self.units = units;
+        if let Some(player) = world.players().find(|p| p.id == self.me) {
+            let learned: Vec<_> = player
+                .techs
+                .keys()
+                .copied()
+                .filter(|t| !self.techs.contains(t))
+                .collect();
+            if started && let Some(&tech) = learned.first() {
+                self.write(world, "researched", &rules.def(tech).name.clone());
+            }
+            self.techs.extend(learned);
+            for (&resource, &amount) in &player.resources {
+                if !rules.resources.contains_key(&resource) {
+                    continue;
+                }
+                let mark = self.marks.entry(resource).or_insert(0);
+                let step = [500, 1_000, 2_500, 5_000, 10_000]
+                    .into_iter()
+                    .rev()
+                    .find(|m| amount >= *m)
+                    .unwrap_or(0);
+                if started && step > *mark {
+                    let detail = format!("{step} {}", rules.def(resource).name);
+                    *mark = step;
+                    self.write(world, "stock", &detail);
+                } else if step > *mark {
+                    *mark = step;
+                }
+            }
+        }
+        let people = world
+            .entities()
+            .filter(|e| {
+                e.owner == self.me
+                    && rules
+                        .entity_types
+                        .get(&e.type_id)
+                        .is_some_and(|t| t.class == EntityClass::Unit)
+            })
+            .count() as u32;
+        if started && people / 20 > self.people / 20 {
+            self.write(world, "people", &people.to_string());
+        }
+        self.people = people;
+        // An enemy near my units or cities: the first sight of one.
+        if started && !self.enemy_seen && !near.is_empty() {
+            let me = self.me;
+            let sighted = world.entities().any(|e| {
+                e.owner != me
+                    && e.owner.0 != 0
+                    && near.iter().any(|p| {
+                        p.body == e.pos.body
+                            && p.face == e.pos.face
+                            && (p.x - e.pos.x).abs() < 24_000
+                            && (p.y - e.pos.y).abs() < 24_000
+                    })
+            });
+            if sighted {
+                self.enemy_seen = true;
+                self.write(world, "enemy", "an enemy in sight");
+            }
+        }
+    }
+
     fn look(&mut self, world: &World) {
         let rules = world.rules();
         if let Some(player) = world.players().find(|p| p.id == self.me)
@@ -249,6 +382,7 @@ impl EventLog {
                 self.write(world, "age", &detail);
             }
         }
+        self.progress(world);
         // A base resource that has run low (after the first minute).
         if let Some(player) = world.players().find(|p| p.id == self.me) {
             for (&resource, &amount) in &player.resources {

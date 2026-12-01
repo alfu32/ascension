@@ -9,7 +9,7 @@
 # its narration (eventsN.narration.jsonl). scripts/demo/edit-movie.py cuts the two movies.
 #
 #   scripts/demo/record-movie.sh            the masters of the full movies (about 55 minutes)
-#   TRIAL=1 scripts/demo/record-movie.sh    a two-minute trial
+#   TRIAL=1 scripts/demo/record-movie.sh    a three-minute trial
 #
 # Read docs/demo-movie.md first. No input is simulated and no window is moved or closed: the
 # instances open on their monitors by themselves (ROM_WINDOW_AT), the windows are found with
@@ -27,7 +27,9 @@ BIN="${BIN:-$ROOT/app/target/release/rise-of-man}"
 DATE="${DATE:-$(date +%Y-%m-%d_%H%M%S)}"
 OUT="${OUT:-$HOME/Videos/ascension-movie/$DATE}"
 if [ "${TRIAL:-0}" = 1 ]; then
-    DURATION="${DURATION:-130}"
+    DURATION="${DURATION:-200}"
+    # the camera director's first zoom out comes early, to be seen in the trial (210 s otherwise)
+    export ROM_DIRECTOR_ZOOM_SECONDS="${ROM_DIRECTOR_ZOOM_SECONDS:-100}"
 else
     DURATION="${DURATION:-3300}"
 fi
@@ -185,9 +187,9 @@ launch() { # n at tour extra...
 }
 launch 1 "$AT1" host ROM_NET_KEYS="$WORK/keys" ROM_NET_START="$START_AFTER" \
     ROM_AUDIO_RECORD="$OUT/audio/launcher1.wav" \
-    ROM_LAUNCHER_APPEND="--autopilot $AUTOPILOT1 --size $WIN --bind 127.0.0.1 --event-log $OUT/events1.jsonl --record-video $OUT/video/game1.mkv --audio-record $OUT/audio/game1.wav"
+    ROM_LAUNCHER_APPEND="--autopilot $AUTOPILOT1 --sun fixed --size $WIN --bind 127.0.0.1 --event-log $OUT/events1.jsonl --record-video $OUT/video/game1.mkv --audio-record $OUT/audio/game1.wav"
 launch 2 "$AT2" join ROM_AUDIO_RECORD="$OUT/audio/launcher2.wav" ROM_AUDIO_SILENT=1 \
-    ROM_LAUNCHER_APPEND="--autopilot $AUTOPILOT2 --size $WIN --event-log $OUT/events2.jsonl --record-video $OUT/video/game2.mkv --audio-record $OUT/audio/game2.wav --audio-silent"
+    ROM_LAUNCHER_APPEND="--autopilot $AUTOPILOT2 --sun fixed --size $WIN --event-log $OUT/events2.jsonl --record-video $OUT/video/game2.mkv --audio-record $OUT/audio/game2.wav --audio-silent"
 
 feed one "${PIDS[0]}" "$FIFO1" 0 1080 & FEEDERS+=($!)
 feed two "${PIDS[1]}" "$FIFO2" 1112 2160 & FEEDERS+=($!)

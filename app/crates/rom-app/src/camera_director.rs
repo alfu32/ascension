@@ -10,7 +10,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 
-use rom_render::{InputEvent, RenderBridge, SurfacePos};
+use rom_render::{RenderBridge, SurfacePos};
 use rom_rules::EntityClass;
 use rom_sim::{BodyId, EntityId, PlayerId, Pos, World};
 
@@ -25,20 +25,29 @@ const TRAVEL: Duration = Duration::from_millis(1600);
 const STEPS: u32 = 20;
 /// With nothing new to show for this long, the director goes back to something of the player's.
 const IDLE: Duration = Duration::from_secs(40);
-/// Time between two zooms out.
+/// Time between two zooms out (`ROM_DIRECTOR_ZOOM_SECONDS` shortens it for a trial).
 const ZOOM_EVERY: Duration = Duration::from_secs(210);
-/// Wheel steps of the zoom out, and the time between them.
-const ZOOM_STEPS: u32 = 6;
-const ZOOM_PACE: Duration = Duration::from_millis(220);
 /// How long the globe is shown.
 const ZOOM_HOLD: Duration = Duration::from_secs(5);
+/// Eye distance from the target, in tiles, that frames each kind of shot: a building fills about
+/// a third of the frame's height, an army about a quarter, a battle its fighters; the town wide.
+const HOME: f32 = 48.0;
+/// The slow orbit: radians a second (2.5 degrees), started this long into a hold, for at most this
+/// long: 15 to 20 degrees, always the same way.
+const TURN_RATE: f32 = 0.0436;
+const TURN_AFTER: Duration = Duration::from_secs(3);
+const TURN_FOR: Duration = Duration::from_secs(8);
+/// A peek around: about this often when nothing new happens; the pan is a third of a screen wide
+/// and takes two seconds each way (well under a quarter of a screen a second).
+const PEEK_EVERY: Duration = Duration::from_secs(75);
+const PEEK_LEG: Duration = Duration::from_secs(2);
 
 #[derive(Debug)]
 enum Zoom {
     No,
-    Out(u32, Instant),
+    Out,
     Hold(Instant),
-    In(u32, Instant),
+    In,
 }
 
 /// Moves one player's camera to what is worth seeing.
@@ -55,6 +64,19 @@ pub struct Director {
     next_zoom: Instant,
     age: Option<i64>,
     started: bool,
+    distance: f32,
+    zoom_every: Duration,
+    /// A zoom under way: its target and the reversals counted when it began.
+    zooming: Option<(f32, u32)>,
+    sampled: u64,
+    /// When the camera arrived at the shot being held, and whether it has turned for it.
+    arrived: Instant,
+    turning: Option<Instant>,
+    turned: bool,
+    /// A peek around under way (its pan is in the queue), and when the next one may start.
+    peeking: bool,
+    next_peek: Instant,
+    shot_pos: Option<Pos>,
 }
 
 /// What the camera could show.
@@ -64,6 +86,7 @@ struct Subject {
     pos: Pos,
     line: String,
     mood: Mood,
+    distance: f32,
 }
 
 fn lower(name: &str) -> String {
@@ -74,6 +97,10 @@ impl Director {
     /// A director for `me`.
     pub fn new(me: PlayerId) -> Self {
         let now = Instant::now();
+        let zoom_every = std::env::var("ROM_DIRECTOR_ZOOM_SECONDS")
+            .ok()
+            .and_then(|s| s.parse::<u64>().ok())
+            .map_or(ZOOM_EVERY, Duration::from_secs);
         Self {
             me,
             queue: VecDeque::new(),
@@ -83,9 +110,19 @@ impl Director {
             shown: BTreeMap::new(),
             rotation: 0,
             zoom: Zoom::No,
-            next_zoom: now + ZOOM_EVERY,
+            next_zoom: now + zoom_every,
             age: None,
             started: false,
+            distance: HOME,
+            zoom_every,
+            zooming: None,
+            sampled: 0,
+            arrived: now,
+            turning: None,
+            turned: false,
+            peeking: false,
+            next_peek: now + PEEK_EVERY,
+            shot_pos: None,
         }
     }
 
@@ -107,41 +144,60 @@ impl Director {
         if !self.queue.is_empty() {
             return;
         }
+        if self.peeking {
+            self.peeking = false;
+            self.held_until = now + HOLD;
+            if let Some(log) = log.as_mut() {
+                log.zoom_event(world, "pan", "end back at the shot");
+            }
+        }
+        // A zoom move runs by itself in the render thread: nothing else is asked meanwhile.
+        if bridge.zoom_busy() {
+            return;
+        }
+        if let Some((target, reversals)) = self.zooming.take() {
+            let detail = format!(
+                "end target={target:.1} at={:.1} reversals={}",
+                bridge.orbit_distance().unwrap_or(0.0),
+                bridge.zoom_reversals() - reversals
+            );
+            if let Some(log) = log.as_mut() {
+                log.zoom_event(world, "zoom", &detail);
+            }
+        }
         match self.zoom {
-            Zoom::Out(done, due) if now >= due => {
-                bridge.push_input(InputEvent::Wheel { steps: -1.0 });
-                self.zoom = if done + 1 >= ZOOM_STEPS {
-                    Zoom::Hold(now + ZOOM_HOLD)
-                } else {
-                    Zoom::Out(done + 1, now + ZOOM_PACE)
-                };
+            Zoom::Out => {
+                self.zoom = Zoom::Hold(now + ZOOM_HOLD);
                 return;
             }
             Zoom::Hold(until) if now >= until => {
-                self.zoom = Zoom::In(0, now);
+                self.start_zoom(self.distance, bridge, world, log);
+                self.zoom = Zoom::In;
                 return;
             }
-            Zoom::In(done, due) if now >= due => {
-                bridge.push_input(InputEvent::Wheel { steps: 1.0 });
-                if done + 1 >= ZOOM_STEPS {
-                    self.zoom = Zoom::No;
-                    self.held_until = now + HOLD;
-                    if let Some(at) = self.at {
-                        bridge.focus_surface(at);
-                    }
-                } else {
-                    self.zoom = Zoom::In(done + 1, now + ZOOM_PACE);
+            Zoom::Hold(_) => return,
+            Zoom::In => {
+                self.zoom = Zoom::No;
+                self.held_until = now + HOLD;
+                if let Some(at) = self.at {
+                    bridge.focus_surface(at);
                 }
                 return;
             }
             Zoom::No => {}
-            _ => return,
         }
+        self.hold(world, viewed, bridge, log, now);
         let tick = world.tick();
         if tick < self.last_look + 20 {
             return;
         }
         self.last_look = tick;
+        if tick / 40 != self.sampled {
+            self.sampled = tick / 40;
+            if let (Some(log), Some(d)) = (log.as_mut(), bridge.orbit_distance()) {
+                log.zoom_event(world, "zoom_at", &format!("d={d:.1}"));
+            }
+        }
         if !self.started {
             self.started = true;
             // The first look: what is already there is not news.
@@ -162,8 +218,10 @@ impl Director {
             .replace(age.unwrap_or(0))
             .is_some_and(|was| Some(was) != age);
         if advanced || now >= self.next_zoom {
-            self.next_zoom = now + ZOOM_EVERY;
-            self.zoom = Zoom::Out(0, now);
+            self.next_zoom = now + self.zoom_every;
+            self.stop_turn(bridge, world, log);
+            self.start_zoom(1.0e6, bridge, world, log);
+            self.zoom = Zoom::Out;
             self.held_until = now + HOLD;
             if let Some(log) = log.as_mut() {
                 log.shot(
@@ -188,15 +246,181 @@ impl Director {
             None => None,
         };
         let Some(subject) = choice else {
+            if now >= self.next_peek && self.turning.is_none() && !subjects.is_empty() {
+                self.next_peek = now + PEEK_EVERY;
+                self.peek(world, viewed, now, log);
+            }
             return;
         };
         let target = surface_of(subject.pos);
         self.shown.insert(subject.kind, subject.key);
+        self.stop_turn(bridge, world, log);
         self.go(target, now);
+        self.arrived = now + TRAVEL;
+        self.turned = false;
+        self.shot_pos = Some(subject.pos);
+        self.distance = subject.distance;
+        self.start_zoom(subject.distance, bridge, world, log);
         self.held_until = now + TRAVEL + HOLD;
         if let Some(log) = log.as_mut() {
             log.shot(world, subject.mood, subject.line.clone(), subject.kind);
         }
+    }
+
+    /// One eased zoom move to `target` (the render thread does it, in one direction, and says
+    /// when it is done); logged. Within 10 % of the distance already, nothing starts.
+    fn start_zoom(
+        &mut self,
+        target: f32,
+        bridge: &RenderBridge,
+        world: &World,
+        log: &mut Option<EventLog>,
+    ) {
+        let from = bridge.orbit_distance().unwrap_or(target);
+        if target < 1.0e5 && (target / from).ln().abs() < 0.10 {
+            return;
+        }
+        self.zooming = Some((target, bridge.zoom_reversals()));
+        bridge.set_zoom_target(Some(target));
+        if let Some(log) = log.as_mut() {
+            log.zoom_event(
+                world,
+                "zoom",
+                &format!("start target={target:.1} from={from:.1}"),
+            );
+        }
+    }
+
+    /// A slow glance away from the shot and back: a pan a third of a screen wide toward the
+    /// enemy once seen, else a resource field being worked, else the coast, else the territory's
+    /// edge; two seconds out, two seconds there, two seconds back, each leg one way.
+    fn peek(&mut self, world: &World, viewed: BodyId, now: Instant, log: &mut Option<EventLog>) {
+        let (Some(from), Some(shot)) = (self.at, self.shot_pos) else {
+            return;
+        };
+        let rules = world.rules();
+        let reach = 0.36 * f64::from(self.distance) * 1000.0;
+        let toward = |p: Pos| -> Option<(f64, f64)> {
+            let (dx, dy) = (f64::from(p.x - shot.x), f64::from(p.y - shot.y));
+            let len = dx.hypot(dy);
+            (p.body == shot.body && p.face == shot.face && len > 1.0).then(|| (dx / len, dy / len))
+        };
+        let near = |owner_is_me: bool, pred: &dyn Fn(&rom_sim::Entity) -> bool| {
+            world
+                .entities()
+                .filter(|e| e.pos.body == viewed && pred(e) && (e.owner == self.me) == owner_is_me)
+                .filter(|e| owner_is_me || e.owner.0 != 0)
+                .filter_map(|e| toward(e.pos).map(|d| (e.pos, d)))
+                .min_by_key(|(p, _)| {
+                    i64::from((p.x - shot.x).abs()) + i64::from((p.y - shot.y).abs())
+                })
+        };
+        let (what, dir) = if let Some((_, d)) = near(false, &|_| true) {
+            ("the enemy", d)
+        } else if let Some((_, d)) = near(true, &|e| {
+            rules
+                .entity_types
+                .get(&e.type_id)
+                .is_some_and(|t| t.gather_site.is_some())
+        }) {
+            ("a field being worked", d)
+        } else if let Some(d) = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)]
+            .into_iter()
+            .find(|(dx, dy)| {
+                world
+                    .terrain_on_body(
+                        shot.body,
+                        shot.face,
+                        shot.x / 1000 + (dx * 25.0) as i32,
+                        shot.y / 1000 + (dy * 25.0) as i32,
+                    )
+                    .is_some_and(|t| {
+                        rules
+                            .terrains
+                            .get(&t)
+                            .is_some_and(|t| t.layer == rom_rules::Layer::Fluid)
+                    })
+            })
+        {
+            ("the coast", d)
+        } else {
+            ("the edge of the territory", (1.0, 0.0))
+        };
+        let to = SurfacePos {
+            face: from.face,
+            x: (from.x + (dir.0 * reach) as i64).max(0),
+            y: (from.y + (dir.1 * reach) as i64).max(0),
+        };
+        let leg = |a: SurfacePos, b: SurfacePos, start: Duration, queue: &mut VecDeque<_>| {
+            for step in 1..=STEPS {
+                let t = f64::from(step) / f64::from(STEPS);
+                let eased = t * t * (3.0 - 2.0 * t);
+                let lerp = |p: i64, q: i64| p + ((q - p) as f64 * eased) as i64;
+                queue.push_back((
+                    now + start + PEEK_LEG * step / STEPS,
+                    SurfacePos {
+                        face: a.face,
+                        x: lerp(a.x, b.x),
+                        y: lerp(a.y, b.y),
+                    },
+                ));
+            }
+        };
+        leg(from, to, Duration::ZERO, &mut self.queue);
+        leg(to, from, PEEK_LEG * 2, &mut self.queue);
+        self.peeking = true;
+        self.held_until = now + PEEK_LEG * 3 + HOLD;
+        if let Some(log) = log.as_mut() {
+            log.zoom_event(
+                world,
+                "pan",
+                &format!("start toward {what}: out, dwell, back"),
+            );
+        }
+    }
+
+    fn stop_turn(&mut self, bridge: &RenderBridge, world: &World, log: &mut Option<EventLog>) {
+        if self.turning.take().is_some() {
+            bridge.set_turn_rate(None);
+            if let Some(log) = log.as_mut() {
+                log.zoom_event(world, "rotate", "end");
+            }
+        }
+    }
+
+    /// The slow orbit while a shot holds, and the peek around now and then.
+    fn hold(
+        &mut self,
+        world: &World,
+        viewed: BodyId,
+        bridge: &RenderBridge,
+        log: &mut Option<EventLog>,
+        now: Instant,
+    ) {
+        if self.turning.is_some_and(|stop| now >= stop) {
+            self.stop_turn(bridge, world, log);
+        }
+        let calm = log.as_ref().is_none_or(|l| !l.speaking_for_under(1.0));
+        if self.turning.is_none()
+            && !self.turned
+            && calm
+            && now >= self.arrived + TURN_AFTER
+            && self.held_until > now + Duration::from_secs(4)
+        {
+            let span = (self.held_until - now).min(TURN_FOR);
+            bridge.set_turn_rate(Some(TURN_RATE));
+            self.turning = Some(now + span);
+            self.turned = true;
+            if let Some(log) = log.as_mut() {
+                let degrees = TURN_RATE.to_degrees() * span.as_secs_f32();
+                log.zoom_event(
+                    world,
+                    "rotate",
+                    &format!("start dir=+1 degrees={degrees:.0}"),
+                );
+            }
+        }
+        let _ = viewed;
     }
 
     /// Queues a smooth move to `target`: along the tiles of the face, eased; a jump across faces.
@@ -272,6 +496,7 @@ impl Director {
         }) {
             out.push(Subject {
                 kind: "battle",
+                distance: 30.0,
                 key: alert.tick / 600,
                 pos: alert.pos,
                 line: format!("They are attacking by the {}!", terrain(alert.pos)),
@@ -286,6 +511,7 @@ impl Director {
         if let Some((id, pos)) = self.cities(world).into_iter().max_by_key(|(id, _)| id.0) {
             out.push(Subject {
                 kind: "city",
+                distance: 30.0,
                 key: u64::from(id.0),
                 pos,
                 line: "Look, my new city!".into(),
@@ -298,6 +524,7 @@ impl Director {
         {
             out.push(Subject {
                 kind: "craft",
+                distance: 26.0,
                 key: u64::from(e.id.0),
                 pos: e.pos,
                 line: "Let's watch the lift-off!".into(),
@@ -310,35 +537,26 @@ impl Director {
         {
             out.push(Subject {
                 kind: "craft",
+                distance: 26.0,
                 key: u64::from(e.id.0),
                 pos: e.pos,
                 line: format!("Let's watch my {} fly.", lower(&rules.def(e.type_id).name)),
                 mood: Mood::Excited,
             });
         }
-        // The newest building going up, or one at work (training or researching).
-        let working = |e: &&rom_sim::Entity| {
-            e.build_progress.is_some()
-                || (rules
-                    .entity_types
-                    .get(&e.type_id)
-                    .is_some_and(|t| t.class == EntityClass::Building)
-                    && e.orders()
-                        .front()
-                        .is_some_and(|o| o.status == rom_sim::OrderStatus::Active))
-        };
+        // The newest building (going up, at work or just finished).
         if let Some(e) = mine()
-            .filter(|e| working(e))
             .filter(|e| {
-                rules
-                    .entity_types
-                    .get(&e.type_id)
-                    .is_some_and(|t| t.class == EntityClass::Building)
+                rules.entity_types.get(&e.type_id).is_some_and(|t| {
+                    t.class == EntityClass::Building
+                        && !t.territory.as_ref().is_some_and(|t| t.is_city)
+                })
             })
             .max_by_key(|e| e.id.0)
         {
             out.push(Subject {
                 kind: "build",
+                distance: 18.0,
                 key: u64::from(e.id.0),
                 pos: e.pos,
                 line: format!(
@@ -368,6 +586,7 @@ impl Director {
             };
             out.push(Subject {
                 kind: "army",
+                distance: 34.0,
                 key: moving.len() as u64 / 4,
                 pos,
                 line: format!("My army is on the move by the {}.", terrain(pos)),
@@ -377,6 +596,7 @@ impl Director {
         if let Some(pos) = self.capital(world) {
             out.push(Subject {
                 kind: "capital",
+                distance: 48.0,
                 key: 0,
                 pos,
                 line: "Back to the heart of my city.".into(),

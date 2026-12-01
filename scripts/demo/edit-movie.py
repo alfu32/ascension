@@ -279,30 +279,50 @@ def last_picture(path, before):
     return before
 
 
+def game_segments(run, number):
+    """The game's recording files in order, each with its sidecar: video/gameN.mkv, then
+    gameN.1.mkv, gameN.2.mkv, ... (the game starts a new file when its window changes size)."""
+    found = []
+    for name in sorted(os.listdir(os.path.join(run, "video"))):
+        if re.fullmatch(r"game%d(\.\d+)?\.mkv" % number, name):
+            side = os.path.join(run, "video", name + ".json")
+            if os.path.exists(side):
+                with open(side, encoding="utf-8") as f:
+                    found.append((os.path.join(run, "video", name), json.load(f)))
+    found.sort(key=lambda item: item[1]["start_wall"])
+    return found
+
+
 def compose(run, number, t0, out):
     """The side's picture on the masters' clock: the launcher and lobby capture up to the moment
-    the game's own recording begins, then that recording. Returns (file, duration), or
+    the game's own recording begins, then that recording (its files in turn, each fitted to the
+    biggest size). The last lobby picture is held across any gap. Returns (file, duration), or
     (None, None) when there is no game recording."""
-    game = os.path.join(run, "video", "game%d.mkv" % number)
-    side = game + ".json"
+    segments = game_segments(run, number)
     pre = os.path.join(run, "masters", "instance%d.mkv" % number)
-    if not (os.path.exists(game) and os.path.exists(side)):
+    if not segments:
         return None, None
-    with open(side, encoding="utf-8") as f:
-        info = json.load(f)
-    begin = max(0.5, info["start_wall"] - t0)
-    width, height = info["width"], info["height"]
-    # The launcher and lobby capture ends before the game's first frame: its last picture is held
-    # across the gap (no black), instead of the feeder's black frames.
+    width = max(info["width"] for _, info in segments)
+    height = max(info["height"] for _, info in segments)
+    begin = max(0.5, segments[0][1]["start_wall"] - t0)
     last = last_picture(pre, begin)
-    graph = ("[0:v]trim=end=%.3f,setpts=PTS-STARTPTS,fps=30,tpad=stop_mode=clone:stop_duration=%.3f,"
-             "scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:black,"
-             "format=yuv420p[a];"
-             "[1:v]fps=30,format=yuv420p,setpts=PTS-STARTPTS[b];[a][b]concat=n=2:v=1:a=0[v]"
-             % (last, max(0.0, begin - last), width, height, width, height))
+    fit = ("scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:black,"
+           "format=yuv420p" % (width, height, width, height))
+    inputs = ["-i", pre]
+    parts = ["[0:v]trim=end=%.3f,setpts=PTS-STARTPTS,fps=30,tpad=stop_mode=clone:stop_duration=%.3f,"
+             "%s[v0]" % (last, max(0.0, begin - last), fit)]
+    clock_end = begin
+    for index, (path, info) in enumerate(segments, 1):
+        inputs += ["-i", path]
+        gap = max(0.0, (info["start_wall"] - t0) - clock_end) if index > 1 else 0.0
+        parts.append("[%d:v]fps=30,setpts=PTS-STARTPTS,tpad=start_mode=clone:start_duration=%.3f,%s[v%d]"
+                     % (index, gap, fit, index))
+        clock_end = max(clock_end, info["start_wall"] - t0) + probe(path)[2]
+    names = "".join("[v%d]" % i for i in range(len(segments) + 1))
+    graph = ";".join(parts) + ";%sconcat=n=%d:v=1:a=0[v]" % (names, len(segments) + 1)
     target = os.path.join(out, "picture.mkv")
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", pre, "-i", game,
-                    "-filter_complex", graph, "-map", "[v]", "-c:v", "libx264",
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error"] + inputs +
+                   ["-filter_complex", graph, "-map", "[v]", "-c:v", "libx264",
                     "-preset", "superfast", "-crf", "14", target], check=True)
     return target, probe(target)[2]
 

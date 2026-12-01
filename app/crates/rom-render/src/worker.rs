@@ -154,6 +154,15 @@ struct Shared {
     view_range: AtomicU32,
     /// Zoom out to the limit once, as soon as the view range is known.
     zoom_out: AtomicBool,
+    /// A distance the orbit camera glides to (tiles; task 198's camera director), and the one it
+    /// has now (f32 bits).
+    zoom_target: Mutex<Option<f32>>,
+    orbit_distance: AtomicU32,
+    /// A zoom move is under way, and how often one turned back on itself (it never should).
+    zoom_busy: AtomicBool,
+    zoom_reversals: AtomicU32,
+    /// The orbit camera's turn about its target, radians a second (f32 bits; 0 is none).
+    turn_rate: AtomicU32,
     zoom_all: AtomicBool,
     /// Whether the pointer rests on something a double click enters (a hand cursor).
     pointer_hand: AtomicBool,
@@ -543,6 +552,40 @@ impl RenderBridge {
         lock(&self.shared.tap).clone()
     }
 
+    /// Asks the orbit camera for one eased move to this distance from its target, in tiles
+    /// (clamped to what the view allows): in one direction only, ended within 3 % of it, and
+    /// not started when it is within 10 % already. `None` asks for nothing.
+    pub fn set_zoom_target(&self, distance: Option<f32>) {
+        if distance.is_some() {
+            self.shared.zoom_busy.store(true, Ordering::Release);
+        }
+        *lock(&self.shared.zoom_target) = distance;
+    }
+
+    /// Turns the orbit camera about its target at this many radians a second (always the same
+    /// way until it is set to `None`), by the camera's own rotate: the director's slow orbit.
+    pub fn set_turn_rate(&self, radians_per_second: Option<f32>) {
+        let bits = radians_per_second.unwrap_or(0.0).to_bits();
+        self.shared.turn_rate.store(bits, Ordering::Relaxed);
+    }
+
+    /// Whether a zoom move asked for with [`RenderBridge::set_zoom_target`] is still under way.
+    pub fn zoom_busy(&self) -> bool {
+        self.shared.zoom_busy.load(Ordering::Acquire)
+    }
+
+    /// How many times a zoom move turned back on itself since the start (a fault if not 0).
+    pub fn zoom_reversals(&self) -> u32 {
+        self.shared.zoom_reversals.load(Ordering::Relaxed)
+    }
+
+    /// The orbit camera's distance from its target in tiles, once a frame has been drawn on a
+    /// planet.
+    pub fn orbit_distance(&self) -> Option<f32> {
+        let bits = self.shared.orbit_distance.load(Ordering::Relaxed);
+        (bits != 0).then(|| f32::from_bits(bits))
+    }
+
     /// Timings of the last second.
     pub fn stats(&self) -> RenderStats {
         *lock(&self.shared.stats)
@@ -628,6 +671,11 @@ impl Shared {
             zoom_cap: AtomicU8::new(Level::Globe as u8),
             view_range: AtomicU32::new(u32::MAX),
             zoom_out: AtomicBool::new(false),
+            zoom_target: Mutex::new(None),
+            orbit_distance: AtomicU32::new(0),
+            zoom_busy: AtomicBool::new(false),
+            zoom_reversals: AtomicU32::new(0),
+            turn_rate: AtomicU32::new(0),
             zoom_all: AtomicBool::new(false),
             pointer_hand: AtomicBool::new(false),
             pointer_attack: AtomicBool::new(false),
@@ -725,6 +773,8 @@ fn render_loop(shared: &Shared) {
     let mut controller = CameraController::default();
     let mut orbit: Option<OrbitCamera> = None;
     let mut orbit_controller = OrbitController::default();
+    // The director's zoom move: target distance, direction (0 until the first frame), stalled frames.
+    let mut zoom_goal: Option<(f32, f32, u32, f32)> = None;
     let mut globe: Option<Arc<Globe>> = None;
     let mut planet_scene: Option<Arc<PlanetScene>> = None;
     let mut terrain_scene: Option<Arc<TerrainScene>> = None;
@@ -1416,6 +1466,69 @@ fn render_loop(shared: &Shared) {
             }
         }
 
+        if let Some(orbit) = orbit.as_mut() {
+            // The camera director's zoom: one eased move per request, in one direction, a
+            // fraction of the way each frame whatever the frame rate, through the zoom camera
+            // when there is one (it owns the distance then). Nothing is corrected afterwards.
+            // In the planet range the orbit distance is the truth (the zoom camera adopts it at
+            // the start of the next frame), so the move is made on the orbit camera.
+            let current = |orbit: &OrbitCamera, _: &Option<ZoomCamera>| orbit.distance;
+            if let Some(target) = lock(&shared.zoom_target).take() {
+                zoom_goal = Some((target.max(1.0), 0.0, 0, 0.0));
+            }
+            if let Some((target, dir, stalls, elapsed)) = zoom_goal.as_mut() {
+                *elapsed += seconds;
+                let now = current(orbit, &zoom);
+                let ratio = (*target / now).ln();
+                if *dir == 0.0 {
+                    if ratio.abs() < 0.10 {
+                        *stalls = u32::MAX;
+                    } else {
+                        *dir = ratio.signum();
+                    }
+                } else if ratio * *dir < 0.0 {
+                    shared.zoom_reversals.fetch_add(1, Ordering::Relaxed);
+                }
+                if *stalls != u32::MAX {
+                    let blend = 1.0 - (-seconds * 2.5).exp();
+                    let step = ratio * blend;
+                    // One direction only: a step never goes past the target.
+                    let next = (now.ln()
+                        + if step.abs() > ratio.abs() {
+                            ratio
+                        } else {
+                            step
+                        })
+                    .exp();
+                    orbit.zoom_log(next.ln() - now.ln());
+                    let after = current(orbit, &zoom);
+                    if (after.ln() - now.ln()).abs() < 2.0e-3 * blend.max(0.02) {
+                        *stalls += 1;
+                    } else {
+                        *stalls = 0;
+                    }
+                    if ratio.abs() < 0.03 || *stalls > 10 || *elapsed > 6.0 {
+                        *stalls = u32::MAX;
+                    }
+                }
+                if *stalls == u32::MAX {
+                    zoom_goal = None;
+                    shared.zoom_busy.store(false, Ordering::Release);
+                }
+            }
+            let rate = f32::from_bits(shared.turn_rate.load(Ordering::Relaxed));
+            if rate != 0.0 {
+                orbit.rotate(rate * seconds);
+            }
+            if std::env::var_os("ROM_ZOOM_DEBUG").is_some() && zoom_goal.is_some() {
+                eprintln!("zoom: distance {}", current(orbit, &zoom));
+            }
+            shared
+                .orbit_distance
+                .store(current(orbit, &zoom).to_bits(), Ordering::Relaxed);
+        } else {
+            shared.orbit_distance.store(0, Ordering::Relaxed);
+        }
         if let Some(zoom) = &zoom {
             *lock(&shared.view_state) = ViewState {
                 level: zoom.level(),
