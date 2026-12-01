@@ -65,6 +65,9 @@ pub struct MatchOptions {
     /// Whether a player's builders may build in an ally's territory, for that ally (task 192);
     /// off by default.
     pub cooperative_building: bool,
+    /// Whether the setup forbids switching teams during the match (task 196); off by default:
+    /// players may switch.
+    pub fixed_teams: bool,
 }
 
 impl Default for MatchOptions {
@@ -76,6 +79,7 @@ impl Default for MatchOptions {
             pace: crate::EconomyPace::default(),
             curfew: String::new(),
             cooperative_building: false,
+            fixed_teams: false,
         }
     }
 }

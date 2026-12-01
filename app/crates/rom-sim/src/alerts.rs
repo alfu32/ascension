@@ -95,7 +95,12 @@ impl World {
     }
 
     /// Remembers that an enemy of `victim`'s owner hit it this tick.
+    /// Every blow between two players is also a fight the computer players remember (task
+    /// 196).
     pub(crate) fn note_attacked(&mut self, victim: EntityId, attacker: PlayerId) {
+        if let Some(owner) = self.entity(victim).map(|e| e.owner) {
+            self.note_fight(attacker, owner, self.tick + 1);
+        }
         self.alert.attacked.push((victim, attacker));
     }
 

@@ -1,0 +1,9 @@
+# Task 196: switching teams during a match. Four players, three and four in team 2; players two
+# and three ask to join player one's team before tick one (player one is alone, so the requests
+# wait for the person). The DIPLOMACY button opens the panel: the two requests with ACCEPT and
+# DECLINE, the person's team, and the other teams with ASK TO JOIN.
+#   rise-of-man --universe --seed 1 --players 4 --teams -,-,2,2 --size 1600x1000
+#     --script app/docs/tasks/196-team-switching-script.txt --after 8 --screenshot diplomacy.png
+0 ask-team 2 1
+0 ask-team 3 1
+40 hud top 0

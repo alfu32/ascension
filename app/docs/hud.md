@@ -63,7 +63,7 @@ the right, the minimap to the bottom centre. Rectangles are `x, y, w, h`.
 | Title emblem | 700, 0, 270, 135 | static |
 | Research block | 990, 10, 325, 110 | up to three rows: icon, tech name, progress bar (cyan), percent; empty rows hidden |
 | Clock | 1352, 38, 62, 62 | game time `mm:ss` (or `h:mm:ss`) |
-| Buttons | 1432, 42, 50, 50 · 1486 · 1540 · 1594 (same size) | diplomacy, chat, menu, pause; menu opens the game menu (Esc too), pause holds or releases the simulation |
+| Buttons | 1432, 42, 50, 50 · 1486 · 1540 · 1594 (same size) | diplomacy, chat, menu, pause; diplomacy opens or closes the diplomacy panel (task 196), menu opens the game menu (Esc too), pause holds or releases the simulation |
 | Age | 1342, 13, 306, 24 | the person's age over the clock and the buttons, gold: `AGE 10 OF 15 · FUSION AGE` (task 160; the count from the rules) |
 
 ### Bottom left (x 0–612)
@@ -792,4 +792,30 @@ curfew time and the time remaining. curfew start and end should be announced als
 Screenshots (`--universe --seed 1 --players 2 --sun fixed --size 1280x800`, a roster chosen around
 the moment of the shot): `img/184-curfew-on.png` (a curfew in force) and `img/184-curfew-next.png`
 (the countdown to the next); `img/184-setup.png` is the Play form with a roster.
+
+## Diplomacy panel (task 196)
+
+The DIPLOMACY button beside the clock opens and closes it; its X closes it too. It stands where
+the rankings do (right edge, under the top bar, 420 design pixels wide), and the rankings are
+hidden while it is open. A dark plate with the gold frame of the HUD's panels, the title
+DIPLOMACY, then lines of 24 design pixels, as many as fit above the bottom-right panels:
+
+- *Teams are fixed for this match* when the setup forbade switching, or *Only players in the match
+  switch teams* for the defeated and the ascended;
+- **REQUESTS TO YOUR TEAM**: each standing request the person may answer, "Name asks to join ·
+  1:52" in the asking player's colour, with **ACCEPT** and **DECLINE**;
+- **YOUR TEAM**: "Team 2: You, Name" (a team the setup offers is named; a team of one is its
+  players' names), with **LEAVE** when someone else is in it; the person's own request, "You asked
+  to join … · 1:40", and any truce with former teammates, "Truce with Name: 0:45", in amber;
+- **OTHER TEAMS**: each other team with a playing member, in its first player's colour, with **ASK
+  TO JOIN**, or "· asked" while the person's request to it stands.
+
+Headings stand over a faint gold band. Buttons are framed plates at the end of their line, lit
+when the pointer is on them; a click gives the person's ordinary order (`docs/network.md`,
+"Switching teams during a match") and the event line says what was done, or why the simulation
+refused it. Every edition shows the whole panel. A script opens it with `hud top 0` and presses
+its n-th button with `hud diplomacy n` (`docs/tasks/196-team-switching-script.txt`).
+Pictures: `img/196-diplomacy-request.png` (two requests to the person's team, the other teams with
+ASK TO JOIN) and `img/196-diplomacy-accepted.png` (after ACCEPT: a team of three with LEAVE; the
+computer that joined accepted the other request itself).
 

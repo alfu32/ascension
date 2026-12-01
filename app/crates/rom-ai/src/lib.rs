@@ -27,6 +27,7 @@ mod brain;
 mod bytes;
 mod catalogue;
 mod construction;
+mod diplomacy;
 mod economy;
 mod fleet;
 mod formations;

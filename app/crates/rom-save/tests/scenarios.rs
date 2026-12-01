@@ -1617,3 +1617,125 @@ fn two_teams_of_two_in_battle() {
         );
     }
 }
+
+/// Task 196: a match saved while a player who switched teams is in its grace time with its
+/// former teammate, a request to join a team stands, half declined, a fight is remembered and
+/// the setup fixed nothing, saves and loads with all of it; both worlds fight on alike once the
+/// grace time runs out. A setup that fixed the teams keeps them fixed after a load.
+#[test]
+fn a_switch_of_team_mid_grace_with_a_request_standing() {
+    let rules = rules();
+    let players = (0..=4)
+        .map(|n| Player {
+            id: PlayerId(n),
+            team: n,
+            faction: rules.id_of("nation.romans").unwrap(),
+            age: rules.id_of("age.ancient").unwrap(),
+            resources: BTreeMap::new(),
+            techs: BTreeMap::new(),
+        })
+        .collect();
+    let plain = rules.id_of("ter.plain").unwrap();
+    let map = MapGrid::new(64, 64, vec![plain; 64 * 64]).unwrap();
+    let mut w = World::new(rules.clone(), map, 7, players).unwrap();
+    for (player, team) in [(1, 1), (2, 1), (3, 2), (4, 2)] {
+        w.set_team_for_setup(PlayerId(player), team).unwrap();
+    }
+    let spearman = id(&w, "unit.spearman");
+    let body = BodyId(0);
+    for player in 1..=4_u32 {
+        w.place_for_setup(
+            spearman,
+            PlayerId(player),
+            at(body, 28_000 + player as i32 * 1500, 28_000),
+        )
+        .unwrap();
+    }
+    let team_order = |player: u32, kind: &str, text: Option<String>| Command {
+        player: PlayerId(player),
+        executor: rom_sim::EntityId(0),
+        kind: kind.into(),
+        subject: None,
+        target_entity: None,
+        target_pos: None,
+        queue: false,
+        text,
+        facing: None,
+    };
+    // Player 2 fights player 3 a while, then joins player 3's team and leaves player 1 in a
+    // grace time; player 1 asks to join team 2 and player 3 declines it.
+    ticks(&mut w, 60);
+    assert!(w.last_fight(PlayerId(2), PlayerId(3)).is_some());
+    w.submit(team_order(2, rom_sim::REQUEST_TEAM, Some("2".into())))
+        .unwrap();
+    w.submit(team_order(4, rom_sim::ACCEPT_TEAM, Some("2".into())))
+        .unwrap();
+    ticks(&mut w, 20);
+    w.submit(team_order(1, rom_sim::REQUEST_TEAM, Some("2".into())))
+        .unwrap();
+    w.submit(team_order(3, rom_sim::DECLINE_TEAM, Some("1".into())))
+        .unwrap();
+    assert!(w.grace_until(PlayerId(1), PlayerId(2)).is_some());
+    assert_eq!(
+        w.team_request_of(PlayerId(1)).unwrap().declined,
+        [PlayerId(3)]
+    );
+    let path = temp_path("team_switch_saved");
+    rom_save::save(&path, &w, &info(&w), &ai()).unwrap();
+    let (mut loaded, _, _) = rom_save::load(&path, &rules).unwrap();
+    assert_eq!(loaded.team_of(PlayerId(2)), Some(2));
+    assert_eq!(
+        loaded.grace_until(PlayerId(1), PlayerId(2)),
+        w.grace_until(PlayerId(1), PlayerId(2))
+    );
+    assert_eq!(
+        loaded.team_request_of(PlayerId(1)),
+        w.team_request_of(PlayerId(1))
+    );
+    assert_eq!(
+        loaded.last_fight(PlayerId(2), PlayerId(3)),
+        w.last_fight(PlayerId(2), PlayerId(3))
+    );
+    assert!(loaded.team_switching());
+    assert_eq!(loaded.hash(), w.hash());
+    assert!(
+        loaded.snapshot() == w.snapshot(),
+        "state differs after load"
+    );
+    for step in 0..1400 {
+        w.step();
+        loaded.step();
+        if step % 8 == 0 || step + 1 == 1400 {
+            assert_eq!(
+                w.hash(),
+                loaded.hash(),
+                "diverged {} ticks after load",
+                step + 1
+            );
+        }
+    }
+    assert!(
+        w.enemies(PlayerId(1), PlayerId(2)),
+        "the grace time ran out"
+    );
+    // Fixed teams stay fixed.
+    let players = (0..=2)
+        .map(|n| Player {
+            id: PlayerId(n),
+            team: n,
+            faction: rules.id_of("nation.romans").unwrap(),
+            age: rules.id_of("age.ancient").unwrap(),
+            resources: BTreeMap::new(),
+            techs: BTreeMap::new(),
+        })
+        .collect();
+    let map = MapGrid::new(64, 64, vec![plain; 64 * 64]).unwrap();
+    let mut w = World::new(rules.clone(), map, 7, players).unwrap();
+    w.set_fixed_teams(true).unwrap();
+    ticks(&mut w, 2);
+    let path = temp_path("fixed_teams_saved");
+    rom_save::save(&path, &w, &info(&w), &ai()).unwrap();
+    let (loaded, _, _) = rom_save::load(&path, &rules).unwrap();
+    assert!(!loaded.team_switching());
+    assert_eq!(loaded.hash(), w.hash());
+}

@@ -7812,4 +7812,18 @@ UPDATE order_kind SET note='task 170: a building in the air flies to the point a
 UPDATE order_kind SET note='task 170: a building in the air flies to the point and lands there, facing the order''s facing, where its placement check passes (with the reach, task 170b, on another planet where its owner has a city or nobody has one); its queue then resumes; applied at once'
  WHERE key='touch_down';
 
+-- ── switching teams during a match (task 196) ───────────────────────────────
+-- A player asks to join another team, a member accepts or declines, a player leaves its team.
+-- These orders have no executor; the team (request) or the asking player (accept, decline) is
+-- the order's text, a decimal number. They apply at once, between two ticks.
+INSERT INTO order_kind(key,needs,target,note) VALUES
+ ('request_team','','none','task 196: ask to join the team named by the text; one request per player, a new one replaces it; no executor'),
+ ('accept_team','','none','task 196: a member of the team asked brings in the player named by the text; the first to accept does; no executor'),
+ ('decline_team','','none','task 196: a member of the team asked declines the request of the player named by the text; once every member has declined it is gone; no executor'),
+ ('leave_team','','none','task 196: the player leaves its team at once and becomes a team of one; no executor');
+INSERT INTO game_constant(key,value,unit,note) VALUES
+ ('team.grace_ticks',1200,'ticks','task 196: after a player joins or leaves a team, it and its former teammates may not harm each other for this long (60 s)'),
+ ('team.request_ticks',2400,'ticks','task 196: a request to join a team expires after this long (2 min)'),
+ ('team.computer_peace_ticks',6000,'ticks','task 196: a computer player accepts a request from a player it has not fought for this long (5 min), and declines otherwise');
+
 COMMIT;

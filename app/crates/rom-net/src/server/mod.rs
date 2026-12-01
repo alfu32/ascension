@@ -87,6 +87,8 @@ pub struct MatchPlan {
     /// The team of each seat chosen beforehand (task 195): 0 for none, otherwise 1 to
     /// [`rom_match::MAX_TEAMS`]; people may change theirs in the lobby.
     pub teams: Vec<u32>,
+    /// Whether the setup forbids switching teams during the match (task 196).
+    pub fixed_teams: bool,
     /// Every player starts in the age of this ordinal.
     pub age: Option<i64>,
     /// Script setup lines (tests).
@@ -112,6 +114,7 @@ impl Default for MatchPlan {
             curfew: rom_match::Roster::default(),
             cooperative_building: false,
             teams: Vec::new(),
+            fixed_teams: false,
             age: None,
             script: String::new(),
             humans: 2,

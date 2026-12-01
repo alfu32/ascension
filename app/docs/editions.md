@@ -69,8 +69,9 @@ later.
 
 "team chosen at start for regular, teams switchable mid-game in HD edition."
 - **Every edition:** teams chosen at setup (task 195).
-- **HD:** switching teams during a match (task 196). The rule is in every build, so matches stay
-  shared, and only HD shows the controls.
+- **Every edition:** switching teams during a match (task 196): the owner made the gameplay
+  features free later the same day, so every build shows the ask, answer and leave controls of
+  the diplomacy panel. The rule is in every build, so matches stay shared.
 
 ## Licences, registration and expiry (not built yet)
 

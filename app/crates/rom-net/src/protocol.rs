@@ -446,6 +446,10 @@ pub struct MatchSetup {
     /// [`rom_match::MAX_TEAMS`]; absent or empty when nobody chose one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub teams: Vec<u32>,
+    /// Whether the setup forbids switching teams during the match (task 196); absent is
+    /// switching allowed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fixed_teams: bool,
     /// Every player starts in the age of this ordinal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub age: Option<i64>,
@@ -516,6 +520,7 @@ impl MatchSetup {
             curfew,
             cooperative_building: self.cooperative_building,
             teams: self.teams.clone(),
+            fixed_teams: self.fixed_teams,
         })
     }
 }
@@ -794,6 +799,7 @@ mod tests {
             curfew: "Mon-Fri 22:00-07:00".into(),
             cooperative_building: true,
             teams: vec![1, 0, 1],
+            fixed_teams: true,
             age: Some(2),
             script: String::new(),
             ai: vec!["builder:tough".into()],
@@ -820,6 +826,13 @@ mod tests {
             serde_json::from_str(&text.replace(",\"cooperative_building\":true", "")).unwrap();
         assert!(!without.to_settings().unwrap().cooperative_building);
         assert!(!encode(&without).contains("cooperative_building"));
+        // Task 196: teams fixed for the match travel; a setup without it lets players switch.
+        assert!(settings.fixed_teams);
+        assert!(text.contains("\"fixed_teams\":true"), "{text}");
+        let without: MatchSetup =
+            serde_json::from_str(&text.replace(",\"fixed_teams\":true", "")).unwrap();
+        assert!(!without.to_settings().unwrap().fixed_teams);
+        assert!(!encode(&without).contains("fixed_teams"));
         // Task 195: the teams travel; a setup without them has none, and a team out of range
         // or one more than the players is refused.
         assert_eq!(settings.teams, [1, 0, 1]);
@@ -827,7 +840,7 @@ mod tests {
         let without: MatchSetup =
             serde_json::from_str(&text.replace(",\"teams\":[1,0,1]", "")).unwrap();
         assert!(without.to_settings().unwrap().teams.is_empty());
-        assert!(!encode(&without).contains("teams"));
+        assert!(!encode(&without).contains("\"teams\""));
         for teams in [vec![5], vec![1, 1, 1, 1]] {
             assert!(
                 MatchSetup {

@@ -1,0 +1,11 @@
+# Task 196: the person accepts a request. As 196-team-switching-script.txt, then the first
+# button of the panel (ACCEPT for player two) brings player two into the person's team. Player
+# two, a computer and now a member, answers player three's request at its next thought: the two
+# never fought, so it accepts. The panel shows the team of three with LEAVE, and player four
+# alone in team 2 with ASK TO JOIN.
+#   rise-of-man --universe --seed 1 --players 4 --teams -,-,2,2 --size 1600x1000
+#     --script app/docs/tasks/196-team-switching-accept-script.txt --after 14 --screenshot accept.png
+0 ask-team 2 1
+0 ask-team 3 1
+40 hud top 0
+80 hud diplomacy 0

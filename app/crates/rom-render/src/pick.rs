@@ -55,6 +55,10 @@ pub enum HudRegionKind {
     DataTab,
     /// A button beside the clock: diplomacy, chat, menu, pause (0 to 3).
     TopButton,
+    /// A button of the diplomacy panel (task 196), counted line by line from its top.
+    DiplomacyButton,
+    /// The diplomacy panel's close button (task 196).
+    DiplomacyClose,
     /// The chat line under the event line: a click gives it the keyboard.
     ChatLine,
     /// Any other HUD surface; it consumes the press.
@@ -522,10 +526,23 @@ pub fn hud_target(
     x: f32,
     y: f32,
 ) -> Option<HudTarget> {
+    let target = |region, index| Some(HudTarget { region, index });
+    // The diplomacy panel lies over the world, where the rankings do (task 196).
+    if let Some(panel) = &hud.diplomacy_panel {
+        let at = crate::hud::diplomacy_layout(layout, panel);
+        if let Some(i) = at.buttons.iter().position(|b| b.contains(x, y)) {
+            return target(HudRegionKind::DiplomacyButton, i);
+        }
+        if at.close.contains(x, y) {
+            return target(HudRegionKind::DiplomacyClose, 0);
+        }
+        if at.panel.contains(x, y) {
+            return target(HudRegionKind::Panel, 0);
+        }
+    }
     if !layout.contains_hud(x, y) {
         return None;
     }
-    let target = |region, index| Some(HudTarget { region, index });
     for i in 0..4 {
         if layout.minimap_button(i).contains(x, y) {
             return target(HudRegionKind::MinimapButton, i);

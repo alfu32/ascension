@@ -186,6 +186,7 @@
     if (chosen.length) parts.push(`factions: ${chosen.join(", ")}`);
     const teams = (o.teams || []).map((t, i) => (t ? `seat ${i + 1} team ${t}` : null)).filter(Boolean);
     if (teams.length) parts.push(`teams: ${teams.join(", ")}`);
+    if (o.team_switching === "forbidden") parts.push("no team switching");
     const t = o.takeover;
     if (t && (t.profile !== "balanced" || t.difficulty !== "moderate")) {
       parts.push(`takeover: ${nameOf(c.profiles, t.profile) || t.profile} ${(nameOf(c.difficulties, t.difficulty) || t.difficulty).toLowerCase()}`);
@@ -544,7 +545,12 @@
             type: "button", role: "switch", "aria-checked": form.city_area !== "off" ? "true" : "false", class: "asc-toggle",
             onclick: () => setField("city_area", form.city_area === "off" ? "on" : "off"),
           }, el("img", { src: `art/chrome/${form.city_area === "off" ? "toggle_off" : "toggle_on"}.svg`, alt: "" }), form.city_area === "off" ? "Anywhere in the borders" : "Limits building"),
-          form.city_area === "off" ? "Buildings may stand anywhere in your borders; the city area still grows." : "Buildings of a city stand inside its area, the ring that grows with them.", "span"))),
+          form.city_area === "off" ? "Buildings may stand anywhere in your borders; the city area still grows." : "Buildings of a city stand inside its area, the ring that grows with them.", "span"),
+          group("Team switching", el("button", {
+            type: "button", role: "switch", "aria-checked": form.team_switching !== "forbidden" ? "true" : "false", class: "asc-toggle",
+            onclick: () => setField("team_switching", form.team_switching === "forbidden" ? "allowed" : "forbidden"),
+          }, el("img", { src: `art/chrome/${form.team_switching === "forbidden" ? "toggle_off" : "toggle_on"}.svg`, alt: "" }), form.team_switching === "forbidden" ? "Teams fixed" : "Allowed"),
+          form.team_switching === "forbidden" ? "Players keep the team they start in for the whole match." : "During the match a player may ask to join another team, and leave its own.", "span"))),
       el("fieldset", { class: "asc-group" }, el("legend", {}, heading("pic_shield", "Server behaviour", "h3")),
         el("div", { class: "asc-fields" },
           group("When a player drops", segments("When a player drops", c.disconnect.map((d) => [d, DROP[d]?.[0] || d]), form.on_disconnect, (v) => setField("on_disconnect", v)), DROP[form.on_disconnect]?.[1], "span"),

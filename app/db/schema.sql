@@ -1068,6 +1068,7 @@ CREATE TABLE match (
   curfew           TEXT NOT NULL DEFAULT '', -- the setup option of task 184: the weekly curfew roster in UTC as the setup spells it ('mon-fri 22:00-07:00; sat,sun 00:00-10:00'); '' for none (format 30)
   curfew_on        INTEGER NOT NULL DEFAULT 0 CHECK (curfew_on IN (0,1)), -- 1 while a curfew is in force: switched by the match leader's journalled entry (task 184, format 30)
   cooperative_building INTEGER NOT NULL DEFAULT 0 CHECK (cooperative_building IN (0,1)), -- the setup option of task 192: 1 lets builders raise buildings in an ally's territory, for the ally (format 32)
+  fixed_teams      INTEGER NOT NULL DEFAULT 0 CHECK (fixed_teams IN (0,1)), -- the setup option of task 196: 1 forbids switching teams during the match (format 33)
   CHECK ((outcome_team IS NULL) = (outcome_rule IS NULL) AND (outcome_rule IS NULL) = (outcome_tick IS NULL))
 ) STRICT;
 
@@ -1383,6 +1384,41 @@ CREATE TABLE capital_known (
   pos_face  INTEGER NOT NULL CHECK (pos_face BETWEEN 0 AND 5),
   pos_body  INTEGER NOT NULL,
   PRIMARY KEY (player_id, owner_id)
+) STRICT, WITHOUT ROWID;
+
+-- Switching teams during a match (task 196, format 33). A standing request to join a team: who
+-- asks, the team asked and the tick it was made; it expires after `team.request_ticks`.
+CREATE TABLE team_request (
+  player_id INTEGER PRIMARY KEY REFERENCES player(id),
+  team      INTEGER NOT NULL CHECK (team > 0),
+  tick      INTEGER NOT NULL
+) STRICT;
+
+-- The members of the team asked who declined a standing request (task 196, format 33).
+CREATE TABLE team_request_declined (
+  player_id INTEGER NOT NULL REFERENCES team_request(player_id),
+  member_id INTEGER NOT NULL REFERENCES player(id),
+  PRIMARY KEY (player_id, member_id)
+) STRICT, WITHOUT ROWID;
+
+-- Former teammates whose grace time runs after a switch (task 196, format 33): neither harms the
+-- other before `until_tick`. The lower id first.
+CREATE TABLE team_grace (
+  player_id  INTEGER NOT NULL REFERENCES player(id),
+  other_id   INTEGER NOT NULL REFERENCES player(id),
+  until_tick INTEGER NOT NULL,
+  PRIMARY KEY (player_id, other_id),
+  CHECK (player_id < other_id)
+) STRICT, WITHOUT ROWID;
+
+-- The last tick what one of two players owns damaged what the other owns (task 196, format 33):
+-- computer players answer requests to join their team from it. The lower id first.
+CREATE TABLE player_fight (
+  player_id INTEGER NOT NULL REFERENCES player(id),
+  other_id  INTEGER NOT NULL REFERENCES player(id),
+  tick      INTEGER NOT NULL,
+  PRIMARY KEY (player_id, other_id),
+  CHECK (player_id < other_id)
 ) STRICT, WITHOUT ROWID;
 
 -- How a match ends (task 117; docs/ascension.md "How a match ends"). The players people play,

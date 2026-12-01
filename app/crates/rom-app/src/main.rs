@@ -15,6 +15,7 @@ mod city_view;
 mod computer;
 mod curfew_view;
 mod demo;
+mod diplomacy_view;
 mod effects;
 mod gallery;
 mod hud;

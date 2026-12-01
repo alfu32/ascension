@@ -7,7 +7,7 @@ use std::path::PathBuf;
 pub const USAGE: &str = "usage: rise-of-man [--bench <seconds>] [--screenshot <file.png>] \
 [--size <width>x<height>] [--scale <percent>] [--style <key>] [--seed <n>] [--players <n>] [--factions <key,key,...>] [--ai <profile:difficulty,...|none>] [--watch] \
 [--map-size <width>x<height>] [--sphere <n>] [--single-planet] [--orbit <lon_deg>,<lat_deg>,<distance>,<heading_deg>] [--camera <x>,<y>,<distance>,<yaw_deg>,<pitch_deg>] [--boxes <n>] [--demo] \
-[--universe] [--start-placement <separate|together>] [--city-area <on|off>] [--gather-rate <percent>] [--research-speed <percent>] [--curfew \"<roster>\"] [--cooperative-building <on|off>] [--teams <team,team,...>] [--zoom-all] [--zoom-out] [--age <ordinal>] [--view <surface|globe|system|cluster|quadrant|galaxy>[,home]] [--speed <percent>] [--stress-units <n>] [--after <seconds>] [--start-markers] [--no-chrome] [--no-hud] [--hud-scale <percent>] [--stats] \
+[--universe] [--start-placement <separate|together>] [--city-area <on|off>] [--gather-rate <percent>] [--research-speed <percent>] [--curfew \"<roster>\"] [--cooperative-building <on|off>] [--teams <team,team,...>] [--team-switching <on|off>] [--zoom-all] [--zoom-out] [--age <ordinal>] [--view <surface|globe|system|cluster|quadrant|galaxy>[,home]] [--speed <percent>] [--stress-units <n>] [--after <seconds>] [--start-markers] [--no-chrome] [--no-hud] [--hud-scale <percent>] [--stats] \
 [--sun <orbit|fixed|low|midnight>] [--graticule <on|off>] [--grass <on|off>] [--detail <min|medium|max|ultra>] [--projectiles <on|off>] [--look-at <terrain>[+<terrain>][,<distance>]] \
 [--mute] [--volume <percent>] [--music-volume <percent>] [--units-volume <percent>] [--buildings-volume <percent>] [--environment-volume <percent>] [--announcements-volume <percent>] [--mute-unfocused <on|off>] \
 [--middle-drag <turn|pan>] [--invert-horizontal-turn] [--invert-vertical-turn] \
@@ -86,6 +86,9 @@ pub struct Options {
     pub cooperative_building: bool,
     /// The team of each player in player order (`--teams 1,2,-,2`, task 195): 0 for none.
     pub teams: Vec<u32>,
+    /// Whether players may switch teams during the match (`--team-switching on|off`, task 196);
+    /// on by default.
+    pub team_switching: bool,
     /// Map seed.
     pub seed: u64,
     /// Number of players.
@@ -261,6 +264,7 @@ impl Default for Options {
             curfew: rom_match::Roster::default(),
             cooperative_building: false,
             teams: Vec::new(),
+            team_switching: true,
             seed: 1,
             players: 4,
             factions: None,
@@ -374,6 +378,7 @@ impl Options {
             curfew: self.curfew.clone(),
             cooperative_building: self.cooperative_building,
             teams: self.teams.clone(),
+            fixed_teams: !self.team_switching,
         }
     }
 }
@@ -453,6 +458,16 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
                         return Err(format!(
                             "--cooperative-building expects on or off, got {text:?}"
                         ));
+                    }
+                };
+            }
+            "--team-switching" => {
+                let text = value("--team-switching")?;
+                options.team_switching = match text.trim().to_ascii_lowercase().as_str() {
+                    "on" => true,
+                    "off" => false,
+                    _ => {
+                        return Err(format!("--team-switching expects on or off, got {text:?}"));
                     }
                 };
             }
@@ -773,7 +788,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
 /// what a save keeps so loading can regenerate the same terrain, planets and looks. Window,
 /// camera and automation options are left out.
 pub fn match_arguments(arguments: &[String]) -> Vec<String> {
-    const WITH_VALUE: [&str; 16] = [
+    const WITH_VALUE: [&str; 17] = [
         "--style",
         "--start-placement",
         "--city-area",
@@ -782,6 +797,7 @@ pub fn match_arguments(arguments: &[String]) -> Vec<String> {
         "--curfew",
         "--cooperative-building",
         "--teams",
+        "--team-switching",
         "--seed",
         "--players",
         "--factions",
@@ -1453,6 +1469,26 @@ mod tests {
         assert_eq!(
             match_arguments(&args(&["--cooperative-building", "on", "--stats"])),
             ["--cooperative-building", "on"]
+        );
+    }
+
+    /// Task 196: team switching is on by default, `off` fixes the teams for the match, and the
+    /// option is kept with a save's arguments.
+    #[test]
+    fn team_switching_parses_and_reaches_the_match() {
+        assert!(parse(args(&[])).unwrap().team_switching);
+        assert!(parse(args(&["--team-switching", "maybe"])).is_err());
+        let settings = parse(args(&[]))
+            .unwrap()
+            .match_settings(rom_match::ScriptSetup::default());
+        assert!(!settings.fixed_teams);
+        let settings = parse(args(&["--team-switching", "off"]))
+            .unwrap()
+            .match_settings(rom_match::ScriptSetup::default());
+        assert!(settings.fixed_teams);
+        assert_eq!(
+            match_arguments(&args(&["--team-switching", "off", "--stats"])),
+            ["--team-switching", "off"]
         );
     }
 

@@ -297,6 +297,37 @@ impl Launcher {
         .into_any_element()
     }
 
+    /// Whether players may switch teams during the match (task 196); every edition offers it.
+    fn team_switching_field(&self, cx: &mut Context<Self>) -> AnyElement {
+        let current = match self.config.simple.get("team_switching") {
+            "off" => "off",
+            _ => "on",
+        };
+        let sentence = if current == "on" {
+            "During the match a player may ask to join another team, and leave its own."
+        } else {
+            "Everyone keeps the team the match starts with."
+        };
+        let items = vec![
+            ("on".to_owned(), "Allowed".to_owned()),
+            ("off".to_owned(), "Teams fixed".to_owned()),
+        ];
+        style::field(
+            "Team switching",
+            Some(sentence.into()),
+            self.segmented(
+                "team-switching",
+                items,
+                current,
+                Rc::new(|this, key, _, cx| {
+                    this.simple_change("team_switching", key.to_owned(), cx)
+                }),
+                cx,
+            ),
+        )
+        .into_any_element()
+    }
+
     /// The seats of the match the form starts, in player order (task 195): their names as the
     /// teams field shows them.
     fn seat_names(&self, mode: Mode) -> Vec<String> {
@@ -909,6 +940,7 @@ impl Launcher {
             )
             .child(self.city_area_field(cx))
             .child(self.cooperative_field(cx))
+            .child(self.team_switching_field(cx))
             .child(self.pace_fields(cx))
             .child(self.speed_field(cx))
             .child(style::heading("Setup"))

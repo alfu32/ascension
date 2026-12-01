@@ -79,6 +79,8 @@ pub(super) const FIELDS: &[(&str, &str)] = &[
     ("city_area", "on"),
     // Whether builders may build in an ally's territory (task 192): off or on.
     ("cooperative_building", "off"),
+    // Whether players may switch teams during the match (task 196): on or off.
+    ("team_switching", "on"),
     // The team of each seat in seat order (task 195): `1,2,-,2`, `-` for none; blank for none.
     ("teams", ""),
     // The economy's pace (tasks 159, 166): gathering rate and research speed, in percent.
@@ -343,6 +345,11 @@ impl Simple {
             "on" => form.set("cooperative-building", "on"),
             "off" => {}
             _ => return Err("Cooperative building: on or off".into()),
+        }
+        match self.get("team_switching") {
+            "on" => {}
+            "off" => form.set("team-switching", "off"),
+            _ => return Err("Team switching: on or off".into()),
         }
         if let Some(teams) = self.teams(players)? {
             form.set("teams", teams);
@@ -803,6 +810,14 @@ mod tests {
             simple.set("cooperative_building", "on");
             let options = simple.options(mode, &mix(), 1).unwrap();
             assert!(options.cooperative_building, "{mode:?}");
+        }
+        // Task 196: team switching is on unless the form turns it off, in every mode.
+        assert!(options.team_switching);
+        for mode in [Mode::Play, Mode::Host, Mode::Serve] {
+            let mut simple = Simple::default();
+            simple.set("team_switching", "off");
+            let options = simple.options(mode, &mix(), 1).unwrap();
+            assert!(!options.team_switching, "{mode:?}");
         }
         // Task 195: no teams unless chosen; a seat's team reaches the match, seats beyond the
         // match are left out, and a bad list is named.

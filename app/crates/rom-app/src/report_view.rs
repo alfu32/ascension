@@ -54,6 +54,7 @@ pub fn report_element(report: &MatchReport, me: Option<PlayerId>, width: f32) ->
                 "none".to_owned()
             },
         ),
+        ("Team switching", report.team_switching_text().to_owned()),
         ("Length", report.clock(report.length())),
         ("End", report.end_text()),
         (
