@@ -3966,4 +3966,7 @@ What the data holds:
   only while one stands or runs, so matches without switches keep their hashes. The fights are
   saved but not hashed: only the computer players read them, and their answers reach every
   machine as journalled orders.
+- **Measured.** `rom playthrough --seed 1`: `hash=18de088ac92ec4b0`, ascension
+  `d75f72f81ad7b944`, unchanged. `rom duel --profiles balanced:moderate,balanced:easiest --seeds
+  1..20`: 19–0, 1 draw, mean tick 48 775, unchanged.
 - **Lint views** stay empty; the seed loads with the new rows.
