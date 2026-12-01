@@ -12,8 +12,9 @@ use std::collections::BTreeMap;
 
 use rom_sim::{PlayerId, World};
 
-/// The most teams a setup offers.
-pub const MAX_TEAMS: u32 = 4;
+/// The most teams a setup offers; the simulation gives a player who leaves its team during the
+/// match the team of one setup would (task 196).
+pub use rom_sim::MAX_TEAMS;
 
 /// Checks a setup's choices for a match of `players` players: at most one per player, each
 /// none or a team from 1 to [`MAX_TEAMS`].

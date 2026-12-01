@@ -14,6 +14,7 @@ mod combat;
 mod commands;
 mod construction;
 mod curfew;
+mod diplomacy;
 mod drones;
 mod economy;
 mod entity;
@@ -76,6 +77,7 @@ pub use capture::CaptureCountdown;
 pub use city_names::{RENAME_CITY, clean_city_name};
 pub use combat::{BLAST_MEMORY_TICKS, Blast, Wreck};
 pub use construction::{diagonal_side, is_line_piece, snap_facing, turned_footprint, turned_size};
+pub use diplomacy::{ACCEPT_TEAM, DECLINE_TEAM, LEAVE_TEAM, MAX_TEAMS, REQUEST_TEAM, TeamRequest};
 pub use drones::{Cloud, Joining, TURN_PER_TICK};
 pub use entity::{Entity, EntityId, Player, PlayerId};
 pub use fields::FieldLink;
@@ -490,6 +492,21 @@ pub enum SimError {
     /// Task 170b: a building below half its hit points does not jump.
     #[error("the building is too damaged to jump: below half its hit points")]
     TooDamagedToJump,
+    /// Task 196: the setup forbids switching teams during the match.
+    #[error("the setup forbids switching teams")]
+    TeamsFixed,
+    /// Task 196: the player is already in that team.
+    #[error("already in that team")]
+    AlreadyInTeam,
+    /// Task 196: no player who could answer is in that team.
+    #[error("no such team")]
+    NoSuchTeam,
+    /// Task 196: no standing request of that player to the team, or it was already answered.
+    #[error("no such request to join the team")]
+    NoTeamRequest,
+    /// Task 196: the player is alone in its team: there is nothing to leave.
+    #[error("alone in the team already")]
+    TeamOfOne,
 }
 
 #[cfg(test)]
@@ -520,6 +537,8 @@ mod life_tests;
 mod militia_tests;
 #[cfg(test)]
 mod support_tests;
+#[cfg(test)]
+mod switch_tests;
 #[cfg(test)]
 mod tally_tests;
 #[cfg(test)]

@@ -264,6 +264,28 @@ impl World {
         if self.curfew {
             hash.bytes(b"curfew_on");
         }
+        // Only while a request to join a team stands or a grace time runs (task 196), so worlds
+        // without switches keep their hashes. The fights are not hashed: only the computer
+        // players read them.
+        if self.raw_team_requests().next().is_some() || self.raw_team_grace().next().is_some() {
+            hash.bytes(b"teams");
+            hash.u64(self.raw_team_requests().count() as u64);
+            for request in self.raw_team_requests() {
+                hash.u32(request.player.0);
+                hash.u32(request.team);
+                hash.u64(request.tick);
+                hash.u64(request.declined.len() as u64);
+                for member in &request.declined {
+                    hash.u32(member.0);
+                }
+            }
+            hash.u64(self.raw_team_grace().count() as u64);
+            for ((a, b), until) in self.raw_team_grace() {
+                hash.u32(a.0);
+                hash.u32(b.0);
+                hash.u64(until);
+            }
+        }
         hash.u64(self.entities().count() as u64);
         for entity in self.entities() {
             hash.entity(entity);
@@ -611,6 +633,10 @@ impl StateHash {
         // Likewise cooperative building (task 192), only when on.
         if v.options.cooperative_building {
             self.bytes(b"cooperative_building");
+        }
+        // Likewise teams fixed for the match (task 196), only when the setup forbids switching.
+        if v.options.fixed_teams {
+            self.bytes(b"fixed_teams");
         }
         self.u64(v.statuses.len() as u64);
         for (player, status) in &v.statuses {

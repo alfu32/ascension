@@ -433,18 +433,20 @@ pub(crate) fn remember(
         );
     }
     // A unit not seen again fades; one whose last place is in sight now has gone (or died).
+    // What a player who is no longer an enemy owns is forgotten: it switched team (task 196).
     enemies.retain(|id, e| {
-        now.contains(id)
-            || (!e.building
-                && tick.saturating_sub(e.tick) < UNIT_MEMORY_TICKS
-                && (sees_all
-                    || !world.is_visible_on_body(
-                        me,
-                        e.pos.body,
-                        e.pos.face,
-                        e.pos.x.div_euclid(1000),
-                        e.pos.y.div_euclid(1000),
-                    )))
+        world.enemies(me, e.owner)
+            && (now.contains(id)
+                || (!e.building
+                    && tick.saturating_sub(e.tick) < UNIT_MEMORY_TICKS
+                    && (sees_all
+                        || !world.is_visible_on_body(
+                            me,
+                            e.pos.body,
+                            e.pos.face,
+                            e.pos.x.div_euclid(1000),
+                            e.pos.y.div_euclid(1000),
+                        ))))
     });
 }
 

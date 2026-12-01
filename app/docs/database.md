@@ -3933,3 +3933,40 @@ page (`docs/network.md`, "Teams", which also lists what a team means rule by rul
   `img/195-lobby-teams.png` (a hosted match's lobby, seats grouped in their teams' bands) and
   `img/195-rankings-by-team.png` (the HUD rankings under their teams' headings,
   `docs/tasks/195-teams-script.txt`).
+
+## Switching teams during a match (task 196)
+
+Owner, 2026-11-30: teams switchable mid-game, free for everyone (`docs/editions.md`). The rule, the
+orders and where the option travels are in `docs/network.md`, "Switching teams during a match".
+What the data holds:
+
+- **Rules rows.** Four `order_kind` rows without an executor: `request_team`, `accept_team`,
+  `decline_team`, `leave_team` (target `none`; the team or the asking player is the order's text).
+  Three `game_constant` rows: `team.grace_ticks` 1 200 (60 s during which a player who joined or
+  left a team and its former teammates may not harm each other), `team.request_ticks` 2 400 (a
+  request expires after 2 minutes) and `team.computer_peace_ticks` 6 000 (a computer player
+  accepts a request from a player it has not fought for 5 minutes). No table or column of PART A
+  changed.
+- **The setup option.** `rom_sim::MatchOptions::fixed_teams`, off by default: switching is
+  allowed (`MatchSettings::fixed_teams`, `MatchSetup.fixed_teams`, `MatchPlan::fixed_teams`, the
+  admin page's `team_switching`, the report's `fixed_teams`).
+- **The world.** Standing requests (who, the team, the tick, the members who declined), grace
+  times by pair of former teammates (until a tick) and, per pair of players, the last tick one
+  damaged the other (`World::last_fight`, from every blow the alerts note; the computer players
+  read it). A player who leaves its team gets `MAX_TEAMS + id` (`rom_sim::MAX_TEAMS`, which
+  `rom_match` now re-exports), or the first number above every team in use when another player
+  holds that one (a match where nobody chose teams numbers the teams by player id).
+- **Saves, PART B.** `match.fixed_teams INTEGER NOT NULL DEFAULT 0 CHECK (fixed_teams IN (0,1))`
+  and four tables: `team_request (player_id, team, tick)`, `team_request_declined (player_id,
+  member_id)`, `team_grace (player_id, other_id, until_tick)` and `player_fight (player_id,
+  other_id, tick)`, pairs lower id first. **Save format 33**; formats 13 to 32 load with
+  switching allowed, no request, no grace time and no fight remembered. The rules fingerprint
+  changes with the schema and seed text.
+- **State hash.** The option enters it only when the teams are fixed; requests and grace times
+  only while one stands or runs, so matches without switches keep their hashes. The fights are
+  saved but not hashed: only the computer players read them, and their answers reach every
+  machine as journalled orders.
+- **Measured.** `rom playthrough --seed 1`: `hash=18de088ac92ec4b0`, ascension
+  `d75f72f81ad7b944`, unchanged. `rom duel --profiles balanced:moderate,balanced:easiest --seeds
+  1..20`: 19–0, 1 draw, mean tick 48 775, unchanged.
+- **Lint views** stay empty; the seed loads with the new rows.

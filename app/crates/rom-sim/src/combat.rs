@@ -76,12 +76,14 @@ impl World {
             .any(|p| self.players.values().any(|q| p.team != q.team))
     }
 
-    /// Returns whether the owners belong to different teams.
+    /// Returns whether the owners belong to different teams, and are not former teammates
+    /// whose grace time runs (task 196).
     pub fn enemies(&self, a: PlayerId, b: PlayerId) -> bool {
         self.players
             .get(&a)
             .zip(self.players.get(&b))
             .is_some_and(|(a, b)| a.team != b.team)
+            && !self.in_grace(a, b)
     }
 
     pub(crate) fn effective_stat(&self, id: EntityId, stat: &str, base: i64) -> i64 {

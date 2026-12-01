@@ -110,8 +110,9 @@ pub use worker::{
 pub use zoom::Level;
 
 pub use hud::{
-    CHAT_HISTORY_ROWS, HudAgeDialog, HudChat, HudChatHistory, HudChatLine, HudCurfew, HudPanel,
-    HudRanking, HudResearch, HudResource, HudSelection, HudSnapshot, RankStanding,
+    CHAT_HISTORY_ROWS, HudAgeDialog, HudChat, HudChatHistory, HudChatLine, HudCurfew, HudDiplomacy,
+    HudDiplomacyLine, HudPanel, HudRanking, HudResearch, HudResource, HudSelection, HudSnapshot,
+    RankStanding,
 };
 pub use hud_model::{
     AlertMark, ButtonState, HudAlert, HudBlast, HudButton, HudCapital, HudCard, HudCityName,

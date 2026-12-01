@@ -726,7 +726,7 @@ land and become the ally's).
 ## Teams (task 195)
 
 Owner, 2026-11-30: "team chosen at start for regular, teams switchable mid-game in HD edition."
-Every edition chooses teams at setup; switching during a match is task 196.
+Every edition chooses teams at setup; switching during a match is task 196 (below).
 
 **The choice.** A team per seat, in player order: none (a team of one, the default) or a team
 from 1 to 4 (`rom_match::MAX_TEAMS`). When nobody chooses, every player keeps the team setup gives
@@ -760,6 +760,48 @@ after it).
 | The save | `player.team` (as before: no new column, no format change) |
 | The match report | `ReportPlayer::team`; teams of more than one player are named ("Team 2"): the text report's `teams:` line and team column, the app's facts and its ranking grouped by team, the end dialog's "Teams: …" line and "Team 2 (…) won by …"; `report.json`'s `shared_team` |
 | The HUD | the rankings panel groups teammates under their team's heading and colour band, teams in the order of their best player, then the players on their own |
+
+## Switching teams during a match (task 196)
+
+Owner, 2026-11-30: teams switchable mid-game; later the same day, free for everyone: every edition
+shows the controls (`docs/editions.md`). The rule is in `rom-sim` (`docs/database.md`, "Switching
+teams during a match").
+
+**The orders.** Four ordinary orders without an executor (`executor` 0), journalled, replayed and
+saved like any other; the server sends them in the player's name as it does every order.
+
+| Order | Text | Effect |
+| --- | --- | --- |
+| `request_team` | the team asked, a number | a request to join that team; one per player, a new one replaces it; refused for the player's own team (`AlreadyInTeam`) or a team no playing member is in (`NoSuchTeam`) |
+| `accept_team` | the asking player's id | a member of the team asked brings the player in at once; the first acceptance does it, the request is gone |
+| `decline_team` | the asking player's id | that member no longer sees the request; once every member able to answer has declined it, it is gone |
+| `leave_team` | none | the player leaves at once and is a team of one: `MAX_TEAMS + id`, as at setup, or the first number above every team in use if another player holds that one; refused for a player alone already (`TeamOfOne`) |
+
+A request expires after `team.request_ticks` (2 400 ticks, 2 minutes). A switch makes the new
+teammates allies at once: every attack, hit and splash asks `World::may_harm`, so attacks in
+progress between them stop. The player and its former teammates may not harm each other for
+`team.grace_ticks` (1 200 ticks, 60 s), and are enemies after it; they are not allies meanwhile
+(no shared vision, no cooperative building). The defeated and the ascended give none of these
+orders. The setup may forbid them all: **fixed teams**, refused `TeamsFixed`.
+
+**Computer players** answer every request to their team at their next thought, at no cost to
+their order budget: they accept a player they are not at war with and decline one they are. War
+is a blow between the two of them, either way, within `team.computer_peace_ticks` (6 000 ticks,
+5 minutes), as `World::last_fight` remembers it (`rom-ai/src/diplomacy.rs`). A computer's decline
+leaves the request to its human teammates. Computers never ask or leave on their own.
+
+**Where it travels.**
+
+| Where | How it is set or shown |
+| --- | --- |
+| The launcher | Play, Host and Run a server: **Team switching**, *Allowed* (the default) or *Teams fixed*; the advanced Game group's `team-switching` |
+| The app | `rise-of-man --team-switching on|off` (kept with a save's match arguments) |
+| The wire | `MatchSetup.fixed_teams` (absent is switching allowed), from `MatchPlan::fixed_teams` |
+| The lobby | says so when the host fixed the teams |
+| `rom serve` admin page | New match, Rules: **Team switching**, *Allowed* or *Teams fixed* (`MatchOptions.team_switching`: `allowed` or `forbidden`); the preset summary says "no team switching" |
+| The save | `match.fixed_teams`, `team_request`, `team_request_declined`, `team_grace`, `player_fight` (format 33) |
+| The match report | "Team switching: allowed" or "forbidden" (app), "· fixed teams" (`rom report`), `report.json`'s `fixed_teams` |
+| The HUD | the DIPLOMACY button beside the clock opens the diplomacy panel where the rankings stand (`docs/hud.md`, "Diplomacy panel") |
 
 ## Later (not in tasks 85–88)
 

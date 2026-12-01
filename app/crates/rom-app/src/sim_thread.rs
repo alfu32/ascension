@@ -375,6 +375,8 @@ pub struct SimLink {
     age_dialog: Arc<Mutex<AgeDialogSlot>>,
     /// The live rankings, worked out once per game second (task 160).
     rankings: Arc<crate::ranking_view::RankingBoard>,
+    /// The diplomacy panel (task 196): open or not, and what its buttons do.
+    diplomacy: Arc<Mutex<crate::diplomacy_view::DiplomacyState>>,
 }
 
 /// The new-age dialog while it is open, and a count of its changes (the HUD is published again
@@ -549,7 +551,35 @@ impl SimLink {
             keep_playing: Arc::default(),
             age_dialog: Arc::default(),
             rankings: Arc::default(),
+            diplomacy: Arc::default(),
         }
+    }
+
+    /// Opens or closes the diplomacy panel (task 196).
+    fn toggle_diplomacy(&self, open: Option<bool>) {
+        if let Ok(mut state) = self.diplomacy.lock() {
+            state.open = open.unwrap_or(!state.open);
+        }
+    }
+
+    /// What the `index`-th button of the diplomacy panel shown last does.
+    fn diplomacy_action(&self, index: usize) -> Option<crate::diplomacy_view::DiplomacyAction> {
+        let state = self.diplomacy.lock().ok()?;
+        state.actions.get(index).cloned()
+    }
+
+    /// Puts the diplomacy panel in the HUD while it is open, and keeps what its buttons do.
+    fn fill_diplomacy(&self, world: &World, me: PlayerId, hud: &mut rom_render::HudSnapshot) {
+        let Ok(mut state) = self.diplomacy.lock() else {
+            return;
+        };
+        if !state.open {
+            state.actions.clear();
+            return;
+        }
+        let (panel, actions) = crate::diplomacy_view::panel(world, me);
+        hud.diplomacy_panel = Some(panel);
+        state.actions = actions;
     }
 
     /// The end of the match the first time it is asked for after it was reached.
@@ -786,6 +816,7 @@ impl SimThread {
             keep_playing: Arc::default(),
             age_dialog: Arc::default(),
             rankings: Arc::default(),
+            diplomacy: Arc::default(),
         };
         let thread_link = link.clone();
         let thread = thread::Builder::new()
@@ -1723,6 +1754,26 @@ fn handle_pick(
         }
         return false;
     }
+    // The diplomacy panel (task 196): its buttons give the person's orders.
+    if let PickEvent::HudClick {
+        region: region @ (HudRegionKind::DiplomacyButton | HudRegionKind::DiplomacyClose),
+        index,
+        button: PointerButton::Left,
+        ..
+    } = &pick
+    {
+        if *region == HudRegionKind::DiplomacyClose {
+            link.toggle_diplomacy(Some(false));
+        } else if let Some(action) = link.diplomacy_action(*index) {
+            let me = controller.me();
+            let text = match world.submit(action.command(me)) {
+                Ok(_) => action.given(world, me),
+                Err(error) => format!("Diplomacy: {error}"),
+            };
+            controller.notify(world, text);
+        }
+        return false;
+    }
     if let PickEvent::HudClick {
         region: HudRegionKind::TopButton,
         index,
@@ -1731,6 +1782,7 @@ fn handle_pick(
     } = &pick
     {
         match index {
+            0 => link.toggle_diplomacy(None),
             1 => link.chat_toggle_history(),
             2 => link.request_menu(MenuPage::Main),
             3 => return true,
@@ -1862,6 +1914,7 @@ fn publish(
     crate::alert_view::fill_hud(world, me, body, &mut hud);
     ascension.fill(world, &mut hud, celestial_in_view(world, bridge));
     crate::curfew_view::fill_hud(world, rom_match::curfew::utc_now(), &mut hud);
+    link.fill_diplomacy(world, me, &mut hud);
     if let Some(line) = net_line {
         hud.banner.insert(0, line.clone());
     }
@@ -1954,6 +2007,7 @@ fn publish_hud(
     crate::alert_view::fill_hud(world, me, body, &mut hud);
     ascension.fill(world, &mut hud, celestial_in_view(world, bridge));
     crate::curfew_view::fill_hud(world, rom_match::curfew::utc_now(), &mut hud);
+    link.fill_diplomacy(world, me, &mut hud);
     if let Some(line) = net_line {
         hud.banner.insert(0, line.clone());
     }

@@ -45,6 +45,9 @@ pub struct ScriptSetup {
     /// Players put in another team before the first tick (`team <owner id> <team>`, task 192):
     /// owner and team.
     pub teams: Vec<(u32, u32)>,
+    /// Requests to join a team made before the first tick (`ask-team <owner id> <player id>`,
+    /// task 196): the owner asks to join the team of the other player, an ordinary order.
+    pub team_requests: Vec<(u32, u32)>,
 }
 
 impl ScriptSetup {
@@ -98,6 +101,30 @@ impl ScriptSetup {
             world
                 .set_team_for_setup(rom_sim::PlayerId(*owner), *team)
                 .map_err(|e| format!("team {owner} {team}: {e}"))?;
+        }
+        Ok(())
+    }
+
+    /// Gives the requests to join a team the script names, as ordinary orders before the first
+    /// tick (task 196).
+    pub fn apply_team_requests(&self, world: &mut rom_sim::World) -> Result<(), String> {
+        for (owner, other) in &self.team_requests {
+            let team = world
+                .team_of(rom_sim::PlayerId(*other))
+                .ok_or_else(|| format!("ask-team {owner} {other}: no player {other}"))?;
+            world
+                .submit(rom_sim::Command {
+                    player: rom_sim::PlayerId(*owner),
+                    executor: rom_sim::EntityId(0),
+                    kind: rom_sim::REQUEST_TEAM.into(),
+                    subject: None,
+                    target_entity: None,
+                    target_pos: None,
+                    queue: false,
+                    text: Some(team.to_string()),
+                    facing: None,
+                })
+                .map_err(|e| format!("ask-team {owner} {other}: {e}"))?;
         }
         Ok(())
     }
@@ -352,6 +379,16 @@ impl ScriptSetup {
                         "colony-far" => setup.far_colonies.push(owner),
                         _ => setup.auto_colonies.push(owner),
                     }
+                }
+                Some("ask-team") => {
+                    let number = |i: usize| words.get(i).and_then(|w| w.parse::<u32>().ok());
+                    let (Some(owner), Some(other)) = (number(2), number(3)) else {
+                        return Err(format!(
+                            "{}: ask-team needs an owner id and a player id",
+                            at()
+                        ));
+                    };
+                    setup.team_requests.push((owner, other));
                 }
                 Some("team") => {
                     let number = |i: usize| words.get(i).and_then(|w| w.parse::<u32>().ok());

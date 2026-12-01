@@ -159,6 +159,8 @@ pub struct MatchReport {
     pub curfew: String,
     /// Whether the setup let allies build in each other's territory (task 192).
     pub cooperative_building: bool,
+    /// Whether the setup forbade switching teams during the match (task 196).
+    pub fixed_teams: bool,
     /// The end, once reached.
     pub end: Option<MatchEnd>,
     /// The first victory: team, rule and tick.
@@ -291,6 +293,7 @@ impl MatchReport {
             pace: world.pace(),
             curfew: world.curfew_roster().to_owned(),
             cooperative_building: world.match_options().cooperative_building,
+            fixed_teams: !world.team_switching(),
             end: world.match_end(),
             victory,
             players,
@@ -344,6 +347,15 @@ impl MatchReport {
             "on"
         } else {
             "off"
+        }
+    }
+
+    /// The team switching option in words (task 196): "allowed" or "forbidden".
+    pub fn team_switching_text(&self) -> &'static str {
+        if self.fixed_teams {
+            "forbidden"
+        } else {
+            "allowed"
         }
     }
 
@@ -510,7 +522,7 @@ impl MatchReport {
         let _ = writeln!(out, "match report at {}", self.clock(self.tick));
         let _ = writeln!(
             out,
-            "map style {} · seed {} · city area: {} · {}{}{} · length {} · end: {}",
+            "map style {} · seed {} · city area: {} · {}{}{}{} · length {} · end: {}",
             self.map_style_name(),
             self.seed,
             self.city_area_text(),
@@ -522,6 +534,11 @@ impl MatchReport {
             },
             if self.cooperative_building {
                 " · cooperative building"
+            } else {
+                ""
+            },
+            if self.fixed_teams {
+                " · fixed teams"
             } else {
                 ""
             },

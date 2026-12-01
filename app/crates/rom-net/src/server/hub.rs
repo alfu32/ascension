@@ -278,6 +278,7 @@ fn setup_of(
             }
             teams
         },
+        fixed_teams: plan.fixed_teams,
         age: plan.age,
         script: plan.script.clone(),
         ai: plan.ai.iter().map(Spec::to_string).collect(),
@@ -319,6 +320,7 @@ impl Hub {
                 curfew: String::new(),
                 cooperative_building: false,
                 teams: Vec::new(),
+                fixed_teams: false,
                 age: None,
                 script: String::new(),
                 ai: Vec::new(),

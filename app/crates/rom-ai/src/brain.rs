@@ -384,8 +384,10 @@ impl Brain {
             Some(rom_sim::PlayerStatus::Playing | rom_sim::PlayerStatus::Won) => {}
             _ => return Vec::new(),
         }
+        // Requests to join its team are answered first, at no cost (task 196).
+        let answers = crate::diplomacy::answers(world, self.player);
         let Some(view) = View::new(world, &self.catalogue, self.player) else {
-            return Vec::new();
+            return answers;
         };
         let memory = &mut self.memory;
         memory.stats.thinks += 1;
@@ -568,7 +570,9 @@ impl Brain {
         memory.credit -= plan.charged * minute;
         memory.stats.orders += plan.out.len() as u64;
         memory.rng = rng.state();
-        plan.out
+        let mut out = answers;
+        out.extend(plan.out);
+        out
     }
 }
 
