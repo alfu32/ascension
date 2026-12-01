@@ -10,7 +10,7 @@ use rom_mapgen::{
 use rom_rules::{DefId, ResourceKind, Rules};
 use rom_sim::{BodyId, CityArea, EconomyPace, MatchOptions, Player, PlayerId, Pos, World};
 
-const USAGE: &str = "usage: rom ai-match --db <rules.db> --seed <n> --players <profile[:difficulty],...> --ticks <n> [--universe] [--trace <ticks>] [--city-area <on|off>] [--gather-rate <100|50|25|10|5|2|1>] [--research-speed <1000|500|200|100|50|25|20|10|5|1>] [--style <map style key>] [--start-age <age key>]";
+const USAGE: &str = "usage: rom ai-match --db <rules.db> --seed <n> --players <profile[:difficulty],...> --ticks <n> [--universe] [--trace <ticks>] [--city-area <on|off>] [--gather-rate <100|50|25|10|5|2|1>] [--research-speed <1000|500|200|100|50|25|20|10|5|1>] [--style <map style key>] [--start-age <age key>] [--start-placement <separate|together>]";
 /// Builders each player starts with, as in the application.
 const BUILDERS: usize = 5;
 /// Amount of every base resource each player starts with, as in the application.
@@ -742,6 +742,44 @@ pub fn run_match(rules: &Arc<Rules>, request: &Request) -> Result<MatchResult, S
             }
         }
     }
+    // Where each capital stands (the movie picks its seed by this): the distance between the
+    // first two, and the resource nodes within 40 tiles of each, by resource.
+    for (i, home) in homes.iter().enumerate() {
+        let Some(home) = home else { continue };
+        let apart = homes
+            .iter()
+            .enumerate()
+            .find(|(j, h)| *j != i && h.is_some())
+            .and_then(|(_, h)| h.as_ref())
+            .and_then(|other| world.vector(*home, *other))
+            .map_or(-1, |(dx, dy)| (dx as f64).hypot(dy as f64) as i64 / 1000);
+        let mut near: std::collections::BTreeMap<String, u32> = std::collections::BTreeMap::new();
+        for e in world.entities() {
+            let Some(node) = rules
+                .entity_types
+                .get(&e.type_id)
+                .and_then(|t| t.node.as_ref())
+            else {
+                continue;
+            };
+            if e.pos.body == home.body
+                && e.pos.face == home.face
+                && (e.pos.x - home.x).abs() < 40_000
+                && (e.pos.y - home.y).abs() < 40_000
+            {
+                *near
+                    .entry(rules.key(node.resource_id).to_owned())
+                    .or_default() += 1;
+            }
+        }
+        println!(
+            "start player={} face={} at={},{} tiles_to_other={apart} nodes_within_40={near:?}",
+            i + 1,
+            home.face,
+            home.x / 1000,
+            home.y / 1000
+        );
+    }
     let home_cluster: Vec<Option<u32>> = (0..count)
         .map(|i| {
             let body = universe.as_ref()?.starts.get(i)?.0;
@@ -1080,7 +1118,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::er
     let mut universe = false;
     let mut city_area = CityArea::default();
     let mut pace = EconomyPace::default();
-    let (mut style, mut start_age) = (None, None);
+    let (mut style, mut start_age, mut start_placement) = (None, None, None);
     while let Some(flag) = args.next() {
         if flag == "--universe" {
             universe = true;
@@ -1100,6 +1138,11 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::er
             "--research-speed" => pace.research_time = parse_research_speed(&value)?,
             "--style" => style = Some(value),
             "--start-age" => start_age = Some(value),
+            "--start-placement" => {
+                start_placement = Some(StartPlacement::parse(&value).ok_or_else(|| {
+                    format!("--start-placement expects separate or together, got {value:?}")
+                })?)
+            }
             _ => return Err(format!("unknown argument: {flag}").into()),
         }
     }
@@ -1112,7 +1155,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::er
         side: 0,
         map_seed: None,
         universe_style: style,
-        start_placement: None,
+        start_placement,
         city_area,
         pace,
         start_age,

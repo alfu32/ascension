@@ -248,6 +248,12 @@ impl OrbitCamera {
         self.clamp();
     }
 
+    /// Multiplies the distance by `exp(ln_ratio)` (a smooth glide toward a target distance).
+    pub fn zoom_log(&mut self, ln_ratio: f32) {
+        self.distance *= ln_ratio.exp();
+        self.clamp();
+    }
+
     /// Turns the heading by `delta` radians.
     pub fn rotate(&mut self, delta: f32) {
         self.heading += delta;

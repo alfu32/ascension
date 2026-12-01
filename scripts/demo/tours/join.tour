@@ -1,0 +1,21 @@
+# Instance 2 of the gameplay movie (task 198): join the game instance 1 hosts, on this computer.
+# The host's first key is written to the file in ROM_NET_KEYS; this tour waits for it.
+wait 5
+highlight home-join
+wait 2.5
+screen join
+highlight none
+wait 2
+highlight url
+set url http://127.0.0.1:7400/
+wait 2
+highlight name
+set name Rival
+wait 1.5
+highlight key
+wait-file ${ROM_TOUR_KEYS} 600
+set key @${ROM_TOUR_KEYS}
+wait 2
+highlight start
+wait 2
+start

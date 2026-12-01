@@ -750,6 +750,11 @@ pub struct Extras {
     /// The new-age dialog holds a standalone match while it is open (task 133): an interactive
     /// game; never a scripted, timed or network one.
     pub dialog_holds: bool,
+    /// A computer player plays this machine's seat (task 198): its profile and difficulty, and
+    /// the seed of its random generator.
+    pub autopilot: Option<(crate::computer::Spec, u64)>,
+    /// Where the player's notable moments are written (task 198).
+    pub event_log: Option<std::path::PathBuf>,
 }
 
 /// Owns the simulation thread; dropping it stops and joins the thread.
@@ -825,6 +830,7 @@ impl SimThread {
                     extras.saving,
                     extras.journals,
                     extras.dialog_holds,
+                    (extras.autopilot, extras.event_log),
                     &thread_link,
                     &inbox,
                     &request_inbox,
@@ -876,14 +882,44 @@ fn run(
     saving: Option<SaveSetup>,
     journals: Option<Sender<(Journal, u64)>>,
     dialog_holds: bool,
+    (autopilot, event_log): (
+        Option<(crate::computer::Spec, u64)>,
+        Option<std::path::PathBuf>,
+    ),
     link: &SimLink,
     inbox: &Receiver<Command>,
     requests: &Receiver<SaveRequest>,
     bridge: &RenderBridge,
 ) {
     let me = game.me();
+    // A computer player plays this seat (task 198); nobody is there to close a dialog.
+    let mut autopilot = autopilot.and_then(|(spec, seed)| {
+        crate::autopilot::Autopilot::new(game.world().rules(), me, &spec, seed)
+            .map_err(|error| eprintln!("rise-of-man: {error}"))
+            .ok()
+    });
+    // The autopilot plays its orders through the HUD like a person (selection, tab, page,
+    // button); `ROM_NO_HUD_DRIVER` gives them directly instead.
+    let mut hud_driver = (autopilot.is_some() && std::env::var_os("ROM_NO_HUD_DRIVER").is_none())
+        .then(crate::hud_driver::HudDriver::default);
+    // The new-age splash is read for a few seconds, then closed by the same action as its button.
+    let mut splash_since: Option<Instant> = None;
+    let mut director = autopilot
+        .is_some()
+        .then(|| crate::camera_director::Director::new(me));
+    let mut event_log = event_log.and_then(|path| {
+        let mut log = crate::event_log::EventLog::open(&path, me)
+            .map_err(|error| eprintln!("rise-of-man: {error}"))
+            .ok()?;
+        // The narrator's lines go beside it: events1.jsonl, events1.narration.jsonl.
+        let narration = path.with_extension("narration.jsonl");
+        if let Err(error) = log.narrate(&narration, u64::from(me.0)) {
+            eprintln!("rise-of-man: {error}");
+        }
+        Some(log)
+    });
     // The new-age dialog holds only a standalone match (task 133).
-    let dialog_holds = dialog_holds && matches!(game, Game::Lead(_));
+    let dialog_holds = dialog_holds && matches!(game, Game::Lead(_)) && autopilot.is_none();
     let holding = |link: &SimLink| dialog_holds && link.age_dialog_open();
     let mut ages = AgeWatch::default();
     let mut dialog_seen = 0;
@@ -1358,6 +1394,23 @@ fn run(
                     toggle_pause(&game, &mut controller, link);
                 }
             }
+            if let Some(pilot) = autopilot.as_mut() {
+                if let Some(driver) = hud_driver.as_mut() {
+                    let thought = pilot.think(game.world());
+                    let direct = driver.push(game.world(), me, thought);
+                    for command in &direct {
+                        let _ = game.sink(&mut outbox).submit(command.clone());
+                    }
+                    if let Some(log) = event_log.as_mut() {
+                        log.note_orders(game.world(), &direct);
+                    }
+                } else {
+                    let given = pilot.turn(&mut game.sink(&mut outbox));
+                    if let Some(log) = event_log.as_mut() {
+                        log.note_orders(game.world(), &given);
+                    }
+                }
+            }
             let journal = match &mut game {
                 Game::Lead(core) => {
                     if let Some(driver) = driver.as_mut() {
@@ -1448,6 +1501,37 @@ fn run(
                     }
                 }
             }
+        }
+        if let Some(driver) = hud_driver.as_mut() {
+            let palette = controller.hud_palette(game.world());
+            let turn = driver.turn(game.world(), me, palette.as_ref());
+            if let (Some(command), Some(log)) = (turn.begins.as_ref(), event_log.as_mut()) {
+                log.note_orders(game.world(), std::slice::from_ref(command));
+            }
+            for pick in turn.picks {
+                handle_pick(&mut controller, &mut game.sink(&mut outbox), link, pick);
+            }
+            for command in turn.direct {
+                let _ = game.sink(&mut outbox).submit(command);
+            }
+        }
+        if let Some(log) = event_log.as_mut() {
+            log.observe(game.world(), || format!("{:?}", bridge.view_state()));
+        }
+        let splash = autopilot.is_some() && link.age_dialog_open();
+        if splash {
+            let since = *splash_since.get_or_insert_with(Instant::now);
+            if since.elapsed() >= Duration::from_millis(3600) {
+                link.close_age_dialog();
+                splash_since = None;
+            }
+        } else {
+            splash_since = None;
+        }
+        if let (Some(director), Some(host)) = (director.as_mut(), host.as_ref())
+            && !splash
+        {
+            director.turn(game.world(), host.viewed, bridge, &mut event_log);
         }
         // One snapshot for the ticks of this turn, at most one a display frame; a click is
         // answered at once.
@@ -3505,6 +3589,7 @@ mod save_tests {
                 paused: true,
                 journals: None,
                 dialog_holds: false,
+                ..Extras::default()
             },
         )
         .expect("thread");
@@ -3575,6 +3660,7 @@ mod save_tests {
                 paused: false,
                 journals: None,
                 dialog_holds: false,
+                ..Extras::default()
             },
         )
         .expect("thread");

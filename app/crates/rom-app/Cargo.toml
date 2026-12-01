@@ -32,6 +32,8 @@ rom-audio = { path = "../rom-audio" }
 # Network play (task 88); `tls` for https:// servers.
 rom-net = { path = "../rom-net", features = ["tls"] }
 thiserror.workspace = true
+# Placing the windows on a monitor (task 198, `placement.rs`): read-only queries and one request.
+x11rb = { version = "=0.13.2", default-features = false }
 serde_json = "=1.0.154"
 # The ages' stories and music (task 133, `assets/text/ages.toml`).
 toml = "=0.8.23"

@@ -8,8 +8,8 @@ use std::rc::Rc;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, ClipboardItem, Context, InteractiveElement, IntoElement, MouseButton,
-    MouseMoveEvent, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    px, relative, rgb, rgba,
+    MouseMoveEvent, ParentElement, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
+    Window, div, px, relative, rgb, rgba,
 };
 use gpui_component::input::Input;
 use gpui_component::select::Select;
@@ -64,6 +64,23 @@ const SEAT_IDS: [&str; 8] = [
 ];
 
 impl Launcher {
+    /// `element`, ringed in cyan while a tour highlights `key` (task 198); the ring takes no
+    /// room.
+    fn lit(&self, key: &str, element: AnyElement) -> AnyElement {
+        if self.highlight.as_deref() != Some(key) {
+            return element;
+        }
+        div()
+            .m(px(-4.))
+            .p(px(2.))
+            .border_2()
+            .border_color(rgb(style::CYAN))
+            .rounded(px(8.))
+            .bg(rgba(0x3fd0ff1c))
+            .child(element)
+            .into_any_element()
+    }
+
     /// A row of choices, `current` glowing; picking one calls `pick`.
     fn segmented(
         &self,
@@ -82,7 +99,7 @@ impl Launcher {
                     cx.listener(move |this, _, window, cx| pick(this, &key, window, cx)),
                 ));
         }
-        row.into_any_element()
+        self.lit(id, row.into_any_element())
     }
 
     /// A count between − and +, kept within its bounds.
@@ -91,7 +108,7 @@ impl Launcher {
         let value = self.config.simple.get(key).trim().parse::<u32>().ok();
         let less = value.is_none_or(|v| v > low);
         let more = value.is_none_or(|v| v < high);
-        style::stepper(
+        let stepper = style::stepper(
             style::small_button((key, 0usize), "−", less).when(less, |b| {
                 b.on_click(cx.listener(move |this, _, _, cx| this.simple_step(key, -1, cx)))
             }),
@@ -99,16 +116,17 @@ impl Launcher {
             style::small_button((key, 1usize), "+", more).when(more, |b| {
                 b.on_click(cx.listener(move |this, _, _, cx| this.simple_step(key, 1, cx)))
             }),
-        )
-        .into_any_element()
+        );
+        self.lit(key, stepper.into_any_element())
     }
 
     fn text_input(&self, key: &'static str, width: Option<f32>) -> AnyElement {
         let input = Input::new(&self.simple_inputs[key]);
-        match width {
+        let element = match width {
             Some(w) => div().w(px(w)).child(input).into_any_element(),
             None => div().w_full().child(input).into_any_element(),
-        }
+        };
+        self.lit(key, element)
     }
 
     /// Race cards: the default mix and each race with its count of nations.
@@ -159,7 +177,7 @@ impl Launcher {
                 ),
             );
         }
-        row.into_any_element()
+        self.lit("race", row.into_any_element())
     }
 
     /// The nation of the chosen race: a row of choices, or a dropdown when it has many.
@@ -533,7 +551,7 @@ impl Launcher {
             }
             grid = grid.child(line);
         }
-        grid.into_any_element()
+        self.lit("style", grid.into_any_element())
     }
 
     /// The forms' setup: starting age and a script (bundled, or a file of the person's).
@@ -1180,6 +1198,15 @@ impl Launcher {
 
     /// A screen over the backdrop, its content centred and scrolling when the window is small.
     fn screen(id: &'static str, content: impl IntoElement) -> AnyElement {
+        Self::screen_tracked(id, content, None)
+    }
+
+    /// [`Self::screen`] whose scrolling `handle` follows and moves (a tour scrolls the forms).
+    fn screen_tracked(
+        id: &'static str,
+        content: impl IntoElement,
+        handle: Option<&ScrollHandle>,
+    ) -> AnyElement {
         style::ground()
             .child(style::backdrop())
             .child(
@@ -1188,6 +1215,7 @@ impl Launcher {
                     .absolute()
                     .size_full()
                     .overflow_y_scroll()
+                    .when_some(handle, |scroll, handle| scroll.track_scroll(handle))
                     .child(
                         div()
                             .min_h_full()
@@ -1373,11 +1401,16 @@ impl Launcher {
             .justify_center()
             .gap(px(10.));
         for mode in [Mode::Host, Mode::Join, Mode::Serve] {
-            others = others.child(
-                style::button(("home", mode as usize), mode.title(), Look::Plain, true).on_click(
+            let button = style::button(("home", mode as usize), mode.title(), Look::Plain, true)
+                .on_click(
                     cx.listener(move |this, _, window, cx| this.go(Screen::Form(mode), window, cx)),
-                ),
-            );
+                );
+            let key = match mode {
+                Mode::Host => "home-host",
+                Mode::Join => "home-join",
+                _ => "home-serve",
+            };
+            others = others.child(self.lit(key, button.into_any_element()));
         }
         others = others
             .child(div().w(px(16.)))
@@ -1508,10 +1541,14 @@ impl Launcher {
                 )
             })
             .child(
-                style::button("form-start", mode.action(), Look::Gold, check.is_ok())
-                    .when(check.is_ok(), |b| {
-                        b.on_click(cx.listener(move |this, _, _, cx| this.start(mode, cx)))
-                    }),
+                self.lit(
+                    "start",
+                    style::button("form-start", mode.action(), Look::Gold, check.is_ok())
+                        .when(check.is_ok(), |b| {
+                            b.on_click(cx.listener(move |this, _, _, cx| this.start(mode, cx)))
+                        })
+                        .into_any_element(),
+                ),
             );
         let panel = style::main_panel()
             .w_full()
@@ -1529,7 +1566,7 @@ impl Launcher {
             .child(div().relative().child(body))
             .child(div().relative().child(footer))
             .child(div().relative().child(self.status_lines()));
-        Self::screen("form", panel)
+        Self::screen_tracked("form", panel, Some(&self.form_scroll))
     }
 }
 

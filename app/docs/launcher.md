@@ -148,7 +148,8 @@ mode (`--no-hud`, self-ending runs, one at a time under a 6 GB cap) and ImageMag
 the backdrop, a card per map style (`maps/<style key>.jpg`) and the tiles (`tiles/*.jpg`),
 about 270 KB in all.
 
-Test hooks (environment): `ROM_LAUNCHER_SCREEN=simple|play|host|join|server|advanced`;
+Test hooks (environment): `ROM_LAUNCHER_TOUR=<file>` plays a tour of visible steps (task 198, `docs/demo-movie.md`), `ROM_WINDOW_AT=x,y` and `ROM_WINDOW_SIZE=WxH` place the windows;
+`ROM_LAUNCHER_SCREEN=simple|play|host|join|server|advanced`;
 `ROM_LAUNCHER_START=1` presses the form's final button after two seconds, or Play on the home
 screen; `ROM_LAUNCHER_PRESET=<name>` chooses a tile and puts it in the forms;
 `ROM_LAUNCHER_MENU=1` opens the advanced menu; `ROM_LAUNCHER_GROUP=<n>` opens a group;

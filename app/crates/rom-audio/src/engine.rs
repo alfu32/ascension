@@ -19,6 +19,86 @@ use crate::music::{MusicCommand, MusicNow, MusicPlay, MusicPlayer};
 use crate::placement::Placement;
 use crate::table::{Category, SoundId};
 
+/// Where the final mix is recorded, and whether the speakers stay silent meanwhile (task 198:
+/// a recorded gameplay movie; the guest of the two instances plays silently but is recorded).
+#[derive(Clone, Debug)]
+pub struct Recording {
+    /// The WAV file: 16-bit stereo at the device's rate; `<file>.json` beside it holds the wall
+    /// clock time (seconds since the epoch) of its first frame and the rate.
+    pub path: std::path::PathBuf,
+    /// Write silence to the device while recording the mix.
+    pub silent: bool,
+}
+
+/// What the device callback hands the recording thread.
+struct Tap {
+    blocks: SyncSender<Vec<f32>>,
+    spare: Receiver<Vec<f32>>,
+    silent: bool,
+}
+
+/// The recording thread: writes the blocks as a WAV file whose header is kept true as it grows,
+/// so a file of a process that was ended is still whole.
+fn record(
+    path: &std::path::Path,
+    rate: u32,
+    blocks: &Receiver<Vec<f32>>,
+    spare: &SyncSender<Vec<f32>>,
+) {
+    use std::io::{Seek, SeekFrom, Write};
+    let Ok(mut file) = std::fs::File::create(path) else {
+        eprintln!("audio: cannot record to {}", path.display());
+        return;
+    };
+    let header = |bytes: u32| {
+        let mut h = Vec::with_capacity(44);
+        h.extend_from_slice(b"RIFF");
+        h.extend_from_slice(&(36 + bytes).to_le_bytes());
+        h.extend_from_slice(b"WAVEfmt ");
+        h.extend_from_slice(&16u32.to_le_bytes());
+        h.extend_from_slice(&1u16.to_le_bytes());
+        h.extend_from_slice(&2u16.to_le_bytes());
+        h.extend_from_slice(&rate.to_le_bytes());
+        h.extend_from_slice(&(rate * 4).to_le_bytes());
+        h.extend_from_slice(&4u16.to_le_bytes());
+        h.extend_from_slice(&16u16.to_le_bytes());
+        h.extend_from_slice(b"data");
+        h.extend_from_slice(&bytes.to_le_bytes());
+        h
+    };
+    let _ = file.write_all(&header(0));
+    let (mut bytes, mut patched) = (0u32, 0u32);
+    let mut first = true;
+    while let Ok(block) = blocks.recv() {
+        if first {
+            first = false;
+            let wall = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0.0, |d| d.as_secs_f64());
+            let side = path.with_extension("wav.json");
+            let _ = std::fs::write(
+                side,
+                format!("{{\"start_wall\": {wall}, \"rate\": {rate}}}\n"),
+            );
+        }
+        let mut out = Vec::with_capacity(block.len() * 2);
+        for sample in &block {
+            out.extend_from_slice(&((sample.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
+        }
+        let _ = file.write_all(&out);
+        bytes = bytes.saturating_add(out.len() as u32);
+        if bytes - patched >= rate * 4 {
+            patched = bytes;
+            let _ = file.seek(SeekFrom::Start(0));
+            let _ = file.write_all(&header(bytes));
+            let _ = file.seek(SeekFrom::End(0));
+        }
+        let _ = spare.try_send(block);
+    }
+    let _ = file.seek(SeekFrom::Start(0));
+    let _ = file.write_all(&header(bytes));
+}
+
 /// Frames in one block of music handed to the callback.
 const MUSIC_BLOCK: usize = 1024;
 /// Blocks in the music's pool: how far the music thread renders ahead (about 0.14 s at 44.1 kHz).
@@ -77,12 +157,17 @@ impl AudioEngine {
     /// [`AudioEngine::status`] tells how it went. One-shots asked for before the device runs
     /// are dropped; loops and volumes are kept.
     pub fn new() -> AudioEngine {
+        Self::recording(None)
+    }
+
+    /// [`AudioEngine::new`] that also records the final mix (task 198).
+    pub fn recording(recording: Option<Recording>) -> AudioEngine {
         let shared = Arc::new(Shared::new(EngineStatus::Starting));
         let (commands, receiver) = mpsc::channel();
         let thread_shared = Arc::clone(&shared);
         let thread = std::thread::Builder::new()
             .name("audio".into())
-            .spawn(move || run(receiver, thread_shared));
+            .spawn(move || run(receiver, thread_shared, recording));
         match thread {
             Ok(handle) => AudioEngine {
                 commands: Some(commands),
@@ -238,7 +323,7 @@ impl Drop for AudioEngine {
 /// The audio thread's body: everything raylib- and simulation-free. It opens the device, then
 /// passes each command on to the callback once the sound it names is decoded, so the callback
 /// never decodes, blocks or allocates for a sound.
-fn run(commands: Receiver<Command>, shared: Arc<Shared>) {
+fn run(commands: Receiver<Command>, shared: Arc<Shared>, recording: Option<Recording>) {
     let bank = Arc::new(SoundBank::lazy());
     // The interface cues are small and should answer the first click at once.
     for id in SoundId::all().filter(|id| id.name().starts_with("ui.")) {
@@ -275,12 +360,67 @@ fn run(commands: Receiver<Command>, shared: Arc<Shared>) {
         let _ = spent.try_send(vec![0.0f32; MUSIC_BLOCK * 2].into_boxed_slice());
     }
     let feed = MusicFeed::new(blocks, spent);
+    let mut writer = None;
+    let tap = recording.map(|recording| {
+        let (blocks, written) = mpsc::sync_channel::<Vec<f32>>(512);
+        let (give_back, spare) = mpsc::sync_channel::<Vec<f32>>(512);
+        let path = recording.path.clone();
+        writer = std::thread::Builder::new()
+            .name("audio record".into())
+            .spawn(move || record(&path, rate, &written, &give_back))
+            .ok();
+        Tap {
+            blocks,
+            spare,
+            silent: recording.silent,
+        }
+    });
     let stream = match config.sample_format() {
-        SampleFormat::F32 => open::<f32>(&device, config.into(), &bank, from_engine, feed, &shared),
-        SampleFormat::I16 => open::<i16>(&device, config.into(), &bank, from_engine, feed, &shared),
-        SampleFormat::U16 => open::<u16>(&device, config.into(), &bank, from_engine, feed, &shared),
-        SampleFormat::I32 => open::<i32>(&device, config.into(), &bank, from_engine, feed, &shared),
-        SampleFormat::F64 => open::<f64>(&device, config.into(), &bank, from_engine, feed, &shared),
+        SampleFormat::F32 => open::<f32>(
+            &device,
+            config.into(),
+            &bank,
+            from_engine,
+            feed,
+            &shared,
+            tap,
+        ),
+        SampleFormat::I16 => open::<i16>(
+            &device,
+            config.into(),
+            &bank,
+            from_engine,
+            feed,
+            &shared,
+            tap,
+        ),
+        SampleFormat::U16 => open::<u16>(
+            &device,
+            config.into(),
+            &bank,
+            from_engine,
+            feed,
+            &shared,
+            tap,
+        ),
+        SampleFormat::I32 => open::<i32>(
+            &device,
+            config.into(),
+            &bank,
+            from_engine,
+            feed,
+            &shared,
+            tap,
+        ),
+        SampleFormat::F64 => open::<f64>(
+            &device,
+            config.into(),
+            &bank,
+            from_engine,
+            feed,
+            &shared,
+            tap,
+        ),
         other => Err(format!("sample format {other} is not supported")),
     };
     let stream = match stream {
@@ -345,6 +485,9 @@ fn run(commands: Receiver<Command>, shared: Arc<Shared>) {
         let _ = handle.join();
     }
     drop(stream);
+    if let Some(writer) = writer {
+        let _ = writer.join();
+    }
 }
 
 /// The music thread's body: carries out the music commands and renders blocks ahead of the
@@ -396,6 +539,7 @@ fn open<T>(
     commands: Receiver<Command>,
     music: MusicFeed,
     shared: &Arc<Shared>,
+    tap: Option<Tap>,
 ) -> Result<cpal::Stream, String>
 where
     T: SizedSample + FromSample<f32>,
@@ -419,6 +563,17 @@ where
                     let n = block.len() / channels;
                     let buf = &mut stereo[..n * 2];
                     mixer.render(buf);
+                    let mut quiet = false;
+                    if let Some(tap) = &tap {
+                        let mut copy = tap.spare.try_recv().unwrap_or_default();
+                        copy.clear();
+                        copy.extend_from_slice(buf);
+                        let _ = tap.blocks.try_send(copy);
+                        quiet = tap.silent;
+                    }
+                    if quiet {
+                        buf.fill(0.0);
+                    }
                     for (frame, lr) in block.chunks_exact_mut(channels).zip(buf.as_chunks::<2>().0)
                     {
                         if channels == 1 {
