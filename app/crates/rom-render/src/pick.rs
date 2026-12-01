@@ -59,6 +59,10 @@ pub enum HudRegionKind {
     DiplomacyButton,
     /// The diplomacy panel's close button (task 196).
     DiplomacyClose,
+    /// A toggle of the computer assistant's panel (task 193), counted row by row from its top.
+    AssistButton,
+    /// The fold button of the computer assistant's panel (task 193).
+    AssistFold,
     /// The chat line under the event line: a click gives it the keyboard.
     ChatLine,
     /// Any other HUD surface; it consumes the press.
@@ -535,6 +539,19 @@ pub fn hud_target(
         }
         if at.close.contains(x, y) {
             return target(HudRegionKind::DiplomacyClose, 0);
+        }
+        if at.panel.contains(x, y) {
+            return target(HudRegionKind::Panel, 0);
+        }
+    }
+    // The assistant's panel lies over the world under the caps block (task 193).
+    if let Some(panel) = &hud.assist {
+        let at = crate::hud::assist_layout(layout, panel);
+        if let Some(i) = at.buttons.iter().position(|b| b.contains(x, y)) {
+            return target(HudRegionKind::AssistButton, i);
+        }
+        if at.fold.contains(x, y) {
+            return target(HudRegionKind::AssistFold, 0);
         }
         if at.panel.contains(x, y) {
             return target(HudRegionKind::Panel, 0);

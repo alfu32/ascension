@@ -23,6 +23,8 @@
 mod airlift;
 mod army;
 mod ascension;
+#[cfg(feature = "assist")]
+mod assist;
 mod brain;
 mod bytes;
 mod catalogue;
@@ -51,6 +53,8 @@ mod swimming;
 mod view;
 
 pub use ascension::{ChatTopic, chat_line, descend};
+#[cfg(feature = "assist")]
+pub use assist::{Assistant, Duties};
 pub use brain::{Brain, SavedBrain};
 pub use fleet::jump_target;
 pub use governor::{ColonyStatus, SiteCount, Waiting, colony_status, run_governors};

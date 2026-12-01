@@ -754,7 +754,7 @@ pub(crate) fn assign(
             }
             *eco.free.entry(site).or_default() -= 1;
             eco.resources.get_mut(&resource).expect("listed").on += 1;
-        } else if crowded && !disbanded && eco.workers > eco.worker_target {
+        } else if crowded && !disbanded && !plan.gentle && eco.workers > eco.worker_target {
             // Nothing for it to do and no room for anyone else: it leaves the match and
             // frees its place in the population for someone useful.
             if !plan.order(worker.id, "disband", None, None, None) {
@@ -762,6 +762,7 @@ pub(crate) fn assign(
             }
             disbanded = true;
         } else if released < RELEASED_PER_THOUGHT
+            && !plan.gentle
             && eco.workers - released > keep
             && workless(&plan.view, eco, worker)
         {

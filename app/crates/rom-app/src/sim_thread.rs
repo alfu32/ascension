@@ -377,6 +377,9 @@ pub struct SimLink {
     rankings: Arc<crate::ranking_view::RankingBoard>,
     /// The diplomacy panel (task 196): open or not, and what its buttons do.
     diplomacy: Arc<Mutex<crate::diplomacy_view::DiplomacyState>>,
+    /// The computer assistant's panel (task 193): what the person set and what its toggles do.
+    #[cfg(feature = "hd")]
+    assist: Arc<Mutex<crate::assist_view::AssistPanel>>,
 }
 
 /// The new-age dialog while it is open, and a count of its changes (the HUD is published again
@@ -552,6 +555,8 @@ impl SimLink {
             age_dialog: Arc::default(),
             rankings: Arc::default(),
             diplomacy: Arc::default(),
+            #[cfg(feature = "hd")]
+            assist: Arc::default(),
         }
     }
 
@@ -580,6 +585,49 @@ impl SimLink {
         let (panel, actions) = crate::diplomacy_view::panel(world, me);
         hud.diplomacy_panel = Some(panel);
         state.actions = actions;
+    }
+
+    /// The settings of the assistant's panel (task 193), and whether it is shown.
+    #[cfg(feature = "hd")]
+    fn assist_settings(&self) -> crate::assist_view::AssistSettings {
+        self.assist
+            .lock()
+            .map(|panel| panel.settings.clone())
+            .unwrap_or_default()
+    }
+
+    /// Shows the assistant's panel (task 193): the match has an assistant for the person.
+    #[cfg(feature = "hd")]
+    fn show_assist(&self) {
+        if let Ok(mut panel) = self.assist.lock() {
+            panel.shown = true;
+        }
+    }
+
+    /// Presses a toggle (`Some` index) or the fold button of the assistant's panel (task 193);
+    /// returns the event line.
+    #[cfg(feature = "hd")]
+    fn press_assist(&self, toggle: Option<usize>, rules: &rom_rules::Rules) -> Option<String> {
+        let mut panel = self.assist.lock().ok()?;
+        match toggle {
+            None => {
+                panel.settings.folded = !panel.settings.folded;
+                None
+            }
+            Some(index) => {
+                let action = *panel.actions.get(index)?;
+                Some(panel.settings.press(action, rules))
+            }
+        }
+    }
+
+    /// Puts the assistant's panel in the HUD (task 193).
+    #[allow(unused_variables)] // the free build has no assistant
+    fn fill_assist(&self, world: &World, me: PlayerId, hud: &mut rom_render::HudSnapshot) {
+        #[cfg(feature = "hd")]
+        if let Ok(mut panel) = self.assist.lock() {
+            panel.fill(world, me, hud);
+        }
     }
 
     /// The end of the match the first time it is asked for after it was reached.
@@ -817,6 +865,8 @@ impl SimThread {
             age_dialog: Arc::default(),
             rankings: Arc::default(),
             diplomacy: Arc::default(),
+            #[cfg(feature = "hd")]
+            assist: Arc::default(),
         };
         let thread_link = link.clone();
         let thread = thread::Builder::new()
@@ -907,6 +957,12 @@ fn run(
     let mut director = autopilot
         .is_some()
         .then(|| crate::camera_director::Director::new(me));
+    // The computer assistant (task 193) for the person, unless an autopilot plays the seat.
+    #[cfg(feature = "hd")]
+    let mut assist = autopilot.is_none().then(|| {
+        link.show_assist();
+        crate::assist_view::AssistRunner::new(game.world().rules(), me, game.world().hash())
+    });
     let mut event_log = event_log.and_then(|path| {
         let mut log = crate::event_log::EventLog::open(&path, me)
             .map_err(|error| eprintln!("rise-of-man: {error}"))
@@ -1411,6 +1467,14 @@ fn run(
                     }
                 }
             }
+            // The assistant's orders go as the person's (task 193); no camera, no HUD.
+            #[cfg(feature = "hd")]
+            if let Some(runner) = assist.as_mut() {
+                let settings = link.assist_settings();
+                runner.turn(&settings, &mut game.sink(&mut outbox), || {
+                    controller.grouped()
+                });
+            }
             let journal = match &mut game {
                 Game::Lead(core) => {
                     if let Some(driver) = driver.as_mut() {
@@ -1442,6 +1506,11 @@ fn run(
             };
             // A follower out of step waits for the server's snapshot.
             let Some(journal) = journal else { break };
+            // The person's orders in it are left alone by the assistant for a minute.
+            #[cfg(feature = "hd")]
+            if let Some(runner) = assist.as_mut() {
+                runner.heard(&journal);
+            }
             if let Some(journals) = journals.as_ref() {
                 let _ = journals.send((journal, game.world().hash()));
             }
@@ -1802,6 +1871,21 @@ fn handle_pick(
         }
         return false;
     }
+    // The assistant's panel (task 193): its toggles set the assistant, no order is given.
+    #[cfg(feature = "hd")]
+    if let PickEvent::HudClick {
+        region: region @ (HudRegionKind::AssistButton | HudRegionKind::AssistFold),
+        index,
+        button: PointerButton::Left,
+        ..
+    } = &pick
+    {
+        let toggle = (*region == HudRegionKind::AssistButton).then_some(*index);
+        if let Some(text) = link.press_assist(toggle, world.rules()) {
+            controller.notify(world, text);
+        }
+        return false;
+    }
     // The diplomacy panel (task 196): its buttons give the person's orders.
     if let PickEvent::HudClick {
         region: region @ (HudRegionKind::DiplomacyButton | HudRegionKind::DiplomacyClose),
@@ -1963,6 +2047,7 @@ fn publish(
     ascension.fill(world, &mut hud, celestial_in_view(world, bridge));
     crate::curfew_view::fill_hud(world, rom_match::curfew::utc_now(), &mut hud);
     link.fill_diplomacy(world, me, &mut hud);
+    link.fill_assist(world, me, &mut hud);
     if let Some(line) = net_line {
         hud.banner.insert(0, line.clone());
     }
@@ -2056,6 +2141,7 @@ fn publish_hud(
     ascension.fill(world, &mut hud, celestial_in_view(world, bridge));
     crate::curfew_view::fill_hud(world, rom_match::curfew::utc_now(), &mut hud);
     link.fill_diplomacy(world, me, &mut hud);
+    link.fill_assist(world, me, &mut hud);
     if let Some(line) = net_line {
         hud.banner.insert(0, line.clone());
     }

@@ -10,11 +10,11 @@ license.workspace = true
 name = "rise-of-man"
 path = "src/main.rs"
 
-# Editions (docs/editions.md): `hd` is kept for the HD edition's own features (team switching in
-# play, task 196); the gameplay features are free, so it gates nothing yet. On by default.
+# Editions (docs/editions.md): `hd` carries the computer-assisted affairs (task 193), free for
+# everyone and on by default; `--no-default-features` builds the game without them.
 [features]
 default = ["hd"]
-hd = []
+hd = ["rom-ai/assist"]
 
 [dependencies]
 gpui.workspace = true

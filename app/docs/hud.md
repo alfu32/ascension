@@ -819,3 +819,24 @@ Pictures: `img/196-diplomacy-request.png` (two requests to the person's team, th
 ASK TO JOIN) and `img/196-diplomacy-accepted.png` (after ACCEPT: a team of three with LEAVE; the
 computer that joined accepted the other request itself).
 
+## Assistant panel (task 193)
+
+The computer assistant (`docs/computer-player.md`, "Computer-assisted affairs") is set from a small
+panel under the caps block, in the top group's design pixels at 20, 136, 540 wide: a dark plate
+with the gold frame of the HUD's panels, the title ASSISTANT and a fold button (`-`, `+` when
+folded) at its right, then two rows of three toggles, each a label and a button with its value:
+
+| Row | Toggles |
+| --- | --- |
+| 1 | **Civilian** ON/OFF · **Research** YES/NO (research and the ages too) · **New cities** YES/NO |
+| 2 | **Defense** ON/OFF · **Pace** the difficulty's name (each press the next, by rank) · **Reserve** 0, 100, 200, 500, 1000, 2000, 5000, 10000 of every resource |
+
+A button whose value is on is drawn lit green, a label of a toggle that is on white, the rest
+muted; the hovered button is brighter. A press changes the setting at once and the event line says
+so ("Civilian affairs assistant on"); no order is given. Folded, only the title shows, with what is
+on: "ASSISTANT · CIVIL ON · DEFENSE OFF". The panel is shown while the person plays (not after
+defeat or ascension, not when an autopilot plays the seat) in builds with the `hd` feature, which
+is on by default; the free build without it (`--no-default-features`) shows nothing. A script
+presses the n-th toggle with `hud assist n` and the fold button with `hud assist-fold`.
+Pictures: `img/193-assistant-panel.png` (the panel with civilian affairs on) and
+`img/193-assistant-town.png` (a town the assistant built).

@@ -46,7 +46,7 @@ pub(crate) fn reaction_wait(difficulty: &AiDifficulty) -> u64 {
 }
 
 /// Credit of one order: a minute of ticks, from the rules' tick rate.
-fn minute_of(rules: &Rules) -> i64 {
+pub(crate) fn minute_of(rules: &Rules) -> i64 {
     (rules.constant("sim.ticks_per_second").unwrap_or(20).max(1) * 60).max(1)
 }
 
@@ -69,14 +69,14 @@ pub struct SavedBrain {
 /// host submits them like a human player's.
 #[derive(Debug, Clone)]
 pub struct Brain {
-    rules: Arc<Rules>,
-    player: PlayerId,
+    pub(crate) rules: Arc<Rules>,
+    pub(crate) player: PlayerId,
     profile: String,
-    difficulty: AiDifficulty,
-    weights: Weights,
+    pub(crate) difficulty: AiDifficulty,
+    pub(crate) weights: Weights,
     opening: Vec<AiOpeningStep>,
-    catalogue: Catalogue,
-    memory: Memory,
+    pub(crate) catalogue: Catalogue,
+    pub(crate) memory: Memory,
 }
 
 fn weight(rules: &Rules, profile: &str, key: &'static str) -> Result<i64, AiError> {
@@ -92,6 +92,44 @@ fn weight(rules: &Rules, profile: &str, key: &'static str) -> Result<i64, AiErro
         .flatten()
         .find(|w| w.weight_key == key)
         .map_or(default, |w| w.value))
+}
+
+/// The weights a brain of `profile` plays by at `difficulty`.
+pub(crate) fn weights_for(
+    rules: &Rules,
+    profile_key: &str,
+    difficulty: &AiDifficulty,
+) -> Result<Weights, AiError> {
+    // A careless mind keeps fewer hands at work and more soldiers under arms than its
+    // profile asks for (half its `mistake_pct` fewer workers, twice it more soldiers):
+    // soldiers that fall in skirmishes instead of the growth and research that win wars.
+    let careless = difficulty.mistake_pct.clamp(0, 100);
+    Ok(Weights {
+        worker_share: weight(rules, profile_key, "econ.worker_share_pct")?.clamp(0, 100)
+            * (200 - careless)
+            / 200
+            * difficulty.economy_pct.clamp(1, 100)
+            / 100,
+        expand: weight(rules, profile_key, "econ.expand_eagerness")?.clamp(0, 100),
+        age_priority: weight(rules, profile_key, "tech.age_priority")?.clamp(0, 100),
+        army_share: (weight(rules, profile_key, "mil.army_share_pct")?.clamp(0, 100)
+            * (100 + 2 * careless)
+            / 100)
+            .min(100),
+        defense_share: weight(rules, profile_key, "mil.defense_share_pct")?.clamp(0, 100),
+        attack_ratio: weight(rules, profile_key, "mil.attack_ratio_pct")?.max(0),
+        retreat_ratio: weight(rules, profile_key, "mil.retreat_ratio_pct")?.max(0),
+        raid_share: weight(rules, profile_key, "mil.raid_share_pct")?.clamp(0, 100),
+        scouts: weight(rules, profile_key, "scout.units")?.clamp(0, 10),
+        claim: weight(rules, profile_key, "space.claim_eagerness")?.clamp(0, 100),
+        sea_share: weight(rules, profile_key, "sea.navy_share_pct")?.clamp(0, 100),
+        sea_min_rank: weight(rules, profile_key, "sea.min_difficulty_rank")?,
+        market_sell_above: weight(rules, profile_key, "market.sell_above")?.max(0),
+        market_reserve: weight(rules, profile_key, "market.wealth_reserve")?.max(0),
+        market_buy_max: weight(rules, profile_key, "market.buy_max_pct")?.max(0),
+        market_sell_min: weight(rules, profile_key, "market.sell_min_pct")?.max(0),
+        market_lots: weight(rules, profile_key, "market.lots_per_thought")?.clamp(0, 10),
+    })
 }
 
 impl Brain {
@@ -112,36 +150,7 @@ impl Brain {
             .get(difficulty_key)
             .ok_or_else(|| AiError::UnknownDifficulty(difficulty_key.into()))?
             .clone();
-        // A careless mind keeps fewer hands at work and more soldiers under arms than its
-        // profile asks for (half its `mistake_pct` fewer workers, twice it more soldiers):
-        // soldiers that fall in skirmishes instead of the growth and research that win wars.
-        let careless = difficulty.mistake_pct.clamp(0, 100);
-        let weights = Weights {
-            worker_share: weight(&rules, profile_key, "econ.worker_share_pct")?.clamp(0, 100)
-                * (200 - careless)
-                / 200
-                * difficulty.economy_pct.clamp(1, 100)
-                / 100,
-            expand: weight(&rules, profile_key, "econ.expand_eagerness")?.clamp(0, 100),
-            age_priority: weight(&rules, profile_key, "tech.age_priority")?.clamp(0, 100),
-            army_share: (weight(&rules, profile_key, "mil.army_share_pct")?.clamp(0, 100)
-                * (100 + 2 * careless)
-                / 100)
-                .min(100),
-            defense_share: weight(&rules, profile_key, "mil.defense_share_pct")?.clamp(0, 100),
-            attack_ratio: weight(&rules, profile_key, "mil.attack_ratio_pct")?.max(0),
-            retreat_ratio: weight(&rules, profile_key, "mil.retreat_ratio_pct")?.max(0),
-            raid_share: weight(&rules, profile_key, "mil.raid_share_pct")?.clamp(0, 100),
-            scouts: weight(&rules, profile_key, "scout.units")?.clamp(0, 10),
-            claim: weight(&rules, profile_key, "space.claim_eagerness")?.clamp(0, 100),
-            sea_share: weight(&rules, profile_key, "sea.navy_share_pct")?.clamp(0, 100),
-            sea_min_rank: weight(&rules, profile_key, "sea.min_difficulty_rank")?,
-            market_sell_above: weight(&rules, profile_key, "market.sell_above")?.max(0),
-            market_reserve: weight(&rules, profile_key, "market.wealth_reserve")?.max(0),
-            market_buy_max: weight(&rules, profile_key, "market.buy_max_pct")?.max(0),
-            market_sell_min: weight(&rules, profile_key, "market.sell_min_pct")?.max(0),
-            market_lots: weight(&rules, profile_key, "market.lots_per_thought")?.clamp(0, 10),
-        };
+        let weights = weights_for(&rules, profile_key, &difficulty)?;
         let mut opening = rules
             .ai_opening_steps
             .get(profile_key)
@@ -342,21 +351,28 @@ impl Brain {
         tick >= self.memory.next_think
     }
 
+    /// Starts a thought at `tick`: sets the next one and adds the order credit earned since the
+    /// last, `orders_per_minute` per tick and `minute` per order. Returns the last thought's tick.
+    pub(crate) fn begin_thought(&mut self, tick: u64, minute: i64) -> u64 {
+        let d = &self.difficulty;
+        self.memory.next_think = tick + d.think_interval_ticks.max(1) as u64;
+        let rate = d.orders_per_minute.max(0);
+        let last_thought = self.memory.credit_tick;
+        let elapsed = tick.saturating_sub(self.memory.credit_tick) as i64;
+        self.memory.credit = (self.memory.credit + rate * elapsed).min(credit_cap(d, minute));
+        self.memory.credit_tick = tick;
+        last_thought
+    }
+
     /// The orders for this tick. The host calls it every tick; the brain itself decides, from
     /// the difficulty's think interval, whether this is a tick on which it thinks.
     pub fn think(&mut self, world: &World, tick: u64) -> Vec<Command> {
         if !self.thinks_at(tick) {
             return Vec::new();
         }
-        let d = &self.difficulty;
-        self.memory.next_think = tick + d.think_interval_ticks.max(1) as u64;
-        // The order budget: `orders_per_minute` of credit per tick, a minute of ticks per order.
         let minute = minute_of(world.rules());
-        let rate = d.orders_per_minute.max(0);
-        let last_thought = self.memory.credit_tick;
-        let elapsed = tick.saturating_sub(self.memory.credit_tick) as i64;
-        self.memory.credit = (self.memory.credit + rate * elapsed).min(credit_cap(d, minute));
-        self.memory.credit_tick = tick;
+        let last_thought = self.begin_thought(tick, minute);
+        let d = &self.difficulty;
         // An ascended player has nothing material to run; it descends after a while and starts
         // again from its opening book (task 76). The match goes on after a victory.
         match world.player_status(self.player) {
@@ -606,7 +622,7 @@ fn unbox(plan: &mut Plan<'_>, memory: &mut Memory, at: rom_sim::Pos) {
 /// builder could not get to, a target no path led to; each is left alone for a while
 /// instead of being ordered again thought after thought. Returns where units were found
 /// boxed in at the rally point, if they were (the rally point moves).
-fn heed_failures(
+pub(crate) fn heed_failures(
     world: &World,
     cat: &Catalogue,
     me: PlayerId,

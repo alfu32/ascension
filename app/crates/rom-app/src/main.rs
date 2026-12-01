@@ -8,6 +8,8 @@ mod ages;
 mod alert_view;
 mod args;
 mod ascension_view;
+#[cfg(feature = "hd")]
+mod assist_view;
 mod autopilot;
 mod bench;
 mod camera_director;

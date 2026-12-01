@@ -1,0 +1,8 @@
+# Task 193: the assistant's panel under the caps block. Civilian affairs and research on, the
+# reserve at 200; the event line says what was set.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --size 1600x1000
+#     --script app/docs/tasks/193-assistant-panel-script.txt --after 8 --screenshot panel.png
+20 hud assist 0
+24 hud assist 1
+28 hud assist 5
+30 hud assist 5

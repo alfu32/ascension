@@ -11,7 +11,8 @@ version will have improved graphics."
   Moving it to the private repository before the first sale is an open question.
 - **The gameplay features are free for everyone:** cooperative building (task 192), the
   computer-assisted affairs (task 193) and team switching (task 196). The `hd` cargo feature
-  stays on by default, and the release builds use the defaults.
+  stays on by default, and the release builds use the defaults. It now carries only the
+  computer-assisted affairs (`rom-ai`'s `assist` feature); team switching is in every build.
 - **HD is a future graphics edition:** better models, textures, rendering and sound. Its content
   lives in the private repository (CLAUDE.md).
 

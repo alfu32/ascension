@@ -151,6 +151,34 @@ pub struct HudSnapshot {
     /// The diplomacy panel (task 196), while the person has it open: it stands where the
     /// rankings do.
     pub diplomacy_panel: Option<HudDiplomacy>,
+    /// The computer assistant's panel (task 193) under the caps block, in builds that have the
+    /// assistant and while the person plays.
+    pub assist: Option<HudAssist>,
+}
+
+/// The computer assistant's panel (task 193): a title with a fold button, then rows of
+/// toggles side by side, each a label and a button showing its value. Text is formatted by the
+/// app; a click on the n-th toggle, counted row by row, is [`crate::HudRegionKind::AssistButton`]
+/// with index n, on the fold button [`crate::HudRegionKind::AssistFold`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HudAssist {
+    /// The title, with what is on when folded.
+    pub title: String,
+    /// Folded: only the title is shown.
+    pub folded: bool,
+    /// Rows of toggles, top to bottom; none when folded.
+    pub rows: Vec<Vec<HudToggle>>,
+}
+
+/// One toggle of the assistant's panel (task 193).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HudToggle {
+    /// What it sets, before its button.
+    pub label: String,
+    /// The value on its button.
+    pub value: String,
+    /// The value is "on": the button is drawn lit.
+    pub on: bool,
 }
 
 /// The diplomacy panel (task 196): the teams, the requests to join the person's team and the
@@ -359,6 +387,7 @@ impl Default for HudSnapshot {
             rankings: Vec::new(),
             curfew: None,
             diplomacy_panel: None,
+            assist: None,
         }
     }
 }
@@ -419,6 +448,50 @@ pub(crate) fn diplomacy_layout(l: &HudLayout, panel: &HudDiplomacy) -> Diplomacy
         buttons,
     }
 }
+/// The assistant's panel in the top group's design pixels (task 193): under the caps block, clear
+/// of the curfew panel; the height of its title and of a row of toggles, the toggles in a row.
+const ASSIST_PANEL: Rect = Rect::new(20.0, TOP_BAR_HEIGHT + 6.0, 540.0, 0.0);
+const ASSIST_HEAD: f32 = 26.0;
+const ASSIST_ROW: f32 = 26.0;
+const ASSIST_CELLS: usize = 3;
+const ASSIST_BUTTON: (f32, f32) = (88.0, 20.0);
+
+/// Where the assistant's panel (task 193) is drawn on screen: the panel, its fold button, and
+/// each toggle's label and button in panel order.
+pub(crate) struct AssistLayout {
+    pub panel: Rect,
+    pub fold: Rect,
+    pub labels: Vec<Rect>,
+    pub buttons: Vec<Rect>,
+}
+
+/// Lays out the assistant's panel for this screen.
+pub(crate) fn assist_layout(l: &HudLayout, panel: &HudAssist) -> AssistLayout {
+    let p = ASSIST_PANEL;
+    let at =
+        |dx: f32, dy: f32, w: f32, h: f32| l.map(Group::Top, Rect::new(p.x + dx, p.y + dy, w, h));
+    let cell = (p.w - 12.0) / ASSIST_CELLS as f32;
+    let (bw, bh) = ASSIST_BUTTON;
+    let mut labels = Vec::new();
+    let mut buttons = Vec::new();
+    let rows = if panel.folded { 0 } else { panel.rows.len() };
+    for (r, row) in panel.rows.iter().take(rows).enumerate() {
+        let y = ASSIST_HEAD + r as f32 * ASSIST_ROW;
+        for (c, _) in row.iter().take(ASSIST_CELLS).enumerate() {
+            let x = 6.0 + c as f32 * cell;
+            labels.push(at(x + 4.0, y + 4.0, cell - bw - 12.0, 17.0));
+            buttons.push(at(x + cell - bw - 6.0, y + (ASSIST_ROW - bh) / 2.0, bw, bh));
+        }
+    }
+    let height = ASSIST_HEAD + rows as f32 * ASSIST_ROW + if rows > 0 { 4.0 } else { 0.0 };
+    AssistLayout {
+        panel: at(0.0, 0.0, p.w, height),
+        fold: at(p.w - 28.0, 4.0, 22.0, 18.0),
+        labels,
+        buttons,
+    }
+}
+
 /// The curfew panel in the top group's design pixels (task 184): centred under the title
 /// emblem, clear of the resources at the left and the rankings at the right.
 const CURFEW_PANEL: Rect = Rect::new(576.0, 138.0, 520.0, 34.0);
@@ -1960,6 +2033,79 @@ impl HudPainter {
         }
     }
 
+    /// The assistant's panel (task 193): a dark plate with the gold frame, the title and its fold
+    /// button, then the toggles, each a label and a button with its value; a button whose value
+    /// is on is drawn lit, a hovered one brighter.
+    fn assist_panel(&mut self, l: &HudLayout, panel: &HudAssist, overlay: &HudOverlay) {
+        let s = l.scale;
+        let layout = assist_layout(l, panel);
+        let hovered = |kind, index| {
+            overlay
+                .hover
+                .is_some_and(|t| t.region == kind && t.index == index)
+        };
+        self.solid(layout.panel, [8, 11, 18, 215]);
+        self.frame(layout.panel, s.max(1.0), [232, 201, 138, 160]);
+        let p = layout.panel;
+        let title = Rect::new(p.x + 10.0 * s, p.y + 5.0 * s, p.w - 48.0 * s, 17.0 * s);
+        let factor = self
+            .fit_factor(&panel.title, title.w, TextSize::Small)
+            .min(1.0);
+        self.text_scaled(
+            &panel.title,
+            title,
+            (TextSize::Small, factor),
+            Align::Left,
+            GOLD,
+        );
+        let fold = hovered(crate::HudRegionKind::AssistFold, 0);
+        self.diplomacy_button(layout.fold, if panel.folded { "+" } else { "-" }, fold, s);
+        let toggles = panel
+            .rows
+            .iter()
+            .flat_map(|row| row.iter().take(ASSIST_CELLS));
+        for (i, ((toggle, label), button)) in
+            toggles.zip(&layout.labels).zip(&layout.buttons).enumerate()
+        {
+            let factor = self
+                .fit_factor(&toggle.label, label.w, TextSize::Small)
+                .min(1.0);
+            self.text_scaled(
+                &toggle.label,
+                *label,
+                (TextSize::Small, factor),
+                Align::Left,
+                if toggle.on { WHITE } else { MUTED },
+            );
+            let lit = hovered(crate::HudRegionKind::AssistButton, i);
+            if toggle.on {
+                self.solid(*button, [32, 70, 40, 240]);
+                self.frame(
+                    *button,
+                    s.max(1.0),
+                    [61, 220, 61, if lit { 255 } else { 200 }],
+                );
+                let factor = self
+                    .fit_factor(&toggle.value, button.w - 6.0 * s, TextSize::Small)
+                    .min(1.0);
+                self.text_scaled(
+                    &toggle.value,
+                    Rect::new(
+                        button.x + 3.0 * s,
+                        button.y + 2.0 * s,
+                        button.w - 6.0 * s,
+                        button.h - 2.0 * s,
+                    ),
+                    (TextSize::Small, factor),
+                    Align::Centre,
+                    if lit { WHITE } else { GREEN },
+                );
+            } else {
+                self.diplomacy_button(*button, &toggle.value, lit, s);
+            }
+        }
+    }
+
     /// One button of the diplomacy panel: a framed plate with its label, lit when hovered.
     fn diplomacy_button(&mut self, rect: Rect, label: &str, lit: bool, s: f32) {
         self.solid(
@@ -2632,6 +2778,10 @@ impl HudPainter {
             self.diplomacy_panel(l, panel, overlay);
         } else if !overlay.hide_rankings {
             self.rankings(l, &h.rankings);
+        }
+        // The assistant's panel, under the caps block (task 193).
+        if let Some(panel) = &h.assist {
+            self.assist_panel(l, panel, overlay);
         }
         self.effects_tip(l, h, overlay);
         if let Some(drag) = overlay.drag_box {

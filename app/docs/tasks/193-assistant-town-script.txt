@@ -1,0 +1,7 @@
+# Task 193: a town the assistant built. Nobody gives an order: civilian affairs, research and
+# defense are switched on at the start and the match runs fast for about twelve game minutes.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1600x1000 --speed 2000
+#     --script app/docs/tasks/193-assistant-town-script.txt --after 36 --screenshot town.png
+2 hud assist 0
+3 hud assist 1
+4 hud assist 3
