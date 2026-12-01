@@ -24,6 +24,9 @@ use crate::selection::OrderSink;
 
 /// The reserves the panel steps through, of every resource.
 const RESERVES: [i64; 8] = [0, 100, 200, 500, 1_000, 2_000, 5_000, 10_000];
+/// The event line when civilian affairs start waiting for a new city.
+pub const WANTS_CITY: &str =
+    "Assistant: no room for more farms, and wealth needs trade between cities. Allow new cities.";
 /// Orders the assistant gave are matched against the journal for this many ticks (a network
 /// match's journal comes back a few ticks later).
 const GIVEN_TICKS: u64 = 600;
@@ -218,6 +221,8 @@ pub struct AssistPanel {
     pub shown: bool,
     /// The action of each toggle, in panel order.
     pub actions: Vec<AssistAction>,
+    /// Civilian affairs wait for a new city the person has not allowed.
+    pub wants_city: bool,
 }
 
 impl AssistPanel {
@@ -231,7 +236,10 @@ impl AssistPanel {
             self.actions.clear();
             return;
         }
-        let (panel, actions) = self.settings.panel(world.rules());
+        let (mut panel, actions) = self.settings.panel(world.rules());
+        if self.wants_city && !panel.folded {
+            panel.title.push_str(" · TOWN FULL: ALLOW NEW CITIES");
+        }
         hud.assist = Some(panel);
         self.actions = actions;
     }
@@ -308,6 +316,11 @@ impl AssistRunner {
             self.given.push((tick, command.clone()));
         }
         commands
+    }
+
+    /// Whether the assistant is stuck for want of a new city the person has not allowed.
+    pub fn wants_city(&self) -> bool {
+        self.assistant.as_ref().is_some_and(Assistant::wants_city)
     }
 
     /// Reads a tick's journal: the person's orders in it are heard (their executors are left

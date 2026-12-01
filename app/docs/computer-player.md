@@ -2104,8 +2104,19 @@ sits behind `rom-ai`'s `assist` feature, which `rom-app`'s `hd` feature (on by d
   workers put to work, unfinished buildings tended, traders on routes, workers trained for free
   slots), the construction manager's buildings (houses, production, storage, gather sites,
   unattended sites, lost buildings put back) and, when the person allows them, new cities and
-  colonies. Research and the ages only when "Research" is ticked (off by default). It trains no
-  soldiers and opens no opening book.
+  colonies, and traders for the routes between the person's cities. Research and the ages only
+  when "Research" is ticked (off by default). It trains no soldiers, opens no opening book and
+  leaves the market to the person.
+- **What holds a town back.** In the first age the way to the next costs food and timber; a town
+  has at most five farms (`bld.farm` is limited per city), so its food levels off near 50 a period
+  and the age comes after about twelve game minutes (seed 11: age 1 at 12–14 minutes). From the
+  second age the research wants wealth, which no one gathers: it comes only from traders on routes
+  between the person's cities (or from the market, which the assistant does not use). A town
+  whose resources have no room for another site (`Economy::stuck`) while the person has not
+  allowed new cities is therefore stuck: the assistant says so once in the event line and in the
+  panel's title ("TOWN FULL: ALLOW NEW CITIES", `Assistant::wants_city`) and founds no city
+  itself. With new cities allowed it founds the second city, trains traders for the route (the
+  computer player's own trader wishes, `production::trader_wishes`) and wealth comes in.
 - **Defense affairs:** raided towns call up their militia (the militia manager); armed intruders
   seen inside the territory (or a city's economic radius) are answered, once the pace's reaction
   time has passed, by the fighters standing idle at home within 60 tiles, with an attack move to the
@@ -2135,7 +2146,10 @@ alike, and the accepted orders alone replayed on a fresh world end in the same h
 soldiers inside the borders are met with attack moves, at least one falls, no order targets a place
 outside the territory, no own soldier is found outside it, three enemies at their own city are left
 alone; run twice alike), `what_the_person_ordered_or_grouped_is_left_alone`,
-`spending_stops_at_the_reserve` (every purchase leaves at least the reserve; with everything in
+`research_advances_the_age_and_a_town_without_room_wants_a_city` (research ticked: at least five
+technologies and the second age within fourteen game minutes, knowledge income, one city and the
+hint; the journal replays), `new_cities_bring_trade_and_wealth` (new cities allowed: a second city,
+wealth income from its traders, the journal replays), `spending_stops_at_the_reserve` (every purchase leaves at least the reserve; with everything in
 reserve nothing is bought), `switching_off_stops_the_orders_on_the_next_tick` (and the pace changes
 during play). `rom-app` `assist_view` tests: an assisted match led by a match core and followed
 from its journals ends in the same hash, the assistant's own orders are not taken for the
@@ -2145,5 +2159,5 @@ person's, the person's are, and off means off.
 `rom playthrough --seed 1` `hash=18de088ac92ec4b0`, ascension `ascended_tick=64731
 hash=d75f72f81ad7b944`; `rom duel --profiles balanced:moderate,balanced:easiest --seeds 1..20`
 19–0 with one draw, mean tick 48 775, as on main. Screenshots: `img/193-assistant-panel.png`,
-`img/193-assistant-town.png` (twelve game minutes with nobody giving an order: 26 people, farms,
-houses and production buildings, `docs/tasks/193-assistant-town-script.txt`).
+`img/193-assistant-town.png` (sixteen game minutes with nobody giving an order, research and new
+cities allowed, `docs/tasks/193-assistant-town-script.txt`).

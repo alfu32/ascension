@@ -834,9 +834,13 @@ folded) at its right, then two rows of three toggles, each a label and a button 
 A button whose value is on is drawn lit green, a label of a toggle that is on white, the rest
 muted; the hovered button is brighter. A press changes the setting at once and the event line says
 so ("Civilian affairs assistant on"); no order is given. Folded, only the title shows, with what is
-on: "ASSISTANT · CIVIL ON · DEFENSE OFF". The panel is shown while the person plays (not after
+on: "ASSISTANT · CIVIL ON · DEFENSE OFF". When civilian affairs wait for a new city the person has
+not allowed (the town's sites are full, and wealth comes only from trade between cities), the
+title adds "· TOWN FULL: ALLOW NEW CITIES" and the event line says so once. The panel is shown while the person plays (not after
 defeat or ascension, not when an autopilot plays the seat) in builds with the `hd` feature, which
 is on by default; the free build without it (`--no-default-features`) shows nothing. A script
 presses the n-th toggle with `hud assist n` and the fold button with `hud assist-fold`.
-Pictures: `img/193-assistant-panel.png` (the panel with civilian affairs on) and
-`img/193-assistant-town.png` (a town the assistant built).
+A script closes the new-age dialog with `age-close`. Pictures: `img/193-assistant-panel.png` (the
+panel with civilian affairs on), `img/193-assistant-wants-city.png` (the title asking for new
+cities, `tasks/193-assistant-hint-script.txt`) and `img/193-assistant-town.png` (two towns the
+assistant built and the Classical Age it reached in sixteen game minutes).

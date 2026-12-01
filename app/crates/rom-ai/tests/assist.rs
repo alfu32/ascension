@@ -74,11 +74,12 @@ fn units(world: &World, player: PlayerId) -> usize {
         .count()
 }
 
-/// Plays `ticks` with civilian affairs on; returns the journal (orders by tick) and the hash.
-fn civilian_match(ticks: u64) -> (World, BTreeMap<u64, Vec<Command>>) {
+/// Plays `ticks` with `duties` on; returns the world, the journal (orders by tick) and the
+/// assistant.
+fn civilian_match(ticks: u64, duties: Duties) -> (World, BTreeMap<u64, Vec<Command>>, Assistant) {
     let rules = common::rules();
     let (mut world, _) = common::start(&rules, 11, &[("balanced", "moderate")]);
-    let mut helper = assistant(&rules, CIVILIAN);
+    let mut helper = assistant(&rules, duties);
     let mut journal: BTreeMap<u64, Vec<Command>> = BTreeMap::new();
     for _ in 0..ticks {
         let tick = world.tick();
@@ -87,7 +88,31 @@ fn civilian_match(ticks: u64) -> (World, BTreeMap<u64, Vec<Command>>) {
             journal.insert(tick, taken);
         }
     }
-    (world, journal)
+    (world, journal, helper)
+}
+
+/// The journal alone, replayed on a fresh world, ends in the same hash.
+fn replays(world: &World, journal: &BTreeMap<u64, Vec<Command>>, ticks: u64) {
+    let rules = common::rules();
+    let (mut replay, _) = common::start(&rules, 11, &[("balanced", "moderate")]);
+    for tick in 0..ticks {
+        for command in journal.get(&tick).into_iter().flatten() {
+            replay.submit(command.clone()).expect("journalled order");
+        }
+        replay.step();
+    }
+    assert_eq!(replay.hash(), world.hash(), "the replay differs");
+}
+
+fn techs(world: &World) -> usize {
+    world.players().find(|p| p.id == ME).unwrap().techs.len()
+}
+
+/// Income of a resource, gathered and delivered by traders, per period.
+fn income(world: &World, key: &str) -> i64 {
+    let resource = world.rules().id_of(key).unwrap();
+    let income = world.income(ME, resource);
+    income.effective + income.trade
 }
 
 #[test]
@@ -96,7 +121,7 @@ fn civilian_affairs_grow_a_seat_and_replay_from_the_journal() {
     let (start, _) = common::start(&rules, 11, &[("balanced", "moderate")]);
     let (built, workers) = (buildings(&start, ME), units(&start, ME));
     let ticks = 8 * MINUTE;
-    let (world, journal) = civilian_match(ticks);
+    let (world, journal, _) = civilian_match(ticks, CIVILIAN);
     let orders: Vec<&Command> = journal.values().flatten().collect();
     assert!(!orders.is_empty(), "the assistant gave no order");
     eprintln!(
@@ -127,17 +152,47 @@ fn civilian_affairs_grow_a_seat_and_replay_from_the_journal() {
         );
     }
     // The same match again, and the journal alone replayed on a fresh world, end alike.
-    let (twin, twin_journal) = civilian_match(ticks);
+    let (twin, twin_journal, _) = civilian_match(ticks, CIVILIAN);
     assert_eq!(world.hash(), twin.hash(), "two runs differ");
     assert_eq!(journal, twin_journal);
-    let (mut replay, _) = common::start(&rules, 11, &[("balanced", "moderate")]);
-    for tick in 0..ticks {
-        for command in journal.get(&tick).into_iter().flatten() {
-            replay.submit(command.clone()).expect("journalled order");
-        }
-        replay.step();
-    }
-    assert_eq!(replay.hash(), world.hash(), "the replay differs");
+    replays(&world, &journal, ticks);
+}
+
+/// With research ticked the assistant researches the way to the next age and advances when
+/// it can pay. One town's five farms limit its food, and wealth comes only from routes between
+/// cities (the market is the person's): without new cities it says it wants one.
+#[test]
+fn research_advances_the_age_and_a_town_without_room_wants_a_city() {
+    let ticks = 14 * MINUTE;
+    let duties = Duties {
+        research: true,
+        ..CIVILIAN
+    };
+    let (world, journal, helper) = civilian_match(ticks, duties);
+    assert!(techs(&world) >= 5, "{} technologies", techs(&world));
+    assert!(common::age_ordinal(&world, ME) >= 1, "no new age");
+    assert!(income(&world, "res.knowledge") > 0, "no knowledge income");
+    assert!(helper.wants_city(), "the stuck town did not ask for a city");
+    assert_eq!(world.cities(ME).len(), 1, "a city it was not allowed");
+    replays(&world, &journal, ticks);
+}
+
+/// With new cities allowed it founds a second one and trains traders for the route between
+/// them: wealth comes in.
+#[test]
+fn new_cities_bring_trade_and_wealth() {
+    let ticks = 14 * MINUTE;
+    let duties = Duties {
+        research: true,
+        cities: true,
+        ..CIVILIAN
+    };
+    let (world, journal, helper) = civilian_match(ticks, duties);
+    assert!(world.cities(ME).len() >= 2, "no second city");
+    assert!(income(&world, "res.wealth") > 0, "no wealth income");
+    assert!(techs(&world) >= 5, "{} technologies", techs(&world));
+    assert!(!helper.wants_city());
+    replays(&world, &journal, ticks);
 }
 
 /// An armed unit type of the first age that fights for a living.

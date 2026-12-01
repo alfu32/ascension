@@ -68,6 +68,8 @@ pub struct Assistant {
     touched: BTreeMap<u32, u64>,
     /// Defenders sent against intruders, with the place each was called from.
     sent: BTreeMap<u32, Pos>,
+    /// The last thought found the town stuck for want of a new city it may not found.
+    wants_city: bool,
 }
 
 /// The pace a difficulty row gives an assistant: its thought interval, orders a minute,
@@ -104,6 +106,7 @@ impl Assistant {
             reserve: 0,
             touched: BTreeMap::new(),
             sent: BTreeMap::new(),
+            wants_city: false,
         })
     }
 
@@ -153,6 +156,13 @@ impl Assistant {
     /// Sets the amount of every resource it does not spend.
     pub fn set_reserve(&mut self, amount: i64) {
         self.reserve = amount.max(0);
+    }
+
+    /// Whether civilian affairs are stuck for want of a new city the person has not allowed: a
+    /// resource has no room for another gather site around the cities (the farms of a town are
+    /// limited), and wealth comes only from trade routes between cities or the market.
+    pub fn wants_city(&self) -> bool {
+        self.wants_city && self.duties.civilian && !self.duties.cities
     }
 
     /// Activity counters.
@@ -291,6 +301,9 @@ impl Assistant {
         );
         if duties.civilian {
             economy::wishes(&plan.view, &eco, false, &mut wishes);
+            // Traders for the routes between the person's cities: the only wealth there is
+            // without the market, which the assistant leaves to the person.
+            crate::production::trader_wishes(&plan.view, &mut wishes);
             if duties.research {
                 wishes.extend(researches);
             }
@@ -302,6 +315,14 @@ impl Assistant {
             economy::unattended_wishes(&plan.view, &eco, memory, &mut buildings);
         }
         rebuild::wishes(&plan.view, weights, &needed, memory, &mut buildings);
+        // A resource with no room for another site around the cities (five farms a town)
+        // waits for a new city, as does wealth, which only routes between cities bring.
+        self.wants_city = duties.civilian
+            && !duties.cities
+            && eco.stuck()
+            && buildings
+                .iter()
+                .any(|w| affair_of(&plan.view, w.act) == Some(Affair::Cities));
         wishes.extend(
             buildings
                 .into_iter()

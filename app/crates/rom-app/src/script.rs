@@ -68,7 +68,8 @@
 //! screenshot shows what hovering it shows (task 151); `<entity>` is `city`, `builderN`, `#id`
 //! or a live name.
 //!
-//! `rankings` shows or hides the rankings panel, as F8 does (task 160).
+//! `rankings` shows or hides the rankings panel, as F8 does (task 160). `age-close` closes the
+//! new-age dialog if it is open, as a click does (task 193).
 //!
 //! `save <name>`, `quicksave` and `menu [main|save|load]` write a save or open the in-match menu;
 //! `end-page report` opens the match report instead of the end dialog when the match ends
@@ -150,6 +151,8 @@ pub enum ScriptAction {
     Input(Vec<rom_render::InputEvent>),
     /// Show or hide the rankings panel, as F8 does (task 160).
     ToggleRankings,
+    /// Close the new-age dialog if it is open, as a click does (task 193's screenshot).
+    CloseAgeDialog,
     /// The player orders the ascension at its library (task 76).
     Ascend(rom_sim::PlayerId),
     /// The person writes a line to a channel (tasks 76 and 94).
@@ -293,6 +296,10 @@ impl Script {
                 }
                 (Some(tick), Some("rankings")) => {
                     actions.push((tick, ScriptAction::ToggleRankings));
+                    continue;
+                }
+                (Some(tick), Some("age-close")) => {
+                    actions.push((tick, ScriptAction::CloseAgeDialog));
                     continue;
                 }
                 (Some(tick), Some("researchers")) => {

@@ -596,6 +596,18 @@ impl SimLink {
             .unwrap_or_default()
     }
 
+    /// Notes whether civilian affairs wait for a new city (task 193); true when they have just
+    /// started to.
+    #[cfg(feature = "hd")]
+    fn note_assist_wants_city(&self, wants: bool) -> bool {
+        let Ok(mut panel) = self.assist.lock() else {
+            return false;
+        };
+        let started = wants && !panel.wants_city;
+        panel.wants_city = wants;
+        started
+    }
+
     /// Shows the assistant's panel (task 193): the match has an assistant for the person.
     #[cfg(feature = "hd")]
     fn show_assist(&self) {
@@ -1394,6 +1406,7 @@ fn run(
                             }
                         }
                         ScriptAction::ToggleRankings => bridge.toggle_rankings(),
+                        ScriptAction::CloseAgeDialog => link.close_age_dialog(),
                         ScriptAction::Visit(body) => bridge.fly_to_body(body),
                         ScriptAction::VisitStar(name) => {
                             let star = world
@@ -1474,6 +1487,9 @@ fn run(
                 runner.turn(&settings, &mut game.sink(&mut outbox), || {
                     controller.grouped()
                 });
+                if link.note_assist_wants_city(runner.wants_city()) {
+                    controller.notify(game.world(), crate::assist_view::WANTS_CITY.to_owned());
+                }
             }
             let journal = match &mut game {
                 Game::Lead(core) => {
