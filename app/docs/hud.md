@@ -815,4 +815,7 @@ when the pointer is on them; a click gives the person's ordinary order (`docs/ne
 "Switching teams during a match") and the event line says what was done, or why the simulation
 refused it. Every edition shows the whole panel. A script opens it with `hud top 0` and presses
 its n-th button with `hud diplomacy n` (`docs/tasks/196-team-switching-script.txt`).
+Pictures: `img/196-diplomacy-request.png` (two requests to the person's team, the other teams with
+ASK TO JOIN) and `img/196-diplomacy-accepted.png` (after ACCEPT: a team of three with LEAVE; the
+computer that joined accepted the other request itself).
 
