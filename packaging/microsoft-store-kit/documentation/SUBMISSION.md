@@ -27,7 +27,7 @@ Store ID `9NMRFVFPS745`, package identity `K3D0.Ascension-CE`, publisher
    figures, no blood; unrestricted text chat with other players only in optional network
    games that players set up themselves.
 5. **Notes for certification**: paste `CERTIFICATION.md`.
-6. **Product name.** The listing title and the package display name are `Ascension CE`
+6. **Product name.** The listing title and the package display name are `Ascension-CE`
    (`packaging/windows/store-identity.json`, `displayName`), a name reserved for this
    product in Partner Center. The builder refuses a listing whose title differs. Do not
    change it without reserving the new name first.
