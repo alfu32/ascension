@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
-"""Build and verify the Partner Center folder import for Ascension (Store ID 9PHHR2KQKVJ2).
+"""Build and verify the Partner Center folder import for Ascension (Store ID 9NMRFVFPS745).
 
     python3 packaging/microsoft-store-kit/source/render_artwork.py     # artwork (cairosvg)
     python3 packaging/microsoft-store-kit/source/build_submission.py   # import folder (Pillow)
@@ -23,7 +23,7 @@ import shutil
 BASE = Path(__file__).resolve().parents[1]
 REPO = BASE.parents[1]
 SOURCE = BASE / 'source'
-STORE_ID = '9PHHR2KQKVJ2'
+STORE_ID = '9NMRFVFPS745'
 TEMPLATE = SOURCE / f'listingData-{STORE_ID}-template.csv'
 IMPORT = BASE.parent / 'microsoft-store'
 CSV_NAME = f'listingData-{STORE_ID}-ascension.csv'

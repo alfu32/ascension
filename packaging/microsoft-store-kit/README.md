@@ -1,10 +1,10 @@
 # Ascension Microsoft Store listing kit
 
-Store ID `9PHHR2KQKVJ2`, package `K3D0.ascension-rts-platform`
+Store ID `9NMRFVFPS745`, package `K3D0.Ascension-CE`
 (`packaging/msstore-identity.txt`, `packaging/windows/store-identity.json`).
 
 **Import the folder `packaging/microsoft-store/` in Partner Center** (Store listings →
-Import listings). It holds one CSV, `listingData-9PHHR2KQKVJ2-ascension.csv`, ten desktop
+Import listings). It holds one CSV, `listingData-9NMRFVFPS745-ascension.csv`, ten desktop
 screenshots and four Store logos. The CSV has one column per language, the same 38 locale
 columns as the Partner Center export, every one filled with Ascension's title, short and long
 description, features, search terms, hardware notes, release notes and screenshot captions;
@@ -14,7 +14,7 @@ fleet, sold separately (`app/docs/editions.md`), is not advertised. Screenshot p
 relative to the selected folder.
 
 **Before importing, compare with a fresh Partner Center export.** The field rows (names, IDs
-and types) and the language columns of `source/listingData-9PHHR2KQKVJ2-template.csv` come
+and types) and the language columns of `source/listingData-9NMRFVFPS745-template.csv` come
 from an export of another listing on the same account, with its values cleared. Export
 Ascension's listing once from Partner Center; if its rows or columns differ, put the export's
 rows in the template (values cleared) and rebuild.

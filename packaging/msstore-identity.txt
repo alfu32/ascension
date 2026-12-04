@@ -1,10 +1,12 @@
 Package/Identity/Name
-K3D0.ascension-rts-platform
+K3D0.Ascension-CE
 Package/Identity/Publisher
 CN=7F0CBC95-8035-4AF2-9B17-C38D58351CE5
 Package/Properties/PublisherDisplayName
 K3D0
 Package Family Name (PFN)
-K3D0.ascension-rts-platform_tfmtd4yrk952g
+K3D0.Ascension-CE_tfmtd4yrk952g
+Package SID
+S-1-15-2-1975947671-2355271258-2892995979-1300331207-4201003710-712457040-3745264746
 Store ID
-9PHHR2KQKVJ2
+9NMRFVFPS745
