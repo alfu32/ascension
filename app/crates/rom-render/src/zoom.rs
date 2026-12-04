@@ -824,6 +824,9 @@ pub struct ZoomCamera {
     planet_frame: PlanetFrame,
     /// The systems whose bodies the player knows (ids, ascending); `None` knows them all.
     known: Option<Vec<u32>>,
+    /// The system camera of direct control (task 201): behind a spaceship, in place of the
+    /// camera's own. Only a copy made by [`ZoomCamera::chased`] has one.
+    chase: Option<SpaceView>,
 }
 
 impl ZoomCamera {
@@ -894,6 +897,7 @@ impl ZoomCamera {
             align_pending: None,
             planet_frame: PlanetFrame::default(),
             known: None,
+            chase: None,
         };
         camera.l = camera.l.min(camera.l_cap());
         camera
@@ -2099,6 +2103,9 @@ impl ZoomCamera {
 
     /// The system camera.
     pub fn system_view(&self, orbit: &OrbitCamera) -> SpaceView {
+        if let Some(chase) = self.chase {
+            return chase;
+        }
         let target = self.system_target(orbit);
         space_view(
             target,
@@ -2106,6 +2113,52 @@ impl ZoomCamera {
             self.pose(orbit),
             SYSTEM_RADIUS * 3.0 + target[0].hypot(target[2]),
         )
+    }
+
+    /// A copy of this camera that shows the system at index `system` through `view`, a camera in
+    /// that system's frame (direct control of a spaceship, task 201): anchored to the system at
+    /// the system level, with no planet in hand and no flight under way. `placed` holds the
+    /// system's bodies as placed when it is not the system this camera holds. This camera is
+    /// left as it is, so it shows what it showed when the copy is no longer drawn.
+    pub fn chased(&self, system: usize, placed: Option<&[PlacedBody]>, view: SpaceView) -> Self {
+        let mut chased = self.clone();
+        if system != self.system {
+            chased.system = system;
+            chased.placed = match placed {
+                Some(placed) => placed.to_vec(),
+                None => self
+                    .scene
+                    .systems
+                    .get(system)
+                    .map(|s| self.scene.place_system(s.id))
+                    .unwrap_or_default(),
+            };
+        }
+        chased.body = None;
+        chased.pan = [0.0; 3];
+        chased.offset = [0.0; 3];
+        chased.free = None;
+        chased.sky = None;
+        chased.level_ease = None;
+        chased.glide = None;
+        chased.goal = None;
+        chased.legs.clear();
+        chased.look = None;
+        chased.drag = None;
+        chased.held = [false; 6];
+        chased.pointer = None;
+        // The distance decides the level and the star map's fade: the system level, close in.
+        let s = self.scale;
+        let distance = length3(sub3(view.target, view.eye)).max(1.0);
+        chased.l = (s.l_globe_system + (distance / s.system_min).ln())
+            .clamp(s.l_globe_system + 1e-3, s.l_cap(Level::System) - 1e-3);
+        chased.chase = Some(view);
+        chased
+    }
+
+    /// Whether this is a copy that shows a spaceship under direct control (task 201).
+    pub fn is_chased(&self) -> bool {
+        self.chase.is_some()
     }
 
     /// The star-map camera: the system camera seen at the star map's scale.

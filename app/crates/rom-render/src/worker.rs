@@ -803,6 +803,8 @@ fn render_loop(shared: &Shared) {
     let mut drive = DriveCamera::default();
     // The camera direct control drew the last frame with: a script points through it.
     let mut last_posed: Option<OrbitCamera> = None;
+    // The zoom camera's copy that chased a spaceship under control the last frame (task 201).
+    let mut last_chased: Option<ZoomCamera> = None;
     // Double clicks on the selection's portrait fly to the selection.
     let mut portrait_clicks = crate::zoom::ClickTracker::default();
     let mut shades: Vec<[f32; 3]> = Vec::new();
@@ -1205,6 +1207,14 @@ fn render_loop(shared: &Shared) {
         // camera stays where it was meanwhile, and lets go of held keys and the edge.
         if drive.sync(hud_snapshot.direct.as_ref()) == Some(Change::Began) {
             follow = None;
+            // The zoom camera, too, stays where it was (task 201): no key held, no edge, no drag.
+            if let Some(zoom) = zoom.as_mut() {
+                for key in 0..6 {
+                    zoom.hold(key, false);
+                }
+                zoom.set_pointer(None);
+                zoom.drag_end();
+            }
             for event in [InputEvent::ReleaseAll, InputEvent::PointerLeft] {
                 steer(
                     event,
@@ -1230,10 +1240,14 @@ fn render_loop(shared: &Shared) {
                 // A script's pointer on an entity: wherever the entity is drawn now (task 151).
                 let event = match event {
                     InputEvent::PointAt { entity, dx, dy } => {
-                        let in_space = zoom
+                        // Under direct control of a spaceship, through the chase camera.
+                        let pointed_zoom = last_chased
                             .as_ref()
+                            .filter(|_| drive.in_space())
+                            .or(zoom.as_ref());
+                        let in_space = pointed_zoom
                             .is_some_and(|z| z.level() >= Level::System && !z.pans_planet());
-                        let at = match (zoom.as_ref(), orbit.as_ref()) {
+                        let at = match (pointed_zoom, orbit.as_ref()) {
                             (Some(zoom), Some(orbit)) if in_space => {
                                 let ships = ship_points(
                                     zoom,
@@ -1605,8 +1619,60 @@ fn render_loop(shared: &Shared) {
             }
         }
         last_posed = posed;
+        // A spaceship under direct control (task 201): a copy of the zoom camera chases it in its
+        // system; the zoom camera stays as it was for the person's return.
+        let chased = match zoom.as_ref() {
+            Some(zoom) if drive.in_space() => drive.pose_space(
+                zoom,
+                &space_snapshot,
+                seconds,
+                pair.render_tick(frame_start),
+                &canvas,
+            ),
+            _ => None,
+        };
+        // The ship under control is drawn between its two newest places, as the planet's units are.
+        let space_snapshot = match drive.drawn_ship().filter(|_| chased.is_some()) {
+            Some(ship) => {
+                let mut smoothed = (*space_snapshot).clone();
+                if let Ok(i) = smoothed.ships.binary_search_by_key(&ship.id, |s| s.id) {
+                    smoothed.ships[i] = *ship;
+                }
+                Arc::new(smoothed)
+            }
+            None => space_snapshot,
+        };
+        if let (Some(chased), Some(orbit)) = (chased.as_ref(), orbit.as_ref()) {
+            let size = (canvas.width, canvas.height);
+            let centre_y = centre_of(&canvas, hud_visible);
+            let ships = ship_points(
+                chased,
+                orbit,
+                &space_snapshot,
+                &ship_scales,
+                size,
+                centre_y,
+                render_per_canvas(layout, shared.render_scale.load(Ordering::Relaxed)),
+            );
+            let view = chased.space_view_at(orbit, size, centre_y);
+            let slack = crate::PICK_SLACK * canvas.scale.max(0.25);
+            if let Some(pick) = drive.sample_space(
+                frame_start,
+                chased,
+                (&view, &ships, slack),
+                &canvas,
+                hud_visible,
+            ) {
+                picks_sent += 1;
+                lock(&shared.response).pick_sent(picks_sent);
+                let _ = lock(&shared.pick_tx).send(pick);
+            }
+        }
+        last_chased.clone_from(&chased);
+        // The camera the picture is drawn with: the chase of a spaceship, else the zoom camera.
+        let view_zoom = chased.as_ref().or(zoom.as_ref());
         let shown = posed.or(orbit);
-        if let Some(zoom) = &zoom {
+        if let Some(zoom) = view_zoom {
             *lock(&shared.view_state) = ViewState {
                 level: zoom.level(),
                 system: zoom.system_id(),
@@ -1627,7 +1693,7 @@ fn render_loop(shared: &Shared) {
 
         // The listener for sound (task 125): the planet camera while the planet is in view,
         // looked at again every EAR_INTERVAL (sound follows the view at a tenth of a second).
-        let on_planet = zoom.as_ref().is_none_or(|z| z.level() <= Level::Globe);
+        let on_planet = view_zoom.is_none_or(|z| z.level() <= Level::Globe);
         if ear_at.is_none_or(|at: Instant| at.elapsed() >= EAR_INTERVAL) {
             ear_at = Some(Instant::now());
             let ear = match (shown.as_ref(), globe.as_deref()) {
@@ -1711,15 +1777,17 @@ fn render_loop(shared: &Shared) {
         // What the pointer rests on in space: highlighted, named and explained, with a hand
         // cursor over what a double click enters.
         let pointing = match (zoom.as_ref(), orbit.as_ref()) {
-            (Some(zoom), Some(orbit)) if !over_hud && posed.is_none() => space_hover(
-                zoom,
-                orbit,
-                &space_snapshot,
-                &ship_scales,
-                &canvas,
-                hud_visible,
-                render_per_canvas(layout, shared.render_scale.load(Ordering::Relaxed)),
-            ),
+            (Some(zoom), Some(orbit)) if !over_hud && posed.is_none() && chased.is_none() => {
+                space_hover(
+                    zoom,
+                    orbit,
+                    &space_snapshot,
+                    &ship_scales,
+                    &canvas,
+                    hud_visible,
+                    render_per_canvas(layout, shared.render_scale.load(Ordering::Relaxed)),
+                )
+            }
             _ => None,
         };
         // The entity under the pointer, picked once a frame (task 151): the ship under it in
@@ -1796,6 +1864,12 @@ fn render_loop(shared: &Shared) {
             0.0
         };
         scene.set_space_state(&space_snapshot, &hud_snapshot.selected, &hud_snapshot.sides);
+        scene.set_chased_ship(
+            drive
+                .drawn_ship()
+                .filter(|_| chased.is_some())
+                .map(|s| s.id),
+        );
         // The world is not drawn where the HUD will cover it with opaque frame pixels.
         scene.hud_cover = match &hud {
             Some(hud) if hud_visible && review.is_none() && !hud.needs_rebake(hud_layout.scale) => {
@@ -1813,6 +1887,12 @@ fn render_loop(shared: &Shared) {
         scene.show_grass = shared.grass.load(Ordering::Relaxed);
         scene.set_detail(Detail::from_index(shared.detail.load(Ordering::Relaxed)));
         match (&orbit, &zoom) {
+            // Direct control of a spaceship draws its system from behind it (task 201).
+            (Some(orbit), _) if chased.is_some() && scene.has_space() => {
+                if let Some(chased) = &chased {
+                    scene.draw_zoomed(&mut rl, &thread, texture, chased, orbit);
+                }
+            }
             // Direct control draws the planet from the unit (task 200).
             _ if posed.is_some() => {
                 if let Some(posed) = &posed {
@@ -1920,7 +2000,7 @@ fn render_loop(shared: &Shared) {
                         map_size,
                         now_ms: 0,
                     };
-                    let world_help = zoom.as_ref().and_then(|zoom| match pointing {
+                    let world_help = view_zoom.and_then(|zoom| match pointing {
                         Some((SpaceHover::Target(crate::zoom::Target::Cluster(group)), _)) => {
                             Some(crate::space::cluster_help(zoom.layout(), group))
                         }
@@ -1947,9 +2027,7 @@ fn render_loop(shared: &Shared) {
                         .map(|(x, y)| (x * ratio, y * ratio));
                     let hover = picker.hover(&ctx).filter(|_| reticle.is_none());
                     // The city under the pointer on the surface's minimap (task 144).
-                    let on_surface = zoom
-                        .as_ref()
-                        .is_none_or(|zoom| zoom.level() < Level::System);
+                    let on_surface = view_zoom.is_none_or(|zoom| zoom.level() < Level::System);
                     let minimap_city = hover
                         .filter(|h| h.region == HudRegionKind::Minimap && on_surface)
                         .and_then(|_| picker.pointer())
@@ -1978,11 +2056,10 @@ fn render_loop(shared: &Shared) {
                     }
                 };
                 let mut drawing = rl.begin_texture_mode(&thread, texture);
-                let space_level = zoom
-                    .as_ref()
+                let space_level = view_zoom
                     .map(ZoomCamera::level)
                     .filter(|level| *level >= Level::System);
-                match (&zoom, &orbit, space_level) {
+                match (view_zoom, &orbit, space_level) {
                     (Some(zoom), Some(orbit), Some(_)) => {
                         draw_space_minimap(&mut drawing, &hud_layout, zoom, orbit, &space_snapshot);
                     }
@@ -2028,7 +2105,7 @@ fn render_loop(shared: &Shared) {
                     );
                 }
                 hud.draw(&mut drawing, &hud_layout, &hud_snapshot, &hud_overlay);
-                if let Some(zoom) = &zoom {
+                if let Some(zoom) = view_zoom {
                     draw_level_pips(&mut drawing, &hud_layout, zoom.level(), zoom.cap());
                     // The level indicator names where the camera is.
                     let view = hud_layout.rect(crate::hud_layout::Region::MinimapView);

@@ -694,6 +694,34 @@ pub fn free_frame_pos(x: f32, y: f32, outermost: f32) -> [f32; 3] {
     [x / radius * frame, 0.0, y / radius * frame]
 }
 
+/// The direction in a system's plane (x east, y south, in any unit) that moves `ship`, drawn at
+/// `at` in the system frame, along the frame direction `dir` there (task 201). Near a body a
+/// ship's offset is drawn to scale, so the direction is the frame's; in open space the plane is
+/// drawn stretched along the radius from the star, and the direction is turned back.
+pub fn frame_dir_to_plane(
+    ship: &ShipView,
+    at: [f32; 3],
+    dir: [f32; 3],
+    outermost: f32,
+) -> (f32, f32) {
+    let flat = (dir[0], dir[2]);
+    if ship.body.is_some() || at[0].hypot(at[2]) <= crate::universe::STAR_CLEAR {
+        return flat;
+    }
+    let step = 10.0;
+    let from = frame_to_orbit_point(at, outermost);
+    let to = frame_to_orbit_point(
+        [at[0] + dir[0] * step, at[1], at[2] + dir[2] * step],
+        outermost,
+    );
+    let moved = (to.0 - from.0, to.1 - from.1);
+    if moved.0.hypot(moved.1) <= f32::EPSILON {
+        flat
+    } else {
+        moved
+    }
+}
+
 /// The orbit-radius-unit offset from the star of a point of the system plane.
 pub fn frame_to_orbit_point(frame: [f32; 3], outermost: f32) -> (f32, f32) {
     let radius = frame[0].hypot(frame[2]);

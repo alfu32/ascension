@@ -16,13 +16,17 @@
 //! steers); closed, a `stop`, and it holds over its spot. The ability key lands it on the
 //! ground in the sights (`land`), or takes it up again (`lift`).
 //!
+//! A spaceship in a star system's plane (task 201) flies the same way in the plane, W and S
+//! its thrust; the ability key sends it to hold station at the planet, moon or rock in the
+//! sights (`orbit`): a planet takes it into its orbit, which ends the session.
+//!
 //! Every order of a session waits [`ORDER_GAP`] ticks after the one before, so a session gives
 //! at most [`ORDERS_PER_SECOND`] orders a game second. Nothing here touches the simulation: in a
 //! network match the orders go to the server like clicks.
 
 use rom_render::{DriveView, HudDirect, Steer};
-use rom_rules::EntityClass;
-use rom_sim::{Command, Entity, EntityId, PlayerId, Pos, World};
+use rom_rules::{BodyKind, EntityClass};
+use rom_sim::{Command, Entity, EntityId, PlayerId, Pos, Topology, World};
 
 use crate::selection::OrderSink;
 
@@ -125,22 +129,33 @@ fn cosine(a: (i64, i64), b: (i64, i64)) -> i64 {
 }
 
 /// How the camera sits for `entity` under control, or `None` when the person may not take
-/// control of it: an own unit that moves, on a planet (on its ground, or in its air for an
-/// aircraft), not inside anything, not in orbit and not a spacecraft. From data: an aircraft
-/// (a movement row that takes off) gets the flight camera, a unit with the `biological` body tag
-/// is seen at its eyes, any other from behind.
+/// control of it: an own unit that moves, not inside anything and not in orbit, either on a
+/// planet (on its ground, or in its air for an aircraft) or, for a spacecraft, in a star
+/// system's plane (task 201). From data: a spacecraft (a movement class that crosses space)
+/// gets the space camera, an aircraft (a movement row that takes off) the flight camera, a unit
+/// with the `biological` body tag is seen at its eyes, any other from behind.
 pub fn view_for(world: &World, me: PlayerId, entity: &Entity) -> Option<DriveView> {
     let et = world.rules().entity_type(entity.type_id)?;
-    let on_planet = entity.owner == me
+    let free = entity.owner == me
         && et.class == EntityClass::Unit
         && et.movement.is_some()
         && !entity.is_inside()
         && entity.container_id.is_none()
         && world.orbit(entity.id).is_none()
         && !world.airborne(entity.id)
-        && !world.is_spacecraft_type(entity.type_id)
         && world.surface(entity.pos.body).is_some();
-    if !on_planet {
+    if !free {
+        return None;
+    }
+    if world.is_spacecraft_type(entity.type_id) {
+        let in_plane =
+            world.system_space(entity.pos.body).is_some() && !world.is_orbit_bound(entity.type_id);
+        return in_plane.then_some(DriveView::Space);
+    }
+    if world
+        .body(entity.pos.body)
+        .is_some_and(|b| b.kind == BodyKind::Star)
+    {
         return None;
     }
     if world.is_aircraft_type(entity.type_id) {
@@ -164,8 +179,8 @@ impl DirectControl {
     pub fn enter(&mut self, world: &World, me: PlayerId, id: EntityId) -> Result<(), String> {
         let entity = world.entity(id).ok_or("That unit is gone")?;
         let view = view_for(world, me, entity).ok_or(
-            "Direct control takes one own unit on a planet's ground or in its air: select one and \
-             press H",
+            "Direct control takes one own unit on a planet's ground or in its air, or a ship in a \
+             system's space: select one and press H",
         )?;
         *self = Self {
             unit: Some(id),
@@ -184,6 +199,24 @@ impl DirectControl {
         let stop = order(me, unit, "stop", None, None);
         (walking && sink.entity(unit).is_some() && sink.submit(stop.clone()).is_ok())
             .then_some(stop)
+    }
+
+    /// The event line when control begins: the keys in short.
+    pub fn greeting(&self) -> &'static str {
+        match self.view {
+            DriveView::Flight => {
+                "Direct control: W and S the throttle, the pointer steers, click fires; H or Esc \
+                 hands it back"
+            }
+            DriveView::Space => {
+                "Direct control: W and S the thrust, the pointer steers, click fires; H or Esc \
+                 hands the ship back"
+            }
+            _ => {
+                "Direct control: W A S D move, the pointer aims, click fires; H or Esc hands it \
+                 back"
+            }
+        }
     }
 
     /// Takes a steering sample from the render thread.
@@ -214,7 +247,13 @@ impl DirectControl {
         };
         let Some(unit) = sink.entity(id).filter(|e| view_for(sink, me, e).is_some()) else {
             *self = Self::default();
-            turned.notice = Some("Direct control ended: the unit is lost".into());
+            let why = match sink.entity(id) {
+                None => "the unit is lost",
+                Some(_) if sink.orbit(id).is_some() => "the ship is in orbit",
+                Some(e) if e.container_id.is_some() || e.is_inside() => "the unit went aboard",
+                Some(_) => "the unit left the places it can be steered in",
+            };
+            turned.notice = Some(format!("Direct control ended: {why}"));
             return turned;
         };
         let unit = unit.clone();
@@ -225,9 +264,10 @@ impl DirectControl {
         let Some(steer) = self.steer.clone() else {
             return turned;
         };
+        let flies = matches!(self.view, DriveView::Flight | DriveView::Space);
         let command = if self.shot_due {
             self.shot_due = false;
-            match fire(sink, me, &unit, &steer) {
+            match fire(sink, me, &unit, &steer, self.view) {
                 Ok(command) => {
                     self.moving = None;
                     self.engaged = Some(steer.keys);
@@ -241,10 +281,10 @@ impl DirectControl {
             }
         } else if self.use_due {
             self.use_due = false;
-            let used = if self.view == DriveView::Flight {
-                flight_ability(sink, me, &unit, &steer)
-            } else {
-                ability(sink, me, &unit, &steer)
+            let used = match self.view {
+                DriveView::Flight => flight_ability(sink, me, &unit, &steer),
+                DriveView::Space => space_ability(sink, me, &unit, &steer),
+                _ => ability(sink, me, &unit, &steer),
             };
             match used {
                 Ok(command) => {
@@ -258,7 +298,7 @@ impl DirectControl {
                     None
                 }
             }
-        } else if self.view == DriveView::Flight {
+        } else if flies {
             self.fly(sink, me, &unit, &steer)
         } else {
             self.walk(sink, me, &unit, &steer)
@@ -326,9 +366,10 @@ impl DirectControl {
         }
     }
 
-    /// An aircraft's flight: with the throttle open a new move ahead where the view looks when
-    /// the view turned or the point is near; when it closes, a stop (the aircraft holds over its
-    /// spot). W opens the throttle and S closes it, as presses, not holds.
+    /// An aircraft's flight, or a spaceship's in its system's plane: with the throttle open a new
+    /// move ahead where the view looks when the view turned or the point is near; when it
+    /// closes, a stop (the aircraft holds over its spot, the ship where it is). W opens the
+    /// throttle and S closes it, as presses, not holds.
     fn fly(
         &mut self,
         world: &World,
@@ -363,7 +404,20 @@ impl DirectControl {
         if !renew {
             return None;
         }
-        let goal = world.offset(unit.pos, dir.0 * reach / 1000, dir.1 * reach / 1000);
+        let goal = within_plane(
+            world,
+            world.offset(unit.pos, dir.0 * reach / 1000, dir.1 * reach / 1000),
+        );
+        // At the rim of a system's plane: nothing more ahead.
+        if world
+            .distance(unit.pos, goal)
+            .is_some_and(|d| (d as i64) < reach / 4)
+        {
+            return self
+                .moving
+                .take()
+                .map(|_| order(me, unit.id, "stop", None, None));
+        }
         self.moving = Some(Move { dir, goal });
         Some(order(me, unit.id, "move", None, Some(goal)))
     }
@@ -394,6 +448,7 @@ impl DirectControl {
             Some(o) if o.kind == "jump" => "Jumping".into(),
             Some(o) if o.kind == "land" => "Landing".into(),
             Some(o) if o.kind == "lift" => "Taking off".into(),
+            Some(o) if o.kind == "orbit" => "Holding station".into(),
             Some(_) => "Busy".into(),
             None if !self.note.is_empty() && self.note.starts_with("No") => self.note.clone(),
             None if world.is_aircraft_landed(unit.id) => "Landed".into(),
@@ -402,25 +457,37 @@ impl DirectControl {
         };
         let state = match (self.view, self.throttle) {
             (DriveView::Flight, true) => format!("{state}, throttle open"),
+            (DriveView::Space, true) => format!("{state}, thrust on"),
             _ => state,
         };
-        let mut hints = if self.view == DriveView::Flight {
-            vec![
+        let mut hints = match self.view {
+            DriveView::Flight => vec![
                 "W: throttle open    S: throttle closed (hold)".to_owned(),
                 "Pointer toward an edge, A D or Q E: steer".to_owned(),
                 "Left click: fire at what the reticle is on    Wheel: camera distance".to_owned(),
                 "Space: land where the reticle is, or take off".to_owned(),
-            ]
-        } else {
-            vec![
+            ],
+            DriveView::Space => vec![
+                "W: thrust on    S: thrust off (hold)".to_owned(),
+                "Pointer toward an edge, A D or Q E: steer".to_owned(),
+                "Left click: fire at what the reticle is on    Wheel: camera distance".to_owned(),
+                "Space: hold station at the planet, moon or rock in the sights".to_owned(),
+            ],
+            _ => vec![
                 "W A S D: move    Q E or the pointer toward an edge: turn".to_owned(),
                 "Left click: fire at what the reticle is on    Wheel: camera distance".to_owned(),
-            ]
+            ],
         };
-        if self.view != DriveView::Flight && world.jump_range(unit.id) > 0 {
+        if matches!(self.view, DriveView::FirstPerson | DriveView::Chase)
+            && world.jump_range(unit.id) > 0
+        {
             hints.push("Space: jump toward the reticle".into());
         }
-        hints.push("H or Esc: hand the unit back".into());
+        hints.push(if self.view == DriveView::Space {
+            "H or Esc: hand the ship back".into()
+        } else {
+            "H or Esc: hand the unit back".into()
+        });
         Some(HudDirect {
             entity: unit.id.0,
             view: self.view,
@@ -462,9 +529,28 @@ fn describe(command: &Command) -> String {
         "jump" => "Jumping",
         "land" => "Landing",
         "lift" => "Taking off",
+        "orbit" => "Holding station",
         _ => "",
     }
     .into()
+}
+
+/// `pos` kept inside the plane of a system (a flat surface), a tile short of its rim; any other
+/// position as it is.
+fn within_plane(world: &World, pos: Pos) -> Pos {
+    let Some(Topology::Flat { width, height }) = world.surface(pos.body).map(|s| s.topology())
+    else {
+        return pos;
+    };
+    let keep = |v: i32, tiles: u32| {
+        let most = (i64::from(tiles) * 1000 - 1000).max(1000);
+        i64::from(v).clamp(1000, most) as i32
+    };
+    Pos {
+        x: keep(pos.x, width),
+        y: keep(pos.y, height),
+        ..pos
+    }
 }
 
 /// The point a move goes to: how far the unit travels in [`AHEAD_CENTISECONDS`], bounded.
@@ -474,11 +560,12 @@ fn look_ahead(world: &World, unit: &Entity) -> i64 {
         .entity_type(unit.type_id)
         .and_then(|et| et.movement.as_ref())
         .map_or(0, |m| m.speed);
-    let (least, most) = if world.is_aircraft_type(unit.type_id) {
-        FLIGHT_AHEAD
-    } else {
-        (AHEAD_MIN, AHEAD_MAX)
-    };
+    let (least, most) =
+        if world.is_aircraft_type(unit.type_id) || world.is_spacecraft_type(unit.type_id) {
+            FLIGHT_AHEAD
+        } else {
+            (AHEAD_MIN, AHEAD_MAX)
+        };
     (speed * AHEAD_CENTISECONDS / 100).clamp(least, most)
 }
 
@@ -521,9 +608,62 @@ fn flight_ability(
     Ok(order(me, unit.id, "land", None, Some(at)))
 }
 
+/// A press of the ability key on a spaceship (task 201): it holds station at the body in the
+/// sights, else at the nearest one in the cone around the aim (an `orbit` order on the body's
+/// marker); a planet takes it into its orbit.
+fn space_ability(
+    world: &World,
+    me: PlayerId,
+    unit: &Entity,
+    steer: &Steer,
+) -> Result<Command, String> {
+    let system = world
+        .system_space(unit.pos.body)
+        .ok_or("No system's space here")?;
+    let marker_of = |body: rom_sim::BodyId| {
+        world.body_marker(body).filter(|m| {
+            world
+                .entity(*m)
+                .is_some_and(|e| e.pos.body == unit.pos.body)
+        })
+    };
+    let aimed = steer
+        .aim_body
+        .map(rom_sim::BodyId)
+        .filter(|b| world.body(*b).is_some_and(|b| b.system == system))
+        .and_then(marker_of);
+    let aim = (i64::from(steer.aim.0), i64::from(steer.aim.1));
+    let in_cone = || {
+        world
+            .bodies()
+            .iter()
+            .filter(|b| b.system == system && b.kind != BodyKind::Star)
+            .filter_map(|b| {
+                let marker = marker_of(b.id)?;
+                let at = world.entity(marker)?.pos;
+                let v = world.vector(unit.pos, at)?;
+                let distance = world.distance(unit.pos, at)?;
+                (cosine(v, aim) >= CONE_COSINE).then_some((distance, marker))
+            })
+            .min()
+            .map(|(_, marker)| marker)
+    };
+    let marker = aimed
+        .or_else(in_cone)
+        .ok_or("No planet, moon or rock in the sights")?;
+    Ok(order(me, unit.id, "orbit", Some(marker), None))
+}
+
 /// A press of the fire button: the enemy in the sights, else the nearest one in the cone around
-/// the aim within reach, else the ground aimed at for a weapon that fires at the ground.
-fn fire(world: &World, me: PlayerId, unit: &Entity, steer: &Steer) -> Result<Command, String> {
+/// the aim within reach, else the ground aimed at for a weapon that fires at the ground (not in
+/// space, which has no ground).
+fn fire(
+    world: &World,
+    me: PlayerId,
+    unit: &Entity,
+    steer: &Steer,
+    view: DriveView,
+) -> Result<Command, String> {
     let et = world
         .rules()
         .entity_type(unit.type_id)
@@ -568,7 +708,8 @@ fn fire(world: &World, me: PlayerId, unit: &Entity, steer: &Steer) -> Result<Com
             return Ok(order(me, unit.id, "attack", Some(target), None));
         }
     }
-    if world.attacks_ground(unit.type_id)
+    if view != DriveView::Space
+        && world.attacks_ground(unit.type_id)
         && let Some(at) = steer.aim_ground
         && let Ok(mut point) = World::pos_of(at)
     {

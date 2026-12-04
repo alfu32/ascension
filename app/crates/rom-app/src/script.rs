@@ -89,7 +89,8 @@
 //! Direct control (task 200): `key h` takes control of the one unit selected and hands it
 //! back; under control `cam key <w|a|s|d|q|e|use> <down|up>` hold and let go of the movement,
 //! turn and ability keys, `cam point x,y` moves the pointer (the reticle, which turns the view
-//! outside the centre), `point <entity>` puts it on an entity and `cam click x,y` fires.
+//! outside the centre), `point <entity>` puts it on an entity (through the chase camera, for a
+//! spaceship, task 201) and `cam click x,y` fires.
 
 use rom_render::{HudRegionKind, Modifiers, PickEvent, PointerButton, SurfacePos};
 

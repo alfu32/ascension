@@ -4,6 +4,11 @@
 //! simulation thread. Nothing here gives an order: the simulation thread turns the samples into
 //! the ordinary orders a click gives (move, stop, attack), at a few a second.
 //!
+//! A spaceship in a star system's plane (task 201) is chased by the system camera instead of the
+//! planet camera: [`DriveCamera::pose_space`] places a copy of the zoom camera behind the ship
+//! (the zoom camera itself never moves meanwhile), and the samples are framed in the system's
+//! plane.
+//!
 //! The pointer steers by where it stands, not by how far it moved (the window cannot hold the
 //! pointer): outside a small zone around the centre of the picture the view turns toward it,
 //! faster the farther out it is. The reticle is drawn where the pointer is, and that is where
@@ -18,8 +23,11 @@ use crate::entities::{EntityView, pick_frame};
 use crate::globe::Globe;
 use crate::hud_layout::HudLayout;
 use crate::orbit::{MIN_DISTANCE, OrbitCamera, Pose};
-use crate::pick::{PickContext, PickEvent};
+use crate::pick::{PickContext, PickEvent, View};
+use crate::space::{ShipPoint, ShipView, SpaceSnapshot, frame_dir_to_plane, ship_frame_pos};
 use crate::terrain::{cross, normalize};
+use crate::universe::PlacedBody;
+use crate::zoom::{SpaceView, Target, ZoomCamera};
 
 /// Share of the half-width around the centre of the picture where the pointer does not turn
 /// the view.
@@ -40,6 +48,18 @@ const GLIDE: f32 = 0.09;
 const EYE_CLEARANCE: f32 = 0.3;
 /// Wheel zoom of the chase camera: the least and the largest factor.
 const ZOOM_RANGE: (f32, f32) = (0.6, 2.5);
+/// How far behind a spaceship the chase camera sits, in system units (task 201). The system's
+/// plane is drawn far larger than the ships in it, so the distance follows the plane, not the
+/// ship: the ship crosses about half of it a second at a frigate's speed.
+const SPACE_REACH: f32 = 300.0;
+/// The least length a chased spaceship is drawn, as a share of the picture's height: drawn at
+/// its true size at the chase distance, it would be a few pixels long.
+pub const SPACE_SHIP_SHARE: f32 = 0.16;
+/// A move of the chase camera's eye farther than this many of its distances is a jump (a ship
+/// leaving a body's neighbourhood is drawn elsewhere at once): followed without a glide.
+const SPACE_JUMP: f32 = 4.0;
+/// The plane's normal in the system frame.
+const PLANE_UP: [f32; 3] = [0.0, 1.0, 0.0];
 
 /// How the camera sits for the unit under control; the simulation thread chooses it from the
 /// unit's data (its body tag, its movement class).
@@ -52,6 +72,8 @@ pub enum DriveView {
     Chase,
     /// Farther behind and above (an aircraft).
     Flight,
+    /// Behind and above a spaceship in a star system's plane, in the system view (task 201).
+    Space,
 }
 
 /// The unit under direct control, as the HUD shows it (task 200).
@@ -75,7 +97,8 @@ pub struct HudDirect {
 
 /// What the person steers the unit under control with (task 200): sent by the render thread
 /// whenever a key or button changes, and a few times a second while the view turns. Vectors are
-/// in the local frame of `face` at the unit (x east, y south along the face), per mille.
+/// in the local frame of `face` at the unit (x east, y south along the face), per mille; for a
+/// spaceship, in its system's plane (x east, y south, face 0).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Steer {
     /// The unit under control.
@@ -94,6 +117,9 @@ pub struct Steer {
     pub aim_entity: Option<u32>,
     /// The ground under the reticle.
     pub aim_ground: Option<SurfacePos>,
+    /// The body of a star system under the reticle (a planet, a moon, a rock), for a spaceship
+    /// (task 201); its universe id.
+    pub aim_body: Option<u32>,
     /// Presses of the fire button in this session so far.
     pub shots: u32,
     /// Presses of the ability key in this session so far.
@@ -116,6 +142,22 @@ struct Session {
     dir: [f32; 3],
 }
 
+/// A spaceship under control in its system's plane (task 201): its track in the space
+/// snapshots and where the chase camera drew it.
+#[derive(Debug, Default)]
+struct SpaceTrack {
+    /// The two newest places of the ship the space snapshots gave, with their ticks.
+    previous: Option<(u64, ShipView)>,
+    latest: Option<(u64, ShipView)>,
+    /// The bodies of the ship's system as placed (an id), when the zoom camera holds another.
+    placed: Option<(u32, Vec<PlacedBody>)>,
+    /// The ship as drawn this frame, its place in the system frame and its system's outermost
+    /// orbit.
+    drawn: Option<(ShipView, [f32; 3], f32)>,
+    /// The system it is in (an index of the scene's systems) and the chase view, last frame.
+    view: Option<(usize, SpaceView)>,
+}
+
 /// The render thread's side of direct control.
 #[derive(Debug)]
 pub(crate) struct DriveCamera {
@@ -128,6 +170,7 @@ pub(crate) struct DriveCamera {
     zoom: f32,
     sent: Option<(Instant, Steer)>,
     aim_entity: Option<u32>,
+    track: SpaceTrack,
 }
 
 impl Default for DriveCamera {
@@ -142,6 +185,7 @@ impl Default for DriveCamera {
             zoom: 1.0,
             sent: None,
             aim_entity: None,
+            track: SpaceTrack::default(),
         }
     }
 }
@@ -208,6 +252,29 @@ impl DriveCamera {
     /// Whether a unit is under control.
     pub(crate) fn active(&self) -> bool {
         self.session.is_some()
+    }
+
+    /// Whether the unit under control is a spaceship, chased in the system view (task 201).
+    pub(crate) fn in_space(&self) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|s| s.view == DriveView::Space)
+    }
+
+    /// The turn asked for now, radians a second: the turn keys (and A and D in flight and in
+    /// space, where W and S are the throttle) and the pointer toward a side of the picture.
+    fn turn_rate(&self, canvas: &HudLayout) -> f32 {
+        let steers = self
+            .session
+            .as_ref()
+            .is_some_and(|s| matches!(s.view, DriveView::Flight | DriveView::Space));
+        let right = self.turn[1] || (steers && self.keys[3]);
+        let left = self.turn[0] || (steers && self.keys[2]);
+        let keys = f32::from(right) - f32::from(left);
+        let pointer = self
+            .pointer
+            .map_or(0.0, |(x, _)| pointer_turn(x, canvas.width));
+        KEY_TURN * keys + POINTER_TURN * pointer
     }
 
     /// Starts or ends the session the HUD snapshot names.
@@ -324,19 +391,12 @@ impl DriveCamera {
         globe: &Globe,
         canvas: &HudLayout,
     ) -> Option<OrbitCamera> {
-        // In flight A and D bank the aircraft round, as Q and E do (W and S are its throttle).
-        let flight = self
-            .session
-            .as_ref()
-            .is_some_and(|s| s.view == DriveView::Flight);
-        let right = self.turn[1] || (flight && self.keys[3]);
-        let left = self.turn[0] || (flight && self.keys[2]);
-        let turn_keys = f32::from(right) - f32::from(left);
-        let turn_pointer = self
-            .pointer
-            .map_or(0.0, |(x, _)| pointer_turn(x, canvas.width));
+        let rate = self.turn_rate(canvas);
         let zoom = self.zoom;
-        let session = self.session.as_mut()?;
+        let session = self
+            .session
+            .as_mut()
+            .filter(|s| s.view != DriveView::Space)?;
         let Ok(index) = entities.binary_search_by_key(&session.entity, |e| e.id) else {
             // Not drawn this frame: keep the last picture.
             return session.pose.map(|pose| posed(base, pose, session.dir));
@@ -352,7 +412,6 @@ impl DriveCamera {
             .and_then(|f| along_ground(f, up))
             .or_else(|| along_ground(facing, up))
             .unwrap_or(frame.ex);
-        let rate = KEY_TURN * turn_keys + POINTER_TURN * turn_pointer;
         if rate != 0.0 {
             let right = normalize(cross(forward, up));
             let (sin, cos) = (rate * seconds).sin_cos();
@@ -373,7 +432,7 @@ impl DriveCamera {
                 let target = add(add(eye, scale(forward, 10.0)), scale(up, -0.9));
                 (eye, target, GLIDE * 0.5)
             }
-            DriveView::Chase | DriveView::Flight => {
+            DriveView::Chase | DriveView::Flight | DriveView::Space => {
                 let reach = if session.view == DriveView::Flight {
                     3.0 * extent + 5.0
                 } else {
@@ -453,9 +512,16 @@ impl DriveCamera {
             aim: local(aim, ex, ey),
             aim_entity,
             aim_ground,
+            aim_body: None,
             shots: self.shots,
             uses: self.uses,
         };
+        self.send(now, steer)
+    }
+
+    /// `steer` as the sample for the simulation thread, when it is due: at once when a key or
+    /// button changed, else at most every [`SEND_EVERY`] when the view or the aim turned.
+    fn send(&mut self, now: Instant, steer: Steer) -> Option<PickEvent> {
         let due = match &self.sent {
             None => true,
             Some((at, last)) => {
@@ -465,6 +531,7 @@ impl DriveCamera {
                     || cosine(last.forward, steer.forward) < TURNED
                     || cosine(last.aim, steer.aim) < TURNED
                     || last.aim_entity != steer.aim_entity
+                    || last.aim_body != steer.aim_body
                     || match (last.aim_ground, steer.aim_ground) {
                         (Some(a), Some(b)) => {
                             a.face != b.face
@@ -481,6 +548,199 @@ impl DriveCamera {
         }
         self.sent = Some((now, steer.clone()));
         Some(PickEvent::Steer(Box::new(steer)))
+    }
+
+    /// Turns the view for `seconds` and places the system camera behind the spaceship under
+    /// control (task 201): a copy of `zoom` anchored to the ship's system and looking from behind
+    /// and above it, or `None` when no spaceship is under control or it is not in `space` yet.
+    /// The ship is drawn where it is at `render_tick`, between the two newest snapshots.
+    pub(crate) fn pose_space(
+        &mut self,
+        zoom: &ZoomCamera,
+        space: &SpaceSnapshot,
+        seconds: f32,
+        render_tick: f64,
+        canvas: &HudLayout,
+    ) -> Option<ZoomCamera> {
+        let rate = self.turn_rate(canvas);
+        let factor = self.zoom;
+        let session = self
+            .session
+            .as_mut()
+            .filter(|s| s.view == DriveView::Space)?;
+        let track = &mut self.track;
+        if let Ok(index) = space.ships.binary_search_by_key(&session.entity, |s| s.id)
+            && track.latest.as_ref().is_none_or(|(t, _)| *t != space.tick)
+        {
+            track.previous = track.latest.take();
+            track.latest = Some((space.tick, space.ships[index]));
+        }
+        let (tick, latest) = track.latest?;
+        // Not in this snapshot (between two systems): the last picture holds.
+        if space
+            .ships
+            .binary_search_by_key(&session.entity, |s| s.id)
+            .is_err()
+        {
+            let (system, view) = track.view?;
+            let placed = track.placed.as_ref().map(|(_, p)| p.as_slice());
+            return Some(zoom.chased(system, placed, view));
+        }
+        let ship = match &track.previous {
+            Some((before_tick, before))
+                if *before_tick < tick
+                    && before.system == latest.system
+                    && before.body == latest.body =>
+            {
+                let span = (tick - before_tick) as f64;
+                let t = ((render_tick - *before_tick as f64) / span).clamp(0.0, 1.0) as f32;
+                let turn =
+                    (latest.facing_deg - before.facing_deg + 540.0).rem_euclid(360.0) - 180.0;
+                ShipView {
+                    x: before.x + (latest.x - before.x) * t,
+                    y: before.y + (latest.y - before.y) * t,
+                    facing_deg: before.facing_deg + turn * t,
+                    ..latest
+                }
+            }
+            _ => latest,
+        };
+        let scene = zoom.scene();
+        let system = scene.system_index(ship.system)?;
+        if system == zoom.system() {
+            track.placed = None;
+        } else if track
+            .placed
+            .as_ref()
+            .is_none_or(|(id, _)| *id != ship.system)
+        {
+            track.placed = Some((ship.system, scene.place_system(ship.system)));
+        }
+        let placed = track
+            .placed
+            .as_ref()
+            .map_or(zoom.placed(), |(_, p)| p.as_slice());
+        let outermost = scene.system_outermost(ship.system);
+        let at = ship_frame_pos(scene, placed, outermost, &ship);
+        let theta = ship.facing_deg.to_radians();
+        let facing = [theta.cos(), 0.0, theta.sin()];
+        let mut forward = session
+            .forward
+            .and_then(|f| along_ground(f, PLANE_UP))
+            .unwrap_or(facing);
+        if rate != 0.0 {
+            let right = normalize(cross(forward, PLANE_UP));
+            let (sin, cos) = (rate * seconds).sin_cos();
+            forward = normalize(add(scale(forward, cos), scale(right, sin)));
+        }
+        session.forward = Some(forward);
+        session.face = 0;
+        session.axes = ([1.0, 0.0, 0.0], PLANE_UP, [0.0, 0.0, 1.0]);
+        let reach = SPACE_REACH * factor;
+        let eye = add(
+            add(at, scale(PLANE_UP, 0.36 * reach)),
+            scale(forward, -reach),
+        );
+        // A little down past the ship, so it stands below the middle of the picture.
+        let target = add(
+            add(at, scale(PLANE_UP, -0.04 * reach)),
+            scale(forward, 0.6 * reach),
+        );
+        let shown = match session.pose {
+            Some(last)
+                if dot(sub(last.eye, eye), sub(last.eye, eye)) < (SPACE_JUMP * reach).powi(2) =>
+            {
+                let t = 1.0 - (-seconds / GLIDE).exp();
+                Pose {
+                    eye: mix(last.eye, eye, t),
+                    target: mix(last.target, target, t),
+                    up: PLANE_UP,
+                }
+            }
+            _ => Pose {
+                eye,
+                target,
+                up: PLANE_UP,
+            },
+        };
+        session.pose = Some(shown);
+        let distance = dot(sub(shown.target, shown.eye), sub(shown.target, shown.eye)).sqrt();
+        let view = SpaceView {
+            eye: shown.eye,
+            target: shown.target,
+            up: PLANE_UP,
+            near: (distance * 0.02).max(0.05),
+            far: distance + crate::universe::SYSTEM_RADIUS * 3.0,
+        };
+        track.drawn = Some((ship, at, outermost));
+        track.view = Some((system, view));
+        let placed = track.placed.as_ref().map(|(_, p)| p.as_slice());
+        Some(zoom.chased(system, placed, view))
+    }
+
+    /// The spaceship under control as it is drawn this frame (task 201), for the space snapshot
+    /// the picture is drawn from: between its two newest places.
+    pub(crate) fn drawn_ship(&self) -> Option<&ShipView> {
+        self.session
+            .as_ref()
+            .filter(|s| s.view == DriveView::Space)?;
+        self.track.drawn.as_ref().map(|(ship, _, _)| ship)
+    }
+
+    /// The sample for the simulation thread in space (task 201), when one is due: the view's
+    /// forward and the aim framed in the system's plane, the ship under the reticle in `view`
+    /// (the chased camera's, on the canvas) among `ships` (never the ship itself), and the body
+    /// under it.
+    pub(crate) fn sample_space(
+        &mut self,
+        now: Instant,
+        chased: &ZoomCamera,
+        (view, ships, slack): (&View, &[ShipPoint], f32),
+        canvas: &HudLayout,
+        hud_visible: bool,
+    ) -> Option<PickEvent> {
+        let session = self
+            .session
+            .as_ref()
+            .filter(|s| s.view == DriveView::Space)?;
+        let forward = session.forward?;
+        let entity = session.entity;
+        let (ship, at, outermost) = self.track.drawn?;
+        let (px, py) = self.reticle(canvas, hud_visible)?;
+        let others: Vec<ShipPoint> = ships.iter().filter(|s| s.id != entity).copied().collect();
+        let aim_entity = crate::space::nearest_ship(view, &others, (px, py), slack);
+        let aim_body = match chased.target_at(view, px, py) {
+            Some(Target::Body(index)) => chased.scene().bodies.get(index).map(|b| b.id),
+            _ => None,
+        };
+        let aim = chased
+            .plane_under(view, px, py)
+            .and_then(|point| along_ground(sub(point, at), PLANE_UP))
+            .unwrap_or(forward);
+        let right = normalize(cross(forward, PLANE_UP));
+        let plane = |dir: [f32; 3]| {
+            let (x, y) = frame_dir_to_plane(&ship, at, dir, outermost);
+            let length = x.hypot(y).max(1e-6);
+            (
+                (x / length * 1000.0).round() as i32,
+                (y / length * 1000.0).round() as i32,
+            )
+        };
+        self.aim_entity = aim_entity;
+        let steer = Steer {
+            entity,
+            face: 0,
+            forward: plane(forward),
+            right: plane(right),
+            keys: self.keys,
+            aim: plane(aim),
+            aim_entity,
+            aim_ground: None,
+            aim_body,
+            shots: self.shots,
+            uses: self.uses,
+        };
+        self.send(now, steer)
     }
 
     /// The unit not to draw: the one under control in first person, where the eye is.

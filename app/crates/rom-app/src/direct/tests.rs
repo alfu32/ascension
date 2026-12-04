@@ -1,5 +1,5 @@
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
-//! Tests of direct control (task 200).
+//! Tests of direct control (tasks 200 and 201).
 
 use super::*;
 use crate::selection::PLAYER;
@@ -58,6 +58,7 @@ fn session(world: &World, me: EntityId, foe: EntityId) -> Vec<(u64, Steer)> {
         aim: forward,
         aim_entity,
         aim_ground: None,
+        aim_body: None,
         shots,
         uses: 0,
     };
@@ -100,7 +101,17 @@ fn play(samples: &[(u64, Steer)], ticks: u64) -> Played {
 
 /// Plays `samples` with player one's unit of `key` in `scene` under control.
 fn play_on(scene: &str, key: &str, samples: &[(u64, Steer)], ticks: u64) -> Played {
-    let mut core: MatchCore = settings_of(scene).build().expect("leader").leader();
+    play_with(settings_of(scene), key, samples, ticks)
+}
+
+/// Plays `samples` with player one's unit of `key` in the match of `settings` under control.
+fn play_with(
+    settings: rom_match::MatchSettings,
+    key: &str,
+    samples: &[(u64, Steer)],
+    ticks: u64,
+) -> Played {
+    let mut core: MatchCore = settings.build().expect("leader").leader();
     let me = unit_of(core.world(), 1, key);
     let mut control = DirectControl::default();
     control.enter(core.world(), PLAYER, me).expect("control");
@@ -205,6 +216,7 @@ fn the_order_rate_stays_under_the_ceiling() {
                 aim: f,
                 aim_entity: Some(foe.0),
                 aim_ground: None,
+                aim_body: None,
                 shots: (tick / 2) as u32,
                 uses: 0,
             },
@@ -282,6 +294,7 @@ fn an_aircraft_flies_where_the_view_looks_lands_and_takes_off() {
         aim: forward,
         aim_entity: None,
         aim_ground: None,
+        aim_body: None,
         shots: 0,
         uses,
     };
@@ -349,4 +362,218 @@ fn an_aircraft_flies_where_the_view_looks_lands_and_takes_off() {
         follower.follow(journal).expect("in step");
     }
     assert_eq!(follower.world().hash(), played.hash);
+}
+
+/// Task 201: a corvette of each player in the plane of player one's home system, in the Age of
+/// Galactic War, in a universe match without computer players.
+const SPACE: &str = "0 grant-age age.galactic\n0 place-space 1 unit.corvette 52,-9\n\
+                     0 place-space 2 unit.corvette 66,-4\n";
+
+fn space_settings() -> rom_match::MatchSettings {
+    let options = crate::args::Options {
+        universe: true,
+        seed: 1,
+        players: 2,
+        no_ai: true,
+        ..crate::args::Options::default()
+    };
+    options.match_settings(ScriptSetup::scan(SPACE).expect("scene"))
+}
+
+/// A ship's control session: W opens the thrust with the view to the side of the enemy; the
+/// pointer swings the view toward it; S closes the thrust; the person fires on the ship in the
+/// sights, then once more with nothing under the reticle, and sends the ship to hold station at
+/// `body`.
+fn ship_session(world: &World, me: EntityId, foe: EntityId, body: u32) -> Vec<(u64, Steer)> {
+    let at = world.entity(me).unwrap().pos;
+    let toward = per_mille(world.vector(at, world.entity(foe).unwrap().pos).unwrap()).unwrap();
+    let forward = (toward.0 as i32, toward.1 as i32);
+    let side = (forward.1, -forward.0);
+    let sample = |keys: [bool; 4], forward: (i32, i32), shots, uses, aim_entity| Steer {
+        entity: me.0,
+        face: at.face,
+        forward,
+        right: (-forward.1, forward.0),
+        keys,
+        aim: forward,
+        aim_entity,
+        aim_ground: None,
+        aim_body: (uses > 0).then_some(body),
+        shots,
+        uses,
+    };
+    let (w, s, none) = (
+        [true, false, false, false],
+        [false, true, false, false],
+        [false; 4],
+    );
+    let mut samples = vec![
+        (5, sample(w, side, 0, 0, None)),
+        (7, sample(none, side, 0, 0, None)),
+    ];
+    for (i, tick) in (10..50).step_by(4).enumerate() {
+        let t = (i as f64 + 1.0) / 10.0;
+        let mix = |a: i32, b: i32| (f64::from(a) * (1.0 - t) + f64::from(b) * t) as i32;
+        samples.push((
+            tick,
+            sample(
+                none,
+                (mix(side.0, forward.0), mix(side.1, forward.1)),
+                0,
+                0,
+                None,
+            ),
+        ));
+    }
+    samples.extend([
+        (52, sample(s, forward, 0, 0, None)),
+        (54, sample(none, forward, 0, 0, None)),
+        (60, sample(none, forward, 1, 0, Some(foe.0))),
+        (70, sample(none, forward, 2, 0, None)),
+        (90, sample(none, forward, 2, 1, None)),
+    ]);
+    samples
+}
+
+/// The body of the ship's system nearest to it, not its star.
+fn nearest_body(world: &World, ship: EntityId) -> u32 {
+    let at = world.entity(ship).unwrap().pos;
+    let system = world.system_space(at.body).expect("in a system's plane");
+    world
+        .bodies()
+        .iter()
+        .filter(|b| b.system == system && b.kind != rom_rules::BodyKind::Star)
+        .filter_map(|b| Some((at.distance(world.body_position(b.id)?), b.id.0)))
+        .min()
+        .expect("a body")
+        .1
+}
+
+/// Task 201: a spaceship in its system's plane is taken under control with the space camera,
+/// flies where the view looks while the thrust is open, fires on the ship in the sights, holds
+/// when the thrust closes and holds station at a body; the same input gives the same orders and
+/// the session replays from the journal to the same world.
+#[test]
+fn a_spaceship_flies_fires_and_holds_station_in_its_system() {
+    let probe = space_settings().build().expect("probe").leader();
+    let world = probe.world();
+    let me = unit_of(world, 1, "unit.corvette");
+    let foe = unit_of(world, 2, "unit.corvette");
+    assert_eq!(
+        view_for(world, PLAYER, world.entity(me).unwrap()),
+        Some(DriveView::Space),
+        "a ship in its system's plane gets the space camera"
+    );
+    assert_eq!(view_for(world, PLAYER, world.entity(foe).unwrap()), None);
+    let body = nearest_body(world, me);
+    let samples = ship_session(world, me, foe, body);
+    let played = play_with(space_settings(), "unit.corvette", &samples, 120);
+    let again = play_with(space_settings(), "unit.corvette", &samples, 120);
+    assert_eq!(played.given, again.given);
+    assert_eq!(played.hash, again.hash);
+    let kinds: Vec<&str> = played.given.iter().map(|(_, c)| c.kind.as_str()).collect();
+    assert_eq!(kinds.first(), Some(&"move"), "{kinds:?}");
+    assert!(
+        kinds.iter().filter(|k| **k == "move").count() >= 3,
+        "the turning view renews the flight: {kinds:?}"
+    );
+    let stop = kinds.iter().position(|k| *k == "stop").expect("S stops it");
+    let attack = kinds.iter().position(|k| *k == "attack").expect("fires");
+    let orbit = kinds
+        .iter()
+        .position(|k| *k == "orbit")
+        .expect("holds station");
+    assert!(stop < attack && attack < orbit, "{kinds:?}");
+    assert!(
+        played
+            .given
+            .iter()
+            .any(|(_, c)| c.kind == "attack" && c.target_entity == Some(foe))
+    );
+    let start = world.entity(me).unwrap().pos;
+    for (_, command) in &played.given {
+        assert!(command.player == PLAYER && command.executor == me);
+        // Every point it is sent to lies in its system's plane.
+        if let Some(goal) = command.target_pos {
+            assert_eq!(goal.body, start.body);
+        }
+    }
+    let marker = world.body_marker(rom_sim::BodyId(body));
+    assert!(
+        played
+            .given
+            .iter()
+            .any(|(_, c)| c.kind == "orbit" && c.target_entity == marker)
+    );
+    // It flew steadily while the thrust was open, and held once it closed.
+    let first = played.given[0].0 as usize;
+    let closed = played.given[stop].0 as usize;
+    assert!(
+        played.steps[first + 1..closed].iter().all(|s| *s > 0),
+        "{:?}",
+        played.steps
+    );
+    assert!(
+        played.steps[closed + 3..60].iter().all(|s| *s == 0),
+        "{:?}",
+        played.steps
+    );
+    let journaled = played
+        .journals
+        .iter()
+        .flat_map(|j| &j.entries)
+        .filter(|e| matches!(e, Entry::Order(_)))
+        .count();
+    assert_eq!(journaled, played.given.len());
+    let mut follower = space_settings().build().expect("follower").follower();
+    for journal in &played.journals {
+        follower.follow(journal).expect("in step");
+    }
+    assert_eq!(follower.world().hash(), played.hash);
+}
+
+/// Task 201: a ship's session keeps under the ceiling of orders a second, however fast the view
+/// turns and the buttons are pressed.
+#[test]
+fn a_spaceship_session_stays_under_the_ceiling() {
+    let probe = space_settings().build().expect("probe").leader();
+    let world = probe.world();
+    let (me, foe) = (
+        unit_of(world, 1, "unit.corvette"),
+        unit_of(world, 2, "unit.corvette"),
+    );
+    let body = nearest_body(world, me);
+    let mut samples = Vec::new();
+    for tick in 3..123_u64 {
+        let angle = tick as f64 * 0.5;
+        let f = ((angle.cos() * 1000.0) as i32, (angle.sin() * 1000.0) as i32);
+        samples.push((
+            tick,
+            Steer {
+                entity: me.0,
+                face: 0,
+                forward: f,
+                right: (-f.1, f.0),
+                keys: [tick % 3 == 0, tick % 7 == 0, false, false],
+                aim: f,
+                aim_entity: (tick % 2 == 0).then_some(foe.0),
+                aim_ground: None,
+                aim_body: Some(body),
+                shots: (tick / 2) as u32,
+                uses: (tick / 5) as u32,
+            },
+        ));
+    }
+    let given = play_with(space_settings(), "unit.corvette", &samples, 130).given;
+    assert!(given.len() > 10, "{}", given.len());
+    for pair in given.windows(2) {
+        assert!(pair[1].0 - pair[0].0 >= ORDER_GAP, "{pair:?}");
+    }
+    for start in 0..130 {
+        let in_second = given
+            .iter()
+            .filter(|(t, _)| (start..start + 20).contains(t))
+            .count() as u64;
+        assert!(in_second <= ORDERS_PER_SECOND, "{in_second} at {start}");
+    }
 }

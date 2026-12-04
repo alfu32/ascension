@@ -263,14 +263,20 @@ screen, the screen edges move it sideways and up and down, and F4 turns the
 camera upright again; the help line lists them. Existing selection, order and
 palette hotkeys are unchanged.
 
-**Direct control** (task 200, `app/docs/direct-control.md`): with one own ground unit selected,
-**H** or the selection panel's CONTROL (H) button puts the camera at the unit's eyes (a soldier)
-or behind it (a vehicle). W A S D move it relative to the view, the pointer aims and turns the
-view near the screen's sides, Q and E turn, a left click fires at what the reticle is on, Space
-uses its ability (a jump), the wheel sets the chase camera's distance. The palette, queue and
-groups give way to the unit's panel: a reticle, health, reload, what it does and the keys. H or
-Escape hands the unit back; the camera returns to where it was. The game menu's key line names
-H.
+**Direct control** (tasks 200 and 201, `app/docs/direct-control.md`): with one own unit selected
+(a ground unit, an aircraft, or a spaceship in a system's space), **H** or the selection panel's
+CONTROL (H) button puts the camera at the unit's eyes (a soldier), behind it (a vehicle, an
+aircraft) or, for a spaceship, behind it in the system view. W A S D move a ground unit relative
+to the view (W and S are the throttle of an aircraft and the thrust of a spaceship), the pointer
+aims and turns the view near the screen's sides, Q and E turn, a left click fires at what the
+reticle is on, Space uses its ability (a jump, a landing, holding station at a body), the wheel
+sets the chase camera's distance. The palette with its tabs, the queue and the groups give way
+to one panel (task 201: the artwork `chrome/direct_panel` is laid over the bottom-left frame, so
+no empty frame shows beside it): "DIRECT CONTROL" and the unit's name in the title strip, then
+health and reload side by side, what it does, and every key, one line each. A reticle stands in
+for the pointer, red over an enemy; the help line names what it is on and says that a left click
+fires at an enemy. H or Escape hands the unit back; the camera returns to where it was. The game
+menu's key line names H.
 
 ## Palette states and research
 
