@@ -28,13 +28,18 @@ edition polish).
    named samplers of the programs it replaced through `shader`, or supply its own vertex shader
    source alongside the fragment shader. The aim is to make cloud shadows cheap: a cloud
    texture instead of per-pixel noise.
+6. **Planets seen from space.** The `atmosphere` hook (or a new one) is also called when the
+   planets are drawn in the star-system view and from orbit, with the body, its radius and its
+   rotation. An edition can then draw the same cloud layer around a planet that its players
+   see from the ground (owner, 2026-12-04: clouds visible from space). The default draws
+   nothing.
 
 ## Edition polish
 
-6. `--version` and error messages use the edition's name, not "rise-of-man".
-7. The X11 window class and the application id come from the edition (for desktop entries
+7. `--version` and error messages use the edition's name, not "rise-of-man".
+8. The X11 window class and the application id come from the edition (for desktop entries
    and Steam later). The community edition keeps "rise-of-man".
-8. **Bug:** with `--connect`, `--size` is ignored (the window opened at 1881×1011). Honour it as
+9. **Bug:** with `--connect`, `--size` is ignored (the window opened at 1881×1011). Honour it as
    in a local match.
 
 ## Proof
