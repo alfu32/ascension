@@ -57,6 +57,12 @@ The current state of every task is in `app/docs/tasks/STATUS.md`.
   and team switching included); only the fleet (`rom-fleet`) is sold and it is not in the
   downloads; a future HD edition brings improved graphics from the private repository
   (`app/docs/editions.md`).
+- **HD edition (owner, 2026-12-04):** built as a separate HD program in the private repository
+  `alfu32/ascension-hd` on top of this repository's crates (pinned to a release tag): better
+  models and textures, effects (moving tracers, energy bolts), weather and fog, recorded sound.
+  This repository gains only hooks whose defaults keep the community edition (the free download)
+  unchanged (task 199). Direct control of a unit (first person, aircraft and spaceships too) is
+  gameplay and free in every edition (task 200).
 - **Licence (owner, 2026-11-28):** the free version is "all rights reserved" (`LICENSE`).
   People may download it from the official channels and play it, host it free of charge and show
   it in videos and streams. Redistribution, modification, reuse and commercial use need the

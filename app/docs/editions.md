@@ -16,6 +16,23 @@ version will have improved graphics."
 - **HD is a future graphics edition:** better models, textures, rendering and sound. Its content
   lives in the private repository (CLAUDE.md).
 
+**HD edition (owner, 2026-12-04):**
+- **Where:** a separate HD program built in the private repository `alfu32/ascension-hd`, on top
+  of this repository's crates pinned to a release tag.
+- **What it adds:**
+  - higher-detail models and textures;
+  - effects: bullets as moving tracers, energy bolts and beams with a glowing core;
+  - weather and fog;
+  - recorded, realistic sound in place of the generated sounds.
+- **The community edition (the free download) is not affected.** This repository gains only
+  hooks whose defaults draw and play exactly what the game does today (task 199,
+  `app/docs/hd-seams.md`).
+- **Both editions play together in one match.**
+- **Direct control of a unit** (first person, aircraft and spaceships included) is gameplay and
+  free in every edition (task 200).
+- **The `hd` cargo feature is renamed `assist`** (task 199): it only ever carried the
+  computer-assisted affairs.
+
 The sections below record the plan this replaced, for reference.
 
 ## Earlier plan (superseded the same day)
