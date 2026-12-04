@@ -2486,7 +2486,10 @@ fn undiscovered_deposit_preview_names_the_required_age() {
     fx.ctl.fill(&fx.world, &mut hud);
     assert_eq!(
         hud.help,
-        format!("R turns it\nDeposit revealed in {}", fx.rules.def(age).name)
+        format!(
+            "R turns it\nDeposit usable in the {}",
+            fx.rules.def(age).name
+        )
     );
 }
 

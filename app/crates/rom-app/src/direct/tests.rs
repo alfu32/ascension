@@ -86,11 +86,12 @@ fn session(world: &World, me: EntityId, foe: EntityId) -> Vec<(u64, Steer)> {
 }
 
 /// What a session played: the orders given with their ticks, each tick's journal, how far the
-/// unit went each tick (milli-tiles) and the final hash.
+/// unit went each tick (milli-tiles), the way it faced after each tick and the final hash.
 struct Played {
     given: Vec<(u64, Command)>,
     journals: Vec<Journal>,
     steps: Vec<u64>,
+    facings: Vec<u16>,
     hash: u64,
 }
 
@@ -116,6 +117,7 @@ fn play_with(
     let mut control = DirectControl::default();
     control.enter(core.world(), PLAYER, me).expect("control");
     let (mut given, mut journals, mut steps) = (Vec::new(), Vec::new(), Vec::new());
+    let mut facings = Vec::new();
     for _ in 0..ticks {
         let tick = core.world().tick();
         for (_, steer) in samples.iter().filter(|(at, _)| *at == tick) {
@@ -135,11 +137,13 @@ fn play_with(
             .zip(after)
             .and_then(|(b, a)| core.world().distance(b, a));
         steps.push(step.unwrap_or(0));
+        facings.push(core.world().entity(me).map_or(0, |e| e.facing));
     }
     Played {
         given,
         journals,
         steps,
+        facings,
         hash: core.world().hash(),
     }
 }
@@ -154,6 +158,7 @@ fn a_scripted_session_gives_the_same_orders_and_replays_from_the_journal() {
         journals,
         steps,
         hash,
+        ..
     } = play(&samples, 160);
     // The same input gives the same orders and the same world.
     let again = play(&samples, 160);
@@ -364,6 +369,62 @@ fn an_aircraft_flies_where_the_view_looks_lands_and_takes_off() {
     assert_eq!(follower.world().hash(), played.hash);
 }
 
+/// Task 202: with the throttle open and the view held still, the renewed moves keep the jet
+/// flying every tick, so it never reaches its point and falls idle (which the renderer would
+/// draw circling); once the throttle closes it holds its heading.
+#[test]
+fn an_open_throttle_keeps_the_jet_flying_and_a_closed_one_holds_its_heading() {
+    const AIR: &str = "0 place 1 unit.jet_fighter @-25,-25\n0 place 2 unit.rifleman @0,40\n";
+    let probe = settings_of(AIR).build().expect("probe").leader();
+    let me = unit_of(probe.world(), 1, "unit.jet_fighter");
+    let sample = |keys: [bool; 4]| Steer {
+        entity: me.0,
+        face: 0,
+        forward: (1000, 0),
+        right: (0, 1000),
+        keys,
+        aim: (1000, 0),
+        aim_entity: None,
+        aim_ground: None,
+        aim_body: None,
+        shots: 0,
+        uses: 0,
+    };
+    let (w, s, none) = (
+        [true, false, false, false],
+        [false, true, false, false],
+        [false; 4],
+    );
+    let samples = [
+        (5, sample(w)),
+        (8, sample(none)),
+        // Six seconds east: about 24 tiles, on the face it starts on.
+        (120, sample(s)),
+        (123, sample(none)),
+    ];
+    let played = play_on(AIR, "unit.jet_fighter", &samples, 180);
+    let kinds: Vec<&str> = played.given.iter().map(|(_, c)| c.kind.as_str()).collect();
+    let stop = kinds
+        .iter()
+        .position(|k| *k == "stop")
+        .expect("S closes it");
+    assert!(kinds[..stop].iter().all(|k| *k == "move"), "{kinds:?}");
+    assert!(stop >= 4, "renewed on the way: {kinds:?}");
+    let (first, closed) = (played.given[0].0 as usize, played.given[stop].0 as usize);
+    assert!(
+        played.steps[first + 1..closed].iter().all(|s| *s > 0),
+        "{:?}",
+        played.steps
+    );
+    assert!(
+        played.facings[closed + 3..]
+            .windows(2)
+            .all(|w| w[0] == w[1]),
+        "{:?}",
+        played.facings
+    );
+}
+
 /// Task 201: a corvette of each player in the plane of player one's home system, in the Age of
 /// Galactic War, in a universe match without computer players.
 const SPACE: &str = "0 grant-age age.galactic\n0 place-space 1 unit.corvette 52,-9\n\
@@ -517,6 +578,14 @@ fn a_spaceship_flies_fires_and_holds_station_in_its_system() {
         played.steps[closed + 3..60].iter().all(|s| *s == 0),
         "{:?}",
         played.steps
+    );
+    // Held, it does not turn either (task 202).
+    assert!(
+        played.facings[closed + 3..60]
+            .windows(2)
+            .all(|w| w[0] == w[1]),
+        "{:?}",
+        played.facings
     );
     let journaled = played
         .journals

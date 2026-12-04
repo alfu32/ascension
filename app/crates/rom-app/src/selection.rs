@@ -5022,7 +5022,7 @@ fn rejection_message(
             world.rules().constant("city.spacing").unwrap_or(0) / 1000
         ),
         SimError::ResourceAgeRequired(age) => {
-            format!("Deposit revealed in {}", world.rules().def(*age).name)
+            format!("Deposit usable in the {}", world.rules().def(*age).name)
         }
         SimError::NotInOwnTerritory => "Outside your borders".into(),
         SimError::MilitiaOutsideTerritory => {

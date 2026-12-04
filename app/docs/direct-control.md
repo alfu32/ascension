@@ -23,7 +23,7 @@ An aircraft flies instead of walking:
 | Input | An aircraft under direct control |
 | --- | --- |
 | **W** | open the throttle: it flies on where the view looks until the throttle closes |
-| **S** | close the throttle: it holds over its spot (a jet circles it) |
+| **S** | close the throttle: it holds over its spot, level and facing the way it last flew |
 | pointer toward a side, **A D**, **Q E** | steer: the view turns and the aircraft follows it |
 | left click | attack what the reticle is on (as on the ground) |
 | **Space** | land on the ground in the sights (or straight ahead); landed, take off |
@@ -51,6 +51,14 @@ the `biological` body tag (soldiers, riders) is seen in first person, at eye hei
 behind the eyes, the unit itself not drawn; any other (vehicles, boats) gets the chase camera,
 behind and above it. Aircraft and spaceships fly at their one speed: the simulation has no
 throttle, so W and S choose between flying on and holding. Nothing branches on a definition key.
+
+An idle jet or biplane is drawn flying a circle round its spot (tasks 119 and 123), but never the
+one under control (task 202): throttle closed, between moves, or after landing and taking off, it
+is drawn where the simulation holds it, facing the way it last flew, and the camera behind it
+stays put; it turns only when the person steers. Other idle aircraft go on circling, and the one
+handed back circles again. With the throttle open the moves are renewed while half of the way to
+their point is still ahead, so the aircraft never reaches the point and falls idle in flight. A
+spaceship held in its system's plane keeps its heading too.
 
 While in control:
 

@@ -1955,44 +1955,12 @@ fn handle_pick(
 struct Memory {
     fog: FogPublisher,
     motions: Motions,
-    terrain: Option<TerrainKnowledge>,
     /// The bodies of each system, indexed on the first publish.
     systems: Option<SystemIndex>,
     /// Tick and time of the last visibility map sent.
     vision: Option<(u64, Instant)>,
     /// The sound of what is shown and done (task 125).
     sound: crate::sound::Director,
-}
-
-/// A per-player view of resource terrain, refreshed on age and planet changes.
-#[derive(Debug)]
-struct TerrainKnowledge {
-    body: BodyId,
-    age: rom_rules::DefId,
-    tiles: Vec<Option<rom_rules::DefId>>,
-}
-
-impl TerrainKnowledge {
-    fn refresh(memory: &mut Option<Self>, world: &World, me: PlayerId, body: BodyId) -> bool {
-        let Some(player) = world.players().find(|p| p.id == me) else {
-            return false;
-        };
-        if memory.as_ref().is_some_and(|known| {
-            known.body == body
-                && known.age == player.age
-                && world
-                    .surface(body)
-                    .is_some_and(|s| s.tiles() == known.tiles.len())
-        }) {
-            return false;
-        }
-        *memory = Some(Self {
-            body,
-            age: player.age,
-            tiles: crate::terrain::known_terrain(world, me, body),
-        });
-        true
-    }
 }
 
 /// A unit's stain reaches this share of its model's longest extent, if that is wider than the
@@ -2024,10 +1992,6 @@ fn publish(
 ) {
     let sightings = world.visible_entities(me);
     let body = viewed_body(world, host);
-    if TerrainKnowledge::refresh(&mut memory.terrain, world, me, body) {
-        let hidden = crate::terrain::hidden_terrain(world, me);
-        bridge.publish_hidden_terrain(Arc::new(hidden));
-    }
     let snapshot = snapshot_on(world, me, body, &sightings, models, &mut memory.motions);
     memory.sound.observe(
         world,
@@ -2394,22 +2358,26 @@ pub fn snapshot_on(
             .places
             .insert(entity.id.0, (place, height, world.tick()));
         let moving = motions.moving(entity, world.tick());
+        let Some(et) = rules.entity_type(entity.type_id) else {
+            continue;
+        };
+        // A neutral resource deposit (relics on the ground) is drawn from the start, on ground
+        // seen and never seen alike (task 202); other neutral things once their ground is
+        // explored.
         let known_ground = || {
             entity.owner == PlayerId(0)
-                && world.is_explored_on_body(
-                    me,
-                    body,
-                    entity.pos.face,
-                    entity.pos.x.div_euclid(1000),
-                    entity.pos.y.div_euclid(1000),
-                )
+                && (et.node.is_some()
+                    || world.is_explored_on_body(
+                        me,
+                        body,
+                        entity.pos.face,
+                        entity.pos.x.div_euclid(1000),
+                        entity.pos.y.div_euclid(1000),
+                    ))
         };
         if !(seen || known_ground()) {
             continue;
         }
-        let Some(et) = rules.entity_type(entity.type_id) else {
-            continue;
-        };
         let under_construction = entity.build_progress.map(|done| {
             let sources = sources.entry(entity.owner).or_insert_with(|| {
                 world
@@ -3529,99 +3497,111 @@ mod tests {
 }
 
 #[cfg(test)]
-mod terrain_knowledge_tests {
+mod terrain_shown_tests {
     use super::*;
-    use rom_rules::DefId;
+    use crate::args::Options;
     use rom_sim::{MapGrid, Player};
 
+    /// Task 202: at the start of a match in the first age, the planet handed to the renderer
+    /// holds every terrain kind of the generated planet, tile for tile: mountains and oil too,
+    /// though the rules do not yet let the player work them.
     #[test]
-    fn known_tiles_refresh_on_research_for_the_player_without_a_restart() {
-        let mut rules = crate::terrain::load_rules().unwrap();
-        let id = |key: &str| rules.id_of(key).unwrap();
-        let (plain, oil, age, tech, library, city) = (
-            id("ter.plain"),
-            id("ter.oil"),
-            id("age.industrial"),
-            id("tech.age.industrial"),
-            id("bld.library"),
-            id("bld.city"),
-        );
-        rules.prerequisites.remove(&tech);
-        rules.costs.remove(&tech);
-        rules.techs.get_mut(&tech).unwrap().research_ticks = 1;
-        let rules = Arc::new(rules);
-        let run = || {
-            let player = |n, age| Player {
-                id: PlayerId(n),
-                team: n,
-                faction: rules.id_of("nation.romans").unwrap(),
-                age,
-                resources: rules.resources.keys().map(|r| (*r, 10000)).collect(),
-                techs: BTreeMap::new(),
-            };
-            let mut tiles = vec![plain; 64 * 64];
-            tiles[24 * 64 + 24] = oil;
-            let mut world = World::new(
-                rules.clone(),
-                MapGrid::new(64, 64, tiles.clone()).unwrap(),
-                41,
-                vec![
-                    player(1, rules.id_of("age.ancient").unwrap()),
-                    player(2, age),
-                ],
-            )
-            .unwrap();
-            let centre = Pos::flat(16_500, 16_500);
-            world.place_for_setup(city, PLAYER, centre).unwrap();
-            let executor = world
-                .place_for_setup(library, PLAYER, Pos::flat(24_000, 16_000))
-                .unwrap();
-            let mut memory = None;
-            TerrainKnowledge::refresh(&mut memory, &world, PLAYER, BodyId(0));
-            assert_eq!(memory.as_ref().unwrap().tiles[24 * 64 + 24], None);
-            let oil_kind = rom_render::TileKind::Feature(oil.0 as u16);
-            assert!(crate::terrain::hidden_terrain(&world, PLAYER).contains(&oil_kind));
-            assert!(!crate::terrain::hidden_terrain(&world, PlayerId(2)).contains(&oil_kind));
-            assert_eq!(memory.as_ref().unwrap().tiles[0], Some(plain));
-            assert_eq!(
-                crate::terrain::known_terrain(&world, PlayerId(2), BodyId(0)),
-                tiles
-                    .iter()
-                    .copied()
-                    .map(Some)
-                    .collect::<Vec<Option<DefId>>>()
-            );
-            world
-                .submit(Command {
-                    player: PLAYER,
-                    executor,
-                    kind: "research".into(),
-                    subject: Some(tech),
-                    target_entity: None,
-                    target_pos: None,
-                    queue: false,
-                    text: None,
-                    facing: None,
-                })
-                .unwrap();
-            for _ in 0..10 {
-                world.step();
-                TerrainKnowledge::refresh(&mut memory, &world, PLAYER, BodyId(0));
-                if memory.as_ref().unwrap().age == age {
-                    break;
-                }
-            }
-            assert_eq!(memory.as_ref().unwrap().age, age);
-            assert!(!crate::terrain::hidden_terrain(&world, PLAYER).contains(&oil_kind));
-            assert_eq!(memory.as_ref().unwrap().tiles[24 * 64 + 24], Some(oil));
-            assert_eq!(
-                world.surface(BodyId(0)).unwrap().terrain(),
-                tiles,
-                "discovery changes player knowledge, never the generated deposit"
-            );
-            world.hash()
+    fn a_fresh_match_shows_every_terrain_kind_in_the_first_age() {
+        let options = Options {
+            players: 2,
+            sphere: Some(64),
+            single_planet: true,
+            ..Options::default()
         };
-        assert_eq!(run(), run());
+        let content = crate::terrain::generate_sphere_content(&options, 64).expect("planet");
+        let game = crate::match_setup::build_sphere_match(
+            &content.rules,
+            &content.planet,
+            &content.factions,
+            1,
+        )
+        .expect("match");
+        let world = &game.world;
+        let rules = world.rules();
+        let first = rules.ages.values().map(|a| a.ordinal).min();
+        let me = world
+            .players()
+            .find(|p| p.id == PLAYER)
+            .expect("player one");
+        assert_eq!(Some(rules.ages[&me.age].ordinal), first, "the first age");
+        let planet = &content.planet;
+        let scene = crate::terrain::to_planet_scene(planet);
+        assert_eq!(scene.kinds.len(), planet.terrain.len());
+        let base = planet.base;
+        let kind_of = |terrain: rom_rules::DefId| match terrain {
+            t if t == base.land => rom_render::TileKind::Land,
+            t if t == base.shallow => rom_render::TileKind::ShallowSea,
+            t if t == base.deep => rom_render::TileKind::DeepSea,
+            t if t == base.space => rom_render::TileKind::Space,
+            t => rom_render::TileKind::Feature(t.0 as u16),
+        };
+        for (index, (terrain, shown)) in planet.terrain.iter().zip(&scene.kinds).enumerate() {
+            assert_eq!(*shown, kind_of(*terrain), "tile {index}");
+        }
+        let mut kinds: Vec<rom_rules::DefId> = planet.terrain.clone();
+        kinds.sort();
+        kinds.dedup();
+        // The test names the kinds the owner reported; the code never does.
+        for key in ["ter.mountain", "ter.oil", "ter.forest"] {
+            let terrain = rules.id_of(key).unwrap();
+            assert!(kinds.contains(&terrain), "{key} is generated");
+        }
+        // The rules still keep mountains and oil from the player in the first age: what may be
+        // worked is unchanged, only what is drawn.
+        for key in ["ter.mountain", "ter.oil"] {
+            assert!(
+                !world.knows_terrain(PLAYER, rules.id_of(key).unwrap()),
+                "{key}"
+            );
+        }
+    }
+
+    /// Task 202: a resource deposit on ground the player has never seen (relics) is drawn from
+    /// the start; a unit standing there still follows the fog.
+    #[test]
+    fn deposits_on_ground_never_seen_are_drawn_and_units_there_are_not() {
+        let rules = crate::terrain::load_rules().unwrap();
+        let id = |key: &str| rules.id_of(key).unwrap();
+        let (plain, relics, city, rifleman) = (
+            id("ter.plain"),
+            id("node.relics"),
+            id("bld.city"),
+            id("unit.rifleman"),
+        );
+        let player = |n| Player {
+            id: PlayerId(n),
+            team: n,
+            faction: rules.id_of("nation.romans").unwrap(),
+            age: rules.id_of("age.ancient").unwrap(),
+            resources: BTreeMap::new(),
+            techs: BTreeMap::new(),
+        };
+        let mut world = World::new(
+            Arc::new(rules.clone()),
+            MapGrid::new(64, 64, vec![plain; 64 * 64]).unwrap(),
+            41,
+            // Player 0 is the neutral owner of the map's deposits, as in a match.
+            vec![player(0), player(1), player(2)],
+        )
+        .unwrap();
+        world
+            .place_for_setup(city, PLAYER, Pos::flat(8_500, 8_500))
+            .unwrap();
+        let far = Pos::flat(56_500, 56_500);
+        let relic = world.spawn(relics, PlayerId(0), far).unwrap();
+        let foe = world
+            .place_for_setup(rifleman, PlayerId(2), Pos::flat(55_500, 56_500))
+            .unwrap();
+        world.step();
+        assert!(!world.is_explored_on(PLAYER, 0, 56, 56), "never seen");
+        let ids: Vec<u32> = snapshot_of(&world).entities.iter().map(|v| v.id).collect();
+        assert!(ids.contains(&relic.0), "the deposit is drawn");
+        assert!(!ids.contains(&foe.0), "the unit beside it is not");
     }
 }
 

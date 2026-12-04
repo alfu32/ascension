@@ -1,0 +1,9 @@
+# Task 202: the start of a match in the first age. Seed 1, two players, no computer players. The
+# camera leaves the city as far as the Ancient age lets it and pans south past the border: the
+# mountains (rock massifs) and the forests beyond the explored ground are drawn from the start,
+# though the rules let the player work mountains only from the Classical age.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1600x900 \
+#     --script app/docs/tasks/202-start-script.txt --after 7 --screenshot app/docs/img/202-start.png
+3 cam wheel -10 800,400
+10 cam key down down
+50 cam key down up

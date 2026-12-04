@@ -1330,8 +1330,6 @@ measurements and screenshots; `--single-planet` alone uses N = 192.
 No arguments still selects the existing flat test/skirmish setup.
 
 Resource terrain is discovered per player using `resource.first_age_id` and
-the gather site's terrain requirements. App knowledge updates on research;
-the simulation never changes the generated terrain. The current renderer
-has baked terrain, without a tile-identity update channel: oil remains drawn
-at every age pending that renderer work. See `tasks/41-verification.md` for
-the exact remaining rendering requirements.
+the gather site's terrain requirements; the discovery gates placement and the
+computer players only. Every terrain kind is drawn from the start of the match
+(task 202), and the simulation never changes the generated terrain.
