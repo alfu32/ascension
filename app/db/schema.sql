@@ -203,7 +203,7 @@ CREATE TABLE resource (
   market_base_price INTEGER NOT NULL DEFAULT 100 CHECK (market_base_price > 0),
                                             -- price of one lot (market.lot_size) at rest, in
                                             -- the market's currency, before the spread
-  first_age_id INTEGER REFERENCES age(id)   -- invisible / unusable before this age
+  first_age_id INTEGER REFERENCES age(id)   -- unusable before this age; shown on the map from the start (task 202)
 ) STRICT;
 
 -- A claimed rare resource pays base-resource income; its other bonuses are
