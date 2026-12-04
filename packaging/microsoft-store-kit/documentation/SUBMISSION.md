@@ -1,6 +1,6 @@
 # Submitting Ascension to the Microsoft Store
 
-Store ID `9PHHR2KQKVJ2`, package identity `K3D0.ascension-rts-platform`, publisher
+Store ID `9NMRFVFPS745`, package identity `K3D0.Ascension-CE`, publisher
 `CN=7F0CBC95-8035-4AF2-9B17-C38D58351CE5` (`packaging/msstore-identity.txt`).
 
 1. **Packages.** Download `ascension-X.Y.Z-windows-x64.msix` and
@@ -10,7 +10,7 @@ Store ID `9PHHR2KQKVJ2`, package identity `K3D0.ascension-rts-platform`, publish
 2. **Store listings.** In Store listings choose *Import listings* and select the folder
    `packaging/microsoft-store/` (one CSV, ten screenshots, four logos). Before the first
    import, export the listing once from Partner Center and compare its field rows and
-   language columns with `source/listingData-9PHHR2KQKVJ2-template.csv`; if they differ,
+   language columns with `source/listingData-9NMRFVFPS745-template.csv`; if they differ,
    replace the template's rows with the export's and run `build_submission.py` again.
    The import fills every language: description, features, search terms, release notes and
    the ten screenshot captions. Microsoft asks for *What's new in this version* (the
@@ -27,7 +27,7 @@ Store ID `9PHHR2KQKVJ2`, package identity `K3D0.ascension-rts-platform`, publish
    figures, no blood; unrestricted text chat with other players only in optional network
    games that players set up themselves.
 5. **Notes for certification**: paste `CERTIFICATION.md`.
-6. **Product name.** The listing title and the package display name are `Ascension RTS`
+6. **Product name.** The listing title and the package display name are `Ascension-CE`
    (`packaging/windows/store-identity.json`, `displayName`), a name reserved for this
    product in Partner Center. The builder refuses a listing whose title differs. Do not
    change it without reserving the new name first.

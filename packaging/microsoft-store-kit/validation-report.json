@@ -1,7 +1,7 @@
 {
   "status": "passed",
   "scope": "local checks only; not Partner Center acceptance or Microsoft certification",
-  "store_id": "9PHHR2KQKVJ2",
+  "store_id": "9NMRFVFPS745",
   "import": {
     "folder": "microsoft-store",
     "locales": [
@@ -61,7 +61,7 @@
       "microsoft-store/StoreLogo1080x1080.png",
       "microsoft-store/StoreLogo300x300.png",
       "microsoft-store/StoreLogo720x1080.png",
-      "microsoft-store/listingData-9PHHR2KQKVJ2-ascension.csv"
+      "microsoft-store/listingData-9NMRFVFPS745-ascension.csv"
     ],
     "status": "passed"
   },
