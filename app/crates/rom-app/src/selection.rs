@@ -1205,10 +1205,8 @@ impl Controller {
                 self.ground_pick = false;
                 self.jump_pick = false;
                 self.drop_pick = false;
-                self.say(
-                    world,
-                    "Direct control: W A S D move, the pointer aims, click fires; H or Esc hands it back",
-                );
+                let greeting = self.direct.greeting();
+                self.say(world, greeting);
             }
             Err(why) => self.say(world, why),
         }

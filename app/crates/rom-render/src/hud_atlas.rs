@@ -48,6 +48,10 @@ pub const SOURCES: &[(&str, &str)] = &[
         include_str!("../../../assets/hud/chrome/curfew_on.svg"),
     ),
     (
+        "chrome/direct_panel",
+        include_str!("../../../assets/hud/chrome/direct_panel.svg"),
+    ),
+    (
         "chrome/emblem",
         include_str!("../../../assets/hud/chrome/emblem.svg"),
     ),

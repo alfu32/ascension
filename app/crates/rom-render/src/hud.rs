@@ -1310,13 +1310,22 @@ impl HudPainter {
             (first, second)
         } else if let Some(pointer) = overlay.pointer(h) {
             // The entity under the pointer (task 151): whose it is, what it is, its health;
-            // then what a right click on it does, else the simulation's own help.
-            let second = if pointer.hint.is_empty() {
+            // then what a right click on it does, else the simulation's own help. Under direct
+            // control the reticle is the pointer and a left click fires (task 201).
+            let second = if h.direct.is_some() {
+                if pointer.side == crate::pointer::Side::Enemy {
+                    "Left click: fire at it".to_owned()
+                } else {
+                    String::new()
+                }
+            } else if pointer.hint.is_empty() {
                 h.help.split('\n').next().unwrap_or("").to_owned()
             } else {
                 pointer.hint.clone()
             };
             (pointer.text.clone(), second)
+        } else if h.direct.is_some() {
+            ("Nothing in the sights".to_owned(), String::new())
         } else if !h.help.is_empty() {
             // A hint of two lines is split at its line break.
             h.help.split_once('\n').map_or_else(
@@ -2687,7 +2696,12 @@ impl HudPainter {
         self.art("icons/help", l.map(L, Rect::new(32.0, 650.0, 23.0, 23.0)));
         self.help_block(l, h, overlay);
         if let Some(direct) = &h.direct {
-            // Direct control (task 200): the unit and the keys take the palette's place.
+            // Direct control (task 200): the unit and the keys take the place of the palette, its
+            // tabs and the queue, under one frame (task 201).
+            self.art(
+                "chrome/direct_panel",
+                l.map(L, Rect::new(0.0, 570.0, 612.0, 371.0)),
+            );
             self.direct_block(l, h, direct, overlay);
         } else {
             self.palette_block(l, h, overlay);
@@ -2865,24 +2879,26 @@ impl HudPainter {
                 colour,
             );
         }
+        // The title strip: what this is and which unit.
         self.text(
             "DIRECT CONTROL",
-            l.map(L, Rect::new(30.0, 700.0, 330.0, 21.0)),
+            l.map(L, Rect::new(34.0, 702.0, 230.0, 21.0)),
             TextSize::Large,
             Align::Left,
             GOLD,
         );
-        self.caption(
-            l,
-            L,
+        self.text(
             &direct.name,
-            Rect::new(30.0, 744.0, 320.0, 18.0),
+            l.map(L, Rect::new(268.0, 702.0, 316.0, 21.0)),
+            TextSize::Large,
+            Align::Right,
             WHITE,
         );
+        // The frame: health and reload side by side, what it does, then every key.
         let fraction = direct.hp.0 as f32 / direct.hp.1.max(1) as f32;
-        self.caption(l, L, "HEALTH", Rect::new(30.0, 768.0, 90.0, 16.0), GOLD);
+        self.caption(l, L, "HEALTH", Rect::new(36.0, 748.0, 70.0, 16.0), GOLD);
         self.bar(
-            l.map(L, Rect::new(124.0, 772.0, 160.0, 9.0)),
+            l.map(L, Rect::new(108.0, 752.0, 110.0, 9.0)),
             fraction,
             Self::health_colour(fraction),
         );
@@ -2890,37 +2906,38 @@ impl HudPainter {
             l,
             L,
             &format!("{} / {}", direct.hp.0, direct.hp.1),
-            Rect::new(292.0, 768.0, 70.0, 16.0),
+            Rect::new(224.0, 748.0, 80.0, 16.0),
             WHITE,
         );
         if let Some(pct) = direct.reload_pct {
-            self.caption(l, L, "RELOAD", Rect::new(30.0, 790.0, 90.0, 16.0), GOLD);
+            let colour = if pct >= 100 { GREEN } else { AMBER };
+            self.caption(l, L, "RELOAD", Rect::new(318.0, 748.0, 70.0, 16.0), GOLD);
             self.bar(
-                l.map(L, Rect::new(124.0, 794.0, 160.0, 9.0)),
+                l.map(L, Rect::new(390.0, 752.0, 110.0, 9.0)),
                 pct.min(100) as f32 / 100.0,
-                if pct >= 100 { GREEN } else { AMBER },
+                colour,
             );
             self.caption(
                 l,
                 L,
                 if pct >= 100 { "ready" } else { "loading" },
-                Rect::new(292.0, 790.0, 70.0, 16.0),
-                if pct >= 100 { GREEN } else { AMBER },
+                Rect::new(506.0, 748.0, 80.0, 16.0),
+                colour,
             );
         }
         self.caption(
             l,
             L,
             &direct.state,
-            Rect::new(30.0, 814.0, 330.0, 17.0),
+            Rect::new(36.0, 776.0, 550.0, 17.0),
             CYAN,
         );
-        for (i, hint) in direct.hints.iter().take(4).enumerate() {
+        for (i, hint) in direct.hints.iter().take(5).enumerate() {
             self.caption(
                 l,
                 L,
                 hint,
-                Rect::new(30.0, 842.0 + i as f32 * 19.0, 560.0, 17.0),
+                Rect::new(36.0, 820.0 + i as f32 * 19.0, 550.0, 17.0),
                 WHITE,
             );
         }

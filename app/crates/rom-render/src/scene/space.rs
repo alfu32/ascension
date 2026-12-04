@@ -127,6 +127,9 @@ pub(super) struct SpaceState {
     orbital: Vec<OrbitalShip>,
     /// How large each ship type is drawn.
     scales: Arc<ShipScales>,
+    /// The spaceship under direct control (task 201): drawn never shorter than a share of the
+    /// picture's height, as the chase camera behind it shows it.
+    chased: Option<u32>,
 }
 
 /// A ship above the loaded globe as the globe draws it.
@@ -485,6 +488,11 @@ impl Scene {
         if self.space_state.sides != sides {
             self.space_state.sides = sides.to_vec();
         }
+    }
+
+    /// The spaceship under direct control for the next draw (task 201), if any.
+    pub(crate) fn set_chased_ship(&mut self, ship: Option<u32>) {
+        self.space_state.chased = ship;
     }
 
     /// What the pointer rests on in space, highlighted in the next draw.
@@ -1115,7 +1123,16 @@ impl Scene {
                     let true_length = ship_true_length(ship.model, scale, per_tile);
                     let share =
                         apparent_share(ship.model, heading, unit_vector(sub3(view.eye, at)));
-                    let screen = ship_on_screen(true_length * share, per_pixel, class);
+                    let mut screen = ship_on_screen(true_length * share, per_pixel, class);
+                    // The ship under direct control fills its share of the picture (task 201).
+                    if state.chased == Some(ship.id) {
+                        let least = crate::direct::SPACE_SHIP_SHARE * height;
+                        if screen.pixels < least || screen.marker > 0.0 {
+                            screen.pixels = screen.pixels.max(least);
+                            screen.model = screen.pixels * per_pixel;
+                            screen.marker = 0.0;
+                        }
+                    }
                     let lift = unit * 0.4;
                     let plane = Hull {
                         origin: [at[0], at[1] + lift, at[2]],
