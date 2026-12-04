@@ -77,6 +77,18 @@ fn rotate_about(v: [f32; 3], axis: [f32; 3], angle: f32) -> [f32; 3] {
     [0, 1, 2].map(|i| v[i] * cos + k[i] * sin + axis[i] * along)
 }
 
+/// A camera placed freely over the planet (direct control, task 200): the eye, the point it
+/// looks at and its up, in the planet frame (tiles).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pose {
+    /// Eye position.
+    pub eye: [f32; 3],
+    /// Point looked at.
+    pub target: [f32; 3],
+    /// Up direction (need not be orthogonal to the view).
+    pub up: [f32; 3],
+}
+
 /// An orbit camera around a planet of a given radius.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OrbitCamera {
@@ -92,6 +104,10 @@ pub struct OrbitCamera {
     pub max_distance: f32,
     /// Largest ground half-width the view may show, in tiles; 0 = no limit (the age decides it).
     pub view_limit: f32,
+    /// A free pose that replaces the orbit's eye, target and up while it is set (direct
+    /// control, task 200); `dir` and `distance` should then describe it roughly (the local up
+    /// and the level of detail).
+    pub pose: Option<Pose>,
 }
 
 impl OrbitCamera {
@@ -104,6 +120,7 @@ impl OrbitCamera {
             radius,
             max_distance: max_distance.max(MIN_DISTANCE),
             view_limit: 0.0,
+            pose: None,
         }
     }
 
@@ -193,13 +210,19 @@ impl OrbitCamera {
         cross(self.forward_tangent(), self.dir)
     }
 
-    /// The point on the sea-level sphere the camera looks at.
+    /// The point on the sea-level sphere the camera looks at (the pose's target when posed).
     pub fn target(&self) -> [f32; 3] {
+        if let Some(pose) = &self.pose {
+            return pose.target;
+        }
         scale(self.dir, self.radius)
     }
 
     /// Eye position in world space.
     pub fn position(&self) -> [f32; 3] {
+        if let Some(pose) = &self.pose {
+            return pose.eye;
+        }
         let tilt = self.tilt();
         let offset = sub(
             scale(self.dir, tilt.cos()),
@@ -216,6 +239,9 @@ impl OrbitCamera {
 
     /// Unit vector from the eye to the target.
     pub fn forward(&self) -> [f32; 3] {
+        if let Some(pose) = &self.pose {
+            return normalize(sub(pose.target, pose.eye));
+        }
         let tilt = self.tilt();
         normalize(add(
             scale(self.dir, -tilt.cos()),
@@ -225,6 +251,11 @@ impl OrbitCamera {
 
     /// The camera's up vector: local up at the horizon, the heading direction looking straight down.
     pub fn view_up(&self) -> [f32; 3] {
+        if let Some(pose) = &self.pose {
+            let forward = self.forward();
+            let right = normalize(cross(forward, pose.up));
+            return cross(right, forward);
+        }
         let tilt = self.tilt();
         add(
             scale(self.dir, tilt.sin()),
@@ -486,7 +517,10 @@ pub(crate) fn pan_index(key: Key) -> Option<usize> {
         | Key::ToggleConstellations
         | Key::LevelView
         | Key::CelestialHome
-        | Key::LatestAlert => None,
+        | Key::LatestAlert
+        | Key::TurnLeft
+        | Key::TurnRight
+        | Key::DriveUse => None,
     }
 }
 

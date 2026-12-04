@@ -487,6 +487,9 @@ pub struct HudCard {
     pub title: Option<String>,
     /// An own city: a click on its name opens the rename field (task 144).
     pub renamable: bool,
+    /// An own unit the person may take direct control of (task 200): the panel shows the
+    /// button.
+    pub controllable: bool,
     /// Current and maximum hit points.
     pub hp: (i64, i64),
     /// Attack value text, when the type has a weapon.

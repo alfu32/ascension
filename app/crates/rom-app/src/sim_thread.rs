@@ -1480,6 +1480,14 @@ fn run(
                     }
                 }
             }
+            // Direct control (task 200): the person's steering becomes ordinary orders, through
+            // the person's own sink, a few a second at most.
+            if controller.controlled().is_some() {
+                let given = controller.drive(&mut game.sink(&mut outbox));
+                if let Some(log) = event_log.as_mut() {
+                    log.note_orders(game.world(), &given);
+                }
+            }
             // The assistant's orders go as the person's (task 193); no camera, no HUD.
             #[cfg(feature = "hd")]
             if let Some(runner) = assist.as_mut() {

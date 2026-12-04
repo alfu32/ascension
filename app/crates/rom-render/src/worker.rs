@@ -16,6 +16,7 @@ use raylib::prelude::{
 };
 
 use crate::camera::{Camera, CameraController, InputEvent, Key, PointerButton, TurnSettings};
+use crate::direct::{Change, DriveCamera};
 use crate::entities::{
     EntitySnapshot, EntityView, SnapshotPair, aloft_hulls, dress_ships, floor_ships, is_aloft_ship,
     lift_aircraft,
@@ -170,6 +171,9 @@ struct Shared {
     pointer_attack: AtomicBool,
     /// Whether the person hid the rankings panel (F8, task 160).
     rankings_hidden: AtomicBool,
+    /// Whether a unit is under direct control (task 200): the window sends the movement keys
+    /// as such, hides the pointer and Escape hands the unit back.
+    in_control: AtomicBool,
     space: Mutex<Arc<SpaceSnapshot>>,
     ship_scales: Mutex<Arc<ShipScales>>,
     view_state: Mutex<ViewState>,
@@ -309,6 +313,11 @@ impl RenderBridge {
     /// window shows a crosshair.
     pub fn pointer_attack(&self) -> bool {
         self.shared.pointer_attack.load(Ordering::Relaxed)
+    }
+
+    /// Whether a unit is under direct control (task 200), as the render thread last saw.
+    pub fn in_control(&self) -> bool {
+        self.shared.in_control.load(Ordering::Relaxed)
     }
 
     /// Shows the rankings panel if hidden, hides it if shown (F8, task 160).
@@ -680,6 +689,7 @@ impl Shared {
             pointer_hand: AtomicBool::new(false),
             pointer_attack: AtomicBool::new(false),
             rankings_hidden: AtomicBool::new(false),
+            in_control: AtomicBool::new(false),
             space: Mutex::new(Arc::new(SpaceSnapshot::default())),
             ship_scales: Mutex::new(Arc::new(ShipScales::default())),
             view_state: Mutex::new(ViewState::default()),
@@ -789,6 +799,10 @@ fn render_loop(shared: &Shared) {
     let mut space_picker = SpacePicker::default();
     // The entity the camera keeps centred (the follow toggle).
     let mut follow: Option<u32> = None;
+    // The unit under direct control and its camera (task 200).
+    let mut drive = DriveCamera::default();
+    // The camera direct control drew the last frame with: a script points through it.
+    let mut last_posed: Option<OrbitCamera> = None;
     // Double clicks on the selection's portrait fly to the selection.
     let mut portrait_clicks = crate::zoom::ClickTracker::default();
     let mut shades: Vec<[f32; 3]> = Vec::new();
@@ -1187,6 +1201,21 @@ fn render_loop(shared: &Shared) {
             }
         }
         let events = std::mem::take(&mut *lock(&shared.input));
+        // Direct control begins and ends with the simulation's say (task 200): the planet
+        // camera stays where it was meanwhile, and lets go of held keys and the edge.
+        if drive.sync(hud_snapshot.direct.as_ref()) == Some(Change::Began) {
+            follow = None;
+            for event in [InputEvent::ReleaseAll, InputEvent::PointerLeft] {
+                steer(
+                    event,
+                    &mut orbit,
+                    &mut orbit_controller,
+                    &mut camera,
+                    &mut controller,
+                );
+            }
+        }
+        shared.in_control.store(drive.active(), Ordering::Relaxed);
         let turn = TurnSettings::from_bits(shared.turn.load(Ordering::Relaxed));
         controller.set_turn(turn);
         orbit_controller.set_turn(turn);
@@ -1231,7 +1260,15 @@ fn render_loop(shared: &Shared) {
                             }
                             _ => PickContext {
                                 layout: canvas,
-                                view: current_view(&camera, orbit.as_ref(), &canvas, hud_visible),
+                                view: current_view(
+                                    &camera,
+                                    last_posed
+                                        .as_ref()
+                                        .filter(|_| drive.active())
+                                        .or(orbit.as_ref()),
+                                    &canvas,
+                                    hud_visible,
+                                ),
                                 entities: &blended,
                                 ground: &ground,
                                 globe: globe.as_deref(),
@@ -1257,6 +1294,15 @@ fn render_loop(shared: &Shared) {
                     }
                     other => crate::pick::turn_or_zoom(other, &hud_snapshot),
                 };
+                // Under direct control every key and the pointer steer the unit (task 200).
+                if drive.active() {
+                    if let Some(pick) = drive.input(event) {
+                        picks_sent += 1;
+                        lock(&shared.response).pick_sent(picks_sent);
+                        let _ = lock(&shared.pick_tx).send(pick);
+                    }
+                    continue;
+                }
                 // With "middle drag: pan" the two middle-button jobs trade places everywhere.
                 let event = turn.map_event(event);
                 let mut ask = camera_request(event, &canvas, hud_visible, &hud_snapshot);
@@ -1529,6 +1575,37 @@ fn render_loop(shared: &Shared) {
         } else {
             shared.orbit_distance.store(0, Ordering::Relaxed);
         }
+        // The camera of direct control (task 200): at the unit, over the planet camera, which
+        // stays as it was for the person's return. Its sample for the simulation thread is
+        // taken from the picture as it will be drawn.
+        let posed = match (orbit.as_ref(), globe.as_deref()) {
+            (Some(orbit), Some(globe)) if drive.active() => {
+                drive.pose(orbit, seconds, &blended, globe, &canvas)
+            }
+            _ => None,
+        };
+        if let (Some(posed), Some(globe)) = (posed.as_ref(), globe.as_deref()) {
+            let surface = scene.surface();
+            let ground = |x: f32, y: f32| surface.map_or(0.0, |s| s.height(x, y));
+            let ctx = PickContext {
+                layout: canvas,
+                view: current_view(&camera, Some(posed), &canvas, hud_visible),
+                entities: &blended,
+                ground: &ground,
+                globe: Some(globe),
+                hud: &hud_snapshot,
+                hud_visible,
+                map_size,
+                now_ms: 0,
+            };
+            if let Some(pick) = drive.sample(frame_start, &ctx, &canvas, hud_visible) {
+                picks_sent += 1;
+                lock(&shared.response).pick_sent(picks_sent);
+                let _ = lock(&shared.pick_tx).send(pick);
+            }
+        }
+        last_posed = posed;
+        let shown = posed.or(orbit);
         if let Some(zoom) = &zoom {
             *lock(&shared.view_state) = ViewState {
                 level: zoom.level(),
@@ -1553,7 +1630,7 @@ fn render_loop(shared: &Shared) {
         let on_planet = zoom.as_ref().is_none_or(|z| z.level() <= Level::Globe);
         if ear_at.is_none_or(|at: Instant| at.elapsed() >= EAR_INTERVAL) {
             ear_at = Some(Instant::now());
-            let ear = match (orbit.as_ref(), globe.as_deref()) {
+            let ear = match (shown.as_ref(), globe.as_deref()) {
                 (Some(orbit), Some(globe)) if on_planet => {
                     let tick = pair.latest_tick().unwrap_or(0);
                     Some(crate::ear::Ear::of(
@@ -1595,6 +1672,7 @@ fn render_loop(shared: &Shared) {
         // Ships above the planet never look smaller than their floor (task 96).
         if let Some(globe) = globe.as_deref() {
             let eye = match (zoom.as_ref(), orbit.as_ref()) {
+                _ if posed.is_some() => posed.map(|p| p.position()),
                 (Some(zoom), Some(orbit)) => zoom.one_view(orbit).planet.map(|v| v.eye),
                 (None, Some(orbit)) => Some(orbit.position()),
                 _ => None,
@@ -1618,10 +1696,12 @@ fn render_loop(shared: &Shared) {
         );
         let leaving = zoom.as_ref().is_some_and(|z| z.fades().space > 0.0);
         let on_globe: Vec<EntityView>;
-        let drawn: &[EntityView] = if leaving {
+        // In first person the unit under control is where the eye is: it is not drawn.
+        let unseen = drive.unseen();
+        let drawn: &[EntityView] = if leaving || unseen.is_some() {
             on_globe = blended
                 .iter()
-                .filter(|v| !is_aloft_ship(v))
+                .filter(|v| !(leaving && is_aloft_ship(v)) && Some(v.id) != unseen)
                 .copied()
                 .collect();
             &on_globe
@@ -1631,7 +1711,7 @@ fn render_loop(shared: &Shared) {
         // What the pointer rests on in space: highlighted, named and explained, with a hand
         // cursor over what a double click enters.
         let pointing = match (zoom.as_ref(), orbit.as_ref()) {
-            (Some(zoom), Some(orbit)) if !over_hud => space_hover(
+            (Some(zoom), Some(orbit)) if !over_hud && posed.is_none() => space_hover(
                 zoom,
                 orbit,
                 &space_snapshot,
@@ -1649,6 +1729,8 @@ fn render_loop(shared: &Shared) {
             .as_ref()
             .is_some_and(|z| z.level() >= Level::System && !z.pans_planet());
         let pointed = match pointing {
+            // Under direct control what the reticle rests on (task 200).
+            _ if drive.active() => drive.aimed(),
             Some((SpaceHover::Ship(id), _)) => Some(id),
             _ if in_space => None,
             _ => {
@@ -1688,14 +1770,14 @@ fn render_loop(shared: &Shared) {
         scene.prepare_entities(
             drawn,
             shared.start_markers.load(Ordering::Relaxed),
-            orbit.as_ref(),
+            shown.as_ref(),
         );
         scene.show_projectiles = shared.projectiles.load(Ordering::Relaxed);
         scene.prepare_overlays(
             drawn,
             &hud_snapshot,
             camera.yaw,
-            orbit.as_ref(),
+            shown.as_ref(),
             (
                 pair.render_tick(frame_start),
                 pair.latest_tick().unwrap_or(0),
@@ -1731,6 +1813,12 @@ fn render_loop(shared: &Shared) {
         scene.show_grass = shared.grass.load(Ordering::Relaxed);
         scene.set_detail(Detail::from_index(shared.detail.load(Ordering::Relaxed)));
         match (&orbit, &zoom) {
+            // Direct control draws the planet from the unit (task 200).
+            _ if posed.is_some() => {
+                if let Some(posed) = &posed {
+                    scene.draw_globe(&mut rl, &thread, texture, posed);
+                }
+            }
             (Some(orbit), Some(zoom)) if scene.has_space() => {
                 scene.draw_zoomed(&mut rl, &thread, texture, zoom, orbit);
                 // A tooltip beside the pointer names what it rests on.
@@ -1823,7 +1911,7 @@ fn render_loop(shared: &Shared) {
                     let ground = |x: f32, y: f32| surface.map_or(0.0, |s| s.height(x, y));
                     let ctx = PickContext {
                         layout: canvas,
-                        view: current_view(&camera, orbit.as_ref(), &canvas, hud_visible),
+                        view: current_view(&camera, shown.as_ref(), &canvas, hud_visible),
                         entities: &blended,
                         ground: &ground,
                         globe: globe.as_deref(),
@@ -1853,7 +1941,11 @@ fn render_loop(shared: &Shared) {
                             None => level_help(zoom.level(), zoom.cap(), turn.middle_pans),
                         },
                     });
-                    let hover = picker.hover(&ctx);
+                    // Under direct control the pointer is the reticle, never on the HUD.
+                    let reticle = drive
+                        .reticle(&canvas, hud_visible)
+                        .map(|(x, y)| (x * ratio, y * ratio));
+                    let hover = picker.hover(&ctx).filter(|_| reticle.is_none());
                     // The city under the pointer on the surface's minimap (task 144).
                     let on_surface = zoom
                         .as_ref()
@@ -1873,7 +1965,8 @@ fn render_loop(shared: &Shared) {
                     HudOverlay {
                         hover,
                         pointed,
-                        pointer_at: picker.pointer().map(|(x, y)| (x * ratio, y * ratio)),
+                        pointer_at: reticle
+                            .or_else(|| picker.pointer().map(|(x, y)| (x * ratio, y * ratio))),
                         minimap_city,
                         drag_box: picker
                             .drag_rect()
@@ -1881,6 +1974,7 @@ fn render_loop(shared: &Shared) {
                             .map(|r| Rect::new(r.x * ratio, r.y * ratio, r.w * ratio, r.h * ratio)),
                         world_help,
                         hide_rankings: shared.rankings_hidden.load(Ordering::Relaxed),
+                        reticle,
                     }
                 };
                 let mut drawing = rl.begin_texture_mode(&thread, texture);
@@ -1899,7 +1993,7 @@ fn render_loop(shared: &Shared) {
                                 &hud_layout,
                                 &blended,
                                 &camera,
-                                orbit.as_ref(),
+                                shown.as_ref(),
                                 MinimapOverlays {
                                     cities: &hud_snapshot.city_radii,
                                     graticule,

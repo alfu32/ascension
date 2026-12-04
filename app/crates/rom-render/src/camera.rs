@@ -275,6 +275,12 @@ pub enum Key {
     CelestialHome,
     /// Fly to what the newest alert is about (Backspace, task 118).
     LatestAlert,
+    /// Under direct control (task 200): turn the view left (Q).
+    TurnLeft,
+    /// Under direct control: turn the view right (E).
+    TurnRight,
+    /// Under direct control: use the unit's ability (Space).
+    DriveUse,
 }
 
 impl Key {
@@ -336,7 +342,26 @@ impl Key {
             | Self::ToggleConstellations
             | Self::LevelView
             | Self::CelestialHome
-            | Self::LatestAlert => None,
+            | Self::LatestAlert
+            | Self::TurnLeft
+            | Self::TurnRight
+            | Self::DriveUse => None,
+        }
+    }
+
+    /// The key of a direct-control session (task 200) for a key name the UI reports, while a
+    /// unit is under control: `W A S D` and the arrows move, `Q` and `E` turn, Space uses the
+    /// unit's ability.
+    pub fn drive_key(name: &str) -> Option<Self> {
+        match name.to_ascii_lowercase().as_str() {
+            "w" | "up" => Some(Self::PanForward),
+            "s" | "down" => Some(Self::PanBack),
+            "a" | "left" => Some(Self::PanLeft),
+            "d" | "right" => Some(Self::PanRight),
+            "q" => Some(Self::TurnLeft),
+            "e" => Some(Self::TurnRight),
+            "space" => Some(Self::DriveUse),
+            _ => None,
         }
     }
 }

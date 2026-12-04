@@ -1,0 +1,15 @@
+# Task 200: direct control of a jet fighter in flight. Seed 1, player one in the Information
+# age. A jet fighter of player one flies south of the city and two of player two ahead of it.
+# The jet is selected and H takes control: the flight camera sits behind and above it. W opens
+# the throttle and it flies on where the view looks while the enemy jets close in and fire.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1600x900 \
+#     --script app/docs/tasks/200-aircraft-script.txt --after 3 --screenshot app/docs/img/200-aircraft.png
+0 grant-age age.information
+0 place 1 unit.jet_fighter @0,20
+0 place 2 unit.jet_fighter @13,20
+0 place 2 unit.jet_fighter @14,21
+5 click aircraft1
+8 key h
+10 cam point 800,380
+14 cam key w down
+16 cam key w up

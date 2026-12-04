@@ -12,6 +12,7 @@
 mod bars;
 mod camera;
 mod capitals;
+pub mod direct;
 mod ear;
 mod entities;
 pub mod features;
@@ -81,7 +82,7 @@ pub use models::{
     BakedModel, ModelLook, ModelMesh, ModelSpec, PartInfo, PartSpec, Shape as PartShape, bake_model,
 };
 pub use orbit::{
-    HOME_DISTANCE, MIN_DISTANCE, OrbitCamera, OrbitController, dir_from_lon_lat, lon_lat_of,
+    HOME_DISTANCE, MIN_DISTANCE, OrbitCamera, OrbitController, Pose, dir_from_lon_lat, lon_lat_of,
 };
 pub use overlay::{Line3, OverlayGeometry, build_overlays, build_overlays_on};
 pub use pixels::rgba_to_bgra_flipped;
@@ -108,6 +109,8 @@ pub use worker::{
     UniverseSettings, scaled_size,
 };
 pub use zoom::Level;
+
+pub use direct::{DriveView, HudDirect, Steer};
 
 pub use hud::{
     CHAT_HISTORY_ROWS, HudAgeDialog, HudAssist, HudChat, HudChatHistory, HudChatLine, HudCurfew,

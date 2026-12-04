@@ -263,6 +263,15 @@ screen, the screen edges move it sideways and up and down, and F4 turns the
 camera upright again; the help line lists them. Existing selection, order and
 palette hotkeys are unchanged.
 
+**Direct control** (task 200, `app/docs/direct-control.md`): with one own ground unit selected,
+**H** or the selection panel's CONTROL (H) button puts the camera at the unit's eyes (a soldier)
+or behind it (a vehicle). W A S D move it relative to the view, the pointer aims and turns the
+view near the screen's sides, Q and E turn, a left click fires at what the reticle is on, Space
+uses its ability (a jump), the wheel sets the chase camera's distance. The palette, queue and
+groups give way to the unit's panel: a reticle, health, reload, what it does and the keys. H or
+Escape hands the unit back; the camera returns to where it was. The game menu's key line names
+H.
+
 ## Palette states and research
 
 Ready commands use their normal gold artwork. Unaffordable commands are

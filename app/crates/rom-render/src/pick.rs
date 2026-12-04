@@ -65,6 +65,8 @@ pub enum HudRegionKind {
     AssistFold,
     /// The chat line under the event line: a click gives it the keyboard.
     ChatLine,
+    /// The direct-control button of the selection panel (task 200): take control of the unit.
+    TakeControl,
     /// Any other HUD surface; it consumes the press.
     Panel,
 }
@@ -188,6 +190,8 @@ pub enum PickEvent {
     },
     /// Escape.
     Escape,
+    /// What the person steers the unit under direct control with (task 200).
+    Steer(Box<crate::direct::Steer>),
 }
 
 /// Ctrl and the wheel turn the building being placed when there is one to turn (task 165);
@@ -642,6 +646,16 @@ pub fn hud_target(
                 .contains(x, y)
         {
             return target(HudRegionKind::CityName, 0);
+        }
+        if card.controllable
+            && layout
+                .map(
+                    crate::hud_layout::Group::BottomRight,
+                    crate::hud::CONTROL_BUTTON,
+                )
+                .contains(x, y)
+        {
+            return target(HudRegionKind::TakeControl, 0);
         }
     }
     if layout

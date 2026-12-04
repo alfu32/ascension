@@ -20,6 +20,7 @@ mod computer;
 mod curfew_view;
 mod demo;
 mod diplomacy_view;
+mod direct;
 mod effects;
 mod event_log;
 mod gallery;
