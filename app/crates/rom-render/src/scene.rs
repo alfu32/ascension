@@ -662,6 +662,19 @@ fn upload(thread: &RaylibThread, chunk: &ChunkMesh) -> Option<Mesh> {
     }
 }
 
+/// The render time held still by the environment variable `ROM_STILL_CLOCK` (seconds), for
+/// pictures that must come out the same in every run (task 199's comparisons): with the game
+/// paused, every frame is then drawn alike. Unset, the clocks run.
+pub(crate) fn still_clock() -> Option<f32> {
+    static STILL: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
+    *STILL.get_or_init(|| {
+        std::env::var("ROM_STILL_CLOCK")
+            .ok()
+            .and_then(|v| v.trim().parse::<f32>().ok())
+            .filter(|v| v.is_finite())
+    })
+}
+
 impl Scene {
     pub(crate) fn load(rl: &mut RaylibHandle, thread: &RaylibThread) -> Self {
         let mut box_shader = rl.load_shader_from_memory(thread, Some(BOX_VS), Some(BOX_FS));
@@ -810,6 +823,12 @@ impl Scene {
             show_projectiles: true,
             shake: [0.0; 3],
         }
+    }
+
+    /// Seconds of the clock that drives wind, waves and the models' motion (wrapping at an
+    /// hour), or the still time `ROM_STILL_CLOCK` holds it at ([`still_clock`]).
+    pub(crate) fn clock_seconds(&self) -> f32 {
+        still_clock().unwrap_or_else(|| self.clock.elapsed().as_secs_f32() % 3_600.0)
     }
 
     /// Whether composed models are uploaded (their pictures can be rendered).
@@ -1079,7 +1098,7 @@ impl Scene {
     /// `distance` from its target.
     fn set_material_frame(&mut self, eye: [f32; 3], distance: f32) {
         self.detail = lod_weight(distance);
-        let time = self.clock.elapsed().as_secs_f32() % 3_600.0;
+        let time = self.clock_seconds();
         if let Some(models) = &mut self.models {
             models.time = self.anim_time.unwrap_or(time);
         }

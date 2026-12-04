@@ -1747,7 +1747,8 @@ fn render_loop(shared: &Shared) {
                 floor_ships(&mut blended, &ship_scales, globe, eye, size.1 as f32);
             }
         }
-        let elapsed = frame_start.duration_since(started).as_secs_f32();
+        let elapsed = crate::scene::still_clock()
+            .unwrap_or_else(|| frame_start.duration_since(started).as_secs_f32());
         let boxes = shared.box_count.load(Ordering::Relaxed) as usize;
         // Once the camera leaves the planet, the ships above it move to their places in the
         // system: the system draws them, the globe no longer does.

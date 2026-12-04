@@ -712,9 +712,7 @@ impl Scene {
             None,
         );
         // Ships drawn as their models move as they do on the planet, even with no globe drawn.
-        let time = self
-            .anim_time
-            .unwrap_or(self.clock.elapsed().as_secs_f32() % 3_600.0);
+        let time = self.anim_time.unwrap_or(self.clock_seconds());
         if let Some(models) = &mut self.models {
             models.time = time;
         }
