@@ -11,6 +11,11 @@
 //!   `attack_ground` at the point aimed at;
 //! - the ability key: a `jump` toward the point aimed at, for a unit that can jump.
 //!
+//! An aircraft (phase B) flies instead: W opens its throttle and S closes it. With the throttle
+//! open it keeps flying ahead where the view looks (renewed `move` orders, so the pointer
+//! steers); closed, a `stop`, and it holds over its spot. The ability key lands it on the
+//! ground in the sights (`land`), or takes it up again (`lift`).
+//!
 //! Every order of a session waits [`ORDER_GAP`] ticks after the one before, so a session gives
 //! at most [`ORDERS_PER_SECOND`] orders a game second. Nothing here touches the simulation: in a
 //! network match the orders go to the server like clicks.
@@ -32,6 +37,8 @@ pub const ORDER_GAP: u64 = crate::sim_thread::TICKS_PER_SECOND as u64 / ORDERS_P
 const AHEAD_CENTISECONDS: i64 = 160;
 const AHEAD_MIN: i64 = 2_500;
 const AHEAD_MAX: i64 = 9_000;
+/// The same bounds for an aircraft, which flies farther between renewals.
+const FLIGHT_AHEAD: (i64, i64) = (4_000, 16_000);
 /// A held direction that turned farther than this from the last move order's renews the order:
 /// the cosine, per mille (about 10°).
 const RENEW_COSINE: i64 = 985;
@@ -67,6 +74,11 @@ pub struct DirectControl {
     engaged: Option<[bool; 4]>,
     /// What the last press came to, for the HUD.
     note: String,
+    /// An aircraft's throttle is open: it flies ahead where the view looks.
+    throttle: bool,
+    /// W or S went down since the last turn: the throttle opens or closes.
+    throttle_up: bool,
+    throttle_down: bool,
 }
 
 /// What a turn of the session did.
@@ -113,22 +125,26 @@ fn cosine(a: (i64, i64), b: (i64, i64)) -> i64 {
 }
 
 /// How the camera sits for `entity` under control, or `None` when the person may not take
-/// control of it: an own unit that moves, on the ground of a planet, not inside anything and not
-/// an aircraft. From data: a unit with the `biological` body tag is seen at its eyes, any other
-/// from behind.
+/// control of it: an own unit that moves, on a planet (on its ground, or in its air for an
+/// aircraft), not inside anything, not in orbit and not a spacecraft. From data: an aircraft
+/// (a movement row that takes off) gets the flight camera, a unit with the `biological` body tag
+/// is seen at its eyes, any other from behind.
 pub fn view_for(world: &World, me: PlayerId, entity: &Entity) -> Option<DriveView> {
     let et = world.rules().entity_type(entity.type_id)?;
-    let ground = entity.owner == me
+    let on_planet = entity.owner == me
         && et.class == EntityClass::Unit
         && et.movement.is_some()
         && !entity.is_inside()
         && entity.container_id.is_none()
         && world.orbit(entity.id).is_none()
         && !world.airborne(entity.id)
-        && !world.is_aircraft_type(entity.type_id)
+        && !world.is_spacecraft_type(entity.type_id)
         && world.surface(entity.pos.body).is_some();
-    if !ground {
+    if !on_planet {
         return None;
+    }
+    if world.is_aircraft_type(entity.type_id) {
+        return Some(DriveView::Flight);
     }
     let biological = tag_id(world, "biological").is_some_and(|t| world.rules().has_tag(et.id, t));
     Some(if biological {
@@ -147,8 +163,10 @@ impl DirectControl {
     /// Takes control of `id`, or says why not.
     pub fn enter(&mut self, world: &World, me: PlayerId, id: EntityId) -> Result<(), String> {
         let entity = world.entity(id).ok_or("That unit is gone")?;
-        let view = view_for(world, me, entity)
-            .ok_or("Direct control takes one own unit on the ground: select one and press H")?;
+        let view = view_for(world, me, entity).ok_or(
+            "Direct control takes one own unit on a planet's ground or in its air: select one and \
+             press H",
+        )?;
         *self = Self {
             unit: Some(id),
             view,
@@ -181,6 +199,9 @@ impl DirectControl {
             self.uses = steer.uses;
             self.use_due = true;
         }
+        let before = self.steer.as_ref().map_or([false; 4], |s| s.keys);
+        self.throttle_up |= steer.keys[0] && !before[0];
+        self.throttle_down |= steer.keys[1] && !before[1];
         self.steer = Some(steer);
     }
 
@@ -210,6 +231,7 @@ impl DirectControl {
                 Ok(command) => {
                     self.moving = None;
                     self.engaged = Some(steer.keys);
+                    self.throttle = false;
                     Some(command)
                 }
                 Err(why) => {
@@ -219,10 +241,16 @@ impl DirectControl {
             }
         } else if self.use_due {
             self.use_due = false;
-            match ability(sink, me, &unit, &steer) {
+            let used = if self.view == DriveView::Flight {
+                flight_ability(sink, me, &unit, &steer)
+            } else {
+                ability(sink, me, &unit, &steer)
+            };
+            match used {
                 Ok(command) => {
                     self.moving = None;
                     self.engaged = Some(steer.keys);
+                    self.throttle = false;
                     Some(command)
                 }
                 Err(why) => {
@@ -230,6 +258,8 @@ impl DirectControl {
                     None
                 }
             }
+        } else if self.view == DriveView::Flight {
+            self.fly(sink, me, &unit, &steer)
         } else {
             self.walk(sink, me, &unit, &steer)
         };
@@ -296,6 +326,48 @@ impl DirectControl {
         }
     }
 
+    /// An aircraft's flight: with the throttle open a new move ahead where the view looks when
+    /// the view turned or the point is near; when it closes, a stop (the aircraft holds over its
+    /// spot). W opens the throttle and S closes it, as presses, not holds.
+    fn fly(
+        &mut self,
+        world: &World,
+        me: PlayerId,
+        unit: &Entity,
+        steer: &Steer,
+    ) -> Option<Command> {
+        if std::mem::take(&mut self.throttle_up) {
+            self.throttle = true;
+            self.engaged = None;
+        }
+        if std::mem::take(&mut self.throttle_down) {
+            self.throttle = false;
+        }
+        if !self.throttle {
+            return self
+                .moving
+                .take()
+                .map(|_| order(me, unit.id, "stop", None, None));
+        }
+        if steer.face != unit.pos.face {
+            return None;
+        }
+        let dir = per_mille((i64::from(steer.forward.0), i64::from(steer.forward.1)))?;
+        let reach = look_ahead(world, unit);
+        let renew = self.moving.is_none_or(|last| {
+            cosine(last.dir, dir) < RENEW_COSINE
+                || world
+                    .distance(unit.pos, last.goal)
+                    .is_none_or(|d| (d as i64) < reach / 2)
+        });
+        if !renew {
+            return None;
+        }
+        let goal = world.offset(unit.pos, dir.0 * reach / 1000, dir.1 * reach / 1000);
+        self.moving = Some(Move { dir, goal });
+        Some(order(me, unit.id, "move", None, Some(goal)))
+    }
+
     /// The HUD of the session: the unit, its health and reload, what it does, the keys.
     pub fn hud(&self, world: &World, me: PlayerId) -> Option<HudDirect> {
         let unit = world.entity(self.unit?)?;
@@ -320,15 +392,32 @@ impl DirectControl {
             Some(o) if o.kind == "attack_ground" => "Firing at the ground".into(),
             Some(o) if o.kind == "move" => "Moving".into(),
             Some(o) if o.kind == "jump" => "Jumping".into(),
+            Some(o) if o.kind == "land" => "Landing".into(),
+            Some(o) if o.kind == "lift" => "Taking off".into(),
             Some(_) => "Busy".into(),
             None if !self.note.is_empty() && self.note.starts_with("No") => self.note.clone(),
+            None if world.is_aircraft_landed(unit.id) => "Landed".into(),
+            None if self.view == DriveView::Flight => "Holding over its spot".into(),
             None => "Holding".into(),
         };
-        let mut hints = vec![
-            "W A S D: move    Q E or the pointer toward an edge: turn".to_owned(),
-            "Left click: fire at what the reticle is on    Wheel: camera distance".to_owned(),
-        ];
-        if world.jump_range(unit.id) > 0 {
+        let state = match (self.view, self.throttle) {
+            (DriveView::Flight, true) => format!("{state}, throttle open"),
+            _ => state,
+        };
+        let mut hints = if self.view == DriveView::Flight {
+            vec![
+                "W: throttle open    S: throttle closed (hold)".to_owned(),
+                "Pointer toward an edge, A D or Q E: steer".to_owned(),
+                "Left click: fire at what the reticle is on    Wheel: camera distance".to_owned(),
+                "Space: land where the reticle is, or take off".to_owned(),
+            ]
+        } else {
+            vec![
+                "W A S D: move    Q E or the pointer toward an edge: turn".to_owned(),
+                "Left click: fire at what the reticle is on    Wheel: camera distance".to_owned(),
+            ]
+        };
+        if self.view != DriveView::Flight && world.jump_range(unit.id) > 0 {
             hints.push("Space: jump toward the reticle".into());
         }
         hints.push("H or Esc: hand the unit back".into());
@@ -371,6 +460,8 @@ fn describe(command: &Command) -> String {
         "attack" => "Attacking",
         "attack_ground" => "Firing at the ground",
         "jump" => "Jumping",
+        "land" => "Landing",
+        "lift" => "Taking off",
         _ => "",
     }
     .into()
@@ -383,7 +474,51 @@ fn look_ahead(world: &World, unit: &Entity) -> i64 {
         .entity_type(unit.type_id)
         .and_then(|et| et.movement.as_ref())
         .map_or(0, |m| m.speed);
-    (speed * AHEAD_CENTISECONDS / 100).clamp(AHEAD_MIN, AHEAD_MAX)
+    let (least, most) = if world.is_aircraft_type(unit.type_id) {
+        FLIGHT_AHEAD
+    } else {
+        (AHEAD_MIN, AHEAD_MAX)
+    };
+    (speed * AHEAD_CENTISECONDS / 100).clamp(least, most)
+}
+
+/// A press of the ability key on an aircraft: on or near the ground it takes off (`lift`); in
+/// the air it lands on the ground in the sights, or straight ahead without ground in them.
+fn flight_ability(
+    world: &World,
+    me: PlayerId,
+    unit: &Entity,
+    steer: &Steer,
+) -> Result<Command, String> {
+    if world.is_grounded(unit.id) {
+        return Ok(order(me, unit.id, "lift", None, None));
+    }
+    let aimed = steer
+        .aim_ground
+        .and_then(|at| World::pos_of(at).ok())
+        .map(|mut p| {
+            p.body = unit.pos.body;
+            p
+        });
+    let at = match aimed {
+        Some(point) => point,
+        None if steer.face == unit.pos.face => {
+            let reach = look_ahead(world, unit);
+            world.offset(
+                unit.pos,
+                i64::from(steer.forward.0) * reach / 1000,
+                i64::from(steer.forward.1) * reach / 1000,
+            )
+        }
+        None => return Err("No ground in the sights to land on".into()),
+    };
+    if world
+        .landing_spot(Some(unit.id), unit.type_id, at)
+        .is_none()
+    {
+        return Err("No room to land there".into());
+    }
+    Ok(order(me, unit.id, "land", None, Some(at)))
 }
 
 /// A press of the fire button: the enemy in the sights, else the nearest one in the cone around
@@ -396,7 +531,8 @@ fn fire(world: &World, me: PlayerId, unit: &Entity, steer: &Steer) -> Result<Com
     let Some(range) = et.weapons.iter().map(|w| w.range_max).max() else {
         return Err("No weapon to fire".into());
     };
-    let reach = range + REACH_SLACK;
+    // A fast unit (an aircraft) looks as far as it travels between renewals.
+    let reach = range + REACH_SLACK.max(look_ahead(world, unit));
     let enemy = |id: EntityId| {
         world
             .entity(id)

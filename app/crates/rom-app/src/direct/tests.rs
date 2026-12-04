@@ -10,6 +10,11 @@ use rom_match::{Entry, Journal, MatchCore, ScriptSetup};
 const SCENE: &str = "0 place 1 unit.rifleman @0,6\n0 place 2 unit.rifleman @0,12\n";
 
 fn settings() -> rom_match::MatchSettings {
+    settings_of(SCENE)
+}
+
+/// A small planet with `scene` placed and no computer players.
+fn settings_of(scene: &str) -> rom_match::MatchSettings {
     let options = crate::args::Options {
         sphere: Some(64),
         single_planet: true,
@@ -17,15 +22,20 @@ fn settings() -> rom_match::MatchSettings {
         no_ai: true,
         ..crate::args::Options::default()
     };
-    options.match_settings(ScriptSetup::scan(SCENE).expect("scene"))
+    options.match_settings(ScriptSetup::scan(scene).expect("scene"))
 }
 
 fn rifleman_of(world: &World, owner: u32) -> EntityId {
+    unit_of(world, owner, "unit.rifleman")
+}
+
+/// The scene's unit of `key` that `owner` has (the test picks it by key; the code never does).
+fn unit_of(world: &World, owner: u32, key: &str) -> EntityId {
     let rules = world.rules();
     world
         .entities()
-        .find(|e| e.owner == PlayerId(owner) && rules.def(e.type_id).key == "unit.rifleman")
-        .expect("the scene's rifleman")
+        .find(|e| e.owner == PlayerId(owner) && rules.def(e.type_id).key == key)
+        .expect("the scene's unit")
         .id
 }
 
@@ -85,15 +95,25 @@ struct Played {
 
 /// Plays `samples` on a leader for `ticks` ticks.
 fn play(samples: &[(u64, Steer)], ticks: u64) -> Played {
-    let mut core: MatchCore = settings().build().expect("leader").leader();
-    let me = rifleman_of(core.world(), 1);
+    play_on(SCENE, "unit.rifleman", samples, ticks)
+}
+
+/// Plays `samples` with player one's unit of `key` in `scene` under control.
+fn play_on(scene: &str, key: &str, samples: &[(u64, Steer)], ticks: u64) -> Played {
+    let mut core: MatchCore = settings_of(scene).build().expect("leader").leader();
+    let me = unit_of(core.world(), 1, key);
     let mut control = DirectControl::default();
     control.enter(core.world(), PLAYER, me).expect("control");
     let (mut given, mut journals, mut steps) = (Vec::new(), Vec::new(), Vec::new());
     for _ in 0..ticks {
         let tick = core.world().tick();
         for (_, steer) in samples.iter().filter(|(at, _)| *at == tick) {
-            control.steer(steer.clone());
+            // The render thread sends its samples in the frame of the face the unit is on.
+            let face = core.world().entity(me).map_or(steer.face, |e| e.pos.face);
+            control.steer(Steer {
+                face,
+                ..steer.clone()
+            });
         }
         let turned = control.turn(&mut OrderSink::Lead(core.world_mut()), PLAYER);
         given.extend(turned.given.into_iter().map(|c| (tick, c)));
@@ -239,4 +259,94 @@ fn control_takes_one_own_ground_unit_and_ends_with_it() {
     core.world_mut().despawn(me).unwrap();
     let turned = control.turn(&mut OrderSink::Lead(core.world_mut()), PLAYER);
     assert!(turned.notice.is_some() && control.unit().is_none());
+}
+
+/// An aircraft in the air: W opens the throttle and the view steers it, S closes it, the
+/// ability key lands it and, landed, takes it up again; the session replays from the journal.
+#[test]
+fn an_aircraft_flies_where_the_view_looks_lands_and_takes_off() {
+    // Well inside the city's face, so the whole flight keeps to one face's frame.
+    const AIR: &str = "0 place 1 unit.jet_fighter @-25,-25\n0 place 2 unit.rifleman @0,40\n";
+    let probe = settings_of(AIR).build().expect("probe").leader();
+    let world = probe.world();
+    let me = unit_of(world, 1, "unit.jet_fighter");
+    let jet = world.entity(me).unwrap();
+    assert_eq!(view_for(world, PLAYER, jet), Some(DriveView::Flight));
+    let face = jet.pos.face;
+    let sample = |keys: [bool; 4], forward: (i32, i32), uses| Steer {
+        entity: me.0,
+        face,
+        forward,
+        right: (-forward.1, forward.0),
+        keys,
+        aim: forward,
+        aim_entity: None,
+        aim_ground: None,
+        shots: 0,
+        uses,
+    };
+    let (w, s, none) = (
+        [true, false, false, false],
+        [false, true, false, false],
+        [false; 4],
+    );
+    let mut samples = vec![
+        (5, sample(w, (1000, 0), 0)),
+        (8, sample(none, (1000, 0), 0)),
+    ];
+    // The view swings round a quarter turn while the throttle stays open.
+    for (i, tick) in (20..80).step_by(5).enumerate() {
+        let a = (i as f64 + 1.0) / 12.0 * std::f64::consts::FRAC_PI_2;
+        let f = ((a.cos() * 1000.0) as i32, (a.sin() * 1000.0) as i32);
+        samples.push((tick, sample(none, f, 0)));
+    }
+    samples.extend([
+        (100, sample(s, (0, 1000), 0)),
+        (103, sample(none, (0, 1000), 0)),
+        (120, sample(none, (0, 1000), 1)),
+        // Landed, the ability key takes it up again.
+        (330, sample(none, (0, 1000), 2)),
+    ]);
+    let played = play_on(AIR, "unit.jet_fighter", &samples, 360);
+    let kinds: Vec<&str> = played.given.iter().map(|(_, c)| c.kind.as_str()).collect();
+    assert_eq!(kinds.first(), Some(&"move"), "{kinds:?}");
+    assert!(
+        kinds.iter().filter(|k| **k == "move").count() >= 3,
+        "the turning view renews the flight: {kinds:?}"
+    );
+    let stop = kinds
+        .iter()
+        .position(|k| *k == "stop")
+        .expect("S closes the throttle");
+    let land = stop
+        + kinds[stop..]
+            .iter()
+            .position(|k| *k == "land")
+            .expect("lands");
+    assert!(kinds[land..].contains(&"lift"), "{kinds:?}");
+    // The moves follow the view: the last one before the stop heads mostly south (+y).
+    let (_, last_move) = played.given[..stop]
+        .iter()
+        .rev()
+        .find(|(_, c)| c.kind == "move")
+        .unwrap();
+    let start = world.entity(me).unwrap().pos;
+    let goal = last_move.target_pos.unwrap();
+    assert_eq!(goal.face, start.face);
+    assert!(
+        goal.y - start.y > (goal.x - start.x).abs() / 2,
+        "{start:?} {goal:?}"
+    );
+    // It flew steadily: no tick without headway between the first move and the stop.
+    let (first, closed) = (played.given[0].0 as usize, played.given[stop].0 as usize);
+    assert!(
+        played.steps[first + 1..closed].iter().all(|s| *s > 0),
+        "{:?}",
+        played.steps
+    );
+    let mut follower = settings_of(AIR).build().expect("follower").follower();
+    for journal in &played.journals {
+        follower.follow(journal).expect("in step");
+    }
+    assert_eq!(follower.world().hash(), played.hash);
 }

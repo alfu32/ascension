@@ -11,8 +11,8 @@
 0 place 2 unit.rifleman @7,21
 5 click army1
 8 key h
-10 cam point 800,476
-12 cam wheel 4 800,476
+10 cam point 800,392
+12 cam wheel 4 800,392
 20 cam key w down
 45 cam key w up
-80 cam click 800,476
+80 cam click 800,392

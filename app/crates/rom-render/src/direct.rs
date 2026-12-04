@@ -324,7 +324,14 @@ impl DriveCamera {
         globe: &Globe,
         canvas: &HudLayout,
     ) -> Option<OrbitCamera> {
-        let turn_keys = f32::from(self.turn[1]) - f32::from(self.turn[0]);
+        // In flight A and D bank the aircraft round, as Q and E do (W and S are its throttle).
+        let flight = self
+            .session
+            .as_ref()
+            .is_some_and(|s| s.view == DriveView::Flight);
+        let right = self.turn[1] || (flight && self.keys[3]);
+        let left = self.turn[0] || (flight && self.keys[2]);
+        let turn_keys = f32::from(right) - f32::from(left);
         let turn_pointer = self
             .pointer
             .map_or(0.0, |(x, _)| pointer_turn(x, canvas.width));
@@ -376,9 +383,11 @@ impl DriveCamera {
                     add(foot, scale(up, height + 0.38 * reach)),
                     scale(forward, -reach),
                 );
+                // The view looks a little down past the unit, so it stands below the middle of
+                // the picture and the reticle in the middle points ahead of it.
                 let target = add(
-                    add(foot, scale(up, height * 0.6)),
-                    scale(forward, 2.0 + 0.5 * reach),
+                    add(foot, scale(up, height * 0.55 - 0.05 * reach)),
+                    scale(forward, 1.0 + 0.5 * reach),
                 );
                 (eye, target, GLIDE)
             }
