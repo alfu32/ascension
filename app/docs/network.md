@@ -708,7 +708,7 @@ player's stock, and what they build belongs to the territory's owner. An ally is
 same team (the game has no alliances beyond teams yet); an enemy's or the neutral player's land
 stays closed. The rule is in `rom-sim` and in every build (`docs/database.md`, "Cooperative
 building"). Every edition offers it since the owner made the gameplay features free
-(`docs/editions.md`; task 195 dropped the refusal of the build without `hd`).
+(`docs/editions.md`; task 195 dropped the refusal of the build without the feature then named `hd`, now `assist`).
 
 | Where | How it is set or shown |
 | --- | --- |

@@ -6,15 +6,22 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+# The game is a library (`rom_app::run` with an `Edition`, task 199) and a thin program: the
+# community edition's here, another edition's in its own repository (docs/hd-seams.md).
+[lib]
+name = "rom_app"
+path = "src/lib.rs"
+doctest = false
+
 [[bin]]
 name = "rise-of-man"
 path = "src/main.rs"
 
-# Editions (docs/editions.md): `hd` carries the computer-assisted affairs (task 193), free for
-# everyone and on by default; `--no-default-features` builds the game without them.
+# Editions (docs/editions.md): `assist` carries the computer-assisted affairs (task 193), free
+# for everyone and on by default; `--no-default-features` builds the game without them.
 [features]
-default = ["hd"]
-hd = ["rom-ai/assist"]
+default = ["assist"]
+assist = ["rom-ai/assist"]
 
 [dependencies]
 gpui.workspace = true

@@ -10,9 +10,10 @@ version will have improved graphics."
   built on the owner's server. Its source is in this public repository (all rights reserved).
   Moving it to the private repository before the first sale is an open question.
 - **The gameplay features are free for everyone:** cooperative building (task 192), the
-  computer-assisted affairs (task 193) and team switching (task 196). The `hd` cargo feature
-  stays on by default, and the release builds use the defaults. It now carries only the
-  computer-assisted affairs (`rom-ai`'s `assist` feature); team switching is in every build.
+  computer-assisted affairs (task 193) and team switching (task 196). The `assist` cargo feature
+  (named `hd` until task 199) stays on by default, and the release builds use the defaults. It
+  carries only the computer-assisted affairs (`rom-ai`'s `assist` feature); team switching and
+  the cooperative-building switch are in every build.
 - **HD is a future graphics edition:** better models, textures, rendering and sound. Its content
   lives in the private repository (CLAUDE.md).
 
@@ -30,8 +31,14 @@ version will have improved graphics."
 - **Both editions play together in one match.**
 - **Direct control of a unit** (first person, aircraft and spaceships included) is gameplay and
   free in every edition (task 200).
-- **The `hd` cargo feature is renamed `assist`** (task 199): it only ever carried the
-  computer-assisted affairs.
+- **The `hd` cargo feature is renamed `assist`** (task 199): it only carried the
+  computer-assisted affairs. `default = ["assist"]`; `--no-default-features` builds the game
+  without them.
+- **How an edition is built (task 199):** `rom-app` is a library with a thin program. The
+  community edition's `main` calls `rom_app::run(Edition::community())`; the HD program calls
+  `rom_app::run` with its own `Edition` (its name, its render extension and its sounds).
+  Everything else is shared, so the editions play together. The hooks are described in
+  `app/docs/hd-seams.md`.
 
 The sections below record the plan this replaced, for reference.
 
@@ -50,6 +57,9 @@ The owner also said: "i want to be able to freely test these features but they s
 on the regular distribution."
 
 ## How editions are built
+
+*Superseded by the direction above: the feature is now `assist`, and only the fleet is kept out
+of the downloads. Kept as the record of the earlier plan.*
 
 The code is one codebase in this repository (owner, 2026-11-30). Each edition is chosen at build
 time with cargo features.

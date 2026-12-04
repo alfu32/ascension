@@ -2092,7 +2092,7 @@ ascension `ascended_tick=64731 hash=d75f72f81ad7b944`, unchanged.
 
 A person can have a computer run two of their own affairs, each switched on and off at any time
 during the match from the HUD (`docs/hud.md`, "Assistant panel"). It is free for everyone: the code
-sits behind `rom-ai`'s `assist` feature, which `rom-app`'s `hd` feature (on by default) turns on;
+sits behind `rom-ai`'s `assist` feature, which `rom-app`'s `assist` feature (on by default; named `hd` before task 199) turns on;
 `cargo build -p rom-app --no-default-features` builds the game without it.
 
 - **What it is.** `rom_ai::Assistant`: a `Brain` for the person's seat of which only chosen

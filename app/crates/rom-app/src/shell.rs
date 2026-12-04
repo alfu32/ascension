@@ -43,13 +43,14 @@ pub fn run(options: &Options, arguments: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let (mut worker, bridge) = match RenderWorker::start() {
-        Ok(started) => started,
-        Err(error) => {
-            eprintln!("rise-of-man: could not start the render thread: {error}");
-            return ExitCode::FAILURE;
-        }
-    };
+    let (mut worker, bridge) =
+        match RenderWorker::start_with(crate::edition::current().render.clone()) {
+            Ok(started) => started,
+            Err(error) => {
+                eprintln!("rise-of-man: could not start the render thread: {error}");
+                return ExitCode::FAILURE;
+            }
+        };
     bridge.publish_render_scale(options.scale);
     bridge.publish_hud_options(!options.no_hud, options.hud_scale);
     // Sound (task 125): its own thread; silent with --mute or without a sound device.

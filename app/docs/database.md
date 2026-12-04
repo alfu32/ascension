@@ -3869,8 +3869,8 @@ hooks"), through a journalled host entry. What the data holds:
 
 Owner, GitHub issue #195 (2026-11-30): a player's builders may build in an ally's territory, from
 their own player's stock, and what they build belongs to the territory's owner. The rule is in
-every build; only an edition built with `rom-app`'s `hd` feature offers the switch in its setup
-forms (`docs/editions.md`). What the data holds:
+every build, and every edition offers the switch in its setup forms since the owner made the
+gameplay features free (`docs/editions.md`). What the data holds:
 
 - **No rules row.** A setup option, not a rule: no table, stat or modifier of the rules changed,
   and the seed is untouched. `rom_sim::MatchOptions::cooperative_building`, off by default

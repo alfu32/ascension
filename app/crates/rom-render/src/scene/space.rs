@@ -401,7 +401,7 @@ impl Scene {
         home_body: Option<u32>,
         planet: Option<&PlanetScene>,
     ) {
-        let mut shader = rl.load_shader_from_memory(thread, Some(BODY_VS), Some(&body_fs()));
+        let mut shader = load_shader(rl, thread, &mut *self.ext, "body", BODY_VS, &body_fs());
         let mut material = rl.load_material_default(thread);
         material.set_shader(&shader);
         let mut lod_material = rl.load_material_default(thread);

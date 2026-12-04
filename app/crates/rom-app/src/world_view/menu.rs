@@ -492,8 +492,8 @@ impl WorldView {
                             .text_xs()
                             .text_color(rgb(MUTED))
                             .child(format!(
-                                "Ascension — Rise of Man {} · network match",
-                                crate::args::VERSION
+                                "{} · network match",
+                                crate::args::window_title()
                             )),
                     )
                     .child(
@@ -548,7 +548,7 @@ impl WorldView {
                         div()
                             .text_xs()
                             .text_color(rgb(MUTED))
-                            .child(format!("Ascension — Rise of Man {}", crate::args::VERSION)),
+                            .child(crate::args::window_title()),
                     )
                     .child(
                         Button::new("menu-resume")

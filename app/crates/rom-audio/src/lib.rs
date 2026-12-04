@@ -14,9 +14,10 @@ mod engine;
 mod mixer;
 mod music;
 mod placement;
+mod stage;
 mod table;
 
-pub use decode::{DecodeError, Pcm, SoundBank, decode};
+pub use decode::{DecodeError, Pcm, SoundBank, SoundOverrides, decode};
 pub use engine::{AudioEngine, EngineStatus, Recording};
 pub use mixer::{
     AMBIENT_LEVEL, Admission, CROSSFADE_SECONDS, Command, DUCK_GAIN, EFFECT_LEVEL,
@@ -25,4 +26,5 @@ pub use mixer::{
 };
 pub use music::{MusicCommand, MusicId, MusicNow, MusicPlay, MusicPlayer, music_cues};
 pub use placement::{Listener, Placement};
+pub use stage::{EditionSound, MixStage, StageFactory, Surroundings};
 pub use table::{Category, Kind, SoundId};

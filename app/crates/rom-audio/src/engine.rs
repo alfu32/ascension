@@ -17,6 +17,7 @@ use crate::decode::SoundBank;
 use crate::mixer::{Command, Mixer, MusicFeed, Volumes};
 use crate::music::{MusicCommand, MusicNow, MusicPlay, MusicPlayer};
 use crate::placement::Placement;
+use crate::stage::{EditionSound, Surroundings};
 use crate::table::{Category, SoundId};
 
 /// Where the final mix is recorded, and whether the speakers stay silent meanwhile (task 198:
@@ -117,6 +118,8 @@ pub enum EngineStatus {
 
 struct Shared {
     status: Mutex<EngineStatus>,
+    /// Whether the edition runs a mixer stage, which hears the surroundings.
+    staged: AtomicBool,
     running: AtomicBool,
     frames: AtomicU64,
     decoded: AtomicU64,
@@ -127,6 +130,7 @@ impl Shared {
     fn new(status: EngineStatus) -> Shared {
         Shared {
             status: Mutex::new(status),
+            staged: AtomicBool::new(false),
             running: AtomicBool::new(false),
             frames: AtomicU64::new(0),
             decoded: AtomicU64::new(0),
@@ -162,12 +166,22 @@ impl AudioEngine {
 
     /// [`AudioEngine::new`] that also records the final mix (task 198).
     pub fn recording(recording: Option<Recording>) -> AudioEngine {
+        Self::edition(recording, EditionSound::default())
+    }
+
+    /// [`AudioEngine::recording`] with what an edition changes in the sound (task 199): its
+    /// recorded sounds in place of the generated ones and its mixer stage. The default changes
+    /// nothing.
+    pub fn edition(recording: Option<Recording>, sound: EditionSound) -> AudioEngine {
         let shared = Arc::new(Shared::new(EngineStatus::Starting));
+        shared
+            .staged
+            .store(sound.stage.is_some(), Ordering::Relaxed);
         let (commands, receiver) = mpsc::channel();
         let thread_shared = Arc::clone(&shared);
         let thread = std::thread::Builder::new()
             .name("audio".into())
-            .spawn(move || run(receiver, thread_shared, recording));
+            .spawn(move || run(receiver, thread_shared, recording, sound));
         match thread {
             Ok(handle) => AudioEngine {
                 commands: Some(commands),
@@ -291,6 +305,13 @@ impl AudioEngine {
         *self.shared.music.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// Tells the edition's mixer stage where the listener is; nothing without a stage.
+    pub fn set_surroundings(&self, surroundings: Surroundings) {
+        if self.shared.staged.load(Ordering::Relaxed) {
+            self.send(Command::Surroundings(surroundings));
+        }
+    }
+
     /// Silence every one-shot and loop.
     pub fn stop_all(&self) {
         self.send(Command::StopAll);
@@ -323,8 +344,14 @@ impl Drop for AudioEngine {
 /// The audio thread's body: everything raylib- and simulation-free. It opens the device, then
 /// passes each command on to the callback once the sound it names is decoded, so the callback
 /// never decodes, blocks or allocates for a sound.
-fn run(commands: Receiver<Command>, shared: Arc<Shared>, recording: Option<Recording>) {
-    let bank = Arc::new(SoundBank::lazy());
+fn run(
+    commands: Receiver<Command>,
+    shared: Arc<Shared>,
+    recording: Option<Recording>,
+    sound: EditionSound,
+) {
+    let EditionSound { overrides, stage } = sound;
+    let bank = Arc::new(SoundBank::lazy_with(overrides));
     // The interface cues are small and should answer the first click at once.
     for id in SoundId::all().filter(|id| id.name().starts_with("ui.")) {
         if let Err(e) = bank.load(id) {
@@ -360,6 +387,12 @@ fn run(commands: Receiver<Command>, shared: Arc<Shared>, recording: Option<Recor
         let _ = spent.try_send(vec![0.0f32; MUSIC_BLOCK * 2].into_boxed_slice());
     }
     let feed = MusicFeed::new(blocks, spent);
+    // The mixer the device callback owns, with the edition's stage (task 199).
+    let mut mixer = Mixer::new(Arc::clone(&bank), rate);
+    mixer.attach_music(feed);
+    if let Some(stage) = &stage {
+        mixer.set_stage(stage(rate));
+    }
     let mut writer = None;
     let tap = recording.map(|recording| {
         let (blocks, written) = mpsc::sync_channel::<Vec<f32>>(512);
@@ -376,51 +409,11 @@ fn run(commands: Receiver<Command>, shared: Arc<Shared>, recording: Option<Recor
         }
     });
     let stream = match config.sample_format() {
-        SampleFormat::F32 => open::<f32>(
-            &device,
-            config.into(),
-            &bank,
-            from_engine,
-            feed,
-            &shared,
-            tap,
-        ),
-        SampleFormat::I16 => open::<i16>(
-            &device,
-            config.into(),
-            &bank,
-            from_engine,
-            feed,
-            &shared,
-            tap,
-        ),
-        SampleFormat::U16 => open::<u16>(
-            &device,
-            config.into(),
-            &bank,
-            from_engine,
-            feed,
-            &shared,
-            tap,
-        ),
-        SampleFormat::I32 => open::<i32>(
-            &device,
-            config.into(),
-            &bank,
-            from_engine,
-            feed,
-            &shared,
-            tap,
-        ),
-        SampleFormat::F64 => open::<f64>(
-            &device,
-            config.into(),
-            &bank,
-            from_engine,
-            feed,
-            &shared,
-            tap,
-        ),
+        SampleFormat::F32 => open::<f32>(&device, config.into(), mixer, from_engine, &shared, tap),
+        SampleFormat::I16 => open::<i16>(&device, config.into(), mixer, from_engine, &shared, tap),
+        SampleFormat::U16 => open::<u16>(&device, config.into(), mixer, from_engine, &shared, tap),
+        SampleFormat::I32 => open::<i32>(&device, config.into(), mixer, from_engine, &shared, tap),
+        SampleFormat::F64 => open::<f64>(&device, config.into(), mixer, from_engine, &shared, tap),
         other => Err(format!("sample format {other} is not supported")),
     };
     let stream = match stream {
@@ -535,9 +528,8 @@ fn music_thread(
 fn open<T>(
     device: &cpal::Device,
     config: cpal::StreamConfig,
-    bank: &Arc<SoundBank>,
+    mut mixer: Mixer,
     commands: Receiver<Command>,
-    music: MusicFeed,
     shared: &Arc<Shared>,
     tap: Option<Tap>,
 ) -> Result<cpal::Stream, String>
@@ -548,8 +540,6 @@ where
     if channels == 0 {
         return Err("the device has no output channels".into());
     }
-    let mut mixer = Mixer::new(Arc::clone(bank), config.sample_rate);
-    mixer.attach_music(music);
     let mut stereo = vec![0.0f32; 4096];
     let counter = Arc::clone(shared);
     let stream = device

@@ -1089,6 +1089,16 @@ impl Director {
         let day = ear
             .and_then(|e| e.sun_height)
             .map_or(1.0, |h| smoothstep(-0.05, 0.2, h));
+        // The edition's mixer stage hears where the listener is (task 199); nothing without one.
+        engine.set_surroundings(rom_audio::Surroundings {
+            terrain: ground
+                .as_ref()
+                .and_then(|g| g.terrains.get(g.terrains.len() / 2).copied().flatten())
+                .map(|t| t.0),
+            surface,
+            in_space,
+            daylight: day,
+        });
         for (i, bed) in book.beds.iter().take(BED_SLOTS).enumerate() {
             let target = match bed.view {
                 AmbienceView::Space if in_space => 1.0,

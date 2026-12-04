@@ -15,6 +15,7 @@ mod capitals;
 pub mod direct;
 mod ear;
 mod entities;
+pub mod extension;
 pub mod features;
 pub mod galaxy;
 mod globe;
@@ -60,6 +61,14 @@ pub mod zoom;
 
 pub use rom_kit::{kit, models, pods, rig};
 
+/// The raylib this crate draws with, for a render extension's own GPU objects (task 199).
+pub use raylib;
+
+pub use extension::{
+    Atmosphere, Community, ExtensionFactory, FrameContext, GroundInView, ModelOverride,
+    RenderExtension, ShaderSource, Shots, WorldPass,
+};
+
 pub use camera::{
     Camera, CameraController, InputEvent, Key, Modifiers, PointerButton, TurnSettings, WheelGate,
 };
@@ -84,10 +93,13 @@ pub use models::{
 pub use orbit::{
     HOME_DISTANCE, MIN_DISTANCE, OrbitCamera, OrbitController, Pose, dir_from_lon_lat, lon_lat_of,
 };
-pub use overlay::{Line3, OverlayGeometry, build_overlays, build_overlays_on};
+pub use overlay::{Line3, OverlayGeometry, Tri3, build_overlays, build_overlays_on};
 pub use pixels::rgba_to_bgra_flipped;
 pub use pointer::{HudFlash, HudPointer, OrderBadge, PICK_SLACK, Side};
-pub use projectiles::{INTERCEPT_AT, ProjectileKind, ShotView, flight_span};
+pub use projectiles::{
+    INTERCEPT_AT, ProjectileGeometry, ProjectileInstance, ProjectileKind, ShotFlight, ShotView,
+    flight_span,
+};
 pub use response::ResponseTimes;
 pub use review::{Review, SheetView, WorldLabel};
 pub use rig::Activity;

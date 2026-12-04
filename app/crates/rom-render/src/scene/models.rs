@@ -26,9 +26,19 @@ const POSE_SLOT: i32 = 3;
 const POSE_WIDTH: usize = 1024;
 
 /// The model shader.
-pub(super) fn load_model_shader(rl: &mut RaylibHandle, thread: &RaylibThread) -> Shader {
-    let mut shader =
-        rl.load_shader_from_memory(thread, Some(MODEL_VS), Some(&materials::expand(MODEL_FS)));
+pub(super) fn load_model_shader(
+    rl: &mut RaylibHandle,
+    thread: &RaylibThread,
+    ext: &mut dyn RenderExtension,
+) -> Shader {
+    let mut shader = load_shader(
+        rl,
+        thread,
+        ext,
+        "model",
+        MODEL_VS,
+        &materials::expand(MODEL_FS),
+    );
     materials::set_noise_slot(&mut shader);
     let location = shader.get_shader_location("reveal");
     shader.set_shader_value(location, REVEAL_ALL);
@@ -190,6 +200,15 @@ pub(super) fn phase_of(id: u32) -> f32 {
     (mixed & 0xffff) as f32 / 65_536.0
 }
 
+/// Points a model shader at the keyframes and cycle lengths of `model`.
+fn set_poses(shader: &mut impl RaylibShader, model: &ModelMeshes) {
+    let origin = shader.get_shader_location("poseOrigin");
+    let periods = shader.get_shader_location("posePeriods");
+    let at = model.poses.map_or([-1, 0], |[x, y]| [x as i32, y as i32]);
+    shader.set_shader_value(origin, at);
+    shader.set_shader_value(periods, model.periods);
+}
+
 /// Uploads one model mesh: colour and program in the colours, second colour and contact
 /// shade in the tangents, pattern size and joint in the texture coordinates.
 fn upload_model(thread: &RaylibThread, mesh: &ModelMesh) -> Option<Mesh> {
@@ -261,6 +280,27 @@ struct ModelMeshes {
     /// Extent of its near mesh as drawn idle at the start of the cycle (a hidden muzzle flash
     /// left out), along the palette picture's camera right and up: what the picture frames.
     icon_extent: [[f32; 2]; 2],
+    /// The render extension's material for it, in place of the model shader's (task 199).
+    material: Option<WeakMaterial>,
+}
+
+impl ModelMeshes {
+    /// The material it is drawn with: its own, set for this draw, or `fallback`.
+    fn material_or(&self, fallback: &WeakMaterial, time: f32, reveal: f32) -> WeakMaterial {
+        match &self.material {
+            Some(own) => {
+                let mut own = own.clone();
+                let shader = own.shader_mut();
+                for (name, value) in [("poseTime", time), ("reveal", reveal)] {
+                    let location = shader.get_shader_location(name);
+                    shader.set_shader_value(location, value);
+                }
+                set_poses(shader, self);
+                own
+            }
+            None => fallback.clone(),
+        }
+    }
 }
 
 /// Share of a model's vertices left out at each end of its palette picture's height, so a long
@@ -347,8 +387,13 @@ pub(super) struct ModelGpu {
 }
 
 impl ModelGpu {
-    /// Bakes and uploads `models`; `None` when there are none.
-    pub(super) fn upload(thread: &RaylibThread, models: &[ModelLook]) -> Option<Self> {
+    /// Bakes and uploads `models`, each replaced as the render extension `ext` says; `None` when
+    /// there are none.
+    pub(super) fn upload(
+        thread: &RaylibThread,
+        models: &[ModelLook],
+        ext: &mut dyn RenderExtension,
+    ) -> Option<Self> {
         if models.is_empty() {
             return None;
         }
@@ -363,7 +408,17 @@ impl ModelGpu {
             .collect();
         let (engine, pods) = (Some(ruled), Some(ruled + 1));
         let models = models.as_slice();
-        let bakes: Vec<_> = models.iter().map(|look| bake_model(&look.spec)).collect();
+        let mut overrides: Vec<_> = models.iter().map(|look| ext.model(look)).collect();
+        let bakes: Vec<_> = models
+            .iter()
+            .zip(&mut overrides)
+            .map(|(look, replaced)| {
+                replaced
+                    .as_mut()
+                    .and_then(|r| r.baked.take())
+                    .unwrap_or_else(|| bake_model(&look.spec))
+            })
+            .collect();
         let rigs: Vec<&Rig> = bakes.iter().map(|b| &b.rig).collect();
         let (origins, size) = pack_poses(&rigs);
         let poses = upload_poses(thread, &rigs, &origins, size);
@@ -371,7 +426,8 @@ impl ModelGpu {
             .iter()
             .zip(&bakes)
             .zip(&origins)
-            .map(|((look, baked), origin)| {
+            .zip(overrides)
+            .map(|(((look, baked), origin), replaced)| {
                 for warning in &baked.warnings {
                     eprintln!("rom-render: model {}: {warning}", look.id);
                 }
@@ -401,6 +457,7 @@ impl ModelGpu {
                         let [_, right, up] = super::icons::icon_axes();
                         [right, up]
                     }),
+                    material: replaced.and_then(|r| r.material),
                 })
             })
             .collect();
@@ -817,22 +874,17 @@ impl ModelGpu {
             let Some(Some(model)) = self.models.get(usize::from(index)) else {
                 continue;
             };
-            self.set_poses(shader, model);
+            set_poses(shader, model);
             scratch.clear();
             scratch.extend(group.iter().map(|g| g.2));
             let mesh = if near { &model.near } else { &model.far };
-            world.draw_instances(mesh, material.clone(), scratch);
+            world.draw_instances(
+                mesh,
+                model.material_or(material, seconds, REVEAL_ALL),
+                scratch,
+            );
         }
         bind_poses(None);
-    }
-
-    /// Points the model shader at the keyframes and cycle lengths of `model`.
-    fn set_poses(&self, shader: &mut Shader, model: &ModelMeshes) {
-        let origin = shader.get_shader_location("poseOrigin");
-        let periods = shader.get_shader_location("posePeriods");
-        let at = model.poses.map_or([-1, 0], |[x, y]| [x as i32, y as i32]);
-        shader.set_shader_value(origin, at);
-        shader.set_shader_value(periods, model.periods);
     }
 
     /// Draws this frame's models with `material` (the model shader's).
@@ -854,12 +906,13 @@ impl ModelGpu {
             if self.near_lists[index].is_empty() && self.far_lists[index].is_empty() {
                 continue;
             }
-            self.set_poses(shader, model);
+            set_poses(shader, model);
+            let drawn = model.material_or(material, self.time, REVEAL_ALL);
             if !self.near_lists[index].is_empty() {
-                world.draw_instances(&model.near, material.clone(), &self.near_lists[index]);
+                world.draw_instances(&model.near, drawn.clone(), &self.near_lists[index]);
             }
             if !self.far_lists[index].is_empty() {
-                world.draw_instances(&model.far, material.clone(), &self.far_lists[index]);
+                world.draw_instances(&model.far, drawn, &self.far_lists[index]);
             }
         }
         for placed in &self.placed {
@@ -869,8 +922,9 @@ impl ModelGpu {
                 continue;
             };
             shader.set_shader_value(reveal, model.top * progress);
-            self.set_poses(shader, model);
-            world.draw_instances(&model.near, material.clone(), &[placed.transform]);
+            set_poses(shader, model);
+            let drawn = model.material_or(material, self.time, model.top * progress);
+            world.draw_instances(&model.near, drawn, &[placed.transform]);
         }
         shader.set_shader_value(reveal, REVEAL_ALL);
         bind_poses(None);

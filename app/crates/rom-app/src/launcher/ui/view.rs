@@ -2457,7 +2457,7 @@ impl Launcher {
             .child(style::title("Advanced"))
             .child(style::hint(format!(
                 "Every option of the game's command line · {}",
-                crate::args::VERSION
+                crate::edition::current().version_line()
             )));
         let options = style::panel().flex_1().min_h_0().py(px(8.)).child(
             div()

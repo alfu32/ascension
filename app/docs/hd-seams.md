@@ -1,0 +1,329 @@
+# Hooks for another edition (task 199)
+
+This page is for someone who builds a program on top of this repository's crates, such as the HD
+edition in the private repository (`docs/editions.md`), without reading the renderer. It
+describes:
+
+- how such a program starts the game;
+- each hook it can fill in: when the hook runs, what it receives and what it must not do.
+
+Every hook has a default that draws and plays exactly what the community edition (the free
+download) draws and plays. The free download uses only defaults. Its pictures were compared pixel
+by pixel before and after the hooks were added (0 differing pixels), and its sounds decode to the
+same samples.
+
+The hooks are presentation only. They see copies of what is drawn and played, never the
+simulation. Programs with different hooks play in the same match.
+
+## The program
+
+`rom-app` is a library with a thin program. The community edition's whole `main` is:
+
+```rust
+fn main() -> std::process::ExitCode {
+    rom_app::run(rom_app::Edition::community())
+}
+```
+
+Another edition depends on `rom-app` at a release tag of this repository and passes its own
+`Edition`:
+
+```rust
+use std::sync::Arc;
+use rom_app::{Edition, rom_audio::EditionSound};
+
+fn main() -> std::process::ExitCode {
+    rom_app::run(Edition {
+        name: "Ascension HD".into(),
+        render: Arc::new(|rl, thread| Box::new(MyLook::load(rl, thread))),
+        sound: EditionSound { overrides: my_sounds(), stage: Some(Arc::new(|rate| Box::new(MyReverb::new(rate)))) },
+    })
+}
+```
+
+- **`rom_app::run(edition) -> ExitCode`** is everything the game does from its command line: the
+  launcher, a match, `--bench`, `--screenshot`, scripts. Call it first in `main`, before any
+  thread starts, because it adjusts the process environment. Return its exit code (0 for
+  success, 1 for a failure, 2 for a bad argument).
+- **`Edition::name`** replaces "Ascension" in the window titles and the in-match menu. Any name
+  other than the community's also comes before the version in the launcher's title and version
+  line ("Ascension HD 0.177.0"). The community edition's name is `Edition::COMMUNITY`.
+- **`Edition::render`** makes the render extension (below).
+- **`Edition::sound`** holds the recorded sounds and the mixer stage (below).
+- `rom_app::rom_render`, `rom_app::rom_audio` and `rom_app::rom_render::raylib` are re-exported.
+  Use them rather than separate dependencies, so the versions always match. The cargo feature
+  `assist` (the computer-assisted affairs) is on by default; keep it on.
+- `rom-render` can also be used on its own: `RenderWorker::start_with(factory)` is
+  `RenderWorker::start()` with a render extension.
+
+The rules, the saves, the network protocol and the simulation are shared, and no hook reaches
+them.
+
+## Rendering
+
+### The render thread and the factory
+
+The game draws every frame on one render thread that owns every raylib object (`AGENTS.md`, rule
+8). `Edition::render` is an `ExtensionFactory`:
+
+```rust
+Arc<dyn Fn(&mut RaylibHandle, &RaylibThread) -> Box<dyn RenderExtension> + Send + Sync>
+```
+
+- **When:** once, on the render thread, after the GL context is made and before the game loads
+  its own shaders and meshes.
+- **Receives:** the raylib handle and the thread token.
+- **Do here:** load your shaders, textures, meshes and render targets. The extension keeps them
+  for as long as the thread runs.
+- **Must not:** block on the network or on other threads, or keep the handle beyond the call.
+
+`RenderExtension` is a trait with five methods, each with a default. The type `Community` uses
+every default. The extension is not `Send`: it lives and dies on the render thread, so raylib
+objects can be held in it directly.
+
+For every per-frame hook below, these rules apply:
+
+- **Never block.** No locks waited on, no file or network reads, no sleeping. The frame is late
+  by as long as the hook runs, and `--bench` shows it.
+- **Never allocate without bound per frame.** Keep buffers in the extension and reuse them. A
+  vector that grows with the number of shots is fine if it is cleared and refilled, not
+  rebuilt.
+- **Never touch the simulation.** There is no handle to it. Do not try to reach it through
+  globals: what you draw must not change what happens.
+- **Keep raylib's state as you found it.** End every mode you begin (texture mode, shader mode,
+  blend mode, 3D mode), and restore what you change (depth test, face culling, clip planes).
+- **Do not hold on to borrowed values.** `WorldPass`, `Shots` and `&FrameContext` borrow from the
+  frame.
+
+### `shader(name, vertex, fragment) -> Option<ShaderSource>`
+
+- **When:** once for each of the game's shader programs, when the game loads it: at the start
+  for most programs, and when a universe is set for `body`.
+- **Receives:** the program's name and its own GLSL 330 sources, after the game's `#include`
+  expansion. The text is the complete program the game would compile.
+- **Returns:** `None` keeps the program. `Some(ShaderSource { vertex, fragment })` compiles your
+  sources in its place.
+- **Must not:** drop the inputs and uniforms the game sets. The game still looks up and sets the
+  uniforms by name on your program, as it does on its own. A uniform you remove is ignored, and
+  one you add stays at its default unless you set it in another hook. The vertex layout and the
+  instance layout are the game's own, described in the head comment of each source.
+  The safest change is an edit of the game's text: insert lines before the last `}` of the
+  fragment stage, or replace a function.
+
+| Name | Draws | Source |
+| --- | --- | --- |
+| `box` | the plain boxes of the flat test maps | `rom-render/src/scene.rs` |
+| `ground` | the ground of the flat test maps | `rom-render/src/scene.rs` |
+| `terrain` | the planet's land, with its procedural materials | `assets/shaders/terrain.*` |
+| `entity` | the placeholder blocks of entities without a model | `rom-render/src/scene.rs` |
+| `star` | the star field behind a planet | `rom-render/src/sky.rs` |
+| `sea` | the planet's sea | `assets/shaders/water.*` |
+| `object` | trees, rocks and other terrain features (instanced, cut-out) | `assets/shaders/object.*` |
+| `object_solid` | the same at full detail (no cut-out) | `assets/shaders/object.*` |
+| `model` | buildings, units, projectiles with a model, drop pods (instanced, posed) | `assets/shaders/model.*` |
+| `stains` | stains on the ground (scorch, tracks, construction) | `assets/shaders/stain.*` |
+| `grass` | the grass blades | `assets/shaders/grass.*` |
+| `sky` | the sky dome | `rom-render/src/sky.rs` |
+| `halo` | the atmosphere's rim around the planet | `rom-render/src/scene/sky.rs` |
+| `shadow_depth` | the shadow map: plain meshes | `rom-render/src/scene/shadow.rs` |
+| `shadow_depth_instanced` | the shadow map: instanced meshes | `rom-render/src/scene/shadow.rs` |
+| `body` | planets, moons and stars in the star-system view | `rom-render/src/scene/space.rs` |
+
+The shared GLSL pieces `materials.glsl` (the procedural material programs) and `noise.glsl` are
+already expanded into the sources you receive.
+
+### `model(look) -> Option<ModelOverride>`
+
+- **When:** once for each composed model when the renderer uploads the models of a planet or a
+  map: at the start of a match, when an age changes the looks and when the review screens load.
+  It is not called every frame.
+- **Receives:** the `ModelLook`. Its `id` is:
+  - `<entity key>@<age>` for buildings and units, the age without its `age.` prefix
+    (`unit.knight@medieval`; `@any` for a model the same in every age). Match on a prefix such
+    as `unit.knight@`;
+  - `projectile.arrow`, `projectile.stone`, `projectile.shell`, `projectile.rocket`,
+    `projectile.missile`, `projectile.torpedo` and `projectile.drone` for the renderer's
+    projectiles;
+  - `kit.lift_engine` for the lift engine of rising craft;
+  - `kit.drop_pod`, its opening stages `kit.drop_pod_<percent>`, `kit.drop_pod_open` and
+    `kit.drop_pod_hot` for the drop pods.
+
+  The look also holds the model's parts (`spec`), its size factor and its colours.
+- **Returns:** `None` keeps the model. A `ModelOverride` may set:
+  - `baked: Some(BakedModel)`: geometry in place of the game's. It uses the part kit's vertex
+    layout: near and far versions, and the rig whose joints the vertices move with. Build it with
+    `rom_render::bake_model` from your own `ModelSpec`, or fill a `BakedModel` from a mesh of
+    your own in the same layout (see the head comment of `assets/shaders/model.vs`). The shadow
+    pass draws the same geometry.
+  - `material: Some(WeakMaterial)`: a material the model is drawn with in place of the game's
+    model material. Its shader receives the game's instance layout. The game sets the uniforms
+    `poseTime`, `reveal`, `poseOrigin` and `posePeriods` on it before each draw, and binds the
+    pose texture as it does for its own. The extension owns the material and its shader, and
+    must keep both alive for as long as the render thread runs. The `WeakMaterial` is a handle,
+    not an owner.
+- **Must not:** expect a different size to change anything in play: footprints, ranges and
+  picking come from the rules, not from the model. Keep a replacement close to the size of the
+  game's model, or it overlaps its neighbours and its health bar.
+
+### `shots(world, shots, geometry)`
+
+- **When:** each frame of a planet, inside the world's 3D pass, after the ground, sea, features,
+  models and overlays, just before the game draws its projectiles. It is not called in the
+  star-system view or on the flat test maps.
+- **Receives:**
+  - `world: &mut WorldPass`: raylib's 3D mode on the frame's render target, with the frame's
+    camera and the world's depth buffer. What you draw is hidden behind the ground and the
+    models.
+  - `shots: &Shots`:
+    - `shots.flights()` gives one `ShotFlight` per projectile kept, as drawn at
+      `shots.now()` (the render tick). Each holds its kind, shooter and target ids, the tick it
+      was fired, its start and end, its position and direction now, its speed, its age and
+      progress, and whether it has landed, been intercepted, is still aloft or is large.
+    - `shots.frame()` is the frame context below.
+  - `geometry: &mut ProjectileGeometry`: what the game is about to draw, rebuilt each frame:
+    - `glow`: triangles of streaks, beams and glows, drawn additive;
+    - `smoke`: triangles of the smoke trails, drawn blended;
+    - `lines`: thin lines;
+    - `instances`: projectile models, which go through the `model` hook as
+      `projectile.<kind>`.
+- **Do here:**
+  - change the geometry to change what the game draws (recolour, thin, lengthen);
+  - clear a list so the game draws none of it;
+  - draw into `world` what the game does not draw, such as moving tracers or a glowing core.
+- **Must not:** keep references to the flights. Copy what you need. Draw only what is presented:
+  a shot that missed still misses, as the simulation decided.
+
+### `atmosphere(stage, world, frame)`
+
+- **When:** each frame of a planet, inside the world's 3D pass, twice:
+  - `Atmosphere::BeforeWorld`: after the sky and the star field, before the ground. The depth
+    buffer holds only the mask under the HUD's panels.
+  - `Atmosphere::AfterWorld`: after everything of the world (ground, grass, features, models,
+    sea, halo, overlays and projectiles). It comes before the health bars, names and the HUD,
+    which are drawn over the finished picture. The depth buffer holds the world.
+
+  It is not called in the star-system view or on the flat test maps.
+- **Receives:** the stage, the 3D pass as for `shots`, and the frame context.
+- **Do here:** fog, weather, clouds, rain and snow, and light shafts. `BeforeWorld` suits what
+  is drawn behind everything, such as a distant cloud layer. `AfterWorld` suits what covers the
+  world, such as fog read from the depth buffer or falling particles.
+- **Must not:** clear the depth buffer or the colour of the target, or leave a shader or blend
+  mode on.
+
+### `post_process(rl, thread, image, frame)`
+
+- **When:** each frame, once the world (a planet, the star-system view or a flat test map) is
+  drawn into the frame's render target. It comes before the review labels and the HUD are drawn
+  over it, so the HUD stays sharp.
+- **Receives:**
+  - the raylib handle and thread;
+  - `image: &mut RenderTexture2D`: the frame's target, at the canvas size;
+  - the frame context. `frame.planet` is false when no planet was drawn; the camera fields then
+    hold defaults.
+- **Do here:** colour grading, bloom, sharpening and vignettes. For a full-screen shader, draw
+  `image` through your shader into a render target of your own, then draw that back into `image`
+  (`begin_texture_mode(thread, image)`). Keep your target and resize it when the size changes.
+- **Must not:** read the picture back to the CPU. The game already reads it once per frame for
+  the window, and a second read stalls the GPU. Leave the target at its size.
+
+### The frame context
+
+`FrameContext` is a plain copy:
+
+| Field | Meaning |
+| --- | --- |
+| `planet` | a planet's world pass drew this frame |
+| `eye`, `target`, `up` | the camera in the planet's frame: tiles, the planet's centre at the origin |
+| `fovy` | vertical field of view, degrees |
+| `size` | render target size, pixels |
+| `planet_radius` | sea-level radius, tiles |
+| `toward_sun` | unit vector toward the directional light that represents the sun (it orbits the planet orb; the star does not orbit the planet) |
+| `time` | seconds of the render clock that moves wind, waves and the models' motion; wraps at one hour |
+| `render_tick` | the simulation time drawn, in ticks (20 a game second), between two snapshots |
+| `tick` | the newest simulation tick received |
+| `ground` | `Some(GroundInView)` on a planet when the camera looks at its surface |
+
+`GroundInView` describes the ground at the point looked at:
+
+- `kind` is the tile kind: land, sea, or a feature terrain. A feature carries the terrain's
+  definition id in the rules (`rom_rules::DefId`): look the terrain up by id and use its tags
+  (desert, snow, forest), never its key (`AGENTS.md`, rule 2).
+- `height` is the ground's height (or the sea's surface) above sea level, in tiles.
+- `altitude` is the eye's height above that ground, in tiles.
+
+Weather follows the biome from `ground` and the time of day from `toward_sun` against the point
+looked at. Pausing the game stops `render_tick` but not `time`.
+
+For pictures that must match exactly, the environment variable `ROM_STILL_CLOCK=<seconds>` holds
+`time` (and every animation clock of the renderer) still. Pause the match in the script
+(`hud top 3`) as well.
+
+## Sound
+
+### Recorded sounds in place of generated ones
+
+`EditionSound::overrides` is a `SoundOverrides`. Fill it with `insert(name, ogg_bytes)`:
+
+- **Names** are the game's sound names: `unit.knight.fight.1`, `act.explosion_large.2`,
+  `ui.error`. `rom_audio::SoundId::all()` lists them, and `SoundId::name()` gives each name.
+  `insert` returns `false` and replaces nothing for a name the game does not play. A family with
+  several variants (`.1`, `.2`, `.3`) keeps its number of variants: replace each, or several
+  with one file.
+- **Files** are Ogg Vorbis, mono or stereo, at any rate (the mixer resamples). A looping sound
+  (ambience, engines) repeats the frames named by the comment tags `LOOPSTART` and `LOOPLENGTH`.
+  Without them, the whole file loops.
+- **When:** each sound is decoded the first time the game needs it, on the audio engine's
+  thread. A replacement is decoded then, in place of the generated file.
+- **On failure:** a file that does not decode prints one line on standard error, and the
+  generated sound plays.
+- **Must not:** be so long that decoding delays the first play. The engine decodes a sound when
+  it is first asked for and plays it once it is decoded, so a long file starts late the first
+  time.
+
+### The mixer stage
+
+`EditionSound::stage` is an optional `StageFactory`: `Arc<dyn Fn(u32) -> Box<dyn MixStage> +
+Send + Sync>`.
+
+- **The factory** is called once on the audio thread, when the output device is opened, with
+  its rate in frames a second. Allocate the stage's buffers here, such as the delay lines of a
+  reverb.
+- **`MixStage::process(category, foreground, block, rate)`** is called on the audio device's
+  callback for every block the mixer renders: eight calls a block, one for each of the four
+  categories of the Sound settings, each in two parts. `foreground` is the category's voices
+  and alerts. The other part is the rest of the category, which is ducked under them. `block`
+  is interleaved stereo `f32`, up to 256 frames. Change it in place. It is summed with the
+  music, the master volume is applied, and the limiter runs after the stage.
+- **`MixStage::surroundings(&Surroundings)`** is called with the listener's latest surroundings
+  after each picture of the world the sound director looks at (up to 20 a second, often
+  unchanged). Smooth changes over time instead of jumping. The default ignores it.
+
+  | Field | Meaning |
+  | --- | --- |
+  | `terrain` | the terrain under the point looked at, as a rules definition id (`None` in space) |
+  | `surface` | 1 near the ground, 0 far above it |
+  | `in_space` | the camera is in space |
+  | `daylight` | 1 by day, 0 by night |
+
+- **Must not:** block, lock, allocate, print or read files. Any of these in an audio callback
+  makes the sound crackle. Keep the work per block small, because the callback has a few
+  milliseconds. Do not change the length of `block`. Do not add gain that clips: the limiter
+  catches peaks but colours the sound.
+
+Without a stage, the mixer does not call any stage and sends no surroundings. The sound is then
+exactly the community edition's.
+
+## Proof that the defaults change nothing
+
+Task 199 compared the community build before and after the hooks:
+
+- pictures of a battle, a city and the star-system view, taken twice with the same seed, script
+  and still clock (0 differing pixels);
+- every sound decoded to the same samples;
+- `--bench` timings within run-to-run noise;
+- the playthrough, ascension and duel hashes unchanged.
+
+The example `rom-app/examples/hooks_probe.rs` is a test-only edition that uses every hook. It
+tints the sea, replaces two models, colours the shots, draws a fog quad, frames the picture and
+runs a pass-through mixer stage. Run it like the game (`cargo run --release -p rom-app --example
+hooks_probe -- <arguments>`) to see where each hook acts. It is never packaged.

@@ -1081,7 +1081,7 @@ pub fn ground() -> Div {
 
 /// The version, small and muted, as the HUD draws it.
 pub fn version() -> Div {
-    hint(SharedString::from(crate::args::VERSION))
+    hint(SharedString::from(crate::edition::current().version_line()))
 }
 
 #[cfg(test)]

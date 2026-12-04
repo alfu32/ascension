@@ -63,11 +63,18 @@ impl Drop for GrassGpu {
 
 impl GrassGpu {
     /// Loads the grass shader and makes the domain buffer; `None` when the GPU refuses either.
-    pub(super) fn load(rl: &mut RaylibHandle, thread: &RaylibThread) -> Option<Self> {
-        let mut shader = rl.load_shader_from_memory(
+    pub(super) fn load(
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        ext: &mut dyn RenderExtension,
+    ) -> Option<Self> {
+        let mut shader = load_shader(
+            rl,
             thread,
-            Some(&materials::expand_vertex(GRASS_VS)),
-            Some(&materials::expand(GRASS_FS)),
+            ext,
+            "grass",
+            &materials::expand_vertex(GRASS_VS),
+            &materials::expand(GRASS_FS),
         );
         // SAFETY: render thread with the GL context; this only reads raylib's default shader id.
         let fallback = unsafe { raylib::ffi::rlGetShaderIdDefault() };

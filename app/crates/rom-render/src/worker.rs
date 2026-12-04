@@ -21,6 +21,7 @@ use crate::entities::{
     EntitySnapshot, EntityView, SnapshotPair, aloft_hulls, dress_ships, floor_ships, is_aloft_ship,
     lift_aircraft,
 };
+use crate::extension::ExtensionFactory;
 use crate::globe::{Globe, PlanetScene};
 use crate::gpu_census::Census;
 use crate::grass::Detail;
@@ -627,13 +628,20 @@ pub struct RenderWorker {
 }
 
 impl RenderWorker {
-    /// Spawns the render thread, which opens a hidden raylib window and renders continuously.
+    /// Spawns the render thread, which opens a hidden raylib window and renders continuously,
+    /// as the community edition draws.
     pub fn start() -> io::Result<(Self, RenderBridge)> {
+        Self::start_with(crate::extension::community())
+    }
+
+    /// [`RenderWorker::start`] with the render extension `factory` makes on the render thread
+    /// (task 199).
+    pub fn start_with(factory: ExtensionFactory) -> io::Result<(Self, RenderBridge)> {
         let shared = Arc::new(Shared::new());
         let worker_shared = Arc::clone(&shared);
         let thread = thread::Builder::new()
             .name("rom-render".into())
-            .spawn(move || render_loop(&worker_shared))?;
+            .spawn(move || render_loop(&worker_shared, &factory))?;
         let worker = Self {
             shutdown: ShutdownHandle {
                 shared: Arc::clone(&shared),
@@ -758,7 +766,7 @@ fn report_bake(n: u32, bake: &BakeReport) {
     );
 }
 
-fn render_loop(shared: &Shared) {
+fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
     let _finished = FinishedGuard(shared);
     let (mut rl, thread) = raylib::init()
         .log_level(TraceLogLevel::LOG_WARNING)
@@ -766,7 +774,8 @@ fn render_loop(shared: &Shared) {
         .title("Ascension: Rise of Man renderer")
         .hidden()
         .build();
-    let mut scene = Scene::load(&mut rl, &thread);
+    let extension = factory(&mut rl, &thread);
+    let mut scene = Scene::load(&mut rl, &thread, extension);
     let mut readback = match AsyncReadback::new(Instant::now()) {
         Ok(readback) => Some(readback),
         Err(missing) => {
@@ -1957,6 +1966,8 @@ fn render_loop(shared: &Shared) {
                 None => scene.draw(&mut rl, &thread, texture, &camera, elapsed, boxes),
             },
         }
+        // The finished world, before the HUD covers it: the extension's post-process (task 199).
+        scene.post_process(&mut rl, &thread, texture);
         if let Some(review) = review
             .as_deref()
             .filter(|r| !r.labels.is_empty() || !r.sheet.is_empty())

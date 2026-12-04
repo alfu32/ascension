@@ -135,11 +135,18 @@ pub(super) struct StainGpu {
 
 impl StainGpu {
     /// Loads the shader and makes the two meshes; `None` if a mesh cannot be made.
-    pub(super) fn load(rl: &mut RaylibHandle, thread: &RaylibThread) -> Option<Self> {
-        let mut shader = rl.load_shader_from_memory(
+    pub(super) fn load(
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        ext: &mut dyn RenderExtension,
+    ) -> Option<Self> {
+        let mut shader = load_shader(
+            rl,
             thread,
-            Some(&materials::expand(STAIN_VS)),
-            Some(&materials::expand(STAIN_FS)),
+            ext,
+            "stains",
+            &materials::expand(STAIN_VS),
+            &materials::expand(STAIN_FS),
         );
         materials::set_noise_slot(&mut shader);
         let mut material = rl.load_material_default(thread);
