@@ -19,6 +19,9 @@ use crate::bars::{self, BarAnchor, ScreenBar};
 use crate::camera::Camera;
 use crate::capitals::{self, EmblemAnchor, NameAnchor, ScreenEmblem, ScreenName};
 use crate::entities::{EntityView, Footing, Surface, build_instances_with_casters_on};
+use crate::extension::{
+    Atmosphere, FrameContext, GroundInView, RenderExtension, Shots, load_shader,
+};
 use crate::features::{BakedFeatures, crop_instances};
 use crate::globe::{ChunkBounds, CullView, Globe, PlanetScene};
 use crate::graticule::{GraticuleLine, graticule_fade, graticule_on};
@@ -419,6 +422,14 @@ pub(crate) struct Scene {
     /// How far the planet camera is shaken this frame by a drop pod striking near the point
     /// looked at (task 169); zero most of the time.
     shake: [f32; 3],
+    /// The edition's render extension (task 199).
+    ext: Box<dyn RenderExtension>,
+    /// What the last world pass was drawn with, for the extension's hooks.
+    frame: FrameContext,
+    /// Whether a planet's world pass drew `frame` since the last post-process.
+    frame_drawn: bool,
+    /// The render tick and the newest tick of this frame.
+    ticks: (f64, u64),
 }
 
 /// A chunk mesh whose vertex colours follow the player's fog of war and borders.
@@ -662,25 +673,43 @@ fn upload(thread: &RaylibThread, chunk: &ChunkMesh) -> Option<Mesh> {
     }
 }
 
+/// The render time held still by the environment variable `ROM_STILL_CLOCK` (seconds), for
+/// pictures that must come out the same in every run (task 199's comparisons): with the game
+/// paused, every frame is then drawn alike. Unset, the clocks run.
+pub(crate) fn still_clock() -> Option<f32> {
+    static STILL: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
+    *STILL.get_or_init(|| {
+        std::env::var("ROM_STILL_CLOCK")
+            .ok()
+            .and_then(|v| v.trim().parse::<f32>().ok())
+            .filter(|v| v.is_finite())
+    })
+}
+
 impl Scene {
-    pub(crate) fn load(rl: &mut RaylibHandle, thread: &RaylibThread) -> Self {
-        let mut box_shader = rl.load_shader_from_memory(thread, Some(BOX_VS), Some(BOX_FS));
-        let mut ground_shader =
-            rl.load_shader_from_memory(thread, Some(GROUND_VS), Some(GROUND_FS));
-        let terrain_shader = rl.load_shader_from_memory(
-            thread,
-            Some(materials::TERRAIN_VS),
-            Some(&materials::terrain_fs()),
+    /// Loads the scene's GPU objects; `ext` is the edition's render extension, asked for each
+    /// shader program and kept for the frames.
+    pub(crate) fn load(
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        mut ext: Box<dyn RenderExtension>,
+    ) -> Self {
+        let mut load = |rl: &mut RaylibHandle, name: &str, vertex: &str, fragment: &str| {
+            load_shader(rl, thread, &mut *ext, name, vertex, fragment)
+        };
+        let mut box_shader = load(rl, "box", BOX_VS, BOX_FS);
+        let mut ground_shader = load(rl, "ground", GROUND_VS, GROUND_FS);
+        let terrain_shader = load(
+            rl,
+            "terrain",
+            materials::TERRAIN_VS,
+            &materials::terrain_fs(),
         );
-        let entity_shader = rl.load_shader_from_memory(thread, Some(ENTITY_VS), Some(&entity_fs()));
-        let mut star_shader = rl.load_shader_from_memory(thread, Some(STAR_VS), Some(sky::STAR_FS));
+        let entity_shader = load(rl, "entity", ENTITY_VS, &entity_fs());
+        let mut star_shader = load(rl, "star", STAR_VS, sky::STAR_FS);
         let location = star_shader.get_shader_location("fade");
         star_shader.set_shader_value(location, 1.0_f32);
-        let sea_globe_shader = rl.load_shader_from_memory(
-            thread,
-            Some(materials::WATER_VS),
-            Some(&materials::water_fs()),
-        );
+        let sea_globe_shader = load(rl, "sea", materials::WATER_VS, &materials::water_fs());
         let mut sea_globe_material = rl.load_material_default(thread);
         sea_globe_material.set_shader(&sea_globe_shader);
         for shader in [&mut box_shader, &mut ground_shader] {
@@ -695,8 +724,8 @@ impl Scene {
         terrain_material.set_shader(&terrain_shader);
         let mut entity_material = rl.load_material_default(thread);
         entity_material.set_shader(&entity_shader);
-        let mut object_shader = materials::load_object_shader(rl, thread);
-        let mut object_shader_solid = materials::load_object_shader_solid(rl, thread);
+        let mut object_shader = materials::load_object_shader(rl, thread, &mut *ext);
+        let mut object_shader_solid = materials::load_object_shader_solid(rl, thread, &mut *ext);
         let noise = materials::load_noise(thread);
         let mut terrain_shader = terrain_shader;
         let mut sea_globe_shader = sea_globe_shader;
@@ -712,13 +741,14 @@ impl Scene {
         object_material.set_shader(&object_shader);
         let mut object_material_solid = rl.load_material_default(thread);
         object_material_solid.set_shader(&object_shader_solid);
-        let model_shader = models::load_model_shader(rl, thread);
+        let model_shader = models::load_model_shader(rl, thread, &mut *ext);
         let mut model_material = rl.load_material_default(thread);
         model_material.set_shader(&model_shader);
         let mut star_material = rl.load_material_default(thread);
         star_material.set_shader(&star_shader);
-        let stains = stains::StainGpu::load(rl, thread);
-        let grass = grass::GrassGpu::load(rl, thread);
+        let stains = stains::StainGpu::load(rl, thread, &mut *ext);
+        let grass = grass::GrassGpu::load(rl, thread, &mut *ext);
+        let sky = sky::SkyGpu::load(rl, thread, &mut *ext);
         let (star_positions, star_colors) = star_triangles(&star_field(STAR_COUNT));
         let star_mesh = upload(
             thread,
@@ -777,7 +807,7 @@ impl Scene {
             noise,
             crop_scratch: Vec::new(),
             sun: LIGHT_DIRECTION,
-            sky: sky::SkyGpu::load(rl, thread),
+            sky,
             shadow: None,
             graticule: Vec::new(),
             show_graticule: true,
@@ -809,7 +839,17 @@ impl Scene {
             projectile_scratch: Vec::new(),
             show_projectiles: true,
             shake: [0.0; 3],
+            ext,
+            frame: FrameContext::default(),
+            frame_drawn: false,
+            ticks: (0.0, 0),
         }
+    }
+
+    /// Seconds of the clock that drives wind, waves and the models' motion (wrapping at an
+    /// hour), or the still time `ROM_STILL_CLOCK` holds it at ([`still_clock`]).
+    pub(crate) fn clock_seconds(&self) -> f32 {
+        still_clock().unwrap_or_else(|| self.clock.elapsed().as_secs_f32() % 3_600.0)
     }
 
     /// Whether composed models are uploaded (their pictures can be rendered).
@@ -842,6 +882,7 @@ impl Scene {
         orbit: Option<&OrbitCamera>,
         (render_tick, latest_tick): (f64, u64),
     ) {
+        self.ticks = (render_tick, latest_tick);
         if !self.show_projectiles {
             self.projectiles.clear();
             self.projectile_geometry = ProjectileGeometry::default();
@@ -1079,7 +1120,7 @@ impl Scene {
     /// `distance` from its target.
     fn set_material_frame(&mut self, eye: [f32; 3], distance: f32) {
         self.detail = lod_weight(distance);
-        let time = self.clock.elapsed().as_secs_f32() % 3_600.0;
+        let time = self.clock_seconds();
         if let Some(models) = &mut self.models {
             models.time = self.anim_time.unwrap_or(time);
         }
@@ -1292,7 +1333,7 @@ impl Scene {
         let mut all = looks.models.clone();
         self.projectile_base = u16::try_from(all.len()).ok();
         all.extend(projectile_looks());
-        self.models = models::ModelGpu::upload(thread, &all);
+        self.models = models::ModelGpu::upload(thread, &all, &mut *self.ext);
         if let Some(models) = &mut self.models {
             models.near_only = self.models_near_only;
             models.lockstep = self.anim_time.is_some();
@@ -1698,6 +1739,21 @@ impl Scene {
         let eye = eye.eye;
         let vector = |v: [f32; 3]| Vector3::new(v[0], v[1], v[2]);
         let view = Camera3D::perspective(vector(eye), vector(target_point), vector(up), 45.0);
+        self.frame = FrameContext {
+            planet: true,
+            eye,
+            target: target_point,
+            up,
+            fovy: 45.0,
+            size: (target.texture.width as u32, target.texture.height as u32),
+            planet_radius: orbit.radius,
+            toward_sun: frame.toward,
+            time: self.clock_seconds(),
+            render_tick: self.ticks.0,
+            tick: self.ticks.1,
+            ground: ground_in_view(&gpu.globe, eye, target_point),
+        };
+        self.frame_drawn = true;
         if let Some(grass) = &mut self.grass {
             let shown = self.show_grass && self.detail > 0.0;
             grass.prepare(&gpu.globe, &self.last_shades, cull, shown);
@@ -1713,6 +1769,8 @@ impl Scene {
         {
             let mut world = drawing.begin_mode3D(view);
             shift_projection(self.projection_centre_y);
+            self.ext
+                .atmosphere(Atmosphere::BeforeWorld, &mut world, &self.frame);
             shadow::bind_shadow_map(shadow_texture);
             materials::bind_noise(self.noise.as_ref().map(|t| t.id));
             for (shaded, bounds) in &gpu.land {
@@ -1778,11 +1836,39 @@ impl Scene {
                 );
             }
             draw_overlay(&mut world, &self.overlay);
+            let shots = Shots {
+                flights: &self.projectiles,
+                now: self.ticks.0,
+                frame: &self.frame,
+            };
+            self.ext
+                .shots(&mut world, &shots, &mut self.projectile_geometry);
             self.draw_projectiles(&mut world, eye);
             shadow::bind_shadow_map(None);
             materials::bind_noise(None);
+            self.ext
+                .atmosphere(Atmosphere::AfterWorld, &mut world, &self.frame);
         }
         set_clip_planes(DEFAULT_NEAR, DEFAULT_FAR);
+    }
+
+    /// Hands the finished world in `target` to the render extension's post-process, before the
+    /// HUD is drawn over it (task 199).
+    pub(crate) fn post_process(
+        &mut self,
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        target: &mut RenderTexture2D,
+    ) {
+        let mut frame = if std::mem::take(&mut self.frame_drawn) {
+            self.frame
+        } else {
+            FrameContext::default()
+        };
+        frame.size = (target.texture.width as u32, target.texture.height as u32);
+        frame.time = self.clock_seconds();
+        (frame.render_tick, frame.tick) = self.ticks;
+        self.ext.post_process(rl, thread, target, &frame);
     }
 
     /// Places the health bars of damaged and selected entities on the picture `view` sees:
@@ -2244,6 +2330,23 @@ impl Scene {
             raylib::ffi::rlEnableDepthMask();
         }
     }
+}
+
+/// The ground at the point `target` an eye at `eye` looks at, on `globe` (task 199); `None`
+/// when the eye looks at no point of the surface (the planet's centre, from space).
+fn ground_in_view(globe: &Globe, eye: [f32; 3], target: [f32; 3]) -> Option<GroundInView> {
+    let length = |p: [f32; 3]| (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt();
+    if length(target) < 0.5 * globe.radius() {
+        return None;
+    }
+    let tile = globe.tile_of(target);
+    let kind = *globe.kinds().get(globe.surface().index(tile))?;
+    let height = globe.ground_height(target);
+    Some(GroundInView {
+        kind,
+        height,
+        altitude: length(eye) - globe.radius() - height,
+    })
 }
 
 /// Draws one triangle, one side only (culling is off where this is used).

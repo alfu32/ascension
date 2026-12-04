@@ -852,7 +852,7 @@ so ("Civilian affairs assistant on"); no order is given. Folded, only the title 
 on: "ASSISTANT · CIVIL ON · DEFENSE OFF". When civilian affairs wait for a new city the person has
 not allowed (the town's sites are full, and wealth comes only from trade between cities), the
 title adds "· TOWN FULL: ALLOW NEW CITIES" and the event line says so once. The panel is shown while the person plays (not after
-defeat or ascension, not when an autopilot plays the seat) in builds with the `hd` feature, which
+defeat or ascension, not when an autopilot plays the seat) in builds with the `assist` feature, which
 is on by default; the free build without it (`--no-default-features`) shows nothing. A script
 presses the n-th toggle with `hud assist n` and the fold button with `hud assist-fold`.
 A script closes the new-age dialog with `age-close`. Pictures: `img/193-assistant-panel.png` (the

@@ -164,7 +164,7 @@ pub fn install_recording(settings: Settings, mute: bool, recording: Option<rom_a
     let engine = Arc::new(if mute {
         AudioEngine::silent()
     } else {
-        AudioEngine::recording(recording)
+        AudioEngine::edition(recording, crate::edition::current().sound.clone())
     });
     *state() = Some(State {
         engine,

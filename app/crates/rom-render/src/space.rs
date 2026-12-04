@@ -244,6 +244,9 @@ impl AlertView {
 
 /// The phase of an alert marker's pulse, 0..1, from the wall clock (one pulse a second).
 pub fn alert_pulse() -> f32 {
+    if let Some(still) = crate::scene::still_clock() {
+        return still.fract();
+    }
     static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
     START
         .get_or_init(std::time::Instant::now)

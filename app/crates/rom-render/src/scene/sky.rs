@@ -82,12 +82,15 @@ pub(super) struct SkyGpu {
 }
 
 impl SkyGpu {
-    pub(super) fn load(rl: &mut RaylibHandle, thread: &RaylibThread) -> Self {
-        let sky_shader =
-            rl.load_shader_from_memory(thread, Some(SKY_VS), Some(crate::sky::DOME_FS));
+    pub(super) fn load(
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        ext: &mut dyn RenderExtension,
+    ) -> Self {
+        let sky_shader = load_shader(rl, thread, ext, "sky", SKY_VS, crate::sky::DOME_FS);
         let mut sky_material = rl.load_material_default(thread);
         sky_material.set_shader(&sky_shader);
-        let halo_shader = rl.load_shader_from_memory(thread, Some(HALO_VS), Some(&halo_fs()));
+        let halo_shader = load_shader(rl, thread, ext, "halo", HALO_VS, &halo_fs());
         let mut halo_material = rl.load_material_default(thread);
         halo_material.set_shader(&halo_shader);
         Self {

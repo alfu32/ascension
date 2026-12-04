@@ -1,8 +1,9 @@
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Decoding the embedded Ogg Vorbis files into memory: each on first use, or all at once.
 
+use std::collections::BTreeMap;
 use std::io::Cursor;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use lewton::inside_ogg::OggStreamReader;
 
@@ -99,22 +100,77 @@ pub fn decode(name: &str, bytes: &[u8]) -> Result<Pcm, DecodeError> {
     })
 }
 
+/// Recorded sounds an edition gives in place of the generated ones (task 199): Ogg Vorbis files
+/// by the name of the sound they replace (`unit.knight.fight.1`). A name the game does not play
+/// is refused; names not given keep the generated sound.
+#[derive(Clone, Debug, Default)]
+pub struct SoundOverrides {
+    files: BTreeMap<SoundId, Arc<[u8]>>,
+}
+
+impl SoundOverrides {
+    /// No sound replaced: the community edition.
+    pub fn new() -> SoundOverrides {
+        SoundOverrides::default()
+    }
+
+    /// Replaces the sound named `name` with the Ogg Vorbis file `ogg`; `false` (and nothing
+    /// replaced) when the game has no sound of that name.
+    pub fn insert(&mut self, name: &str, ogg: impl Into<Arc<[u8]>>) -> bool {
+        match SoundId::from_name(name) {
+            Some(id) => {
+                self.files.insert(id, ogg.into());
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The file replacing `id`, if one is given.
+    pub fn get(&self, id: SoundId) -> Option<&[u8]> {
+        self.files.get(&id).map(|f| &f[..])
+    }
+
+    /// The number of sounds replaced.
+    pub fn len(&self) -> usize {
+        self.files.len()
+    }
+
+    /// True when no sound is replaced.
+    pub fn is_empty(&self) -> bool {
+        self.files.is_empty()
+    }
+
+    /// The names of the sounds replaced, in name order.
+    pub fn names(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.files.keys().map(|id| id.name())
+    }
+}
+
 /// Every embedded sound, indexed by [`SoundId`]: decoded all at once ([`SoundBank::decode_all`])
 /// or each on first use ([`SoundBank::lazy`], [`SoundBank::load`]). Reading decoded samples
 /// ([`SoundBank::pcm`]) never blocks or allocates, so the audio callback may do it.
 pub struct SoundBank {
     pcm: Vec<OnceLock<Pcm>>,
     family: Vec<u16>,
+    overrides: SoundOverrides,
 }
 
 impl SoundBank {
     /// Every embedded sound, none decoded yet: [`SoundBank::load`] decodes one when it is first
     /// asked for.
     pub fn lazy() -> SoundBank {
+        SoundBank::lazy_with(SoundOverrides::default())
+    }
+
+    /// [`SoundBank::lazy`] with the edition's recorded sounds in place of the generated ones of
+    /// the same names (task 199).
+    pub fn lazy_with(overrides: SoundOverrides) -> SoundBank {
         let ids: Vec<SoundId> = SoundId::all().collect();
         SoundBank {
             pcm: ids.iter().map(|_| OnceLock::new()).collect(),
             family: families(&ids),
+            overrides,
         }
     }
 
@@ -151,6 +207,7 @@ impl SoundBank {
         SoundBank {
             pcm: pcm.into_iter().map(OnceLock::from).collect(),
             family: families(ids),
+            overrides: SoundOverrides::default(),
         }
     }
 
@@ -165,7 +222,15 @@ impl SoundBank {
         if let Some(pcm) = slot.get() {
             return Ok(pcm);
         }
-        let pcm = decode(id.name(), id.bytes())?;
+        let pcm = match self.overrides.get(id).map(|ogg| decode(id.name(), ogg)) {
+            Some(Ok(recorded)) => recorded,
+            // A recorded sound that does not decode leaves the generated one in its place.
+            Some(Err(e)) => {
+                eprintln!("audio: the edition's {e}; the generated sound plays");
+                decode(id.name(), id.bytes())?
+            }
+            None => decode(id.name(), id.bytes())?,
+        };
         Ok(slot.get_or_init(|| pcm))
     }
 
@@ -217,6 +282,33 @@ fn families(ids: &[SoundId]) -> Vec<u16> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn overrides_replace_only_the_sounds_they_name() {
+        let click = SoundId::from_name("ui.error").expect("ui.error");
+        let other = SoundId::all().find(|id| *id != click && id.name().starts_with("ui."));
+        let other = other.expect("another interface cue");
+        let mut overrides = SoundOverrides::new();
+        assert!(!overrides.insert("no.such.sound", other.bytes()));
+        assert!(overrides.insert("ui.error", other.bytes()));
+        assert_eq!(overrides.names().collect::<Vec<_>>(), ["ui.error"]);
+        let plain = SoundBank::lazy();
+        let replaced = SoundBank::lazy_with(overrides);
+        let samples = |bank: &SoundBank, id| bank.load(id).expect("decodes").samples.clone();
+        assert_eq!(samples(&replaced, click), samples(&plain, other));
+        assert_ne!(samples(&replaced, click), samples(&plain, click));
+        assert_eq!(samples(&replaced, other), samples(&plain, other));
+    }
+
+    #[test]
+    fn a_recorded_sound_that_does_not_decode_keeps_the_generated_one() {
+        let id = SoundId::from_name("ui.error").expect("ui.error");
+        let mut overrides = SoundOverrides::new();
+        assert!(overrides.insert("ui.error", &b"not a sound"[..]));
+        let bank = SoundBank::lazy_with(overrides);
+        let generated = decode(id.name(), id.bytes()).expect("decodes").samples;
+        assert_eq!(bank.load(id).expect("decodes").samples, generated);
+    }
 
     #[test]
     fn a_lazy_bank_decodes_on_first_use_only() {

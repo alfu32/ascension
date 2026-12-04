@@ -378,7 +378,7 @@ pub struct SimLink {
     /// The diplomacy panel (task 196): open or not, and what its buttons do.
     diplomacy: Arc<Mutex<crate::diplomacy_view::DiplomacyState>>,
     /// The computer assistant's panel (task 193): what the person set and what its toggles do.
-    #[cfg(feature = "hd")]
+    #[cfg(feature = "assist")]
     assist: Arc<Mutex<crate::assist_view::AssistPanel>>,
 }
 
@@ -555,7 +555,7 @@ impl SimLink {
             age_dialog: Arc::default(),
             rankings: Arc::default(),
             diplomacy: Arc::default(),
-            #[cfg(feature = "hd")]
+            #[cfg(feature = "assist")]
             assist: Arc::default(),
         }
     }
@@ -588,7 +588,7 @@ impl SimLink {
     }
 
     /// The settings of the assistant's panel (task 193), and whether it is shown.
-    #[cfg(feature = "hd")]
+    #[cfg(feature = "assist")]
     fn assist_settings(&self) -> crate::assist_view::AssistSettings {
         self.assist
             .lock()
@@ -598,7 +598,7 @@ impl SimLink {
 
     /// Notes whether civilian affairs wait for a new city (task 193); true when they have just
     /// started to.
-    #[cfg(feature = "hd")]
+    #[cfg(feature = "assist")]
     fn note_assist_wants_city(&self, wants: bool) -> bool {
         let Ok(mut panel) = self.assist.lock() else {
             return false;
@@ -609,7 +609,7 @@ impl SimLink {
     }
 
     /// Shows the assistant's panel (task 193): the match has an assistant for the person.
-    #[cfg(feature = "hd")]
+    #[cfg(feature = "assist")]
     fn show_assist(&self) {
         if let Ok(mut panel) = self.assist.lock() {
             panel.shown = true;
@@ -618,7 +618,7 @@ impl SimLink {
 
     /// Presses a toggle (`Some` index) or the fold button of the assistant's panel (task 193);
     /// returns the event line.
-    #[cfg(feature = "hd")]
+    #[cfg(feature = "assist")]
     fn press_assist(&self, toggle: Option<usize>, rules: &rom_rules::Rules) -> Option<String> {
         let mut panel = self.assist.lock().ok()?;
         match toggle {
@@ -636,7 +636,7 @@ impl SimLink {
     /// Puts the assistant's panel in the HUD (task 193).
     #[allow(unused_variables)] // the free build has no assistant
     fn fill_assist(&self, world: &World, me: PlayerId, hud: &mut rom_render::HudSnapshot) {
-        #[cfg(feature = "hd")]
+        #[cfg(feature = "assist")]
         if let Ok(mut panel) = self.assist.lock() {
             panel.fill(world, me, hud);
         }
@@ -877,7 +877,7 @@ impl SimThread {
             age_dialog: Arc::default(),
             rankings: Arc::default(),
             diplomacy: Arc::default(),
-            #[cfg(feature = "hd")]
+            #[cfg(feature = "assist")]
             assist: Arc::default(),
         };
         let thread_link = link.clone();
@@ -970,7 +970,7 @@ fn run(
         .is_some()
         .then(|| crate::camera_director::Director::new(me));
     // The computer assistant (task 193) for the person, unless an autopilot plays the seat.
-    #[cfg(feature = "hd")]
+    #[cfg(feature = "assist")]
     let mut assist = autopilot.is_none().then(|| {
         link.show_assist();
         crate::assist_view::AssistRunner::new(game.world().rules(), me, game.world().hash())
@@ -1489,7 +1489,7 @@ fn run(
                 }
             }
             // The assistant's orders go as the person's (task 193); no camera, no HUD.
-            #[cfg(feature = "hd")]
+            #[cfg(feature = "assist")]
             if let Some(runner) = assist.as_mut() {
                 let settings = link.assist_settings();
                 runner.turn(&settings, &mut game.sink(&mut outbox), || {
@@ -1531,7 +1531,7 @@ fn run(
             // A follower out of step waits for the server's snapshot.
             let Some(journal) = journal else { break };
             // The person's orders in it are left alone by the assistant for a minute.
-            #[cfg(feature = "hd")]
+            #[cfg(feature = "assist")]
             if let Some(runner) = assist.as_mut() {
                 runner.heard(&journal);
             }
@@ -1896,7 +1896,7 @@ fn handle_pick(
         return false;
     }
     // The assistant's panel (task 193): its toggles set the assistant, no order is given.
-    #[cfg(feature = "hd")]
+    #[cfg(feature = "assist")]
     if let PickEvent::HudClick {
         region: region @ (HudRegionKind::AssistButton | HudRegionKind::AssistFold),
         index,

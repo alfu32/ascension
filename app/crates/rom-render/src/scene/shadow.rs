@@ -74,7 +74,11 @@ pub(super) struct ShadowGpu {
 }
 
 impl ShadowGpu {
-    fn load(rl: &mut RaylibHandle, thread: &RaylibThread) -> Option<Self> {
+    fn load(
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        ext: &mut dyn RenderExtension,
+    ) -> Option<Self> {
         let map = match rl.load_render_texture(thread, SHADOW_MAP_SIZE, SHADOW_MAP_SIZE) {
             Ok(map) => map,
             Err(error) => {
@@ -89,9 +93,15 @@ impl ShadowGpu {
                 return None;
             }
         };
-        let plain = rl.load_shader_from_memory(thread, Some(DEPTH_VS), Some(DEPTH_FS));
-        let instanced =
-            rl.load_shader_from_memory(thread, Some(DEPTH_INSTANCED_VS), Some(DEPTH_FS));
+        let plain = load_shader(rl, thread, ext, "shadow_depth", DEPTH_VS, DEPTH_FS);
+        let instanced = load_shader(
+            rl,
+            thread,
+            ext,
+            "shadow_depth_instanced",
+            DEPTH_INSTANCED_VS,
+            DEPTH_FS,
+        );
         let mut depth = rl.load_material_default(thread);
         depth.set_shader(&plain);
         let mut depth_instanced = rl.load_material_default(thread);
@@ -262,7 +272,7 @@ fn uniforms(fit: &LightFit, light_vp: Matrix) -> ShadowUniforms {
 impl Scene {
     fn ensure_shadow(&mut self, rl: &mut RaylibHandle, thread: &RaylibThread) {
         if self.shadow.is_none() {
-            self.shadow = ShadowGpu::load(rl, thread);
+            self.shadow = ShadowGpu::load(rl, thread, &mut *self.ext);
         }
     }
 

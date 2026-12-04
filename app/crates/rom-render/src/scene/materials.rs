@@ -131,8 +131,12 @@ pub(super) fn water_fs() -> String {
 }
 
 /// The shader of baked objects and crops.
-pub(super) fn load_object_shader(rl: &mut RaylibHandle, thread: &RaylibThread) -> Shader {
-    rl.load_shader_from_memory(thread, Some(OBJECT_VS), Some(&expand(OBJECT_FS)))
+pub(super) fn load_object_shader(
+    rl: &mut RaylibHandle,
+    thread: &RaylibThread,
+    ext: &mut dyn RenderExtension,
+) -> Shader {
+    load_shader(rl, thread, ext, "object", OBJECT_VS, &expand(OBJECT_FS))
 }
 
 /// The screen-door fade of the object shader, the one statement that may discard a fragment.
@@ -158,8 +162,19 @@ pub(super) fn object_fs_solid() -> String {
 }
 
 /// The object shader for objects at full detail ([`object_fs_solid`]).
-pub(super) fn load_object_shader_solid(rl: &mut RaylibHandle, thread: &RaylibThread) -> Shader {
-    rl.load_shader_from_memory(thread, Some(OBJECT_VS), Some(&object_fs_solid()))
+pub(super) fn load_object_shader_solid(
+    rl: &mut RaylibHandle,
+    thread: &RaylibThread,
+    ext: &mut dyn RenderExtension,
+) -> Shader {
+    load_shader(
+        rl,
+        thread,
+        ext,
+        "object_solid",
+        OBJECT_VS,
+        &object_fs_solid(),
+    )
 }
 
 /// Uniform values of the land material slots, in slot order.

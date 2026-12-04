@@ -439,7 +439,7 @@ pub struct MatchSetup {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub curfew: String,
     /// Whether builders may build in an ally's territory, for the ally (task 192); absent is
-    /// off. Every edition builds such a match; only an `hd` host offers it in its setup.
+    /// off. Every edition builds such a match and offers it in its setup.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cooperative_building: bool,
     /// The team of every player in player order (task 195): 0 for none, otherwise 1 to

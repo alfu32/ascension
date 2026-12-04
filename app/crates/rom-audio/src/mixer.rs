@@ -10,6 +10,7 @@ use std::sync::mpsc::{Receiver, SyncSender};
 use crate::decode::{Pcm, SoundBank};
 use crate::music::MusicCommand;
 use crate::placement::Placement;
+use crate::stage::{MixStage, Surroundings};
 use crate::table::{Category, Kind, SoundId};
 
 /// At most this many one-shot sounds play at once.
@@ -156,6 +157,8 @@ pub enum Command {
     Music(MusicCommand),
     /// Silence every one-shot and loop.
     StopAll,
+    /// The listener's surroundings, for the edition's mixer stage (task 199).
+    Surroundings(Surroundings),
 }
 
 /// What became of a one-shot.
@@ -288,6 +291,8 @@ pub struct Mixer {
     limiter: f32,
     music: Option<MusicFeed>,
     scratch: [[f32; CHUNK * 2]; SCRATCH],
+    /// The edition's stage (task 199); `None` passes the categories through.
+    stage: Option<Box<dyn MixStage>>,
 }
 
 impl Mixer {
@@ -312,7 +317,13 @@ impl Mixer {
             limiter: 1.0,
             music: None,
             scratch: [[0.0; CHUNK * 2]; SCRATCH],
+            stage: None,
         }
+    }
+
+    /// Runs `stage` on each category's sound from now on (task 199).
+    pub fn set_stage(&mut self, stage: Box<dyn MixStage>) {
+        self.stage = Some(stage);
     }
 
     /// The music thread's blocks are mixed in from now on.
@@ -355,6 +366,11 @@ impl Mixer {
                 };
             }
             Command::Music(_) => {}
+            Command::Surroundings(surroundings) => {
+                if let Some(stage) = &mut self.stage {
+                    stage.surroundings(&surroundings);
+                }
+            }
             Command::StopAll => {
                 for v in &mut self.voices {
                     v.release.get_or_insert(1.0);
@@ -566,6 +582,12 @@ impl Mixer {
                 }
             }
             slot.fading.retain(|l| l.fade > 0.0);
+        }
+        if let Some(stage) = &mut self.stage {
+            for (index, buf) in self.scratch[..MUSIC_INDEX].iter_mut().enumerate() {
+                let category = Category::ALL[index / 2];
+                stage.process(category, index % 2 == 1, &mut buf[..frames * 2], self.rate);
+            }
         }
         if let Some(music) = &mut self.music {
             music.fill(&mut self.scratch[MUSIC_INDEX][..frames * 2]);
@@ -1115,6 +1137,76 @@ mod tests {
         let mut out = vec![1.0; 2 * 256];
         m.render(&mut out);
         assert!(out.iter().all(|s| *s == 0.0));
+    }
+
+    /// A stage that passes the sound through, counting its calls and the surroundings heard.
+    struct Counting {
+        calls: Arc<std::sync::atomic::AtomicUsize>,
+        heard: Arc<std::sync::Mutex<Vec<Surroundings>>>,
+        gain: f32,
+    }
+
+    impl MixStage for Counting {
+        fn process(&mut self, _: Category, _: bool, block: &mut [f32], rate: u32) {
+            assert_eq!(rate, 48_000);
+            self.calls
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            for sample in block {
+                *sample *= self.gain;
+            }
+        }
+
+        fn surroundings(&mut self, surroundings: &Surroundings) {
+            self.heard.lock().expect("lock").push(*surroundings);
+        }
+    }
+
+    /// The same play and loop through `m`, rendered.
+    fn scene(mut m: Mixer) -> Vec<f32> {
+        let ids = distinct(3);
+        m.play(ids[0], Placement::centre(0.5), 1);
+        m.play_in(Category::Announcements, ids[1], Placement::centre(0.4), 1);
+        m.apply(set_loop(0, Some(ids[2]), -0.5));
+        let mut out = vec![0.0; 2 * 3_000];
+        m.render(&mut out);
+        out
+    }
+
+    #[test]
+    fn a_pass_through_stage_changes_nothing_and_sees_every_category() {
+        let plain = scene(mixer(48_000));
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let heard = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut staged = mixer(48_000);
+        staged.set_stage(Box::new(Counting {
+            calls: Arc::clone(&calls),
+            heard: Arc::clone(&heard),
+            gain: 1.0,
+        }));
+        let around = Surroundings {
+            terrain: Some(7),
+            surface: 1.0,
+            in_space: false,
+            daylight: 0.5,
+        };
+        staged.apply(Command::Surroundings(around));
+        assert_eq!(scene(staged), plain);
+        // Each chunk of frames has eight category blocks (four categories, two each).
+        let chunks = 3_000_usize.div_ceil(CHUNK);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), chunks * 8);
+        assert_eq!(*heard.lock().expect("lock"), [around]);
+    }
+
+    #[test]
+    fn a_stage_changes_the_sound() {
+        let mut quiet = mixer(48_000);
+        quiet.set_stage(Box::new(Counting {
+            calls: Arc::default(),
+            heard: Arc::default(),
+            gain: 0.0,
+        }));
+        assert!(scene(quiet).iter().all(|s| *s == 0.0));
+        assert!(scene(mixer(48_000)).iter().any(|s| *s != 0.0));
     }
 
     #[test]

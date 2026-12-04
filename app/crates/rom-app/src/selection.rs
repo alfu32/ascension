@@ -936,7 +936,7 @@ impl Controller {
 
     /// Every entity in one of the person's control groups (task 193: the assistant leaves them
     /// alone).
-    #[cfg(feature = "hd")]
+    #[cfg(feature = "assist")]
     pub fn grouped(&self) -> BTreeSet<EntityId> {
         self.groups.iter().flatten().copied().collect()
     }

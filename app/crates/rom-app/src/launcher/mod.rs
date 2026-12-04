@@ -438,7 +438,13 @@ pub(crate) fn run(arguments: &[String]) -> ExitCode {
             window_bounds: Some(crate::placement::bounds(px(width), px(height), cx)),
             window_min_size: Some(size(px(960.), px(640.))),
             titlebar: Some(TitlebarOptions {
-                title: Some(format!("Rise of Man · Launcher {}", crate::args::VERSION).into()),
+                title: Some(
+                    format!(
+                        "Rise of Man · Launcher {}",
+                        crate::edition::current().version_line()
+                    )
+                    .into(),
+                ),
                 ..Default::default()
             }),
             app_id: Some("rise-of-man-launcher".into()),
@@ -446,8 +452,14 @@ pub(crate) fn run(arguments: &[String]) -> ExitCode {
             ..Default::default()
         };
         let opened = cx.open_window(options, move |window, cx| {
-            window.set_window_title(&format!("Rise of Man · Launcher {}", crate::args::VERSION));
-            crate::placement::settle(&format!("Rise of Man · Launcher {}", crate::args::VERSION));
+            window.set_window_title(&format!(
+                "Rise of Man · Launcher {}",
+                crate::edition::current().version_line()
+            ));
+            crate::placement::settle(&format!(
+                "Rise of Man · Launcher {}",
+                crate::edition::current().version_line()
+            ));
             let view = cx.new(|cx| {
                 ui::Launcher::new(config, catalog, path, executable, warning, window, cx)
             });

@@ -20,9 +20,9 @@ pub const USAGE: &str = "usage: rise-of-man [--bench <seconds>] [--screenshot <f
 /// The workspace version, shown in titles, menus and the HUD.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// The title of the game window: the game, its subtitle and the version.
+/// The title of the game window: the game (the edition's name), its subtitle and the version.
 pub fn window_title() -> String {
-    format!("Ascension — Rise of Man {VERSION}")
+    format!("{} — Rise of Man {VERSION}", crate::edition::current().name)
 }
 
 /// What a network match does when a person's connection drops (`--on-disconnect`).

@@ -6,7 +6,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
-# Computer-assisted affairs for a person's own seat (task 193); `rom-app`'s `hd` turns it on.
+# Computer-assisted affairs for a person's own seat (task 193); `rom-app`'s `assist` turns it on.
 [features]
 default = []
 assist = []

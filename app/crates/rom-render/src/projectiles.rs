@@ -369,6 +369,52 @@ impl Flight {
     }
 }
 
+/// One projectile the render thread keeps, as a render extension sees it (task 199): positions
+/// in the frame of the world drawn (tiles, on a planet from its centre), times in render ticks
+/// (20 a game second).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShotFlight {
+    /// What the weapon throws.
+    pub kind: ProjectileKind,
+    /// The entity that fired it.
+    pub shooter: u32,
+    /// The entity it flies at, when known.
+    pub target: Option<u32>,
+    /// The tick the simulation fired it in.
+    pub fired_tick: u64,
+    /// Render ticks of leaving the muzzle and of reaching the target (or of being shot down).
+    pub start: f64,
+    /// See `start`.
+    pub end: f64,
+    /// The muzzle.
+    pub from: [f32; 3],
+    /// Where it lands (following a moving target until it lands).
+    pub to: [f32; 3],
+    /// Away from the ground under the shooter.
+    pub up: [f32; 3],
+    /// Where it is now, on its arc.
+    pub position: [f32; 3],
+    /// Its unit direction of travel now.
+    pub direction: [f32; 3],
+    /// Its speed along the way, tiles per tick; for a beam or a rail shot, which hits at once,
+    /// the way over the ticks it is shown.
+    pub speed: f32,
+    /// Render ticks since it left the muzzle.
+    pub age: f64,
+    /// Share of the way done, 0 to 1 (less when shot down).
+    pub progress: f32,
+    /// Whether it has landed: only its landing effect is drawn.
+    pub landed: bool,
+    /// Whether a shield shot it down on its way (task 157).
+    pub intercepted: bool,
+    /// Projectiles of the shot drawn side by side (`et_weapon.shots`, at most 4).
+    pub count: u8,
+    /// To or from what is aloft: a straight line.
+    pub aloft: bool,
+    /// To or from a ship aloft: drawn larger.
+    pub large: bool,
+}
+
 /// A projectile model placed this frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ProjectileInstance {
@@ -552,6 +598,35 @@ impl Projectiles {
             index += 1;
             keep[index - 1]
         });
+    }
+
+    /// Every flight kept, as drawn at render tick `now` (task 199).
+    pub fn flights(&self, now: f64) -> impl Iterator<Item = ShotFlight> + '_ {
+        self.flights.iter().map(move |f| {
+            let progress = f.progress(now);
+            let span = f.span.max(1e-6);
+            ShotFlight {
+                kind: f.kind,
+                shooter: f.shooter,
+                target: f.target,
+                fired_tick: f.fired,
+                start: f.start,
+                end: f.end,
+                from: f.from,
+                to: f.to,
+                up: f.up,
+                position: f.point(progress),
+                direction: f.heading(progress),
+                speed: (f64::from(f.distance()) / span) as f32,
+                age: now - f.start,
+                progress,
+                landed: now >= f.end,
+                intercepted: f.intercepted(),
+                count: f.count,
+                aloft: f.aloft,
+                large: f.large,
+            }
+        })
     }
 
     /// Builds what the flights draw at render tick `now`.

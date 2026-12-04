@@ -9,7 +9,7 @@
 //! in a network match they go to the server like clicks, and every machine applies them from
 //! the journal. It leaves alone what the person ordered in the last game minute (heard from the
 //! journal) and the person's control groups. It moves no camera and drives no HUD. Built with
-//! the `hd` feature (on by default, free for everyone: docs/editions.md).
+//! the `assist` feature (on by default, free for everyone: docs/editions.md).
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
