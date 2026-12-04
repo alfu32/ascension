@@ -1279,7 +1279,8 @@ const CIRCLE_SECONDS: f32 = 10.0;
 /// at its share of that height (eased), a landed one stands on the ground; the height is that of
 /// the model's underside (a model built flying is lowered by its [`ModelRef::floor`]). An idle airborne one
 /// is drawn circling its spot, `seconds` into the match, while the circle stays on its face
-/// (`face_side` tiles across; `None` on a flat map, where it does not circle). Sets
+/// (`face_side` tiles across; `None` on a flat map, where it does not circle), except the one
+/// under direct control (`steered`, task 202), which holds its place and heading. Sets
 /// [`EntityView::altitude`], the height above sea level the drawing, picking and shots use.
 /// Presentation only.
 pub(crate) fn lift_aircraft(
@@ -1287,6 +1288,7 @@ pub(crate) fn lift_aircraft(
     ground: &dyn Footing,
     seconds: f32,
     face_side: Option<f32>,
+    steered: Option<u32>,
 ) {
     if !views.iter().any(|v| v.aircraft) {
         return;
@@ -1322,6 +1324,7 @@ pub(crate) fn lift_aircraft(
         if view.flight >= 1.0
             && view.hover == Hover::Circle
             && view.activity == Activity::Idle
+            && steered != Some(view.id)
             && let Some(side) = face_side
         {
             let phase = (view.id % 97) as f32 / 97.0;
@@ -1635,7 +1638,7 @@ mod tests {
         let tower_height = building_height(&tower);
         let length = unit_width(&airborne);
         let mut views = [airborne, climbing, landed, over_tower, tower];
-        lift_aircraft(&mut views, &ground, 0.0, None);
+        lift_aircraft(&mut views, &ground, 0.0, None, None);
         let cruise = 2.0 + FLIGHT_ALTITUDE + FLIGHT_PER_TILE * length;
         assert!(
             (views[0].altitude - cruise).abs() < 1e-4,
@@ -1667,13 +1670,39 @@ mod tests {
             craft(2, Hover::Hold),
             craft(3, Hover::Low),
         ];
-        lift_aircraft(&mut views, &ground, 3.0, Some(64.0));
+        lift_aircraft(&mut views, &ground, 3.0, Some(64.0), None);
         assert_ne!((views[0].x, views[0].y), (10.0, 10.0), "a jet circles");
         for held in &views[1..] {
             assert_eq!((held.x, held.y), (10.0, 10.0));
         }
         assert!((views[1].altitude - views[0].altitude).abs() < 1e-4);
         assert!(views[2].altitude > 2.0 && views[2].altitude < views[1].altitude - 2.0);
+    }
+
+    /// Task 202: the idle jet under direct control holds its place and heading frame after
+    /// frame; another idle jet beside it still circles.
+    #[test]
+    fn the_jet_under_control_holds_while_other_idle_jets_circle() {
+        let ground = FlatGround(&|_, _| 2.0);
+        let jet = |id| EntityView {
+            flight: 1.0,
+            aircraft: true,
+            hover: Hover::Circle,
+            ..view(id, 10.0, 10.0, 30.0)
+        };
+        let mut drawn = Vec::new();
+        for k in 0..8 {
+            let mut views = [jet(1), jet(2)];
+            lift_aircraft(&mut views, &ground, k as f32 * 1.5, Some(64.0), Some(1));
+            drawn.push(views);
+        }
+        for [held, other] in &drawn {
+            assert_eq!((held.x, held.y, held.facing_deg), (10.0, 10.0, 30.0));
+            assert!(held.altitude > 2.0, "still in the air");
+            assert_ne!((other.x, other.y), (10.0, 10.0), "another idle jet circles");
+        }
+        let headings: Vec<f32> = drawn.iter().map(|[_, other]| other.facing_deg).collect();
+        assert!(headings.windows(2).all(|w| w[0] != w[1]), "{headings:?}");
     }
 
     #[test]

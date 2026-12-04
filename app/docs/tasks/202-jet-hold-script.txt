@@ -1,0 +1,16 @@
+# Task 202: a jet under direct control with the throttle closed. Seed 1, player one in the
+# Freedom age. A jet fighter of player one is placed south of the city, selected and taken under
+# control (H); W opens the throttle and it flies on where the view looks, then S closes it. Held,
+# it stays level where it stopped, facing the way it flew, and the flight camera behind it stays
+# put: it no longer flies the idle circle other aircraft fly.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1600x900 \
+#     --script app/docs/tasks/202-jet-hold-script.txt --after 9.5 --screenshot app/docs/img/202-jet-hold.png
+0 grant-age age.information
+0 place 1 unit.jet_fighter @0,20
+5 click aircraft1
+8 key h
+10 cam point 800,380
+14 cam key w down
+16 cam key w up
+60 cam key s down
+62 cam key s up

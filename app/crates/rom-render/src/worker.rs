@@ -539,7 +539,8 @@ impl RenderBridge {
         *lock(&self.shared.vision) = Some(vision);
     }
 
-    /// Conceals terrain kinds unknown to the local player as plain land, on every surface.
+    /// Conceals terrain kinds as plain land, on every surface. The game draws every terrain kind
+    /// from the start and no longer calls it (task 202): nothing is concealed unless it is.
     pub fn publish_hidden_terrain(&self, kinds: Arc<Vec<crate::TileKind>>) {
         *lock(&self.shared.hidden_terrain) = Some(kinds);
     }
@@ -1185,16 +1186,21 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
         if let Some(globe) = globe.as_deref() {
             dress_ships(&mut blended, &ship_scales, globe);
         }
-        // Aircraft fly in the air above the planet, and circle while idle (task 123).
+        // Aircraft fly in the air above the planet, and circle while idle (task 123); the one
+        // under direct control never circles: it holds its place and heading (task 202).
         let sim_seconds = (pair.render_tick(frame_start) / 20.0) as f32;
+        let steered = hud_snapshot.direct.as_ref().map(|direct| direct.entity);
         match (globe.as_deref(), scene.surface()) {
             (Some(globe), _) => lift_aircraft(
                 &mut blended,
                 globe,
                 sim_seconds,
                 Some(globe.surface().n as f32),
+                steered,
             ),
-            (None, Some(surface)) => lift_aircraft(&mut blended, surface, sim_seconds, None),
+            (None, Some(surface)) => {
+                lift_aircraft(&mut blended, surface, sim_seconds, None, steered)
+            }
             _ => {}
         }
         if let Some(clock) = &sun_clock {

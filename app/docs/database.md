@@ -409,11 +409,10 @@ distances. `material.params` is a flat JSON object:
 The `oil` ground program makes black pools in dark soil with a wet sky reflection
 and a sun highlight. It uses the ordinary `colour`, `colour_alt` and `scale`
 parameters and the same near-to-map-colour blend as other terrain. Its declared
-`base_colour` also colours the minimap. Terrain unknown to the local player
-(`World::knows_terrain`, governed by resource `first_age_id`) uses plain land
-for material, map colour, minimap and baked-object visibility. Age changes
-refresh only chunk colour/material buffers touching changed tiles, including
-corners across cube seams; no terrain geometry or objects are generated in play.
+`base_colour` also colours the minimap. Every terrain kind is drawn from the
+start of a match, on the surface, the minimap and in its baked objects, whatever
+the player's age (task 202): `World::knows_terrain` (resource `first_age_id`)
+governs only what may be built or worked, not what is drawn.
 
 `mesh.generator` names a generator (`forest_centre`, `forest_edge`,
 `rock_massif`, `crop_rows`); its params (`variants`, `count`, `height`,
@@ -2319,12 +2318,15 @@ late-age gather site also uses it. A required but undiscovered deposit makes
 placement preview return the discovery age; oil wells remain locked through
 their ordinary production prerequisites too.
 
-The app caches the current player's known tile identities by age and viewed
-body and publishes the unknown terrain kinds to the renderer (task 44).
-Undiscovered deposits use plain land on the surface and minimap; another
-player's age never reveals them. On discovery, only chunks touching changed
-tiles receive new colour/material buffers, and the minimap refreshes. The
-`oil` land program supplies glossy black pools; `water` remains a sea material.
+The gate is a rule, not a veil: since task 202 (owner, 2026-12-04: "mountains
+and other resources should be visible from the start") every deposit is drawn
+from the start of the match, mountains and oil included, on ground seen and
+never seen alike, and so are the neutral deposits lying on a planet (relics,
+an `et_node` row); units and buildings still follow the fog. Until the age,
+placement refuses the buildings that need the deposit ("Deposit usable in the
+Industrial Age") and the computer players leave it alone. Task 44 had drawn
+unknown deposits as plain land until the age. The `oil` land program supplies
+glossy black pools; `water` remains a sea material.
 
 ## Saving a match (task 62)
 

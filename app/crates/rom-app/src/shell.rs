@@ -344,7 +344,8 @@ fn world_view(
 }
 
 /// Publishes the match's world to the render thread as the person playing `me` sees it first:
-/// the universe and their home planet (or the planet or map), its looks and hidden terrain.
+/// the universe and their home planet (or the planet or map) and its looks; every terrain kind
+/// is shown from the start, whatever the player's age (task 202).
 /// Returns the drawing half of a universe match.
 pub(crate) fn show_match(
     options: &Options,
@@ -410,7 +411,6 @@ pub(crate) fn show_match(
             scene.sun = sun;
             scene.starts.clear();
             scene.nodes.clear();
-            bridge.publish_hidden_terrain(Arc::new(terrain::hidden_terrain(&game.world, me)));
             bridge.publish_planet(
                 Arc::new(scene),
                 OrbitSettings {
@@ -432,7 +432,6 @@ pub(crate) fn show_match(
             );
         }
         Generated::Sphere(planet) => {
-            let game = &built.game;
             // Starts and nodes are drawn as entities (and only where the player may see them),
             // not as scene markers; the camera starts at the first player's city.
             let mut scene = terrain::to_planet_scene(planet);
@@ -457,7 +456,6 @@ pub(crate) fn show_match(
                 options.seed,
                 planet.base,
             )));
-            bridge.publish_hidden_terrain(Arc::new(terrain::hidden_terrain(&game.world, me)));
             bridge.publish_planet(
                 Arc::new(scene),
                 OrbitSettings {
@@ -472,7 +470,6 @@ pub(crate) fn show_match(
             let mut scene = terrain::to_scene(map);
             terrain::apply_terrain_colours(&mut scene.feature_colors, &rules);
             bridge.publish_looks(Arc::new(looks::scene_looks(&rules, options.seed, map.base)));
-            bridge.publish_hidden_terrain(Arc::new(terrain::hidden_terrain(&built.game.world, me)));
             bridge.publish_terrain(Arc::new(scene));
         }
     }
