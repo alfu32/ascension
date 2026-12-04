@@ -292,6 +292,19 @@ impl WorldView {
         if self.chat_key(event, cx) {
             return;
         }
+        // Direct control of a unit (task 200): the movement, turn and ability keys steer it, and
+        // Escape hands it back instead of opening the menu.
+        if self.bridge.in_control() {
+            let name = event.keystroke.key.as_str();
+            if name == "escape" {
+                self.bridge.push_input(InputEvent::Escape);
+                return;
+            }
+            if let Some(key) = Key::drive_key(name) {
+                self.bridge.push_input(InputEvent::KeyDown(key));
+                return;
+            }
+        }
         match event.keystroke.key.as_str() {
             "escape" => {
                 self.bridge.push_input(InputEvent::Escape);
@@ -407,7 +420,10 @@ impl Render for WorldView {
         });
         // A hand over what a double click enters (a planet, a star, a system); a crosshair while
         // a click fires at the ground or at what the pointer rests on.
-        let cursor = if self.bridge.pointer_hand() {
+        let cursor = if self.bridge.in_control() && self.pointer_input {
+            // Under direct control the reticle drawn in the picture is the pointer (task 200).
+            CursorStyle::None
+        } else if self.bridge.pointer_hand() {
             CursorStyle::PointingHand
         } else if self.sim.aiming() || self.bridge.pointer_attack() {
             // Attack ground is armed (task 142), or a right click attacks what the pointer
@@ -519,7 +535,9 @@ impl Render for WorldView {
                 if !view.pointer_input || view.menu_open() {
                     return;
                 }
-                if let Some(key) = Key::from_name(&event.keystroke.key) {
+                let name = event.keystroke.key.as_str();
+                let drive = view.bridge.in_control().then(|| Key::drive_key(name));
+                if let Some(key) = drive.flatten().or_else(|| Key::from_name(name)) {
                     view.bridge.push_input(InputEvent::KeyUp(key));
                 }
             }))

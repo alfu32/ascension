@@ -1,0 +1,16 @@
+# Task 200: direct control of a rifleman, in first person. Seed 1, player one in the Industrial
+# age. A rifleman of player one stands south of the city and two of player two farther east. The
+# rifleman is selected and H takes control: the camera goes to its eyes. W walks it east toward
+# the enemy, then a left click on the reticle fires at the one in the sights.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1600x900 \
+#     --script app/docs/tasks/200-soldier-script.txt --after 9 --screenshot app/docs/img/200-soldier.png
+0 grant-age age.industrial
+0 place 1 unit.rifleman @0,8
+0 place 2 unit.rifleman @10,8
+0 place 2 unit.rifleman @11,9
+5 click army1
+8 key h
+10 cam point 800,380
+20 cam key w down
+70 cam key w up
+80 cam click 800,380

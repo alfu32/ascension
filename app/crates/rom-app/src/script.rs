@@ -85,6 +85,11 @@
 //! map's screen, `f4` to level the star-map view, `end`, `home`, `f2`, `f3`), `cam home`,
 //! `cam focus` and `cam follow` (the focus and follow keys), `cam sky` (F2, the "Sky from the
 //! Sun" preset of the star map) and `cam lines` (F3, the constellation figures).
+//!
+//! Direct control (task 200): `key h` takes control of the one unit selected and hands it
+//! back; under control `cam key <w|a|s|d|q|e|use> <down|up>` hold and let go of the movement,
+//! turn and ability keys, `cam point x,y` moves the pointer (the reticle, which turns the view
+//! outside the centre), `point <entity>` puts it on an entity and `cam click x,y` fires.
 
 use rom_render::{HudRegionKind, Modifiers, PickEvent, PointerButton, SurfacePos};
 
@@ -858,9 +863,18 @@ fn camera_input(words: &[&str]) -> Result<Vec<rom_render::InputEvent>, String> {
             ]
         }
         Some("key") => {
-            let key = words.get(1).and_then(|w| Key::from_name(w)).ok_or(
-                "cam key needs a camera key: up, down, left, right, shift+up, shift+down, f4",
-            )?;
+            // Under direct control (task 200) the letters steer: `w a s d`, `q e` turn and `use`
+            // is the ability key (Space).
+            let key = words
+                .get(1)
+                .and_then(|w| match *w {
+                    "use" => Some(Key::DriveUse),
+                    w => Key::from_name(w).or_else(|| Key::drive_key(w)),
+                })
+                .ok_or(
+                    "cam key needs a camera key: up, down, left, right, shift+up, shift+down, f4, \
+                     or under direct control w, a, s, d, q, e, use",
+                )?;
             match words.get(2).copied() {
                 Some("down") => vec![InputEvent::KeyDown(key)],
                 Some("up") => vec![InputEvent::KeyUp(key)],

@@ -454,6 +454,8 @@ pub struct Controller {
     cues: Vec<crate::sound::UiCue>,
     /// The formation picked for group orders (task 143); Square until one is.
     formation: Option<DefId>,
+    /// The unit under direct control (task 200), if any.
+    direct: crate::direct::DirectControl,
 }
 
 /// The person's player, player one unless the session says otherwise.
@@ -1064,7 +1066,36 @@ impl Controller {
 
     /// Applies one pick event; the orders it gives go into `world`, the order sink.
     pub fn handle_with(&mut self, world: &mut OrderSink<'_>, event: PickEvent) {
+        // Direct control (task 200): the session takes the steering, H and Escape hand the unit
+        // back, and nothing else reaches the selection meanwhile.
+        if self.direct.unit().is_some() {
+            match event {
+                PickEvent::Steer(steer) => self.direct.steer(*steer),
+                PickEvent::Hotkey { ch, .. }
+                    if ch.eq_ignore_ascii_case(&crate::direct::CONTROL_KEY) =>
+                {
+                    self.leave_control(world)
+                }
+                PickEvent::Escape => self.leave_control(world),
+                PickEvent::Pointed { entity } => self.hovered = entity.map(EntityId),
+                PickEvent::HoverExit => self.hovered = None,
+                _ => {}
+            }
+            return;
+        }
         match event {
+            PickEvent::Steer(_) => {}
+            PickEvent::Hotkey { ch, modifiers }
+                if ch.eq_ignore_ascii_case(&crate::direct::CONTROL_KEY)
+                    && !modifiers.ctrl
+                    && !modifiers.alt =>
+            {
+                self.take_control(world);
+            }
+            PickEvent::HudClick {
+                region: HudRegionKind::TakeControl,
+                ..
+            } => self.take_control(world),
             PickEvent::Click {
                 surface,
                 entity,
@@ -1150,6 +1181,59 @@ impl Controller {
                 self.delete_confirm = None;
             }
         }
+    }
+
+    /// Takes direct control of the one own unit selected (task 200), or says why not.
+    fn take_control(&mut self, world: &mut OrderSink<'_>) {
+        let me = self.me();
+        let own = self.own_selected(world);
+        let result = match own.as_slice() {
+            [one] => {
+                let id = one.id;
+                self.direct.enter(world, me, id).map(|()| id)
+            }
+            [] => Err("Select one own unit to take direct control of it".to_owned()),
+            _ => Err("Direct control takes one unit: select only one".to_owned()),
+        };
+        match result {
+            Ok(id) => {
+                self.set_selection(vec![id]);
+                self.placement = None;
+                self.line = None;
+                self.attack_move = false;
+                self.patrol = false;
+                self.ground_pick = false;
+                self.jump_pick = false;
+                self.drop_pick = false;
+                self.say(
+                    world,
+                    "Direct control: W A S D move, the pointer aims, click fires; H or Esc hands it back",
+                );
+            }
+            Err(why) => self.say(world, why),
+        }
+    }
+
+    /// Hands the unit under direct control back (task 200).
+    fn leave_control(&mut self, world: &mut OrderSink<'_>) {
+        let me = self.me();
+        self.direct.leave(world, me);
+    }
+
+    /// The unit under direct control (task 200).
+    pub fn controlled(&self) -> Option<EntityId> {
+        self.direct.unit()
+    }
+
+    /// One tick of direct control (task 200), before the world steps: the session's orders go
+    /// into `world`, the person's order sink. Returns the orders given.
+    pub fn drive(&mut self, world: &mut OrderSink<'_>) -> Vec<Command> {
+        let me = self.me();
+        let turned = self.direct.turn(world, me);
+        if let Some(notice) = turned.notice {
+            self.say(world, notice);
+        }
+        turned.given
     }
 
     /// A left click: `double` is the second of a double click, `place` a hit on a place in
@@ -4410,6 +4494,9 @@ impl Controller {
                 capital: crate::capital_view::is_known_capital(&known_capitals, e.id),
                 title: world.city_name(e.id).map(str::to_owned),
                 renamable: !foreign && world.city_name(e.id).is_some(),
+                controllable: !foreign
+                    && self.direct.unit().is_none()
+                    && crate::direct::view_for(world, me, e).is_some(),
                 hp: (e.hp, e.max_hp),
                 attack: attack.map(|a| a.to_string()),
                 armour: (et.armor > 0).then(|| et.armor.to_string()),
@@ -4529,6 +4616,11 @@ impl Controller {
             }
         };
         hud.palette = self.palette(world).map(|(palette, _)| palette);
+        // Direct control (task 200): the unit's panel takes the palette's place.
+        hud.direct = self.direct.hud(world, me);
+        if hud.direct.is_some() {
+            hud.palette = None;
+        }
         hud.queue = match own.as_slice() {
             [one] if rules.entity_types[&one.type_id].producer.is_some() => {
                 let rows: Vec<HudQueueItem> = one

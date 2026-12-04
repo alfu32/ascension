@@ -154,6 +154,9 @@ pub struct HudSnapshot {
     /// The computer assistant's panel (task 193) under the caps block, in builds that have the
     /// assistant and while the person plays.
     pub assist: Option<HudAssist>,
+    /// The unit under direct control (task 200): a reticle, its health and reload and the keys
+    /// take the palette's place.
+    pub direct: Option<crate::direct::HudDirect>,
 }
 
 /// The computer assistant's panel (task 193): a title with a fold button, then rows of
@@ -388,6 +391,7 @@ impl Default for HudSnapshot {
             curfew: None,
             diplomacy_panel: None,
             assist: None,
+            direct: None,
         }
     }
 }
@@ -397,6 +401,9 @@ const CHAT_WINDOW: usize = 34;
 /// The selection panel's heading, in design pixels of the bottom-right group: a city's name
 /// stands there, and its rename field (task 144).
 pub(crate) const SELECTION_HEADING: Rect = Rect::new(998.0, 681.0, 320.0, 21.0);
+/// The direct-control button of the selection panel (task 200), under the portrait's health
+/// bar, in design pixels of the bottom-right group.
+pub(crate) const CONTROL_BUTTON: Rect = Rect::new(1003.0, 864.0, 114.0, 24.0);
 /// Rows of the open chat history.
 pub const CHAT_HISTORY_ROWS: usize = 14;
 
@@ -504,6 +511,7 @@ const GOLD: [u8; 4] = [232, 201, 138, 255];
 const CYAN: [u8; 4] = [63, 208, 255, 255];
 const GREEN: [u8; 4] = [61, 220, 61, 255];
 const AMBER: [u8; 4] = [240, 176, 48, 255];
+const RED: [u8; 4] = [240, 72, 60, 255];
 
 /// Texture selected by one composed quad.
 #[derive(Clone, Copy, Debug)]
@@ -550,6 +558,9 @@ pub struct HudOverlay {
     pub pointer_at: Option<(f32, f32)>,
     /// The person hid the rankings panel (F8, task 160); shown by default.
     pub hide_rankings: bool,
+    /// Where the reticle of direct control stands (task 200), in the same pixels as the
+    /// layout.
+    pub reticle: Option<(f32, f32)>,
 }
 
 impl HudOverlay {
@@ -1724,6 +1735,24 @@ impl HudPainter {
                     ("stat_garrison", "GARRISON", card.garrison.clone()),
                     ("stat_workers", "WORKERS", card.workers.clone()),
                 ];
+                // Take direct control (task 200), for an own unit that can move.
+                if card.controllable {
+                    let r = l.map(R, CONTROL_BUTTON);
+                    self.solid(r, [8, 12, 20, 220]);
+                    let hovered = overlay.hover
+                        == Some(HudTarget {
+                            region: K::TakeControl,
+                            index: 0,
+                        });
+                    self.frame(r, 1.0 * s, if hovered { GOLD } else { CYAN });
+                    self.text(
+                        "CONTROL (H)",
+                        Rect::new(r.x, r.y + 4.0 * s, r.w, r.h - 6.0 * s),
+                        TextSize::Small,
+                        Align::Centre,
+                        if hovered { GOLD } else { WHITE },
+                    );
+                }
                 for (i, line) in card.wealth.iter().enumerate() {
                     self.caption(
                         l,
@@ -2657,32 +2686,37 @@ impl HudPainter {
         }
         self.art("icons/help", l.map(L, Rect::new(32.0, 650.0, 23.0, 23.0)));
         self.help_block(l, h, overlay);
-        self.palette_block(l, h, overlay);
-        // The ascended painter's brush families take the queue's place (task 114).
-        let grouped = h.palette.as_ref().is_some_and(|p| !p.groups.is_empty());
-        self.art(
-            if grouped {
-                "icons/life"
-            } else {
-                "icons/stat_workers"
-            },
-            l.map(L, Rect::new(384.0, 740.0, 23.0, 23.0)),
-        );
-        self.caption(
-            l,
-            L,
-            if grouped {
-                "BRUSH FAMILIES"
-            } else {
-                "PRODUCTION QUEUE"
-            },
-            Rect::new(412.0, 741.0, 179.0, 19.0),
-            WHITE,
-        );
-        if grouped {
-            self.group_block(l, h, overlay);
+        if let Some(direct) = &h.direct {
+            // Direct control (task 200): the unit and the keys take the palette's place.
+            self.direct_block(l, h, direct, overlay);
         } else {
-            self.queue_block(l, h, overlay);
+            self.palette_block(l, h, overlay);
+            // The ascended painter's brush families take the queue's place (task 114).
+            let grouped = h.palette.as_ref().is_some_and(|p| !p.groups.is_empty());
+            self.art(
+                if grouped {
+                    "icons/life"
+                } else {
+                    "icons/stat_workers"
+                },
+                l.map(L, Rect::new(384.0, 740.0, 23.0, 23.0)),
+            );
+            self.caption(
+                l,
+                L,
+                if grouped {
+                    "BRUSH FAMILIES"
+                } else {
+                    "PRODUCTION QUEUE"
+                },
+                Rect::new(412.0, 741.0, 179.0, 19.0),
+                WHITE,
+            );
+            if grouped {
+                self.group_block(l, h, overlay);
+            } else {
+                self.queue_block(l, h, overlay);
+            }
         }
         for (i, icon) in ["zoom_in", "zoom_out", "centre", "flag"]
             .into_iter()
@@ -2793,6 +2827,103 @@ impl HudPainter {
             self.age_dialog(l, dialog);
         }
         &self.quads
+    }
+
+    /// Direct control (task 200): the reticle over the world, and in the palette's place the
+    /// unit's name, health, reload, what it does and the keys.
+    fn direct_block(
+        &mut self,
+        l: &HudLayout,
+        h: &HudSnapshot,
+        direct: &crate::direct::HudDirect,
+        overlay: &HudOverlay,
+    ) {
+        use Group::BottomLeft as L;
+        let s = l.scale;
+        if let Some((x, y)) = overlay.reticle {
+            // Red over an enemy in the sights.
+            let enemy = h.pointer.as_ref().is_some_and(|p| {
+                Some(p.entity) == overlay.pointed && p.side == crate::pointer::Side::Enemy
+            });
+            let colour = if enemy { RED } else { CYAN };
+            let (arm, gap, thick) = (11.0 * s, 4.0 * s, (2.0 * s).max(1.0));
+            for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
+                let (cx, cy) = (x + dx * (gap + arm / 2.0), y + dy * (gap + arm / 2.0));
+                let (w, h) = if dx != 0.0 {
+                    (arm, thick)
+                } else {
+                    (thick, arm)
+                };
+                self.solid(
+                    Rect::new(cx - w / 2.0 - s, cy - h / 2.0 - s, w + 2.0 * s, h + 2.0 * s),
+                    [0, 0, 0, 150],
+                );
+                self.solid(Rect::new(cx - w / 2.0, cy - h / 2.0, w, h), colour);
+            }
+            self.solid(
+                Rect::new(x - thick / 2.0, y - thick / 2.0, thick, thick),
+                colour,
+            );
+        }
+        self.text(
+            "DIRECT CONTROL",
+            l.map(L, Rect::new(30.0, 700.0, 330.0, 21.0)),
+            TextSize::Large,
+            Align::Left,
+            GOLD,
+        );
+        self.caption(
+            l,
+            L,
+            &direct.name,
+            Rect::new(30.0, 744.0, 320.0, 18.0),
+            WHITE,
+        );
+        let fraction = direct.hp.0 as f32 / direct.hp.1.max(1) as f32;
+        self.caption(l, L, "HEALTH", Rect::new(30.0, 768.0, 90.0, 16.0), GOLD);
+        self.bar(
+            l.map(L, Rect::new(124.0, 772.0, 160.0, 9.0)),
+            fraction,
+            Self::health_colour(fraction),
+        );
+        self.caption(
+            l,
+            L,
+            &format!("{} / {}", direct.hp.0, direct.hp.1),
+            Rect::new(292.0, 768.0, 70.0, 16.0),
+            WHITE,
+        );
+        if let Some(pct) = direct.reload_pct {
+            self.caption(l, L, "RELOAD", Rect::new(30.0, 790.0, 90.0, 16.0), GOLD);
+            self.bar(
+                l.map(L, Rect::new(124.0, 794.0, 160.0, 9.0)),
+                pct.min(100) as f32 / 100.0,
+                if pct >= 100 { GREEN } else { AMBER },
+            );
+            self.caption(
+                l,
+                L,
+                if pct >= 100 { "ready" } else { "loading" },
+                Rect::new(292.0, 790.0, 70.0, 16.0),
+                if pct >= 100 { GREEN } else { AMBER },
+            );
+        }
+        self.caption(
+            l,
+            L,
+            &direct.state,
+            Rect::new(30.0, 814.0, 330.0, 17.0),
+            CYAN,
+        );
+        for (i, hint) in direct.hints.iter().take(4).enumerate() {
+            self.caption(
+                l,
+                L,
+                hint,
+                Rect::new(30.0, 842.0 + i as f32 * 19.0, 560.0, 17.0),
+                WHITE,
+            );
+        }
     }
 
     /// `text` broken into lines no wider than `width` screen pixels at `size` × `factor`.
@@ -3013,6 +3144,7 @@ mod capital_card_tests {
             capital,
             title: None,
             renamable: false,
+            controllable: false,
             hp: (100, 100),
             attack: None,
             armour: None,

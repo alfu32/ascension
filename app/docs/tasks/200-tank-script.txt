@@ -1,0 +1,18 @@
+# Task 200: direct control of a tank, with the chase camera. Seed 1, player one in the
+# Industrial age. A tank of player one stands twenty tiles south of the city and two riflemen of player two
+# farther east. The tank is selected and H takes control: the camera goes behind and above it.
+# W drives it east toward the enemy, then a left click on the reticle fires at the one in the
+# sights.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1600x900 \
+#     --script app/docs/tasks/200-tank-script.txt --after 9 --screenshot app/docs/img/200-tank.png
+0 grant-age age.industrial
+0 place 1 unit.tank @0,20
+0 place 2 unit.rifleman @7,20
+0 place 2 unit.rifleman @7,21
+5 click army1
+8 key h
+10 cam point 800,476
+12 cam wheel 4 800,476
+20 cam key w down
+45 cam key w up
+80 cam click 800,476
