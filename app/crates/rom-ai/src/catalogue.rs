@@ -68,7 +68,9 @@ impl Catalogue {
             if crate::production::is_military(rules, et.id)
                 && let Some(class) = et.movement.as_ref().map(|m| m.movement_class_id)
             {
-                let crosses = |layer: Layer| {
+                // A warship sails the sea and may go up a wide river (task 205), a ground
+                // terrain no one builds on; it never walks the ground cities stand on.
+                let crosses = |layer: Layer, buildable_only: bool| {
                     rules
                         .movement_class_terrain
                         .get(&class)
@@ -76,14 +78,13 @@ impl Catalogue {
                         .flatten()
                         .any(|row| {
                             row.speed_pct > 0
-                                && rules
-                                    .terrains
-                                    .get(&row.terrain_id)
-                                    .is_some_and(|t| t.layer == layer)
+                                && rules.terrains.get(&row.terrain_id).is_some_and(|t| {
+                                    t.layer == layer && (t.buildable || !buildable_only)
+                                })
                         })
                 };
                 let flies = rules.movement_classes.get(&class).is_some_and(|c| c.flies);
-                if !flies && crosses(Layer::Fluid) && !crosses(Layer::Ground) {
+                if !flies && crosses(Layer::Fluid, false) && !crosses(Layer::Ground, true) {
                     c.sea_units.insert(et.id);
                 }
             }

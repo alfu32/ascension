@@ -256,7 +256,8 @@ fn vertex_normal(scene: &TerrainScene, shape: &Shape, vx: i64, vy: i64, here: f3
 pub struct ChunkMesh {
     /// Vertex positions in world space.
     pub positions: Vec<[f32; 3]>,
-    /// Unit normals, one per vertex (empty for the sea).
+    /// Unit normals, one per vertex; on a planet's water the flow of its rivers (zero on the sea),
+    /// empty for a flat map's sea.
     pub normals: Vec<[f32; 3]>,
     /// RGBA per vertex.
     pub colors: Vec<[u8; 4]>,

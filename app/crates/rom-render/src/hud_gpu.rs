@@ -558,7 +558,8 @@ impl MinimapGpu {
         planet: &PlanetScene,
         globe: &Arc<Globe>,
     ) -> Result<Self, String> {
-        let (w, h, rgba) = hud_minimap::planet_pixels(planet);
+        let (w, h, mut rgba) = hud_minimap::planet_pixels(planet);
+        hud_minimap::widen_rivers(planet, globe, &mut rgba);
         Ok(Self {
             texture: upload(rl, thread, w, h, &rgba)?,
             size: (w, h),

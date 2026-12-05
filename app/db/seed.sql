@@ -7939,4 +7939,37 @@ INSERT INTO game_constant(key,value,unit,note) VALUES
  ('team.request_ticks',2400,'ticks','task 196: a request to join a team expires after this long (2 min)'),
  ('team.computer_peace_ticks',6000,'ticks','task 196: a computer player accepts a request from a player it has not fought for this long (5 min), and declines otherwise');
 
+-- ── shallow rivers (task 205) ───────────────────────────────────────────────
+-- Rivers run from the highlands down to the sea (docs/world-model.md "Rivers"). They are
+-- fordable from the first age and slower: a river is a natural defensive line, never a wall.
+-- The map generator knows them by their properties (a planet terrain on the ground layer that
+-- is neither buildable nor blocks sight) and the wide water near a long river's mouth by a boat
+-- being able to enter it; see docs/database.md "Rivers".
+INSERT INTO def(kind,key,name) VALUES
+ ('terrain','ter.river','River'), ('terrain','ter.river_wide','Wide River'),
+ ('material','mat.river','River water');
+INSERT INTO material(id,program,params) SELECT id,'water',
+ '{"base_colour":"#3f93b4","colour":"#4fb0c2","colour_alt":"#2f8aa6","scale":1.0}'
+ FROM def WHERE key='mat.river';
+-- Units standing in a river take a quarter more damage (wading, no cover).
+INSERT INTO terrain(id,layer,buildable,blocks_los,defense_pct,material_id)
+ SELECT t.id,'ground',0,0,125,(SELECT id FROM def WHERE key='mat.river') FROM def t
+ WHERE t.key IN ('ter.river','ter.river_wide') ORDER BY t.id;
+-- Wading: soldiers on foot at half speed; wheels (carts, trucks, tanks) at 40 %, the bed is the
+-- worst ground for them; hover craft (amphibious) as over the shallows. Boats only on the wide
+-- water near a long river's mouth, at 60 %. Aircraft fly over; nothing else enters.
+WITH v(m,t,pct) AS (VALUES
+  ('foot','ter.river',50), ('wheeled','ter.river',40), ('amphibious','ter.river',80),
+  ('foot','ter.river_wide',50), ('wheeled','ter.river_wide',40), ('amphibious','ter.river_wide',80),
+  ('ship','ter.river_wide',60))
+INSERT INTO movement_class_terrain(movement_class_id,terrain_id,speed_pct)
+ SELECT m.id, d.id, v.pct FROM v JOIN movement_class m ON m.key=v.m JOIN def d ON d.key=v.t;
+-- Every map style: five to seven rivers per 65 536 land tiles (eight to eleven on a home planet),
+-- each 8 to 48 tiles long, none within 16 tiles of a start (past the fair radius and the near ring
+-- of every per-player feature). Rivers of 36 tiles or more widen over their last 10 tiles.
+WITH v(k,c0,c1,s0,s1,d0) AS (VALUES ('ter.river',5,7,8,48,16), ('ter.river_wide',1,1,36,10,16))
+INSERT INTO map_style_feature(map_style_id,feature_def_id,region_kind,pattern,clumps_min,clumps_max,size_min,size_max,start_min_dist,start_max_dist)
+ SELECT s.id, d.id, 'planet', 'scattered', v.c0, v.c1, v.s0, v.s1, v.d0, 0
+ FROM v JOIN def d ON d.key=v.k JOIN def s ON s.kind='map_style' ORDER BY s.id, d.id;
+
 COMMIT;

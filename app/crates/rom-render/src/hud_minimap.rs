@@ -564,6 +564,34 @@ pub fn planet_pixels(planet: &crate::globe::PlanetScene) -> (u32, u32, Vec<u8>) 
     (width, height, pixels)
 }
 
+/// Draws the rivers of `globe` on the planet picture `rgba` (task 205) at least a pixel wide: a
+/// pixel within a tile of a river takes the river's colour. A river is one tile wide and the
+/// picture has fewer pixels than the planet has tiles, so sampling alone would break it up.
+pub fn widen_rivers(planet: &crate::globe::PlanetScene, globe: &crate::Globe, rgba: &mut [u8]) {
+    let surface = globe.surface();
+    for (pixel, &index) in planet_pixel_tiles(planet.n).iter().enumerate() {
+        let index = index as usize;
+        if globe.is_river_index(index) {
+            continue;
+        }
+        let tile = surface.tile(index);
+        let river = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+            .into_iter()
+            .filter_map(|(dx, dy)| surface.neighbor(tile, dx, dy))
+            .map(|t| surface.index(t))
+            .find(|&t| globe.is_river_index(t));
+        if let Some(t) = river
+            && let Some(out) = rgba.get_mut(pixel * 4..pixel * 4 + 3)
+        {
+            out.copy_from_slice(&tile_colour(
+                planet.kinds[t],
+                planet.heights[t],
+                &planet.feature_colors,
+            ));
+        }
+    }
+}
+
 /// Screen position on the equirectangular minimap of a direction from the planet centre.
 pub fn dir_to_minimap(dir: [f32; 3], area: Rect) -> (f32, f32) {
     let (lon, lat) = crate::orbit::lon_lat_of(dir);

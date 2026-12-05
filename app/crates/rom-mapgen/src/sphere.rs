@@ -5,6 +5,7 @@ use rom_geo::{CubeSurface, SPHERE_SCALE, SurfacePos, Tile, latitude_mdeg};
 use rom_rules::{DefId, FeaturePattern, Layer, MapStyleFeature, RegionKind, Rules};
 use rom_sim::SimRng;
 
+use crate::rivers::{self, RiverField, RiverRows};
 use crate::{
     BaseTerrains, EVEN_LAND_PCT, FAIR_RADIUS, MapGenError, START_LAND_RADIUS, mix64, pick_base,
     smooth,
@@ -691,6 +692,59 @@ impl Populator<'_> {
         }
     }
 
+    /// Lays the rivers (task 205) over whatever the tiles were, clear of every start by the
+    /// river row's `start_min_dist`, and lowers their beds.
+    fn rivers(&mut self, rows: RiverRows, values: &[i64], polar: Option<DefId>) {
+        let surface = self.map.surface;
+        let neighbours: Vec<[Option<usize>; 4]> = (0..surface.len())
+            .map(|i| {
+                let tile = surface.tile(i);
+                [(1, 0), (0, 1), (-1, 0), (0, -1)]
+                    .map(|(dx, dy)| surface.neighbor(tile, dx, dy).map(|t| surface.index(t)))
+            })
+            .collect();
+        let layer = |t: DefId| self.rules.terrains[&t].layer;
+        let sea: Vec<bool> = self
+            .map
+            .terrain
+            .iter()
+            .map(|&t| layer(t) == Layer::Fluid)
+            .collect();
+        let ground: Vec<bool> = self
+            .map
+            .terrain
+            .iter()
+            .map(|&t| layer(t) == Layer::Ground && Some(t) != polar)
+            .collect();
+        let mut open: Vec<bool> = (0..surface.len())
+            .map(|i| ground[i] && !self.protected[i] && !self.occupied[i])
+            .collect();
+        let keep = rows.narrow.start_min_dist.max(START_CLEAR_RADIUS);
+        for &start in &self.map.starts {
+            for i in disc(surface, start, keep) {
+                open[i] = false;
+            }
+        }
+        let field = RiverField {
+            neighbours: &neighbours,
+            value: values,
+            sea: &sea,
+            ground: &ground,
+            open: &open,
+        };
+        let land = ground.iter().filter(|&&g| g).count();
+        let laid = rivers::lay(&field, rows, land, &mut self.rng);
+        let wide = rows.wide.map_or(rows.narrow, |w| w).feature_def_id;
+        for (terrain, &mark) in self.map.terrain.iter_mut().zip(&laid.mark) {
+            match mark {
+                1 => *terrain = rows.narrow.feature_def_id,
+                2 => *terrain = wide,
+                _ => {}
+            }
+        }
+        rivers::carve(&laid, &neighbours, &mut self.map.height);
+    }
+
     fn nodes(&mut self, row: &MapStyleFeature) -> Result<(), MapGenError> {
         if !self
             .rules
@@ -932,6 +986,7 @@ pub fn expand_planet(rules: &Rules, request: &SphereRequest) -> Result<SpherePla
     for high in [true, false] {
         for row in &rows {
             if rules.terrains.contains_key(&row.feature_def_id)
+                && !rivers::is_river_row(rules, row)
                 && (Some(row.id) == high_ground) == high
             {
                 let scores = if high { &values } else { &moisture };
@@ -959,6 +1014,9 @@ pub fn expand_planet(rules: &Rules, request: &SphereRequest) -> Result<SpherePla
     }
     for (row, high, ranked) in terrains {
         populator.guarantee_terrain(row, if high { &values } else { &moisture }, &ranked);
+    }
+    if let Some(river) = rivers::river_rows(rules, &rows, base.land) {
+        populator.rivers(river, &values, style.polar_terrain_id);
     }
     for row in rows {
         if !rules.terrains.contains_key(&row.feature_def_id) {

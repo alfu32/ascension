@@ -4098,3 +4098,44 @@ players' site planning.
   draw, mean tick 49 006 → 18–0 with two draws, mean tick 47 986. `rom fight-matrix`: strengths
   329 → 326, `unanswered=0`.
 - **Lint views** stay empty; the seed loads. No table or column changed.
+
+## Rivers (task 205)
+
+Owner (2026-12-04): shallow rivers on the planets, fordable and slower for ground units, drawn as
+running shallow water; ships only on the wide stretches. Seed rows only; no table or column
+changed. Generation and drawing in `docs/world-model.md` "Rivers".
+
+- **Terrains.** `ter.river` (River) and `ter.river_wide` (Wide River): `ground` layer, not
+  buildable, no sight block, `defense_pct` 125 (a unit standing in one takes a quarter more
+  damage), material `mat.river` (program `water`, a clear shallow blue). They are not `ter.coast`,
+  so no dock is built on a river and no fishing comes from it (the seed has no fishing; docks need
+  the coast).
+- **Movement** (`movement_class_terrain`): foot 50 %, wheeled 40 % (carts, trucks, tanks: there is
+  no tracked class), amphibious (hover) 80 % on both; ship 60 % on `ter.river_wide` only. Other
+  classes have no row and do not enter: aircraft fly over, as everywhere. Fording is not swimming
+  (task 168): a soldier in a river is on ground.
+- **Generation rows** (`map_style_feature`, every map style, region `planet`, pattern
+  `scattered`). The map generator knows a river row by its terrain's properties, not its key: a
+  planet terrain feature on the ground layer that is neither buildable nor blocks sight (the
+  polar cap is not a feature row). The wide row is the one whose terrain a class that cannot walk
+  the plain may enter (the ship). The narrow row: `clumps_min..clumps_max` 5..7 rivers per
+  65 536 land tiles (eight to eleven are sought on a home planet of face 192, at least one on any
+  world with 1 024 land tiles or more), `size_min..size_max` 8..48 tiles of river, and
+  `start_min_dist` 16: no river tile within 16 tiles of a start (past the fair radius and the near
+  ring of every per-player feature). The wide row: rivers of `size_min` 36 tiles or more widen to
+  two tiles over their last `size_max` 10 tiles (at most a third of the river). Rivers do not
+  count toward any coverage share; the coverage tests leave them out.
+- **Computer players** (`rom-ai`). A warship was a type that crosses water and no ground; a ship
+  now enters the wide river, a ground terrain, so the catalogue counts as a sea unit a type that
+  crosses water and no buildable ground. The setup looks of the launcher (`rom-app`, test-only
+  `sails`) count water-material ground as water the same way.
+- **Measured** (0.181.0 → now). `rom playthrough --seed 1`: `hash=5209285ef294e195` →
+  `642915aed0734655` (every age at the same tick, federation 57 999), ascension
+  `7cb7d696cf45bc95` → `2c07f2856690faad`. `rom duel --profiles balanced:moderate,balanced:easiest
+  --seeds 1..20`: 18–0 with two draws, mean tick 47 986 → 20–0, mean tick 47 896; every duel map
+  (flat, 160 × 160) has a river (9 to 49 tiles) and on seeds 1, 5, 14 and 17 one runs between the
+  two starts: all four won by conquest. `rom fight-matrix`: strengths 326 → 326, `unanswered=0`.
+  The flat generation pin (`flat_generation_is_unchanged`) moved `0x954b4cfb35c69743` →
+  `0x19f8c14ae49d38c5`; the computer match of `rom-match`'s `no_curfew` test (flat, seed 5)
+  `0xec90_8382_e19e_f879` → `0xe20c_0329_abde_2bde`.
+- **Lint views** stay empty; the seed loads.

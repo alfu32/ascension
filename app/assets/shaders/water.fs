@@ -3,9 +3,11 @@
 // The sea. Far out: the map colour lit from the radial normal with a soft highlight. Up close:
 // the water program (after meshcraft's water.fs) — the shallow and deep materials blended by
 // depth, moving ripples, sky reflection by Fresnel, a sun glint and foam along the coast.
-// The vertex colour is the map colour shaded by fog of war; its alpha encodes the depth.
+// The vertex colour is the map colour shaded by fog of war; its alpha encodes the depth. On a
+// planet the flow (zero on the sea) carries a river's ripples downstream.
 in vec4 fragColor;
 in vec3 fragPosition;
+in vec3 fragFlow;
 uniform vec3 viewPosition;
 uniform float detail;
 uniform vec2 detailRange;
@@ -27,9 +29,11 @@ void main() {
     float px = length(fwidth(fragPosition));
     float near = detail * (1.0 - smoothstep(detailRange.x, detailRange.y, distance(viewPosition, fragPosition)));
 
-    // Ripples as a moving height field; they flatten where a pixel spans several waves.
-    float waves = valueNoise(fragPosition * 1.3 + vec3(time * 0.32, time * 0.07, time * 0.21)) * 0.6
-                + valueNoise(fragPosition * 3.7 - vec3(time * 0.25, time * 0.33, -time * 0.12)) * 0.4;
+    // Ripples as a moving height field; they flatten where a pixel spans several waves. A
+    // river's drift downstream with its flow.
+    vec3 drifted = fragPosition - (planet == 1 ? fragFlow : vec3(0.0)) * time;
+    float waves = valueNoise(drifted * 1.3 + vec3(time * 0.32, time * 0.07, time * 0.21)) * 0.6
+                + valueNoise(drifted * 3.7 - vec3(time * 0.25, time * 0.33, -time * 0.12)) * 0.4;
     float ripple = waves * 0.10 * keep(3.7, px) * near;
     vec3 normal = patternBump(up, ripple, fragPosition);
 

@@ -432,6 +432,9 @@ impl GrassBuilder {
             let mut with = 0;
             let mut slot = None;
             let mut sum = [0.0; 3];
+            // No blade grows from a river's bed: its corners carry no grass, so the banks thin
+            // out toward the water (task 205).
+            let wet = around[..count].iter().any(|&t| globe.is_river_index(t));
             for &tile in &around[..count] {
                 let s = ground.slots.tile_slot[tile];
                 if s > 0 && grass[usize::from(s - 1)] {
@@ -446,7 +449,7 @@ impl GrassBuilder {
             }
             let share = 1.0 / count.max(1) as f32;
             Corner {
-                share: with as f32 * share,
+                share: if wet { 0.0 } else { with as f32 * share },
                 slot,
                 shade: pack_shade(if shaded {
                     sum.map(|s| s * share)

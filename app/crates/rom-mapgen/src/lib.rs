@@ -2,6 +2,7 @@
 //! Deterministic flat, cube-sphere and universe generation, with integer value
 //! noise, player starts and rule-driven features.
 
+mod rivers;
 mod sphere;
 mod universe;
 
@@ -790,9 +791,79 @@ impl Builder<'_> {
         }
     }
 
+    /// Lays the rivers (task 205) after every other feature: from highland down to the sea of
+    /// each planet, clear of every start by the river row's `start_min_dist` and of the nodes.
+    fn rivers(&mut self, rows: rivers::RiverRows, seed: u64) {
+        let w = self.w();
+        let tiles = self.map.grid.terrain.len();
+        let neighbours: Vec<[Option<usize>; 4]> = (0..tiles)
+            .map(|i| {
+                let (x, y) = (i as i64 % w, i as i64 / w);
+                [(1, 0), (0, 1), (-1, 0), (0, -1)].map(|(dx, dy)| self.idx(x + dx, y + dy))
+            })
+            .collect();
+        // Heights are whole steps: a hash of the tile breaks the ties of a level stretch.
+        let value: Vec<i64> = (0..tiles)
+            .map(|i| {
+                let jitter = mix64(seed ^ 0x0072_6976_6572 ^ (i as u64).wrapping_mul(0x9e37_79b9));
+                (i64::from(self.map.height[i]) << 20) | (jitter & 0xf_ffff) as i64
+            })
+            .collect();
+        let layer = |t: DefId| self.rules.terrains.get(&t).map(|t| t.layer);
+        let sea: Vec<bool> = self
+            .map
+            .grid
+            .terrain
+            .iter()
+            .map(|&t| layer(t) == Some(Layer::Fluid))
+            .collect();
+        let ground: Vec<bool> = self
+            .map
+            .grid
+            .terrain
+            .iter()
+            .map(|&t| layer(t) == Some(Layer::Ground))
+            .collect();
+        let keep = rows.narrow.start_min_dist.max(START_CLEAR_RADIUS);
+        let open: Vec<bool> = (0..tiles)
+            .map(|i| {
+                let tile = (i as i64 % w, i as i64 / w);
+                ground[i]
+                    && !self.protected[i]
+                    && !self.occupied[i]
+                    && self
+                        .start_tiles
+                        .iter()
+                        .all(|&s| dist2(s, tile) > keep * keep)
+            })
+            .collect();
+        let field = rivers::RiverField {
+            neighbours: &neighbours,
+            value: &value,
+            sea: &sea,
+            ground: &ground,
+            open: &open,
+        };
+        let land = ground.iter().filter(|&&g| g).count();
+        let laid = rivers::lay(&field, rows, land, &mut self.rng);
+        let wide = rows.wide.map_or(rows.narrow, |w| w).feature_def_id;
+        for (terrain, &mark) in self.map.grid.terrain.iter_mut().zip(&laid.mark) {
+            match mark {
+                1 => *terrain = rows.narrow.feature_def_id,
+                2 => *terrain = wide,
+                _ => {}
+            }
+        }
+        rivers::carve(&laid, &neighbours, &mut self.map.height);
+    }
+
     fn apply_feature(&mut self, row: &MapStyleFeature) -> Result<(), MapGenError> {
         if row.region_kind == RegionKind::ResourceBody {
             // Resource bodies belong to star systems; see `generate_universe`.
+            return Ok(());
+        }
+        if rivers::is_river_row(self.rules, row) {
+            // Rivers follow every other feature; see `Builder::rivers`.
             return Ok(());
         }
         let is_node = self
@@ -961,8 +1032,11 @@ fn generate_with(
         .map(|v| v.iter().collect())
         .unwrap_or_default();
     rows.sort_by_key(|r| r.id);
-    for row in rows {
+    for &row in &rows {
         b.apply_feature(row)?;
+    }
+    if let Some(river) = rivers::river_rows(rules, &rows, base.land) {
+        b.rivers(river, request.seed);
     }
     Ok(b.map)
 }
