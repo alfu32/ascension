@@ -117,6 +117,8 @@ pub struct BodyView {
     pub n_or_size: u32,
     /// The colour of the race at home here, for home planets.
     pub home_race_colour: Option<[u8; 3]>,
+    /// Whether it has air (task 207): from its body kind in the rules, for the render extension.
+    pub air: bool,
 }
 
 /// The star map and its systems, published once.
@@ -577,6 +579,7 @@ pub(crate) fn sample_scene() -> UniverseScene {
         orbit_angle,
         n_or_size,
         home_race_colour: None,
+        air: kind == BodyViewKind::Habitable,
     };
     use BodyViewKind::{Habitable, Resource, Star};
     UniverseScene {
@@ -635,6 +638,7 @@ mod tests {
             orbit_angle: 0,
             n_or_size: 0,
             home_race_colour: None,
+            air: false,
         });
         with.bodies.push(BodyView {
             id: 21,
@@ -645,6 +649,7 @@ mod tests {
             orbit_angle: 40_000,
             n_or_size: 0,
             home_race_colour: None,
+            air: false,
         });
         assert!(with.is_valid());
         let after = with.place_systems();
@@ -898,6 +903,7 @@ mod tests {
             orbit_angle,
             n_or_size: size,
             home_race_colour: None,
+            air: false,
         };
         // A tight belt: neighbours a degree apart on nearly the same ring.
         for k in 0..8 {

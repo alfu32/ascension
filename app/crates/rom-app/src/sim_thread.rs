@@ -146,6 +146,8 @@ impl UniverseHost {
                     orbit_angle: info.orbit_angle_mdeg,
                     n_or_size: info.n.unwrap_or(64),
                     home_race_colour: None,
+                    // Brought to life, it is a habitable planet with air (task 207).
+                    air: true,
                 });
             }
             self.painted.insert(body, living.strokes);
@@ -916,7 +918,7 @@ impl SimThread {
         if let Some(thread) = self.thread.take()
             && thread.join().is_err()
         {
-            eprintln!("rise-of-man: simulation thread panicked");
+            crate::edition::report!("simulation thread panicked");
         }
     }
 }
@@ -957,7 +959,7 @@ fn run(
     // A computer player plays this seat (task 198); nobody is there to close a dialog.
     let mut autopilot = autopilot.and_then(|(spec, seed)| {
         crate::autopilot::Autopilot::new(game.world().rules(), me, &spec, seed)
-            .map_err(|error| eprintln!("rise-of-man: {error}"))
+            .map_err(|error| crate::edition::report!("{error}"))
             .ok()
     });
     // The autopilot plays its orders through the HUD like a person (selection, tab, page,
@@ -977,12 +979,12 @@ fn run(
     });
     let mut event_log = event_log.and_then(|path| {
         let mut log = crate::event_log::EventLog::open(&path, me)
-            .map_err(|error| eprintln!("rise-of-man: {error}"))
+            .map_err(|error| crate::edition::report!("{error}"))
             .ok()?;
         // The narrator's lines go beside it: events1.jsonl, events1.narration.jsonl.
         let narration = path.with_extension("narration.jsonl");
         if let Err(error) = log.narrate(&narration, u64::from(me.0)) {
-            eprintln!("rise-of-man: {error}");
+            crate::edition::report!("{error}");
         }
         Some(log)
     });
@@ -1166,7 +1168,7 @@ fn run(
                 && let Some(input) = core.curfew_due(utc)
                 && let Err(error) = core.apply(input)
             {
-                eprintln!("rise-of-man: the curfew's switch: {error}");
+                crate::edition::report!("the curfew's switch: {error}");
             }
             // The cues follow the roster in force in the world, as the panel does.
             for cue in curfew.cues(game.world().curfew_roster(), utc) {
@@ -1246,7 +1248,7 @@ fn run(
                     }
                 };
                 if let Err(error) = shown {
-                    eprintln!("rise-of-man: {error}");
+                    crate::edition::report!("{error}");
                 }
             }
             let world = game.world();
@@ -1521,7 +1523,7 @@ fn run(
                         .computer_rejected
                         .fetch_add(u64::from(report.rejected), Ordering::Relaxed);
                     for problem in outcome.problems {
-                        eprintln!("rise-of-man: {problem}");
+                        crate::edition::report!("{problem}");
                     }
                     Some(outcome.journal)
                 }
@@ -1744,8 +1746,8 @@ fn note_end(game: &Game, saving: Option<&SaveSetup>, script: Option<&Script>, li
         seat.name = "You".into();
     }
     let report = rom_match::MatchReport::of(world, &info);
-    eprintln!(
-        "rise-of-man: the match ended at tick {}: {}",
+    crate::edition::report!(
+        "the match ended at tick {}: {}",
         end.tick,
         report.end_line(Some(me)).unwrap_or_default()
     );

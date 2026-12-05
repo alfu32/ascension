@@ -39,7 +39,7 @@ pub fn run(options: &Options, arguments: &[String]) -> ExitCode {
     let application = match std::panic::catch_unwind(Application::new) {
         Ok(application) => application,
         Err(_) => {
-            eprintln!("rise-of-man: could not initialise the windowing system");
+            crate::edition::report!("could not initialise the windowing system");
             return ExitCode::FAILURE;
         }
     };
@@ -47,7 +47,7 @@ pub fn run(options: &Options, arguments: &[String]) -> ExitCode {
         match RenderWorker::start_with(crate::edition::current().render.clone()) {
             Ok(started) => started,
             Err(error) => {
-                eprintln!("rise-of-man: could not start the render thread: {error}");
+                crate::edition::report!("could not start the render thread: {error}");
                 return ExitCode::FAILURE;
             }
         };
@@ -78,7 +78,7 @@ pub fn run(options: &Options, arguments: &[String]) -> ExitCode {
     let sim = match started {
         Ok(sim) => sim,
         Err(error) => {
-            eprintln!("rise-of-man: {error}");
+            crate::edition::report!("{error}");
             worker.stop();
             return ExitCode::FAILURE;
         }
@@ -151,7 +151,7 @@ pub fn run(options: &Options, arguments: &[String]) -> ExitCode {
             None => open_match_window(cx, &ctx, sim_link),
         };
         if let Err(error) = opened {
-            eprintln!("rise-of-man: {error}");
+            crate::edition::report!("{error}");
             ctx.exit_code.store(1, Ordering::Relaxed);
             cx.spawn(async |cx| {
                 let _ = cx.update(|cx| cx.quit());
@@ -215,7 +215,7 @@ pub(crate) fn open_match_window(
             title: Some(crate::args::window_title().into()),
             ..Default::default()
         }),
-        app_id: Some("rise-of-man".into()),
+        app_id: Some(crate::edition::current().app_id.clone()),
         ..Default::default()
     };
     window_options.window_decorations = Some(decorations(options));
@@ -345,15 +345,22 @@ fn world_view(
 
 /// Publishes the match's world to the render thread as the person playing `me` sees it first:
 /// the universe and their home planet (or the planet or map) and its looks; every terrain kind
-/// is shown from the start, whatever the player's age (task 202).
-/// Returns the drawing half of a universe match.
+/// is shown from the start, whatever the player's age (task 202). `seed` is the match's own
+/// (in a network match the server's), given to the render extension with the terrains (task
+/// 207). Returns the drawing half of a universe match.
 pub(crate) fn show_match(
     options: &Options,
-    built: &rom_match::Built,
+    (built, seed): (&rom_match::Built, u64),
     me: rom_sim::PlayerId,
     bridge: &RenderBridge,
 ) -> Result<Option<UniverseHost>, String> {
     let rules = Arc::clone(built.game.world.rules());
+    let base = match &built.generated {
+        Generated::Universe(universe) => universe.planets.values().next().map(|p| p.base),
+        Generated::Sphere(planet) => Some(planet.base),
+        Generated::Flat(map) => Some(map.base),
+    };
+    bridge.publish_world(Arc::new(crate::world_info::world_info(&rules, seed, base)));
     let mut host = None;
     let own = built
         .game
@@ -492,9 +499,15 @@ fn start_simulation(
         }
         None => ScriptSetup::default(),
     };
-    let built = options.match_settings(setup).build()?;
+    let settings = options.match_settings(setup);
+    let built = settings.build()?;
     let rules = Arc::clone(built.game.world.rules());
-    let host = show_match(options, &built, crate::selection::PLAYER, bridge)?;
+    let host = show_match(
+        options,
+        (&built, settings.content.seed),
+        crate::selection::PLAYER,
+        bridge,
+    )?;
     let rom_match::Built {
         mut game,
         mut computers,
@@ -579,7 +592,7 @@ fn start_simulation(
             Some(setup)
         }
         Err(error) => {
-            eprintln!("rise-of-man: saving is off: {error}");
+            crate::edition::report!("saving is off: {error}");
             None
         }
     };

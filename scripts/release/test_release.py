@@ -192,9 +192,11 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(groups["Desktop Entry"]["X-AppImage-Version"], v)
 
     def test_startup_wm_class_matches_the_window_app_id(self):
-        shell = (common.WORKSPACE / "crates/rom-app/src/shell.rs").read_text()
+        # The game window's app id is the edition's (task 207); the community edition's is this.
+        edition = (common.WORKSPACE / "crates/rom-app/src/edition.rs").read_text()
         groups = common.parse_desktop(common.render_desktop("0.0.0"))
-        self.assertIn(f'app_id: Some("{groups["Desktop Entry"]["StartupWMClass"]}".into())', shell)
+        wm_class = groups["Desktop Entry"]["StartupWMClass"]
+        self.assertIn(f'pub const COMMUNITY_APP_ID: &str = "{wm_class}";', edition)
 
     def test_metainfo_gets_the_current_release(self):
         text = appimage.metainfo("9.8.7", "2030-01-02")

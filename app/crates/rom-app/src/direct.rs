@@ -83,6 +83,11 @@ pub struct DirectControl {
     /// W or S went down since the last turn: the throttle opens or closes.
     throttle_up: bool,
     throttle_down: bool,
+    /// Its hit points and latest weapon readiness when last seen, and the ticks it was last
+    /// seen hit and firing (task 207: for an edition's recoil and hit effects).
+    seen: Option<(i64, u64)>,
+    hit_tick: Option<u64>,
+    fired_tick: Option<u64>,
 }
 
 /// What a turn of the session did.
@@ -258,6 +263,7 @@ impl DirectControl {
         };
         let unit = unit.clone();
         let tick = sink.tick();
+        self.watch(&unit, tick);
         if self.last_order.is_some_and(|at| tick < at + ORDER_GAP) {
             return turned;
         }
@@ -422,6 +428,21 @@ impl DirectControl {
         Some(order(me, unit.id, "move", None, Some(goal)))
     }
 
+    /// Notes, before the world steps `tick`, whether the unit lost hit points or fired since the
+    /// last look (a weapon's readiness moved later): both happened in the step before.
+    fn watch(&mut self, unit: &Entity, tick: u64) {
+        let ready = unit.cooldowns.values().copied().max().unwrap_or(0);
+        if let Some((hp, last_ready)) = self.seen {
+            if unit.hp < hp {
+                self.hit_tick = Some(tick.saturating_sub(1));
+            }
+            if ready > last_ready {
+                self.fired_tick = Some(tick.saturating_sub(1));
+            }
+        }
+        self.seen = Some((unit.hp, ready));
+    }
+
     /// The HUD of the session: the unit, its health and reload, what it does, the keys.
     pub fn hud(&self, world: &World, me: PlayerId) -> Option<HudDirect> {
         let unit = world.entity(self.unit?)?;
@@ -496,6 +517,9 @@ impl DirectControl {
             reload_pct,
             state,
             hints,
+            type_id: unit.type_id.0,
+            fired_tick: self.fired_tick,
+            hit_tick: self.hit_tick,
         })
     }
 }

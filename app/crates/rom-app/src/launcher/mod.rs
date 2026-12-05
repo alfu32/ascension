@@ -374,7 +374,10 @@ pub(crate) fn run(arguments: &[String]) -> ExitCode {
             }
         }
     } else {
-        eprintln!("usage: rise-of-man --launcher [--after <seconds>]");
+        eprintln!(
+            "usage: {} --launcher [--after <seconds>]",
+            crate::edition::program()
+        );
         return ExitCode::from(2);
     };
     let prepared = (|| {
@@ -447,7 +450,7 @@ pub(crate) fn run(arguments: &[String]) -> ExitCode {
                 ),
                 ..Default::default()
             }),
-            app_id: Some("rise-of-man-launcher".into()),
+            app_id: Some(crate::edition::current().window_id("launcher")),
             window_decorations: crate::placement::decorations(),
             ..Default::default()
         };

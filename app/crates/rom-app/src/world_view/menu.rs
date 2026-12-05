@@ -343,7 +343,7 @@ impl WorldView {
                         // game.
                         crate::sound::set_settings(settings);
                         if let Err(error) = crate::launcher::remember_sound(&settings) {
-                            eprintln!("rise-of-man: could not keep the Sound settings: {error}");
+                            crate::edition::report!("could not keep the Sound settings: {error}");
                         }
                         cx.notify();
                     }

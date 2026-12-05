@@ -21,7 +21,7 @@ use crate::entities::{
     EntitySnapshot, EntityView, SnapshotPair, aloft_hulls, dress_ships, floor_ships, is_aloft_ship,
     lift_aircraft,
 };
-use crate::extension::ExtensionFactory;
+use crate::extension::{ExtensionFactory, bind_extension_textures};
 use crate::globe::{Globe, PlanetScene};
 use crate::gpu_census::Census;
 use crate::grass::Detail;
@@ -151,6 +151,8 @@ struct Shared {
     fly_body: Mutex<Option<u32>>,
     looks: Mutex<Arc<SceneLooks>>,
     universe: Mutex<Option<(Arc<UniverseScene>, UniverseSettings)>>,
+    /// The match as the render extension sees it (task 207).
+    world_info: Mutex<Option<Arc<crate::world_data::WorldInfo>>>,
     zoom_cap: AtomicU8,
     /// Ground half-width in milli-tiles the camera may show; `u32::MAX` until published.
     view_range: AtomicU32,
@@ -279,6 +281,12 @@ impl RenderBridge {
     /// in the system view would (scripts).
     pub fn fly_to_body(&self, body: u32) {
         *lock(&self.shared.fly_body) = Some(body);
+    }
+
+    /// Hands the render thread the match as the render extension sees it (task 207): its seed
+    /// and terrains. The same for every player of the match.
+    pub fn publish_world(&self, world: Arc<crate::world_data::WorldInfo>) {
+        *lock(&self.shared.world_info) = Some(world);
     }
 
     /// Hands the render thread the universe to zoom out into: the star map and the systems.
@@ -686,6 +694,7 @@ impl Shared {
             fly_body: Mutex::new(None),
             looks: Mutex::new(Arc::new(SceneLooks::default())),
             universe: Mutex::new(None),
+            world_info: Mutex::new(None),
             zoom_cap: AtomicU8::new(Level::Globe as u8),
             view_range: AtomicU32::new(u32::MAX),
             zoom_out: AtomicBool::new(false),
@@ -811,6 +820,8 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
     let mut follow: Option<u32> = None;
     // The unit under direct control and its camera (task 200).
     let mut drive = DriveCamera::default();
+    // The unit under control as the render extension sees it (task 207).
+    let mut control_tracker = crate::controlled::ControlTracker::default();
     // The camera direct control drew the last frame with: a script points through it.
     let mut last_posed: Option<OrbitCamera> = None;
     // The zoom camera's copy that chased a spaceship under control the last frame (task 201).
@@ -1693,6 +1704,37 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
             }
         }
         last_chased.clone_from(&chased);
+        // What the render extension's frame context says beyond the picture (task 207).
+        if let Some(world) = lock(&shared.world_info).take() {
+            scene.edition.world = world;
+        }
+        let loaded_body = zoom.as_ref().and_then(|z| {
+            z.surface_body()
+                .and_then(|i| z.scene().bodies.get(i))
+                .map(|b| (b.id, b.kind, b.air))
+        });
+        (scene.edition.body, scene.edition.air) = match loaded_body {
+            Some((id, kind, air)) => ((id, kind), air),
+            None => ((0, crate::universe::BodyViewKind::Habitable), true),
+        };
+        scene.edition.day_ticks = planet_scene.as_ref().map_or(0, |p| p.sun.day_ticks);
+        let drawn_unit = match (drive.drawn_space(), globe.as_deref(), &hud_snapshot.direct) {
+            (Some(drawn), _, _) => Some(drawn),
+            (None, Some(globe), Some(direct)) => blended
+                .binary_search_by_key(&direct.entity, |e| e.id)
+                .ok()
+                .map(|i| {
+                    let (centre, axes, _) = crate::entities::pick_frame(&blended[i], globe);
+                    (centre, axes[0])
+                }),
+            _ => None,
+        };
+        scene.edition.controlled = control_tracker.update(
+            hud_snapshot.direct.as_ref(),
+            drawn_unit,
+            render_tick,
+            posed.is_some() || chased.is_some(),
+        );
         // The camera the picture is drawn with: the chase of a spaceship, else the zoom camera.
         let view_zoom = chased.as_ref().or(zoom.as_ref());
         let shown = posed.or(orbit);
@@ -1911,6 +1953,8 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
         scene.show_graticule = graticule;
         scene.show_grass = shared.grass.load(Ordering::Relaxed);
         scene.set_detail(Detail::from_index(shared.detail.load(Ordering::Relaxed)));
+        // The extension's textures (task 207); none in the community edition.
+        bind_extension_textures();
         match (&orbit, &zoom) {
             // Direct control of a spaceship draws its system from behind it (task 201).
             (Some(orbit), _) if chased.is_some() && scene.has_space() => {

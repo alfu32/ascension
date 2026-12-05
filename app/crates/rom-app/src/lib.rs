@@ -48,6 +48,7 @@ mod space_view;
 mod style;
 mod terrain;
 mod universe_view;
+mod world_info;
 mod world_view;
 
 use std::process::ExitCode;
@@ -97,16 +98,21 @@ pub fn run(edition: Edition) -> ExitCode {
     let (options, arguments) = match parsed {
         Ok(parsed) => parsed,
         Err(error) => {
-            eprintln!("rise-of-man: {error}\n{}", args::USAGE);
+            crate::edition::report!("{error}\n{}", args::usage());
             return ExitCode::from(2);
         }
     };
     if options.version {
-        println!("rise-of-man {}", args::VERSION);
+        println!("{} {}", edition::program(), args::VERSION);
         return ExitCode::SUCCESS;
     }
     if options.help {
-        println!("rise-of-man {}\n{}", args::VERSION, args::USAGE);
+        println!(
+            "{} {}\n{}",
+            edition::program(),
+            args::VERSION,
+            args::usage()
+        );
         println!(
             "\nNo arguments or --launcher opens the launcher. --run starts a default game. --version prints the version."
         );
@@ -130,7 +136,7 @@ pub fn run(edition: Edition) -> ExitCode {
                 ExitCode::SUCCESS
             }
             Err(error) => {
-                eprintln!("rise-of-man: {error}");
+                crate::edition::report!("{error}");
                 ExitCode::FAILURE
             }
         };

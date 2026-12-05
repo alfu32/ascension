@@ -29,7 +29,7 @@ pub fn ages() -> &'static [AgeText] {
     static AGES: OnceLock<Vec<AgeText>> = OnceLock::new();
     AGES.get_or_init(|| {
         parse(include_str!("../../../assets/text/ages.toml")).unwrap_or_else(|e| {
-            eprintln!("rise-of-man: assets/text/ages.toml: {e}");
+            crate::edition::report!("assets/text/ages.toml: {e}");
             Vec::new()
         })
     })

@@ -204,7 +204,7 @@ pub fn install(cx: &mut App) {
         .text_system()
         .add_fonts(vec![std::borrow::Cow::Borrowed(bold)])
     {
-        eprintln!("rise-of-man: bundled font: {error}");
+        crate::edition::report!("bundled font: {error}");
     }
     gpui_component::Theme::change(gpui_component::ThemeMode::Dark, None, cx);
     let theme = gpui_component::Theme::global_mut(cx);
@@ -292,7 +292,7 @@ impl Chrome {
             .iter()
             .filter_map(|(name, bytes)| {
                 let image = rom_render::image::load_from_memory(bytes)
-                    .map_err(|e| eprintln!("rise-of-man: picture {name}: {e}"))
+                    .map_err(|e| crate::edition::report!("picture {name}: {e}"))
                     .ok()?;
                 Some((*name, to_render(image.into_rgba8())))
             })

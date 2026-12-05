@@ -716,6 +716,8 @@ impl Scene {
         if let Some(models) = &mut self.models {
             models.time = time;
         }
+        let ext_frame =
+            self.base_frame((target.texture.width as u32, target.texture.height as u32));
         let Some(space) = &mut self.space else {
             return;
         };
@@ -840,6 +842,8 @@ impl Scene {
             // The soft halos of bodies too small to read, drawn together after the bodies.
             let mut small_halos: Vec<([f32; 3], f32, [u8; 3], u8)> = Vec::new();
             let mut flashes: Vec<([f32; 3], f32, f32)> = Vec::new();
+            // The bodies drawn as spheres, for the extension (task 207).
+            let mut in_view: Vec<BodyInView> = Vec::new();
             for (placed, &radius) in bodies_placed.iter().zip(&drawn) {
                 let body = &universe.bodies[placed.body];
                 if body.kind != BodyViewKind::Star && !known {
@@ -913,6 +917,19 @@ impl Scene {
                 space.shader.set_shader_value(alpha_at, pass.detail);
                 let per_pixel = view.per_pixel(placed.pos, height);
                 world.draw_mesh(mesh, material.clone(), ball(placed.pos, radius, axes));
+                if body.kind != BodyViewKind::Star {
+                    in_view.push(BodyInView {
+                        id: body.id,
+                        kind: body.kind,
+                        air: body.air,
+                        centre: placed.pos,
+                        radius,
+                        rotation: axes,
+                        toward_star: unit_vector(placed.pos.map(|c| -c)),
+                        opacity: pass.detail,
+                        globe: false,
+                    });
+                }
                 // Never smaller than a few pixels, and a soft halo below that.
                 if body.kind != BodyViewKind::Star && radius < per_pixel * HALO_BELOW_PIXELS {
                     let faint = 1.0 - radius / (per_pixel * HALO_BELOW_PIXELS);
@@ -967,6 +984,9 @@ impl Scene {
                         .set_halo(pos, radius, thickness, view.eye, toward, pass.detail);
                     self.sky.draw_halo(&mut world, pos, radius, thickness);
                 }
+            }
+            for body in &in_view {
+                self.ext.body_in_space(&mut world, body, &ext_frame);
             }
             for (at, size, strength) in flashes {
                 for (scale, colour, alpha) in

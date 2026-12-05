@@ -47,7 +47,7 @@ pub fn start(
         match measure(bench, &view, &bridge, &sim, cx).await {
             Ok(line) => println!("{line}"),
             Err(error) => {
-                eprintln!("rise-of-man: benchmark failed: {error}");
+                crate::edition::report!("benchmark failed: {error}");
                 exit_code.store(1, Ordering::Relaxed);
             }
         }
@@ -151,9 +151,12 @@ async fn measure(
     let per_frame = |total: f64| total / rendered.max(1) as f64;
     let layout = bridge.layout();
     if layout != bench.requested {
-        eprintln!(
-            "rise-of-man: requested a {}x{} canvas, the window system gave {}x{}",
-            bench.requested.0, bench.requested.1, layout.0, layout.1
+        crate::edition::report!(
+            "requested a {}x{} canvas, the window system gave {}x{}",
+            bench.requested.0,
+            bench.requested.1,
+            layout.0,
+            layout.1
         );
     }
     eprintln!(

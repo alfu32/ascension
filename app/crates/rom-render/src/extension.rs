@@ -12,12 +12,16 @@
 use std::sync::Arc;
 
 use raylib::prelude::{
-    RaylibHandle, RaylibMode3D, RaylibTextureMode, RaylibThread, RenderTexture2D, WeakMaterial,
+    RaylibHandle, RaylibMode3D, RaylibShader, RaylibTextureMode, RaylibThread, RenderTexture2D,
+    WeakMaterial,
 };
 
 use crate::models::{BakedModel, ModelLook};
 use crate::projectiles::{ProjectileGeometry, ShotFlight};
 use crate::terrain::TileKind;
+use crate::world_data::{
+    BiomeSample, BodyInView, ControlledUnit, Season, TerrainInfo, Wind, WorldInfo,
+};
 
 /// The world's 3D pass, drawing into the frame's render target with the camera of the frame and
 /// the world's depth buffer: what a hook draws here is hidden behind the ground and the models.
@@ -81,8 +85,74 @@ pub struct GroundInView {
     pub altitude: f32,
 }
 
-/// What a frame is drawn with: given to the atmosphere and post-process hooks.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// A texture of the extension bound to a sampler of a program it replaced
+/// ([`RenderExtension::samplers`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SamplerTexture {
+    /// The `uniform sampler2D` of the replaced program.
+    pub sampler: String,
+    /// The OpenGL id of a 2D texture the extension made and keeps alive while the render thread
+    /// runs (`Texture2D::id`).
+    pub texture: u32,
+}
+
+/// The first texture unit given to the extension's textures: raylib's material maps use the
+/// units below it, and the game's own samplers lower ones still.
+pub const EXTENSION_FIRST_UNIT: i32 = 12;
+/// How many distinct textures the extension may bind, across every program: units
+/// [`EXTENSION_FIRST_UNIT`] to 15, the least every OpenGL 3.3 driver offers.
+pub const EXTENSION_UNITS: usize = 4;
+
+/// The texture units handed to the extension's textures on this thread, one per texture.
+#[derive(Debug, Default)]
+pub(crate) struct SamplerUnits {
+    textures: Vec<u32>,
+}
+
+impl SamplerUnits {
+    /// The unit of `texture`: the one it already has, else the next free one; `None` once
+    /// [`EXTENSION_UNITS`] textures hold every unit.
+    pub(crate) fn unit_for(&mut self, texture: u32) -> Option<i32> {
+        let index = match self.textures.iter().position(|t| *t == texture) {
+            Some(index) => index,
+            None if self.textures.len() < EXTENSION_UNITS => {
+                self.textures.push(texture);
+                self.textures.len() - 1
+            }
+            None => return None,
+        };
+        Some(EXTENSION_FIRST_UNIT + index as i32)
+    }
+
+    /// Each texture with its unit.
+    pub(crate) fn bound(&self) -> impl Iterator<Item = (i32, u32)> + '_ {
+        (EXTENSION_FIRST_UNIT..).zip(self.textures.iter().copied())
+    }
+}
+
+thread_local! {
+    /// The render thread's extension texture units (the thread owns every GL object).
+    static UNITS: std::cell::RefCell<SamplerUnits> = std::cell::RefCell::new(SamplerUnits::default());
+}
+
+/// Binds the extension's textures to their units for the frame that follows (task 207). Nothing
+/// happens without any: the community edition makes no GL call here.
+pub(crate) fn bind_extension_textures() {
+    UNITS.with(|units| {
+        for (unit, texture) in units.borrow().bound() {
+            // SAFETY: on the render thread with its GL context current; units from
+            // EXTENSION_FIRST_UNIT up are used by nothing else, and the active unit is restored.
+            unsafe {
+                raylib::ffi::rlActiveTextureSlot(unit);
+                raylib::ffi::rlEnableTexture(texture);
+                raylib::ffi::rlActiveTextureSlot(0);
+            }
+        }
+    });
+}
+
+/// What a frame is drawn with: given to the atmosphere, body and post-process hooks.
+#[derive(Clone, Debug, PartialEq)]
 pub struct FrameContext {
     /// Whether a planet's world pass drew this frame (else space, a flat map or a review).
     pub planet: bool,
@@ -110,10 +180,32 @@ pub struct FrameContext {
     pub tick: u64,
     /// The ground at the point looked at, on a planet.
     pub ground: Option<GroundInView>,
+    /// The match's seed: the same for every player of the match (task 207).
+    pub seed: u64,
+    /// The match's terrains as the rules define them, to resolve [`GroundInView::kind`] and the
+    /// [`BiomeSample`]'s cells ([`FrameContext::ground_terrain`]).
+    pub world: Arc<WorldInfo>,
+    /// A coarse sample of the ground around the point looked at, on a planet.
+    pub biome: Option<BiomeSample>,
+    /// Whether the planet drawn has air (its body kind says so; a planet without a universe
+    /// has); false when no planet is drawn.
+    pub air: bool,
+    /// The wind of the match at `render_tick`.
+    pub wind: Wind,
+    /// The season at `render_tick`, for the hemisphere of the point looked at.
+    pub season: Season,
+    /// The unit under direct control (task 200), while there is one.
+    pub controlled: Option<ControlledUnit>,
 }
 
-impl Default for FrameContext {
-    fn default() -> Self {
+impl FrameContext {
+    /// The terrain of the ground at the point looked at, as the rules define it.
+    pub fn ground_terrain(&self) -> Option<&TerrainInfo> {
+        self.world.terrain_of(self.ground?.kind)
+    }
+
+    /// A frame of the match described by `world`: no planet, the camera at its defaults.
+    pub fn of_world(world: Arc<WorldInfo>) -> Self {
         Self {
             planet: false,
             eye: [0.0, 0.0, 1.0],
@@ -127,7 +219,20 @@ impl Default for FrameContext {
             render_tick: 0.0,
             tick: 0,
             ground: None,
+            seed: world.seed,
+            world,
+            biome: None,
+            air: false,
+            wind: Wind::default(),
+            season: Season::default(),
+            controlled: None,
         }
+    }
+}
+
+impl Default for FrameContext {
+    fn default() -> Self {
+        Self::of_world(Arc::default())
     }
 }
 
@@ -167,6 +272,16 @@ pub trait RenderExtension {
         None
     }
 
+    /// Once for each program the extension replaced through [`RenderExtension::shader`], right
+    /// after it is compiled: textures of the extension to bind to samplers of the program
+    /// (task 207), for example a cloud texture for cheap cloud shadows. Each texture gets a unit
+    /// of its own (at most [`EXTENSION_UNITS`] across every program), the sampler is pointed at
+    /// it, and the texture is bound there for every frame.
+    fn samplers(&mut self, name: &str) -> Vec<SamplerTexture> {
+        let _ = name;
+        Vec::new()
+    }
+
     /// Once for each composed model when the models of a planet or map are uploaded: its look
     /// (`id` is `<entity key>@<age>`, or for the renderer's own `projectile.<kind>`,
     /// `kit.lift_engine` and the drop pod's `kit.drop_pod…`). `Some` replaces its geometry, its
@@ -200,6 +315,19 @@ pub trait RenderExtension {
         let _ = (stage, world, frame);
     }
 
+    /// For each body drawn as a sphere in the star-system view (planets, moons, rocks; not the
+    /// star), after it and the atmosphere halos are drawn, and for the loaded planet once its own
+    /// globe is drawn (`body.globe`, after the `AfterWorld` atmosphere): a cloud layer seen from
+    /// space (task 207). `world` is the pass the body was drawn in.
+    fn body_in_space(
+        &mut self,
+        world: &mut WorldPass<'_, '_, '_>,
+        body: &BodyInView,
+        frame: &FrameContext,
+    ) {
+        let _ = (world, body, frame);
+    }
+
     /// Each frame, once the world is drawn into `image` and before the HUD is drawn over it:
     /// change the picture (draw it through a shader into a target of your own and back).
     fn post_process(
@@ -213,8 +341,30 @@ pub trait RenderExtension {
     }
 }
 
+/// The extension's sources for the program `name` and its samplers' units, or `None` to keep the
+/// game's program: the part of [`load_shader`] that needs no GL.
+pub(crate) fn plan_program(
+    ext: &mut dyn RenderExtension,
+    units: &mut SamplerUnits,
+    name: &str,
+    vertex: &str,
+    fragment: &str,
+) -> Option<(ShaderSource, Vec<(String, i32)>)> {
+    let source = ext.shader(name, vertex, fragment)?;
+    let mut bound = Vec::new();
+    for SamplerTexture { sampler, texture } in ext.samplers(name) {
+        match units.unit_for(texture) {
+            Some(unit) => bound.push((sampler, unit)),
+            None => eprintln!(
+                "rom-render: program {name}: no texture unit left for sampler {sampler} (at most {EXTENSION_UNITS} textures)"
+            ),
+        }
+    }
+    Some((source, bound))
+}
+
 /// Loads the shader program `name` from `vertex` and `fragment`, or from the sources the
-/// extension gives in their place.
+/// extension gives in their place, with its textures bound to the program's samplers.
 pub(crate) fn load_shader(
     rl: &mut RaylibHandle,
     thread: &RaylibThread,
@@ -223,10 +373,120 @@ pub(crate) fn load_shader(
     vertex: &str,
     fragment: &str,
 ) -> raylib::prelude::Shader {
-    match ext.shader(name, vertex, fragment) {
-        Some(source) => {
-            rl.load_shader_from_memory(thread, Some(&source.vertex), Some(&source.fragment))
+    let planned =
+        UNITS.with(|units| plan_program(ext, &mut units.borrow_mut(), name, vertex, fragment));
+    match planned {
+        Some((source, bound)) => {
+            let mut shader =
+                rl.load_shader_from_memory(thread, Some(&source.vertex), Some(&source.fragment));
+            for (sampler, unit) in &bound {
+                let location = shader.get_shader_location(sampler);
+                if location < 0 {
+                    eprintln!("rom-render: program {name} has no sampler {sampler}");
+                    continue;
+                }
+                shader.set_shader_value(location, *unit);
+            }
+            if !bound.is_empty() {
+                bind_extension_textures();
+            }
+            shader
         }
         None => rl.load_shader_from_memory(thread, Some(vertex), Some(fragment)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A test extension: replaces the terrain and sea programs and binds its textures to them.
+    struct Clouds;
+
+    impl RenderExtension for Clouds {
+        fn shader(&mut self, name: &str, vertex: &str, fragment: &str) -> Option<ShaderSource> {
+            matches!(name, "terrain" | "sea" | "sky").then(|| ShaderSource {
+                vertex: vertex.to_owned(),
+                fragment: format!("uniform sampler2D cloudMap;\n{fragment}"),
+            })
+        }
+
+        fn samplers(&mut self, name: &str) -> Vec<SamplerTexture> {
+            let bind = |sampler: &str, texture| SamplerTexture {
+                sampler: sampler.into(),
+                texture,
+            };
+            match name {
+                "terrain" => vec![bind("cloudMap", 77), bind("weatherMap", 78)],
+                "sea" => vec![bind("cloudMap", 77)],
+                "sky" => vec![bind("a", 79), bind("b", 80), bind("c", 81)],
+                // Never asked: the program is not replaced.
+                _ => vec![bind("cloudMap", 99)],
+            }
+        }
+    }
+
+    #[test]
+    fn a_test_extension_binds_a_texture_to_a_replaced_program() {
+        let mut units = SamplerUnits::default();
+        let mut ext = Clouds;
+        let (source, bound) =
+            plan_program(&mut ext, &mut units, "terrain", "vs", "fs").expect("replaced");
+        assert!(source.fragment.contains("cloudMap"));
+        assert_eq!(
+            bound,
+            vec![("cloudMap".to_owned(), 12), ("weatherMap".to_owned(), 13)]
+        );
+        // The same texture keeps its unit in another program.
+        let (_, sea) = plan_program(&mut ext, &mut units, "sea", "vs", "fs").expect("replaced");
+        assert_eq!(sea, vec![("cloudMap".to_owned(), 12)]);
+        // A program the extension keeps binds nothing.
+        assert_eq!(plan_program(&mut ext, &mut units, "box", "vs", "fs"), None);
+        assert_eq!(
+            plan_program(&mut Community, &mut units, "terrain", "vs", "fs"),
+            None
+        );
+        // Four units in all: the fifth texture finds none.
+        let (_, sky) = plan_program(&mut ext, &mut units, "sky", "vs", "fs").expect("replaced");
+        assert_eq!(sky, vec![("a".to_owned(), 14), ("b".to_owned(), 15)]);
+        assert_eq!(
+            units.bound().collect::<Vec<_>>(),
+            vec![(12, 77), (13, 78), (14, 79), (15, 80)]
+        );
+    }
+
+    #[test]
+    fn the_frame_resolves_the_ground_to_its_terrain() {
+        use crate::world_data::{BaseTerrainIds, TerrainInfo};
+        let world = Arc::new(WorldInfo {
+            seed: 9,
+            terrains: vec![TerrainInfo {
+                id: 3,
+                key: "ter.plain".into(),
+                layer: "ground".into(),
+                tags: vec![],
+            }],
+            base: BaseTerrainIds {
+                land: Some(3),
+                ..BaseTerrainIds::default()
+            },
+        });
+        let mut frame = FrameContext::of_world(world);
+        assert_eq!(frame.seed, 9);
+        assert_eq!(frame.ground_terrain(), None);
+        frame.ground = Some(GroundInView {
+            kind: TileKind::Land,
+            height: 0.0,
+            altitude: 3.0,
+        });
+        assert_eq!(
+            frame.ground_terrain().map(|t| t.key.as_str()),
+            Some("ter.plain")
+        );
+        let default = FrameContext::default();
+        assert_eq!(
+            (default.seed, default.air, default.controlled),
+            (0, false, None)
+        );
     }
 }
