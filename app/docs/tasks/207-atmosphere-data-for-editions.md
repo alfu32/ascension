@@ -33,13 +33,23 @@ edition polish).
    rotation. An edition can then draw the same cloud layer around a planet that its players
    see from the ground (owner, 2026-12-04: clouds visible from space). The default draws
    nothing.
+7. **Buildings near the listener.** `Surroundings` (sound) gains how built-up the place under
+   the camera is: for example the number of buildings, or their share of the tiles, within a
+   few tiles of the listener. The HD sound stage then adds a city echo beside its open-land,
+   forest and rock rooms (found by HD-5). The community sound ignores it.
+8. **The unit under direct control.** `FrameContext` gains, while the player steers a unit
+   (task 200): its entity id and type, the view (first person, chase, flight, space), its
+   position, heading and speed, the time since it last fired and since it was last hit, and
+   whether the steering camera is active. `None` otherwise. An edition can then draw a weapon or
+   cockpit view model, muzzle flash and recoil, and shake the picture on hits (HD-6). The
+   community rendering does not use it.
 
 ## Edition polish
 
-7. `--version` and error messages use the edition's name, not "rise-of-man".
-8. The X11 window class and the application id come from the edition (for desktop entries
+9. `--version` and error messages use the edition's name, not "rise-of-man".
+10. The X11 window class and the application id come from the edition (for desktop entries
    and Steam later). The community edition keeps "rise-of-man".
-9. **Bug:** with `--connect`, `--size` is ignored (the window opened at 1881×1011). Honour it as
+11. **Bug:** with `--connect`, `--size` is ignored (the window opened at 1881×1011). Honour it as
    in a local match.
 
 ## Proof
