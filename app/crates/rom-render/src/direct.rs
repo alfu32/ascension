@@ -9,6 +9,11 @@
 //! (the zoom camera itself never moves meanwhile), and the samples are framed in the system's
 //! plane.
 //!
+//! An aircraft or a spaceship may also be flown from the pilot's seat (task 211): `V` or the
+//! wheel past the nearest chase distance puts the eye in the cockpit, looking along the heading,
+//! and the unit itself is not drawn. The seat is found from the model's bounds, never from the
+//! unit's name.
+//!
 //! The pointer steers by where it stands, not by how far it moved (the window cannot hold the
 //! pointer): outside a small zone around the centre of the picture the view turns toward it,
 //! faster the farther out it is. The reticle is drawn where the pointer is, and that is where
@@ -46,6 +51,10 @@ const AIM_MOVED: i64 = 500;
 const GLIDE: f32 = 0.09;
 /// The eye never goes lower than this above the ground under it, tiles.
 const EYE_CLEARANCE: f32 = 0.3;
+/// The pilot's eye never goes lower than this above the ground (task 211), tiles, about a
+/// standing soldier's eye: an aircraft's cockpit stands so low that the grass drawn near the eye
+/// would fill the picture on the runway.
+const PILOT_CLEARANCE: f32 = 1.0;
 /// Wheel zoom of the chase camera: the least and the largest factor.
 const ZOOM_RANGE: (f32, f32) = (0.6, 2.5);
 /// How far behind a spaceship the chase camera sits, in system units (task 201). The system's
@@ -60,6 +69,26 @@ pub const SPACE_SHIP_SHARE: f32 = 0.16;
 const SPACE_JUMP: f32 = 4.0;
 /// The plane's normal in the system frame.
 const PLANE_UP: [f32; 3] = [0.0, 1.0, 0.0];
+/// The pilot's seat (task 211): this share of the model's half-depth ahead of its middle, on
+/// its long axis (the model's front is +z) …
+const SEAT_FORWARD: f32 = 0.4;
+/// … and this share of the model's height above its underside, a little above its middle.
+const SEAT_UP: f32 = 0.65;
+/// How far below the horizon the middle of the pilot's view looks, radians (about 4°): on a
+/// planet this small the horizon dips well below level at flying height, and the view is pitched
+/// down past it so the ground ahead fills the lower part of the picture, with the horizon and
+/// what stands on it just above the middle.
+const PILOT_HORIZON: f32 = 0.07;
+/// Time constant of the pilot's eye after the seat, seconds: it sits fast in the cockpit.
+const PILOT_GLIDE: f32 = 0.02;
+/// The pilot's eye in space sits this far above the system's plane, system units: a ship is far
+/// smaller than a system unit, so its seat is its place.
+const SPACE_SEAT_LIFT: f32 = 1.5;
+/// How far the pilot looks down from level in space, radians (about 3°): the plane's bodies stand
+/// just above the middle of the picture.
+const SPACE_PILOT_PITCH: f32 = 0.05;
+/// The near clip distance of the pilot's view in space, system units.
+const SPACE_PILOT_NEAR: f32 = 0.5;
 
 /// How the camera sits for the unit under control; the simulation thread chooses it from the
 /// unit's data (its body tag, its movement class).
@@ -74,6 +103,14 @@ pub enum DriveView {
     Flight,
     /// Behind and above a spaceship in a star system's plane, in the system view (task 201).
     Space,
+}
+
+impl DriveView {
+    /// Whether the unit flies (an aircraft or a spaceship): its camera may be the pilot's view
+    /// (task 211).
+    pub fn has_pilot_view(self) -> bool {
+        matches!(self, Self::Flight | Self::Space)
+    }
 }
 
 /// The unit under direct control, as the HUD shows it (task 200).
@@ -99,6 +136,9 @@ pub struct HudDirect {
     pub fired_tick: Option<u64>,
     /// The tick its hit points last fell in; `None` if not seen hit.
     pub hit_tick: Option<u64>,
+    /// Whether the camera is the pilot's view (task 211), as the render thread last said in a
+    /// [`Steer`] sample; `view` still says what the unit is.
+    pub pilot: bool,
 }
 
 /// What the person steers the unit under control with (task 200): sent by the render thread
@@ -130,6 +170,8 @@ pub struct Steer {
     pub shots: u32,
     /// Presses of the ability key in this session so far.
     pub uses: u32,
+    /// Whether the camera is the pilot's view (task 211): presentation only, echoed on the HUD.
+    pub pilot: bool,
 }
 
 #[derive(Debug)]
@@ -146,6 +188,15 @@ struct Session {
     axes: ([f32; 3], [f32; 3], [f32; 3]),
     /// Direction from the planet centre to the unit.
     dir: [f32; 3],
+    /// The camera is the pilot's view (task 211); kept while the same unit stays under control.
+    pilot: bool,
+}
+
+impl Session {
+    /// Whether the pilot's view is on.
+    fn piloted(&self) -> bool {
+        self.pilot && self.view.has_pilot_view()
+    }
 }
 
 /// A spaceship under control in its system's plane (task 201): its track in the space
@@ -260,6 +311,11 @@ impl DriveCamera {
         self.session.is_some()
     }
 
+    /// Whether the camera is the pilot's view of an aircraft or a spaceship (task 211).
+    pub(crate) fn pilot(&self) -> bool {
+        self.session.as_ref().is_some_and(Session::piloted)
+    }
+
     /// Whether the unit under control is a spaceship, chased in the system view (task 201).
     pub(crate) fn in_space(&self) -> bool {
         self.session
@@ -312,6 +368,7 @@ impl DriveCamera {
                         face: 0,
                         axes: ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
                         dir: [0.0, 1.0, 0.0],
+                        pilot: false,
                     }),
                     ..Self::default()
                 };
@@ -345,12 +402,15 @@ impl DriveCamera {
                     Key::TurnLeft => self.turn[0] = down,
                     Key::TurnRight => self.turn[1] = down,
                     Key::DriveUse if down => self.uses += 1,
+                    Key::PilotView if down => {
+                        if let Some(session) = self.session.as_mut() {
+                            session.pilot = !session.pilot && session.view.has_pilot_view();
+                        }
+                    }
                     _ => {}
                 }
             }
-            InputEvent::Wheel { steps } | InputEvent::TurnWheel { steps } => {
-                self.zoom = (self.zoom * 0.9_f32.powf(steps)).clamp(ZOOM_RANGE.0, ZOOM_RANGE.1);
-            }
+            InputEvent::Wheel { steps } | InputEvent::TurnWheel { steps } => self.wheel(steps),
             InputEvent::ReleaseAll => {
                 self.keys = [false; 4];
                 self.turn = [false; 2];
@@ -366,6 +426,23 @@ impl DriveCamera {
             InputEvent::PointAt { .. } => {}
         }
         None
+    }
+
+    /// The wheel under control: the chase camera's distance; in past the nearest distance, the
+    /// pilot's view of an aircraft or a spaceship (task 211), and out again, the chase camera at
+    /// its nearest.
+    fn wheel(&mut self, steps: f32) {
+        if let Some(session) = self.session.as_mut().filter(|s| s.view.has_pilot_view()) {
+            if session.pilot {
+                session.pilot = steps >= 0.0;
+                return;
+            }
+            if steps > 0.0 && self.zoom <= ZOOM_RANGE.0 {
+                session.pilot = true;
+                return;
+            }
+        }
+        self.zoom = (self.zoom * 0.9_f32.powf(steps)).clamp(ZOOM_RANGE.0, ZOOM_RANGE.1);
     }
 
     /// Where the reticle is, in canvas pixels: at the pointer, kept inside the picture of the
@@ -430,6 +507,16 @@ impl DriveCamera {
         let height = size[1].max(0.2);
         let extent = size[0].max(size[1]).max(size[2]).max(0.3);
         let (eye, target, glide) = match session.view {
+            DriveView::Flight if session.pilot => {
+                let eye = above_ground(pilot_seat(view, globe), globe, PILOT_CLEARANCE);
+                let look = pilot_look(
+                    forward,
+                    normalize(eye),
+                    globe.radius(),
+                    dot(eye, eye).sqrt(),
+                );
+                (eye, add(eye, scale(look, 10.0)), PILOT_GLIDE)
+            }
             DriveView::FirstPerson => {
                 let eye = add(
                     add(foot, scale(up, height * 0.92 + 0.08)),
@@ -457,7 +544,12 @@ impl DriveCamera {
                 (eye, target, GLIDE)
             }
         };
-        let eye = above_ground(eye, globe);
+        let clearance = if session.piloted() {
+            PILOT_CLEARANCE
+        } else {
+            EYE_CLEARANCE
+        };
+        let eye = above_ground(eye, globe, clearance);
         let wanted = Pose {
             eye,
             target,
@@ -467,9 +559,15 @@ impl DriveCamera {
             // A jump (a new session, a teleport) is not glided.
             Some(last) if dot(sub(last.eye, eye), sub(last.eye, eye)) < 400.0 => {
                 let t = 1.0 - (-seconds / glide).exp();
+                let shown = above_ground(mix(last.eye, eye, t), globe, clearance);
                 Pose {
-                    eye: above_ground(mix(last.eye, eye, t), globe),
-                    target: mix(last.target, target, t),
+                    eye: shown,
+                    // The pilot looks the way the seat looks, from wherever the eye is.
+                    target: if session.piloted() {
+                        add(shown, sub(target, eye))
+                    } else {
+                        mix(last.target, target, t)
+                    },
                     up: session.dir,
                 }
             }
@@ -521,6 +619,7 @@ impl DriveCamera {
             aim_body: None,
             shots: self.shots,
             uses: self.uses,
+            pilot: session.piloted(),
         };
         self.send(now, steer)
     }
@@ -531,8 +630,10 @@ impl DriveCamera {
         let due = match &self.sent {
             None => true,
             Some((at, last)) => {
-                let pressed =
-                    last.keys != steer.keys || last.shots != steer.shots || last.uses != steer.uses;
+                let pressed = last.keys != steer.keys
+                    || last.shots != steer.shots
+                    || last.uses != steer.uses
+                    || last.pilot != steer.pilot;
                 let moved = last.face != steer.face
                     || cosine(last.forward, steer.forward) < TURNED
                     || cosine(last.aim, steer.aim) < TURNED
@@ -642,24 +743,41 @@ impl DriveCamera {
         session.forward = Some(forward);
         session.face = 0;
         session.axes = ([1.0, 0.0, 0.0], PLANE_UP, [0.0, 0.0, 1.0]);
+        let pilot = session.piloted();
         let reach = SPACE_REACH * factor;
-        let eye = add(
-            add(at, scale(PLANE_UP, 0.36 * reach)),
-            scale(forward, -reach),
-        );
-        // A little down past the ship, so it stands below the middle of the picture.
-        let target = add(
-            add(at, scale(PLANE_UP, -0.04 * reach)),
-            scale(forward, 0.6 * reach),
-        );
+        let (eye, target) = if pilot {
+            // From the ship's seat, along its heading (task 211); as far ahead as the chase
+            // camera looks, so the system is drawn at the same level.
+            let eye = space_seat(at);
+            let (sin, cos) = SPACE_PILOT_PITCH.sin_cos();
+            let look = sub(scale(forward, cos), scale(PLANE_UP, sin));
+            (eye, add(eye, scale(look, 1.6 * SPACE_REACH)))
+        } else {
+            (
+                add(
+                    add(at, scale(PLANE_UP, 0.36 * reach)),
+                    scale(forward, -reach),
+                ),
+                // A little down past the ship, so it stands below the middle of the picture.
+                add(
+                    add(at, scale(PLANE_UP, -0.04 * reach)),
+                    scale(forward, 0.6 * reach),
+                ),
+            )
+        };
         let shown = match session.pose {
             Some(last)
                 if dot(sub(last.eye, eye), sub(last.eye, eye)) < (SPACE_JUMP * reach).powi(2) =>
             {
-                let t = 1.0 - (-seconds / GLIDE).exp();
+                let t = 1.0 - (-seconds / if pilot { PILOT_GLIDE } else { GLIDE }).exp();
+                let shown = mix(last.eye, eye, t);
                 Pose {
-                    eye: mix(last.eye, eye, t),
-                    target: mix(last.target, target, t),
+                    eye: shown,
+                    target: if pilot {
+                        add(shown, sub(target, eye))
+                    } else {
+                        mix(last.target, target, t)
+                    },
                     up: PLANE_UP,
                 }
             }
@@ -675,7 +793,11 @@ impl DriveCamera {
             eye: shown.eye,
             target: shown.target,
             up: PLANE_UP,
-            near: (distance * 0.02).max(0.05),
+            near: if pilot {
+                SPACE_PILOT_NEAR
+            } else {
+                (distance * 0.02).max(0.05)
+            },
             far: distance + crate::universe::SYSTEM_RADIUS * 3.0,
         };
         track.drawn = Some((ship, at, outermost));
@@ -745,6 +867,7 @@ impl DriveCamera {
             aim_body,
             shots: self.shots,
             uses: self.uses,
+            pilot: session.piloted(),
         };
         self.send(now, steer)
     }
@@ -760,11 +883,22 @@ impl DriveCamera {
         Some((*at, [theta.cos(), 0.0, theta.sin()]))
     }
 
-    /// The unit not to draw: the one under control in first person, where the eye is.
+    /// The unit not to draw on a planet: the one under control in first person or in the
+    /// pilot's view of an aircraft (task 211), where the eye is.
     pub(crate) fn unseen(&self) -> Option<u32> {
         self.session
             .as_ref()
-            .filter(|s| s.view == DriveView::FirstPerson)
+            .filter(|s| {
+                s.view == DriveView::FirstPerson || (s.view == DriveView::Flight && s.pilot)
+            })
+            .map(|s| s.entity)
+    }
+
+    /// The ship not to draw in space: the one under control in the pilot's view (task 211).
+    pub(crate) fn unseen_ship(&self) -> Option<u32> {
+        self.session
+            .as_ref()
+            .filter(|s| s.view == DriveView::Space && s.pilot)
             .map(|s| s.entity)
     }
 
@@ -784,14 +918,52 @@ fn posed(base: &OrbitCamera, pose: Pose, dir: [f32; 3]) -> OrbitCamera {
     }
 }
 
-/// `eye` lifted to stay above the ground under it.
-fn above_ground(eye: [f32; 3], globe: &Globe) -> [f32; 3] {
+/// The pilot's seat of the aircraft `view` (task 211), in the render frame: from the model's
+/// bounds, [`SEAT_FORWARD`] of its half-depth ahead of its middle on its long axis (a unit's
+/// model faces its heading with its +z) and [`SEAT_UP`] of its height above its underside;
+/// without a model, from the box it is drawn as.
+pub(crate) fn pilot_seat(view: &EntityView, globe: &dyn crate::entities::Footing) -> [f32; 3] {
+    let frame = crate::entities::entity_frame(view, globe);
+    let heading = crate::entities::heading_of(&frame, view.facing_deg);
+    let (depth, floor, top) = match view.model {
+        Some(model) => (model.size[2], model.floor, model.size[1].max(model.floor)),
+        None => (
+            crate::entities::unit_width(view),
+            0.0,
+            crate::entities::unit_height(view),
+        ),
+    };
+    let ahead = SEAT_FORWARD * depth / 2.0;
+    let up = floor + SEAT_UP * (top - floor);
+    add(
+        add(frame.origin, scale(heading, ahead)),
+        scale(frame.up, up),
+    )
+}
+
+/// The pilot's line of sight over a planet of `radius` from an eye `eye_radius` from its centre
+/// (task 211): `forward` along the ground at the eye's `up`, pitched down past the horizon's dip
+/// by [`PILOT_HORIZON`].
+fn pilot_look(forward: [f32; 3], up: [f32; 3], radius: f32, eye_radius: f32) -> [f32; 3] {
+    let forward = along_ground(forward, up).unwrap_or(forward);
+    let dip = (radius / eye_radius.max(radius)).clamp(-1.0, 1.0).acos();
+    let (sin, cos) = (dip + PILOT_HORIZON).sin_cos();
+    normalize(sub(scale(forward, cos), scale(up, sin)))
+}
+
+/// The pilot's eye of a spaceship at `at` in its system's frame (task 211).
+fn space_seat(at: [f32; 3]) -> [f32; 3] {
+    add(at, scale(PLANE_UP, SPACE_SEAT_LIFT))
+}
+
+/// `eye` lifted to stay `clearance` tiles above the ground under it.
+fn above_ground(eye: [f32; 3], globe: &Globe, clearance: f32) -> [f32; 3] {
     let length = dot(eye, eye).sqrt().max(1e-6);
     let dir = scale(eye, 1.0 / length);
     let pos = globe.pos_of(dir);
     let floor = globe.radius()
         + globe.surface_height(pos.face, pos.x as f32 / 1000.0, pos.y as f32 / 1000.0)
-        + EYE_CLEARANCE;
+        + clearance;
     if length < floor {
         scale(dir, floor)
     } else {
@@ -857,5 +1029,317 @@ mod tests {
         assert_eq!(drive.sync(None), Some(Change::Ended));
         assert!(!drive.active());
         assert_eq!((drive.shots, drive.uses), (0, 0));
+    }
+
+    fn session(entity: u32, view: DriveView) -> DriveCamera {
+        let mut drive = DriveCamera::default();
+        let direct = HudDirect {
+            entity,
+            view,
+            ..HudDirect::default()
+        };
+        drive.sync(Some(&direct));
+        drive
+    }
+
+    fn press(drive: &mut DriveCamera, key: Key) {
+        drive.input(InputEvent::KeyDown(key));
+        drive.input(InputEvent::KeyUp(key));
+    }
+
+    /// Task 211: V and the wheel switch an aircraft or a spaceship between the chase camera and
+    /// the pilot's view; the choice holds while the same unit is under control.
+    #[test]
+    fn v_and_the_wheel_switch_to_the_pilots_view_and_back() {
+        let mut drive = session(7, DriveView::Flight);
+        assert!(!drive.pilot());
+        press(&mut drive, Key::PilotView);
+        assert!(drive.pilot());
+        assert_eq!(drive.unseen(), Some(7), "the own model is hidden");
+        // Kept while the same unit stays under control.
+        let same = HudDirect {
+            entity: 7,
+            view: DriveView::Flight,
+            ..HudDirect::default()
+        };
+        assert_eq!(drive.sync(Some(&same)), None);
+        assert!(drive.pilot());
+        press(&mut drive, Key::PilotView);
+        assert!(!drive.pilot());
+        assert_eq!(drive.unseen(), None, "the chase camera shows the aircraft");
+        // The wheel: in to the nearest chase distance, then one more step in is the pilot's view.
+        for _ in 0..40 {
+            drive.input(InputEvent::Wheel { steps: 1.0 });
+            if drive.pilot() {
+                break;
+            }
+            assert!(drive.zoom >= ZOOM_RANGE.0);
+        }
+        assert!(drive.pilot(), "past the nearest distance");
+        assert_eq!(drive.zoom, ZOOM_RANGE.0);
+        drive.input(InputEvent::Wheel { steps: 1.0 });
+        assert!(drive.pilot(), "further in stays in the cockpit");
+        drive.input(InputEvent::Wheel { steps: -1.0 });
+        assert!(
+            !drive.pilot(),
+            "out leaves it, at the nearest chase distance"
+        );
+        assert_eq!(drive.zoom, ZOOM_RANGE.0);
+        drive.input(InputEvent::Wheel { steps: -1.0 });
+        assert!(!drive.pilot() && drive.zoom > ZOOM_RANGE.0);
+        // Another unit starts with the chase camera.
+        press(&mut drive, Key::PilotView);
+        let other = HudDirect {
+            entity: 8,
+            view: DriveView::Space,
+            ..HudDirect::default()
+        };
+        drive.sync(Some(&other));
+        assert!(!drive.pilot());
+        press(&mut drive, Key::PilotView);
+        assert!(drive.pilot());
+        assert_eq!((drive.unseen(), drive.unseen_ship()), (None, Some(8)));
+        // A soldier and a vehicle have no pilot's view: V and the wheel do what they did.
+        for view in [DriveView::FirstPerson, DriveView::Chase] {
+            let mut drive = session(9, view);
+            press(&mut drive, Key::PilotView);
+            for _ in 0..40 {
+                drive.input(InputEvent::Wheel { steps: 1.0 });
+            }
+            assert!(!drive.pilot());
+            assert_eq!(drive.zoom, ZOOM_RANGE.0);
+        }
+    }
+
+    /// A planet of even ground `n` tiles a face side, and a jet over it facing `facing` degrees,
+    /// in the air (`flight` 1) or on the ground (0), lifted as the renderer lifts it.
+    fn jet_over(globe: &Globe, facing: f32, flight: f32) -> EntityView {
+        let mut jet = EntityView {
+            id: 7,
+            kind: 1,
+            owner: 1,
+            face: 0,
+            x: 20.5,
+            y: 20.5,
+            facing_deg: facing,
+            hp_frac: 1.0,
+            building: false,
+            line_piece: false,
+            footprint: (1, 1),
+            radius: 0.4,
+            carrying: false,
+            kept: 0,
+            capacity: 0,
+            aboard: 0,
+            swimming: false,
+            lift: 0.0,
+            pod: 0.0,
+            engines: false,
+            carry_node: false,
+            under_construction: None,
+            // A model built flying: 3.2 tiles long, its underside 3.6 tiles over its origin.
+            model: Some(crate::entities::ModelRef {
+                index: 0,
+                size: [2.2, 4.1, 3.2],
+                floor: 3.6,
+            }),
+            altitude: 0.0,
+            shot: None,
+            aim: None,
+            spacecraft: false,
+            flight,
+            aircraft: true,
+            hover: crate::entities::Hover::Circle,
+            cloud: None,
+            activity: Default::default(),
+        };
+        crate::entities::lift_aircraft(std::slice::from_mut(&mut jet), globe, 0.0, None, Some(7));
+        jet
+    }
+
+    fn even_planet(n: u32) -> Globe {
+        let tiles = 6 * (n * n) as usize;
+        Globe::new(&crate::PlanetScene {
+            sea_level: None,
+            n,
+            kinds: vec![crate::terrain::TileKind::Land; tiles],
+            heights: vec![120; tiles],
+            feature_colors: Default::default(),
+            starts: Vec::new(),
+            nodes: Vec::new(),
+            sun: Default::default(),
+        })
+    }
+
+    /// Task 211: in the pilot's view of an aircraft the eye sits ahead of the model's middle and
+    /// a little above it, and looks along its heading (pitched down past the horizon); the chase
+    /// camera sits behind it.
+    #[test]
+    fn the_pilot_sits_ahead_of_the_middle_and_looks_along_the_heading() {
+        let globe = even_planet(48);
+        let canvas = HudLayout::new(1600, 900, None);
+        let base = OrbitCamera::new(globe.radius(), globe.radius() * 3.0);
+        for facing in [0.0, 30.0, 135.0, 250.0] {
+            let jet = jet_over(&globe, facing, 1.0);
+            let (centre, _, size) = pick_frame(&jet, &globe);
+            let frame = crate::entities::entity_frame(&jet, &globe);
+            let heading = crate::entities::heading_of(&frame, facing);
+            let up = frame.up;
+            // The model's middle, from its bounds: its underside to its top.
+            let model = jet.model.expect("a model");
+            let middle = add(frame.origin, scale(up, (model.floor + model.size[1]) / 2.0));
+            let mut drive = session(7, DriveView::Flight);
+            let chase = drive
+                .pose(&base, 0.0, &[jet], &globe, &canvas)
+                .and_then(|o| o.pose)
+                .expect("posed");
+            assert!(
+                dot(sub(chase.eye, centre), heading) < -1.0,
+                "the chase camera is behind"
+            );
+            press(&mut drive, Key::PilotView);
+            // Long enough for the eye to settle in the seat.
+            let mut pilot = chase;
+            for _ in 0..20 {
+                pilot = drive
+                    .pose(&base, 0.05, &[jet], &globe, &canvas)
+                    .and_then(|o| o.pose)
+                    .expect("posed");
+            }
+            let ahead = dot(sub(pilot.eye, middle), heading);
+            let above = dot(sub(pilot.eye, middle), up);
+            assert!(
+                ahead > 0.1 * size[2] && ahead < 0.5 * size[2],
+                "{facing}: ahead {ahead}"
+            );
+            assert!(
+                above > 0.0 && above < model.size[1] - model.floor,
+                "{facing}: above {above}"
+            );
+            let look = normalize(sub(pilot.target, pilot.eye));
+            let along = along_ground(look, up).expect("not straight down");
+            assert!(
+                dot(along, heading) > 0.999,
+                "{facing}: looks along the heading"
+            );
+            // Pitched down past the horizon's dip by PILOT_HORIZON: the horizon stands that far
+            // above the middle of the picture.
+            let eye_up = normalize(pilot.eye);
+            let dip = (globe.radius() / dot(pilot.eye, pilot.eye).sqrt()).acos();
+            let pitch = -dot(look, eye_up).asin();
+            assert!(
+                dip > 0.0 && (pitch - dip - PILOT_HORIZON).abs() < 1e-3,
+                "{facing}: {pitch} {dip}"
+            );
+        }
+    }
+
+    /// Task 211: on the ground (before take-off) and over high ground the pilot's eye stays
+    /// above the surface.
+    #[test]
+    fn the_pilots_eye_never_goes_below_the_surface_at_take_off() {
+        let globe = even_planet(48);
+        let canvas = HudLayout::new(1600, 900, None);
+        let base = OrbitCamera::new(globe.radius(), globe.radius() * 3.0);
+        for flight in [0.0, 0.1, 0.3, 0.6, 1.0] {
+            let jet = jet_over(&globe, 60.0, flight);
+            let mut drive = session(7, DriveView::Flight);
+            press(&mut drive, Key::PilotView);
+            for step in 0..10 {
+                let eye = drive
+                    .pose(&base, 0.05, &[jet], &globe, &canvas)
+                    .and_then(|o| o.pose)
+                    .expect("posed")
+                    .eye;
+                let pos = globe.pos_of(normalize(eye));
+                let ground = globe.radius()
+                    + globe.surface_height(pos.face, pos.x as f32 / 1000.0, pos.y as f32 / 1000.0);
+                let clearance = dot(eye, eye).sqrt() - ground;
+                assert!(
+                    clearance >= PILOT_CLEARANCE - 1e-3,
+                    "flight {flight}, step {step}: {clearance}"
+                );
+            }
+        }
+        // Even a seat placed under the ground is lifted out of it.
+        let mut buried = jet_over(&globe, 0.0, 0.0);
+        buried.altitude -= 5.0;
+        let seat = pilot_seat(&buried, &globe);
+        let lifted = above_ground(seat, &globe, PILOT_CLEARANCE);
+        assert!(dot(lifted, lifted) > dot(seat, seat));
+    }
+
+    /// Task 211: in the pilot's view of a spaceship the eye is at the ship, just above the
+    /// system's plane, looking along its heading; the chase camera is far behind it.
+    #[test]
+    fn the_space_pilot_sits_in_the_ship_and_looks_along_its_heading() {
+        use crate::orbit::OrbitCamera;
+        use crate::universe::sample_scene;
+        use crate::zoom::{Home, Level, ZoomScale};
+        use std::sync::Arc;
+        let radius = 122.0;
+        let orbit = OrbitCamera::at(0.0, 0.0, 40.0, 0.0, radius, 3.0 * radius);
+        let zoom = ZoomCamera::new(
+            Arc::new(sample_scene()),
+            ZoomScale::new(radius, 3.0 * radius),
+            Some(Home {
+                system: 1,
+                body: 2,
+                dir: orbit.dir,
+            }),
+            Level::System,
+        );
+        let canvas = HudLayout::new(1600, 900, None);
+        for facing in [0.0_f32, 70.0, 200.0] {
+            let ship = ShipView {
+                id: 40,
+                kind: 1,
+                owner: 1,
+                system: 1,
+                body: None,
+                x: 2000.0,
+                y: -500.0,
+                facing_deg: facing,
+                hp_frac: 1.0,
+                model: None,
+            };
+            let space = SpaceSnapshot {
+                tick: 10,
+                ships: vec![ship],
+                ..SpaceSnapshot::default()
+            };
+            let mut drive = session(40, DriveView::Space);
+            let chased = drive
+                .pose_space(&zoom, &space, 0.0, 10.0, &canvas)
+                .expect("chased");
+            assert!(chased.is_chased());
+            let (_, chase) = drive.track.view.expect("a view");
+            let (at, heading) = drive.drawn_space().expect("drawn");
+            let theta = facing.to_radians();
+            assert!(dot(heading, [theta.cos(), 0.0, theta.sin()]) > 0.999);
+            assert!(
+                dot(sub(chase.eye, at), heading) < -100.0,
+                "the chase camera is behind"
+            );
+            press(&mut drive, Key::PilotView);
+            drive.pose_space(&zoom, &space, 1.0, 10.0, &canvas);
+            let (_, pilot) = drive.track.view.expect("a view");
+            let offset = sub(pilot.eye, at);
+            assert!(
+                dot(offset, offset).sqrt() < 2.0 * SPACE_SEAT_LIFT,
+                "at the ship"
+            );
+            assert!(dot(offset, PLANE_UP) > 0.0, "above the plane");
+            let look = normalize(sub(pilot.target, pilot.eye));
+            let along = along_ground(look, PLANE_UP).expect("level");
+            assert!(dot(along, heading) > 0.999, "{facing}: along the heading");
+            assert!(dot(look, PLANE_UP) < 0.0 && dot(look, PLANE_UP) > -0.1);
+            assert!(pilot.near <= SPACE_PILOT_NEAR);
+            assert_eq!(
+                drive.unseen_ship(),
+                Some(40),
+                "the ship itself is not drawn"
+            );
+        }
     }
 }

@@ -13,6 +13,7 @@ mod aim;
 mod bars;
 mod camera;
 mod capitals;
+pub mod cockpit;
 mod controlled;
 pub mod direct;
 mod ear;
@@ -67,6 +68,7 @@ pub use rom_kit::{kit, models, pods, rig};
 /// The raylib this crate draws with, for a render extension's own GPU objects (task 199).
 pub use raylib;
 
+pub use cockpit::{Cockpit, CockpitKind, CockpitPiece, cockpit_pieces, draw_cockpit};
 pub use extension::{
     Atmosphere, Community, ExtensionFactory, FrameContext, GroundInView, ModelOverride,
     RenderExtension, SamplerTexture, ShaderSource, Shots, WorldPass,

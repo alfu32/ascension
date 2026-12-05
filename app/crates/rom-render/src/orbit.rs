@@ -520,7 +520,8 @@ pub(crate) fn pan_index(key: Key) -> Option<usize> {
         | Key::LatestAlert
         | Key::TurnLeft
         | Key::TurnRight
-        | Key::DriveUse => None,
+        | Key::DriveUse
+        | Key::PilotView => None,
     }
 }
 

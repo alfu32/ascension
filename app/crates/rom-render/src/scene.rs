@@ -1907,12 +1907,14 @@ impl Scene {
     }
 
     /// Hands the finished world in `target` to the render extension's post-process, before the
-    /// HUD is drawn over it (task 199).
+    /// HUD is drawn over it (task 199), then in the pilot's view its cockpit hook (task 211),
+    /// with `world_area` the picture of the world in target pixels.
     pub(crate) fn post_process(
         &mut self,
         rl: &mut RaylibHandle,
         thread: &RaylibThread,
         target: &mut RenderTexture2D,
+        world_area: [f32; 4],
     ) {
         let size = (target.texture.width as u32, target.texture.height as u32);
         let mut frame = if std::mem::take(&mut self.frame_drawn) {
@@ -1925,6 +1927,19 @@ impl Scene {
         (frame.render_tick, frame.tick) = self.ticks;
         frame.controlled = self.edition.controlled;
         self.ext.post_process(rl, thread, target, &frame);
+        // The pilot's view (task 211): the cockpit frame over the world, under the HUD.
+        if let Some(unit) = frame.controlled.filter(|c| c.pilot) {
+            let kind = if unit.view == crate::direct::DriveView::Space {
+                crate::cockpit::CockpitKind::Spaceship
+            } else {
+                crate::cockpit::CockpitKind::Aircraft
+            };
+            let cockpit = crate::cockpit::Cockpit {
+                kind,
+                area: world_area,
+            };
+            self.ext.cockpit(rl, thread, target, &cockpit, &frame);
+        }
     }
 
     /// Places the health bars of damaged and selected entities on the picture `view` sees:

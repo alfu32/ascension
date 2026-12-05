@@ -1,0 +1,18 @@
+# Task 211: a corvette in the pilot's view in its home system, the home planet ahead. Seed 1,
+# player one in the Age of Galactic War. A corvette of player one waits in the plane of its home
+# system; it is selected and taken under control (H), Q turns the view toward the home planet and
+# V puts the eye in its bridge: the plain viewport frame, the planet ahead and the star to the
+# left.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --zoom-all --sun fixed --view system \
+#     --size 1600x900 --script app/docs/tasks/211-ship-pilot-script.txt --after 6 \
+#     --screenshot app/docs/img/211-ship-pilot.png
+0 grant-age age.galactic
+0 place-space 1 unit.corvette 40,-9
+0 ships
+2 cam focus
+4 key h
+6 cam point 800,380
+8 cam key q down
+38 cam key q up
+40 cam key v down
+42 cam key v up

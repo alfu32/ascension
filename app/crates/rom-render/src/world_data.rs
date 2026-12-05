@@ -366,6 +366,10 @@ pub struct ControlledUnit {
     pub since_hit: Option<f64>,
     /// Whether the steering camera draws this frame (it is placed at the unit).
     pub camera: bool,
+    /// Whether that camera is the pilot's view of an aircraft or a spaceship (task 211): the eye
+    /// at the pilot's seat, the unit itself not drawn, a cockpit frame over the picture
+    /// ([`crate::RenderExtension::cockpit`]).
+    pub pilot: bool,
 }
 
 #[cfg(test)]

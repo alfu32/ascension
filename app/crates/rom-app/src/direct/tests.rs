@@ -61,6 +61,7 @@ fn session(world: &World, me: EntityId, foe: EntityId) -> Vec<(u64, Steer)> {
         aim_body: None,
         shots,
         uses: 0,
+        pilot: false,
     };
     let w = [true, false, false, false];
     let d = [false, false, false, true];
@@ -224,6 +225,7 @@ fn the_order_rate_stays_under_the_ceiling() {
                 aim_body: None,
                 shots: (tick / 2) as u32,
                 uses: 0,
+                pilot: false,
             },
         ));
     }
@@ -302,6 +304,7 @@ fn an_aircraft_flies_where_the_view_looks_lands_and_takes_off() {
         aim_body: None,
         shots: 0,
         uses,
+        pilot: false,
     };
     let (w, s, none) = (
         [true, false, false, false],
@@ -389,6 +392,7 @@ fn an_open_throttle_keeps_the_jet_flying_and_a_closed_one_holds_its_heading() {
         aim_body: None,
         shots: 0,
         uses: 0,
+        pilot: false,
     };
     let (w, s, none) = (
         [true, false, false, false],
@@ -462,6 +466,7 @@ fn ship_session(world: &World, me: EntityId, foe: EntityId, body: u32) -> Vec<(u
         aim_body: (uses > 0).then_some(body),
         shots,
         uses,
+        pilot: false,
     };
     let (w, s, none) = (
         [true, false, false, false],
@@ -630,6 +635,7 @@ fn a_spaceship_session_stays_under_the_ceiling() {
                 aim_body: Some(body),
                 shots: (tick / 2) as u32,
                 uses: (tick / 5) as u32,
+                pilot: false,
             },
         ));
     }
@@ -645,4 +651,76 @@ fn a_spaceship_session_stays_under_the_ceiling() {
             .count() as u64;
         assert!(in_second <= ORDERS_PER_SECOND, "{in_second} at {start}");
     }
+}
+
+/// Task 211: the pilot's view is presentation only. The same keys with the pilot's view on
+/// give the same orders and the same state as with the chase camera, and the HUD echoes it: its
+/// panel says so and its camera line names the way back.
+#[test]
+fn the_pilots_view_changes_no_order_and_shows_on_the_panel() {
+    const AIR: &str = "0 place 1 unit.jet_fighter @-25,-25\n0 place 2 unit.rifleman @0,40\n";
+    let probe = settings_of(AIR).build().expect("probe").leader();
+    let world = probe.world();
+    let me = unit_of(world, 1, "unit.jet_fighter");
+    let face = world.entity(me).unwrap().pos.face;
+    let sample = |keys: [bool; 4], forward: (i32, i32), shots, pilot| Steer {
+        entity: me.0,
+        face,
+        forward,
+        right: (-forward.1, forward.0),
+        keys,
+        aim: forward,
+        aim_entity: None,
+        aim_ground: None,
+        aim_body: None,
+        shots,
+        uses: 0,
+        pilot,
+    };
+    let (w, s, none) = (
+        [true, false, false, false],
+        [false, true, false, false],
+        [false; 4],
+    );
+    let session = |pilot: &dyn Fn(u64) -> bool| -> Vec<(u64, Steer)> {
+        let mut samples = vec![(5, sample(w, (1000, 0), 0, pilot(5)))];
+        for tick in (10..90).step_by(5) {
+            let a = tick as f64 / 90.0 * std::f64::consts::FRAC_PI_2;
+            let f = ((a.cos() * 1000.0) as i32, (a.sin() * 1000.0) as i32);
+            samples.push((tick, sample(none, f, (tick / 30) as u32, pilot(tick))));
+        }
+        samples.push((100, sample(s, (0, 1000), 2, pilot(100))));
+        samples
+    };
+    let chase = play_on(AIR, "unit.jet_fighter", &session(&|_| false), 140);
+    let pilot = play_on(AIR, "unit.jet_fighter", &session(&|_| true), 140);
+    let switching = play_on(AIR, "unit.jet_fighter", &session(&|t| t % 20 < 10), 140);
+    assert!(chase.given.len() >= 3, "{:?}", chase.given);
+    for other in [&pilot, &switching] {
+        assert_eq!(other.given, chase.given);
+        assert_eq!(other.hash, chase.hash);
+    }
+    // The panel: the pilot's view as the render thread last said it.
+    let mut control = DirectControl::default();
+    control.enter(world, PLAYER, me).unwrap();
+    let hud = control.hud(world, PLAYER).expect("the unit's panel");
+    assert!(!hud.pilot);
+    assert!(
+        hud.hints
+            .iter()
+            .any(|h| h.contains("V or wheel in: pilot's view"))
+    );
+    control.steer(sample(none, (1000, 0), 0, true));
+    let hud = control.hud(world, PLAYER).expect("the unit's panel");
+    assert!(hud.pilot && hud.view == DriveView::Flight);
+    assert!(
+        hud.hints
+            .iter()
+            .any(|h| h.contains("V or wheel out: chase camera"))
+    );
+    assert!(
+        hud.hints.len() <= 5,
+        "the panel shows five lines: {:?}",
+        hud.hints
+    );
 }

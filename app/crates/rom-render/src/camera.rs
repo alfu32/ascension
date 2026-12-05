@@ -281,6 +281,9 @@ pub enum Key {
     TurnRight,
     /// Under direct control: use the unit's ability (Space).
     DriveUse,
+    /// Under direct control of an aircraft or a spaceship: switch between the chase camera and
+    /// the pilot's view (V, task 211).
+    PilotView,
 }
 
 impl Key {
@@ -345,13 +348,14 @@ impl Key {
             | Self::LatestAlert
             | Self::TurnLeft
             | Self::TurnRight
-            | Self::DriveUse => None,
+            | Self::DriveUse
+            | Self::PilotView => None,
         }
     }
 
     /// The key of a direct-control session (task 200) for a key name the UI reports, while a
     /// unit is under control: `W A S D` and the arrows move, `Q` and `E` turn, Space uses the
-    /// unit's ability.
+    /// unit's ability, `V` switches an aircraft or a spaceship to the pilot's view and back.
     pub fn drive_key(name: &str) -> Option<Self> {
         match name.to_ascii_lowercase().as_str() {
             "w" | "up" => Some(Self::PanForward),
@@ -361,6 +365,7 @@ impl Key {
             "q" => Some(Self::TurnLeft),
             "e" => Some(Self::TurnRight),
             "space" => Some(Self::DriveUse),
+            "v" => Some(Self::PilotView),
             _ => None,
         }
     }

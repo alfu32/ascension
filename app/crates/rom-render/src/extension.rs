@@ -16,6 +16,7 @@ use raylib::prelude::{
     WeakMaterial,
 };
 
+use crate::cockpit::Cockpit;
 use crate::models::{BakedModel, ModelLook};
 use crate::projectiles::{ProjectileGeometry, ShotFlight};
 use crate::terrain::TileKind;
@@ -262,7 +263,8 @@ impl Shots<'_> {
 }
 
 /// The hooks of a render extension. Each runs on the render thread; none may block, touch the
-/// simulation, or allocate without bound each frame. Every default leaves the picture as it is.
+/// simulation, or allocate without bound each frame. Every default leaves the picture as the
+/// community edition draws it.
 pub trait RenderExtension {
     /// Once for each shader program the renderer loads, when it loads it: the program's name
     /// (`app/docs/hd-seams.md` lists them) and its own sources. `Some` loads the returned
@@ -338,6 +340,23 @@ pub trait RenderExtension {
         frame: &FrameContext,
     ) {
         let _ = (rl, thread, image, frame);
+    }
+
+    /// Each frame in the pilot's view of an aircraft or a spaceship under direct control (task
+    /// 211; `frame.controlled` says `pilot`), after [`RenderExtension::post_process`] and before
+    /// the HUD: the cockpit frame over `image`, around `cockpit.area`. The default draws the
+    /// community edition's plain frame ([`crate::draw_cockpit`]); an edition draws its own
+    /// cockpit in its place (or calls the default and draws over it).
+    fn cockpit(
+        &mut self,
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        image: &mut RenderTexture2D,
+        cockpit: &Cockpit,
+        frame: &FrameContext,
+    ) {
+        let _ = frame;
+        crate::cockpit::draw_cockpit(rl, thread, image, cockpit);
     }
 }
 

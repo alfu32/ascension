@@ -1,0 +1,19 @@
+# Task 211: a jet fighter in the pilot's view, in flight over land with the city ahead. Seed 1,
+# player one in the Information age. A jet of player one is placed forty tiles south of the
+# city, selected and taken under control (H); Q turns the view toward the city, V puts the eye in
+# the cockpit (the plain canopy frame) and W opens the throttle: it flies toward the city.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1600x900 \
+#     --script app/docs/tasks/211-jet-pilot-script.txt --after 5 \
+#     --screenshot app/docs/img/211-jet-pilot.png
+# The same moment with the chase camera: app/docs/tasks/211-jet-chase-script.txt.
+0 grant-age age.information
+0 place 1 unit.jet_fighter @0,40
+5 click aircraft1
+8 key h
+10 cam point 800,380
+12 cam key q down
+28 cam key q up
+30 cam key v down
+32 cam key v up
+80 cam key w down
+82 cam key w up

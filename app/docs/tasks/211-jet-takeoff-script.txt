@@ -1,0 +1,21 @@
+# Task 211: a jet fighter taking off in the pilot's view. Seed 1, player one in the Information
+# age. A jet of player one is placed forty tiles south of the city, taken under control (H),
+# turned toward the city (Q) and put in the pilot's view (V). Space lands it on the ground in
+# the sights; once landed, Space takes it up again: the picture is taken in the climb, the eye
+# above the ground and the city ahead.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1600x900 \
+#     --script app/docs/tasks/211-jet-takeoff-script.txt --after 13.5 \
+#     --screenshot app/docs/img/211-jet-takeoff.png
+0 grant-age age.information
+0 place 1 unit.jet_fighter @0,40
+5 click aircraft1
+8 key h
+10 cam point 800,380
+12 cam key q down
+28 cam key q up
+30 cam key v down
+32 cam key v up
+34 cam key use down
+35 cam key use up
+250 cam key use down
+251 cam key use up

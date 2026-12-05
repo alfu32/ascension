@@ -1,0 +1,14 @@
+# Task 211: the jet of 211-jet-pilot-script.txt at the same moment, seen with the chase camera
+# (no V): for comparison with the pilot's view.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1600x900 \
+#     --script app/docs/tasks/211-jet-chase-script.txt --after 5 \
+#     --screenshot app/docs/img/211-jet-chase.png
+0 grant-age age.information
+0 place 1 unit.jet_fighter @0,40
+5 click aircraft1
+8 key h
+10 cam point 800,380
+12 cam key q down
+28 cam key q up
+80 cam key w down
+82 cam key w up
