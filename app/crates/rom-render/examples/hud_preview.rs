@@ -172,6 +172,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             activity: Default::default(),
             altitude: 0.0,
             shot: None,
+            aim: None,
             spacecraft: false,
             flight: 0.0,
             aircraft: false,

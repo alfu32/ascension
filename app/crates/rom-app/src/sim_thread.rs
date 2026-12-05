@@ -2312,6 +2312,8 @@ pub fn snapshot_on(
     let (hover_tag, low_tag) = (tag_id("hover"), tag_id("low_flight"));
     let clamp_u8 = |value: i64| u8::try_from(value.clamp(0, 255)).unwrap_or(u8::MAX);
     let mut held = BTreeMap::<rom_sim::EntityId, u8>::new();
+    // Whether each type walks on the ground and turns to face what it shoots at (task 203).
+    let mut walkers = BTreeMap::<rom_rules::DefId, bool>::new();
     for entity in world.entities() {
         if let Some(container) = entity.container_id
             && rules.entity_types[&entity.type_id]
@@ -2480,6 +2482,18 @@ pub fn snapshot_on(
             view.lift = BUILDING_FLIGHT_HEIGHT * t * t * (3.0 - 2.0 * t);
             view.engines = true;
         }
+        // A unit standing to fight is drawn turning to face what it aims at (task 203).
+        let walks = *walkers
+            .entry(entity.type_id)
+            .or_insert_with(|| walks_on_ground(rules, et));
+        if walks && !moving && !view.building && orbit.is_none() && flight.is_none() {
+            view.aim = aim_of(world, entity, &view, body).map(|(face, x, y)| rom_render::AimView {
+                face,
+                x,
+                y,
+                turn_rate: et.movement.as_ref().map_or(0.0, |m| m.turn_rate as f32),
+            });
+        }
         views.push(view);
     }
     for sighting in sightings {
@@ -2501,6 +2515,7 @@ pub fn snapshot_on(
                 facing_deg: f32::from(building.facing),
                 altitude: 0.0,
                 shot: None,
+                aim: None,
                 spacecraft: false,
                 flight: 0.0,
                 aircraft: false,
@@ -2558,6 +2573,7 @@ pub fn snapshot_on(
             facing_deg: f32::from(wreck.facing),
             altitude: 0.0,
             shot: None,
+            aim: None,
             spacecraft: false,
             flight: 0.0,
             aircraft: false,
@@ -2592,6 +2608,62 @@ pub fn snapshot_on(
         tick: world.tick(),
         entities: views,
     }
+}
+
+/// Whether units of type `et` walk on the ground (not aircraft, not ships): they are drawn
+/// turning to face what they shoot at (task 203). Read from their movement class and the layers
+/// of the terrains it enters.
+fn walks_on_ground(rules: &rom_rules::Rules, et: &rom_rules::EntityType) -> bool {
+    et.movement.as_ref().is_some_and(|m| {
+        !rules.movement_classes[&m.movement_class_id].flies
+            && rules
+                .movement_class_terrain
+                .get(&m.movement_class_id)
+                .into_iter()
+                .flatten()
+                .any(|row| {
+                    row.speed_pct > 0
+                        && rules.terrains[&row.terrain_id].layer == rom_rules::Layer::Ground
+                })
+    })
+}
+
+/// The point on `body` a unit standing to fight aims at (task 203), as face and tiles: the
+/// enemy its attack, attack move or patrol has engaged, the one its guard fights off, the
+/// ground point it bombards, the enemy it keeps firing at, or else where its latest shot went
+/// while its weapon reloads.
+fn aim_of(
+    world: &World,
+    entity: &Entity,
+    view: &EntityView,
+    body: BodyId,
+) -> Option<(u8, f32, f32)> {
+    let order = entity.orders().front();
+    let enemy = order.and_then(|o| match o.kind.as_str() {
+        "attack" | "attack_move" | "patrol" => o.target_entity,
+        "guard" => o.engaged,
+        _ => None,
+    });
+    let point = |pos: Pos| (pos.face, pos.x as f32 / 1000.0, pos.y as f32 / 1000.0);
+    let target = enemy
+        .or(entity.aim)
+        .and_then(|id| world.entity(id))
+        .filter(|t| t.hp > 0 && t.container_id.is_none())
+        .map(|t| place_of(world, t).0)
+        .filter(|at| at.body == body);
+    if let Some(at) = target {
+        return Some(point(at));
+    }
+    let ground = order
+        .filter(|o| o.kind == "attack_ground")
+        .and_then(|o| o.target_pos)
+        .filter(|at| at.body == body);
+    if let Some(at) = ground {
+        return Some(point(at));
+    }
+    view.shot
+        .filter(|_| view.activity == Activity::Attack)
+        .map(|shot| (shot.face, shot.x, shot.y))
 }
 
 /// Where `entity` stands as the views place it: its point in orbit and the orbit's height for a
@@ -2861,6 +2933,7 @@ fn view_of(
         facing_deg: f32::from(entity.facing),
         altitude: 0.0,
         shot: None,
+        aim: None,
         spacecraft: false,
         flight: 0.0,
         aircraft: false,
@@ -3227,6 +3300,124 @@ mod tests {
         }
         assert!(fought.contains(&Activity::Attack), "{fought:?}");
         assert!(world.entity(foe).is_none_or(|e| e.hp < e.max_hp));
+    }
+
+    #[test]
+    fn a_unit_turns_to_face_what_it_shoots_at_and_back_when_it_moves_off() {
+        let content = generate_content(&Options {
+            players: 2,
+            map_size: (128, 128),
+            ..Options::default()
+        })
+        .expect("content");
+        let mut game =
+            build_match(&content.rules, &content.map, &content.factions, 1).expect("match");
+        let own = game.starts.iter().find(|s| s.player == PLAYER).unwrap();
+        let enemy = game.starts.iter().find(|s| s.player != PLAYER).unwrap();
+        let (home, enemy) = (
+            game.world.entity(own.builders[0]).unwrap().pos,
+            enemy.player,
+        );
+        let world = &mut game.world;
+        let ground = |world: &World, pos: Pos| {
+            world
+                .terrain_at(pos)
+                .is_some_and(|t| content.rules.terrains[&t].layer == rom_rules::Layer::Ground)
+        };
+        // Open ground from three tiles west of the fighter to twelve tiles east of it.
+        let near = (-10..=10)
+            .flat_map(|dx| (-10..=10).map(move |dy| (dx * 1000, dy * 1000)))
+            .map(|(dx, dy)| world.offset(home, dx, dy))
+            .find(|at| (-3..=12).all(|k| ground(world, world.offset(*at, k * 1000, 0))))
+            .expect("open ground");
+        let rifleman = content.rules.id_of("unit.rifleman").unwrap();
+        let fighter = world.spawn(rifleman, PLAYER, near).unwrap();
+        // Its foe stands three tiles west, behind it: it faces east.
+        let foe = world
+            .spawn(rifleman, enemy, world.offset(near, -3000, 0))
+            .unwrap();
+        assert_eq!(world.entity(fighter).unwrap().facing, 0);
+        let attack = |target| Command {
+            player: PLAYER,
+            executor: fighter,
+            kind: "attack".into(),
+            subject: None,
+            target_entity: Some(target),
+            target_pos: None,
+            queue: false,
+            text: None,
+            facing: None,
+        };
+        world.submit(attack(foe)).expect("attack");
+        let models = crate::looks::ModelBook::new(world.rules());
+        let mut motions = Motions::default();
+        let mut aiming = rom_render::Aiming::default();
+        let flat = |_: f32, _: f32| 0.0;
+        let footing = rom_render::FlatGround(&flat);
+        // The views of a tick, drawn: the fighter's view as the snapshot gives it, its drawn
+        // facing, and its simulation facing.
+        let mut frame = |world: &World| {
+            let mut views = snapshot_on(
+                world,
+                PLAYER,
+                world.surfaces()[0].body(),
+                &world.visible_entities(PLAYER),
+                &models,
+                &mut motions,
+            )
+            .entities;
+            let given = *views.iter().find(|v| v.id == fighter.0).unwrap();
+            aiming.apply(&mut views, &footing, world.tick() as f64, None);
+            let drawn = views.iter().find(|v| v.id == fighter.0).unwrap().facing_deg;
+            (given, drawn, world.entity(fighter).unwrap().facing)
+        };
+        let turned = |deg: f32, to: f32| ((deg - to + 180.0).rem_euclid(360.0) - 180.0).abs();
+        let mut fired = None;
+        for _ in 0..60 {
+            world.step();
+            let (view, drawn, facing) = frame(world);
+            assert_eq!(facing, 0, "the simulation does not turn it");
+            if fired.is_none() && view.activity == Activity::Attack {
+                fired = Some(world.tick());
+                let aim = view.aim.expect("it aims at its foe");
+                assert!(turned(view.facing_deg, 0.0) < 1e-3);
+                assert!(
+                    aim.x < view.x && (aim.turn_rate - 360.0).abs() < 1e-3,
+                    "{aim:?}"
+                );
+                assert!(
+                    turned(drawn, 180.0) > 1.0,
+                    "it turns, it does not snap: {drawn}"
+                );
+            }
+            // Half a turn at 360 degrees a second takes ten ticks.
+            if let Some(at) = fired
+                && world.tick() >= at + 10
+                && world.entity(foe).is_some()
+            {
+                assert!(turned(drawn, 180.0) < 1.0, "it faces its foe: {drawn}");
+            }
+        }
+        assert!(fired.is_some(), "the fighter fired");
+        // Ordered against an enemy twelve tiles east, it walks there: while it moves it aims at
+        // nothing and turns back to its way.
+        let far = world
+            .spawn(rifleman, enemy, world.offset(near, 12_000, 0))
+            .unwrap();
+        world.submit(attack(far)).expect("attack");
+        let mut walked = 0;
+        for _ in 0..40 {
+            world.step();
+            let (view, drawn, facing) = frame(world);
+            if view.activity == Activity::Move {
+                walked += 1;
+                assert_eq!(view.aim, None);
+                if walked > 10 {
+                    assert!(turned(drawn, f32::from(facing)) < 1e-3, "{drawn} {facing}");
+                }
+            }
+        }
+        assert!(walked > 10, "it walked {walked} ticks");
     }
 
     /// A two-player sphere match with player two's units far from player one's.

@@ -118,6 +118,8 @@ pub struct EntityView {
     pub altitude: f32,
     /// Its latest shot while the projectile may still be in flight (task 95).
     pub shot: Option<crate::projectiles::ShotView>,
+    /// What it aims at while it stands and fights (task 203): it is drawn turning to face it.
+    pub aim: Option<crate::aim::AimView>,
     /// A ship that flies through space: drawn as a hull in orbit and when it has landed.
     pub spacecraft: bool,
     /// An aircraft's share of its flight height (task 123): 1 airborne, 0 landed (and for
@@ -1555,6 +1557,7 @@ mod tests {
             model: None,
             altitude: 0.0,
             shot: None,
+            aim: None,
             spacecraft: false,
             flight: 0.0,
             aircraft: false,

@@ -1362,6 +1362,7 @@ mod tests {
             model: None,
             altitude: 0.0,
             shot: None,
+            aim: None,
             spacecraft: false,
             flight: 0.0,
             aircraft: false,
