@@ -471,7 +471,7 @@ pub fn fight(
     for (i, side) in [first, second].iter().enumerate() {
         let owner = PlayerId(i as u32 + 1);
         let et = &rules.entity_types[&side.unit];
-        let count = (budget / price(rules, side.unit)).clamp(1, MAX_COUNT);
+        let mut count = (budget / price(rules, side.unit)).clamp(1, MAX_COUNT);
         let building = et.class == EntityClass::Building;
         let spacing = if building {
             (et.footprint_w.max(et.footprint_h) + 2) * 1000
@@ -484,6 +484,17 @@ pub fn fight(
             front + gap as i32 + extent(rules, side.unit) as i32
         };
         let back = if i == 0 { -1 } else { 1 };
+        if building {
+            // Starships cost many times a building (task 209): a side of buildings fields as
+            // many as stand on its half of the face.
+            let half = extent(rules, side.unit) as i32;
+            let room = if i == 0 {
+                edge - half
+            } else {
+                N as i32 * 1000 - edge - half
+            };
+            count = count.min(5 * i64::from((room / spacing + 1).max(1)));
+        }
         for n in 0..count as i32 {
             let (column, row) = (n / 5, n % 5);
             let mut x = edge + back * column * spacing;

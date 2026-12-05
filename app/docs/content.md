@@ -324,5 +324,18 @@ Buildings: HP 400–3000 by kind, ×(1 + 0.1 a); costs 50–300 timber (plus met
 from age 2) by kind. Track techs cost `100 × (L + 1)` of two resources;
 age techs `250 × (k + 1)` food and knowledge.
 
+**Prices rise by age (task 209).** Every cost above, and every hand-written one, is then
+multiplied by the price factor of an age (`PRICE_PCT` in the generator), rounded to a multiple
+of 5 (of 10 from 1 000): a unit's (and its ramp) by the age it first appears in, a technology's
+by the age it needs. Buildings keep their prices.
+
+| Age | 0–1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 and later |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Factor | 1 | 1.2 | 1.4 | 1.7 | 2 | 2.4 | 3 | 3.6 | 4.4 | 10 |
+
+Income follows: each age advance from the Medieval Age to the Spacefaring Age multiplies the
+income of every base resource and the commerce cap (`INCOME_STEP_PCT`; see
+`docs/database.md`, "Prices rise by age").
+
 These are deliberately simple so that balance can be tuned in one place —
 the generator — after playing.

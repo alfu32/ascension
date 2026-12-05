@@ -30,6 +30,21 @@ AGE_ADVANCE_PCT = {'starfaring': 150}
 # galactic federation"), each like the age it names in era, map scale, view and colonisation.
 # Defined just before the track levels, so the ids of the seed and of earlier content stay.
 LATER_AGES = {'federation': 'galactic'}
+# Task 209 (owner, 2026-12-05: "the base prices for newly available units (after age upgrade) as
+# well as price increase for research should be higher from one age to another ... spaceships
+# should have a base price at least 10x higher"): percent of its authored price a unit costs by the
+# age it first appears in (`first_age_id`), with its ramp, and a technology by the age it needs;
+# buildings keep their prices. By age ordinal; the spacefaring age and later (spaceships and every
+# unit of the space era) ten times.
+PRICE_PCT = [100, 100, 120, 140, 170, 200, 240, 300, 360, 440, 1000, 1000, 1000, 1000, 1000]
+# The economy follows (task 209): the advance into an age multiplies the income of every base
+# resource and the commerce cap by this percent (`mul` modifiers, so they compound and keep the
+# research bonuses in proportion), so an age takes at most about half as long again as before the
+# prices rose. From the Age of Abundance nothing costs anything.
+INCOME_STEP_PCT = {'medieval': 105, 'gunpowder': 115, 'enlightenment': 120, 'industrial': 115,
+                   'modern': 120, 'information': 125, 'automation': 125, 'fusion': 130,
+                   'starfaring': 220, 'expansion': 110}
+BASE_RESOURCES = ('food', 'timber', 'metal', 'wealth', 'knowledge', 'oil', 'energy')
 
 
 def age_name(age):
@@ -308,6 +323,14 @@ class Ref:
         self.key, self.table = key, table
 
 
+def priced(amount, pct):
+    """`amount` at `pct` percent, rounded to a tidy multiple of 5 (of 10 from 1 000)."""
+    if pct == 100:
+        return amount
+    step = 5 if amount * pct < 100_000 else 10
+    return max(step, (amount * pct + 50 * step) // (100 * step) * step)
+
+
 def val(v):
     if isinstance(v, Ref):
         return f'(SELECT id FROM {v.table} WHERE key={val(v.key)})'
@@ -326,7 +349,11 @@ def generate():
     # definition, task 92) while a late unit is generated.
     late, late_keys = [], set()
     out = [sql]
+    # Task 209: the age whose PRICE_PCT each priced definition pays (units and technologies).
+    price_age = {}
     def row(table, **columns):
+        if table == 'entity_type' and columns.get('class') == 'unit':
+            price_age[columns['id'].key] = AGES.index(columns['first_age_id'].key.split('.', 1)[1])
         out[-1].append(f"INSERT INTO {table}({','.join(columns)}) VALUES ({','.join(val(v) for v in columns.values())});")
     def definition(kind, key, name):
         row('def', kind=kind, key=key, name=name)
@@ -334,6 +361,8 @@ def generate():
         for t in tags:
             row('def_tag', def_id=Ref(key), tag_id=Ref(t, 'tag'))
     def need(key, requirement, group=0):
+        if key.startswith('tech.') and requirement.startswith('age.'):
+            price_age[key] = AGES.index(requirement.split('.', 1)[1])
         prerequisites.append((key, requirement, group))
     produced = []
     def produce(producer, product, mode, page=''):
@@ -345,9 +374,11 @@ def generate():
         row('production', producer_type_id=Ref(producer), product_def_id=Ref(product), mode=mode,
             ui_page=palette_page, ui_col=slot % 5, ui_row=(slot % 15) // 5)
     def cost(key, prices, ramp=False):
+        # A unit's or a technology's price rises with its age (task 209); a building's stays.
+        pct = PRICE_PCT[price_age[key]] if key in price_age else 100
         for resource, amount in prices.items():
-            row('cost', def_id=Ref(key), resource_id=Ref('res.' + resource), amount=amount,
-                ramp=max(1, amount * 2 // 100) if ramp else 0)
+            row('cost', def_id=Ref(key), resource_id=Ref('res.' + resource), amount=priced(amount, pct),
+                ramp=max(1, (max(1, amount * 2 // 100) * pct + 50) // 100) if ramp else 0)
     def modifier(key, stat, value, op='pct', target=None):
         fields = dict(source_def_id=Ref(key), stat_key=stat, op=op, value=value)
         if target:
@@ -679,6 +710,10 @@ def generate():
         for group, track in enumerate(TRACKS, 1):
             need(key, f'tech.{track}.{age}', group)
         row('tech_effect', tech_id=Ref(key), effect='set_age', target_def_id=Ref('age.' + AGES[age]))
+        if AGES[age] in INCOME_STEP_PCT:
+            for resource in BASE_RESOURCES:
+                modifier(key, 'income.' + resource, INCOME_STEP_PCT[AGES[age]], 'mul')
+            modifier(key, 'commerce_cap', INCOME_STEP_PCT[AGES[age]], 'mul')
     modifier('tech.age.abundance', 'cost.all', 0, 'mul')
     for building, stat, entries in RESEARCH:
         previous = None

@@ -122,6 +122,62 @@ fn abundance_makes_everything_free() {
     }
 }
 
+/// Task 209: a unit costs its price before the task times the factor of the age it first appears
+/// in (1 in the ancient age, 2.4 in the modern, 10 from the spacefaring age), its ramp too,
+/// rounded to tidy numbers; the space-age battleship at least ten times its old price.
+#[test]
+fn unit_prices_rise_with_the_age_they_arrive_in() {
+    let rules = seed();
+    let price = |key: &str| -> Vec<(String, i64, i64)> {
+        let mut rows: Vec<_> = rules.costs[&rules.id_of(key).unwrap()]
+            .iter()
+            .map(|c| (rules.key(c.resource_id).to_string(), c.amount, c.ramp))
+            .collect();
+        rows.sort();
+        rows
+    };
+    let times = |old: &[(&str, i64, i64)], pct: i64| -> Vec<(String, i64, i64)> {
+        let mut rows: Vec<_> = old
+            .iter()
+            .map(|(resource, amount, ramp)| {
+                let step = if amount * pct < 100_000 { 5 } else { 10 };
+                let tidy = if pct == 100 {
+                    *amount
+                } else {
+                    (amount * pct + 50 * step) / (100 * step) * step
+                };
+                (resource.to_string(), tidy, (ramp * pct + 50) / 100)
+            })
+            .collect();
+        rows.sort();
+        rows
+    };
+    let age = |key: &str| {
+        let first = rules.entity_types[&rules.id_of(key).unwrap()].first_age_id;
+        rules.ages[&first.unwrap()].ordinal
+    };
+    // Prices of 0.178.0: resource, amount, ramp.
+    let spearman = [("res.food", 40, 1), ("res.timber", 20, 1)];
+    let tank = [
+        ("res.food", 114, 2),
+        ("res.metal", 76, 1),
+        ("res.oil", 38, 1),
+    ];
+    let corvette = [("res.metal", 300, 6), ("res.energy", 150, 3)];
+    let battleship = [("res.metal", 1200, 24), ("res.energy", 500, 10)];
+    assert_eq!((age("unit.spearman"), age("unit.tank")), (0, 6));
+    assert_eq!((age("unit.corvette"), age("unit.battleship")), (10, 12));
+    assert_eq!(price("unit.spearman"), times(&spearman, 100));
+    assert_eq!(price("unit.tank"), times(&tank, 240));
+    assert_eq!(price("unit.corvette"), times(&corvette, 1000));
+    assert_eq!(price("unit.battleship"), times(&battleship, 1000));
+    let mut old = battleship.to_vec();
+    old.sort();
+    for ((_, new, _), (_, old, _)) in price("unit.battleship").iter().zip(old) {
+        assert!(*new >= 10 * old, "{new} < 10 × {old}");
+    }
+}
+
 #[test]
 fn religion_extends_temple_border() {
     let rules = seed();
