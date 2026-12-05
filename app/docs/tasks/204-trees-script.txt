@@ -1,0 +1,8 @@
+# Task 204: detailed trees up close, and conifers. The camera is placed by --look-at or --orbit;
+# this script only holds the screenshot commands (seed 1, release build, from the repository root):
+#   ROM_STILL_CLOCK=30 rise-of-man --universe --seed 1 --sun fixed --size 1280x800 --no-hud \
+#     --script app/docs/tasks/204-trees-script.txt --look-at ter.forest,12 \
+#     --after 6 --screenshot app/docs/img/204-close.png
+#   … --look-at ter.forest+ter.ice,20 … --screenshot app/docs/img/204-north.png
+#   … --orbit -95,-24,30,164 … --screenshot app/docs/img/204-slope.png
+#   … --look-at ter.forest,48 … --screenshot app/docs/img/204-far.png
