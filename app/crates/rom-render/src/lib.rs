@@ -9,6 +9,7 @@
 //! a [`PlanetScene`], drawn as a globe with an [`OrbitCamera`]. Entities arrive as plain
 //! [`EntitySnapshot`]s; the render thread keeps the last two and interpolates between them.
 
+mod aim;
 mod bars;
 mod camera;
 mod capitals;
@@ -69,6 +70,7 @@ pub use extension::{
     RenderExtension, ShaderSource, Shots, WorldPass,
 };
 
+pub use aim::{AimView, Aiming};
 pub use camera::{
     Camera, CameraController, InputEvent, Key, Modifiers, PointerButton, TurnSettings, WheelGate,
 };

@@ -1,0 +1,27 @@
+# Task 203: soldiers turn to face what they shoot at. Seed 1, player one (red) in the Industrial
+# age. Riflemen and machine gunners of player one stand east of their city, placed facing east;
+# the soldiers of player two (blue) stand west and south of them, beside the city, within reach.
+# Both sides open fire at once. Before task 203 player one's soldiers fired with their backs to
+# the enemy; now each turns to face its target. The match is paused once the soldiers have
+# turned, so the frame holds still.
+#   ROM_STILL_CLOCK=30 rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed \
+#     --size 1600x900 --script app/docs/tasks/203-face-target-script.txt --after 12 \
+#     --screenshot app/docs/img/203-face-target.png
+# The picture app/docs/img/203-before.png is the same command on 0.177.1, before the change.
+0 grant-age age.industrial
+0 place 1 unit.rifleman @8,1
+0 place 1 unit.rifleman @8,3
+0 place 1 unit.machine_gunner @9,2
+0 place 1 unit.rifleman @9,4
+0 place 1 unit.machine_gunner @8,5
+0 place 2 unit.rifleman @5,1
+0 place 2 unit.rifleman @5,3
+0 place 2 unit.machine_gunner @4,5
+0 place 2 unit.rifleman @9,8
+0 place 2 unit.machine_gunner @7,8
+5 click army1
+6 cam focus
+40 cam wheel 6 800,420
+50 escape
+52 cam point 1450,600
+70 hud top 3

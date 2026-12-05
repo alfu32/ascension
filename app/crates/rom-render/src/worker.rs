@@ -824,6 +824,8 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
     let mut census = Census::new();
     let mut counted_at: Option<Instant> = None;
     let mut blended: Vec<EntityView> = Vec::new();
+    // The facings of units drawn turning to face what they shoot at (task 203).
+    let mut aiming = crate::aim::Aiming::default();
     let mut picker = PickController::default();
     // The entity the simulation thread was last told the pointer rests on (task 151).
     let mut pointed_sent: Option<u32> = None;
@@ -1201,6 +1203,13 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
             (None, Some(surface)) => {
                 lift_aircraft(&mut blended, surface, sim_seconds, None, steered)
             }
+            _ => {}
+        }
+        // A unit standing to fire is drawn turning to face its target (task 203).
+        let render_tick = pair.render_tick(frame_start);
+        match (globe.as_deref(), scene.surface()) {
+            (Some(globe), _) => aiming.apply(&mut blended, globe, render_tick, steered),
+            (None, Some(surface)) => aiming.apply(&mut blended, surface, render_tick, steered),
             _ => {}
         }
         if let Some(clock) = &sun_clock {

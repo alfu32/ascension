@@ -1093,6 +1093,7 @@ mod tests {
             y: N as f32 / 2.0 + 0.5,
             altitude: 0.0,
             shot: None,
+            aim: None,
             spacecraft: false,
             flight: 0.0,
             aircraft: false,
