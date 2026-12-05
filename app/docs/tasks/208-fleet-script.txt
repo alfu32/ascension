@@ -1,0 +1,21 @@
+# Task 208: one sea ship of each age side by side in the bay north-east of player one's city,
+# seed 1: trireme (Classical), war galley (Medieval), carrack (Discovery), frigate
+# (Enlightenment), ironclad (Industrial), destroyer (Modern), missile cruiser (Freedom), drone
+# cruiser (Automation) and hover frigate (Fusion), seven tiles apart.
+#   ROM_STILL_CLOCK=30 rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed \
+#     --size 1600x900 --script app/docs/tasks/208-fleet-script.txt --after 12 --screenshot app/docs/img/208-fleet.png
+0 grant-age age.fusion
+0 place 1 unit.trireme @50,-88
+0 place 1 unit.war_galley @50,-81
+0 place 1 unit.carrack @50,-74
+0 place 1 unit.frigate @50,-67
+0 place 1 unit.ironclad @50,-60
+0 place 1 unit.destroyer @50,-53
+0 place 1 unit.missile_cruiser @50,-46
+0 place 1 unit.drone_cruiser @50,-39
+0 place 1 unit.hover_frigate @50,-32
+5 click army5
+6 cam focus
+20 cam drag 800,450 1200,450 shift
+40 cam wheel -2 800,450
+55 escape

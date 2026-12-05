@@ -567,7 +567,9 @@ largest); the rows are generated (`VIEW_SCALE` in `db/content/generate.py`).
 The renderer takes them through `rom-app`'s `looks::ship_scales` and never
 looks at a key. The same model is drawn at every level; between the planet
 and the plane its size and place blend smoothly with the camera's distance.
-See "Big starships on the planet (task 72)" for the ground a landed ship covers.
+See "Big starships on the planet (task 72)" for the ground a landed ship covers. Since task 208
+every sea ship has a row as well, drawn 1.5 to 3.6 times its size on the water ("Sea ships drawn
+at a believable size").
 
 ### 11. Computer opponents are data too
 
@@ -3972,3 +3974,50 @@ What the data holds:
   `d75f72f81ad7b944`, unchanged. `rom duel --profiles balanced:moderate,balanced:easiest --seeds
   1..20`: 19–0, 1 draw, mean tick 48 775, unchanged.
 - **Lint views** stay empty; the seed loads with the new rows.
+
+## Sea ships drawn at a believable size (task 208)
+
+Owner (2026-12-05): "naval units are ridiculously small compared to the size of one unit ... a
+landing ship that accommodates 20 or 30 units is as big as 2 tanks". Until task 208 only the
+starships had an `et_view_scale` row; every sea ship was drawn at its model's own size.
+
+- **Rows** (`et_view_scale`, presentation; generated, `SEA_SHIP_SCALE` in
+  `db/content/generate.py`): every unit of movement class `ship` has one. `planet_pct` by size
+  class: trireme, war galley and cog 150; carrack, fluyt and frigate 200, ship of the line 220;
+  ironclad and destroyer 300, troopship 320, dreadnought 340, landing ship 350; missile cruiser
+  350, drone cruiser 360, hover frigate 320. `system_pct` is 100: a sea ship never goes to space,
+  and 100 is above every starship's class, so the smallest class (`ShipScales::class`) and the
+  floor of a building in space stay as they were. Drawn, a landing ship is 15.1 tiles long, more
+  than six modern tanks or lorries end to end (their tracks or wheels, 2.3 and 2.4 tiles).
+- **Drawn on the water.** `rom-render`'s `dress_ships` applied the rows only to spacecraft; it now
+  draws every other type with a row at its size on the ground (`ShipScale::landed`, equal to
+  `planet_pct` for a sea ship), so the model, its pick box, health bar and selection ring grow
+  together. `rom-app`'s `looks::sails` tells a sea ship (a movement class on fluid terrains only)
+  from a starship where the two differ: the view-scale tests and the gallery's triangle budget.
+- **Collision radius** (`entity_type.radius`, simulation): a fifth of the drawn length, rounded
+  down to 100 milli-tiles, at most **3 000** (`SEA_SHIP_RADIUS_PCT`, `SEA_SHIP_RADIUS_MAX`;
+  `SEA_HULL_LENGTH` holds each model's own length, checked against the models by rom-app's
+  `sea_ship_radius_follows_the_drawn_hull`): cog 900, trireme 1 100, war galley 1 200, carrack
+  1 500, fluyt 1 600, frigate 1 900, ship of the line 2 400, ironclad 2 500, troopship 2 600,
+  destroyer 2 700, every later and larger ship 3 000 (was 250 for all). The cap keeps boarding
+  working: troops must come within `SHORE_REACH` plus `BOARD_SLACK` (4 000 milli-tiles) of a
+  transport's centre, and separation holds them at its radius plus theirs. A circle cannot cover
+  a long hull: ships keep at least their diameter apart, abreast or in line, and a hull may still
+  reach over the shore where its centre sails along it (the pathfinder moves points).
+- **Spreading at a shared goal** (`rom-sim` `pathing.rs`). Units sent to one point stood on a
+  lattice whose spacing was the largest collision diameter of all types plus 100 milli-tiles;
+  with a 3 000 milli-tile ship that would have put every soldier six tiles from the next. The
+  lattice is now each unit's own diameter plus 100 (`spread_spacing`), the same 600 milli-tiles
+  as before for every type of radius 250.
+- **Measured** (deliberate changes, from the larger sea ship radii). `rom playthrough --seed 1`:
+  `hash=18de088ac92ec4b0` → `47c5509996b730ca` (same 61 211 ticks, 35 buildings, 111 units, 222
+  techs); ascension `d75f72f81ad7b944`, unchanged. `rom duel --profiles
+  balanced:moderate,balanced:easiest --seeds 1..20`: 19–0, 1 draw as before, mean tick 48 775 →
+  49 006 (eleven seeds end a little earlier or later). `rom fight-matrix`: strengths 305 → 329,
+  `unanswered=0`: a long hull is hit from farther (range is measured to a unit's edge), so new
+  strengths appear ashore (catapult and trebuchet over trireme and war galley; bastion, star fort,
+  bunker and fortress over the frigate; cities over the war galley and frigate), and each has its
+  answer in its age. Rom-match's `a_ship_of_each_size_leaves_a_dock_and_reaches_open_water`
+  trains a trireme, carrack, ironclad, landing ship and drone cruiser at a dock by player one's
+  city on `map.many_worlds` and `map.one_world` (seed 1) and sails each to open water.
+- **Lint views** stay empty; the seed loads with the new rows. No table or column changed.

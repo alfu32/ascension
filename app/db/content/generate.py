@@ -748,6 +748,7 @@ def generate():
     shields(definition, row, tag, need, cost, modifier, sql.append)
     shield_emitters(definition, row, tag, need, produce, cost)
     transport_research = sea_transports(definition, row, tag, need, produce, cost, upgrade, sql.append)
+    sea_ship_sizes(row, sql.append)
     research = [r for r in research if r[3] not in transport_research]
     # Library grid: one row per age, the advance in column 0 and the tracks in 1-4,
     # three ages per page. Other research is listed by the age it needs.
@@ -988,6 +989,41 @@ def big_ships_on_the_planet(row, tag, emit):
     for key, reach in HULL_REACH.items():
         radius = reach * VIEW_SCALE[key][0] // 100 // 100 * 100
         emit(f"UPDATE et_movement SET landing_radius={radius} WHERE entity_type_id={val(Ref('unit.' + key))};")
+
+
+# Task 208 (owner, 2026-12-05: "Naval vessels sizes should be definetly bigger"): every sea ship
+# is drawn larger on the planet (`et_view_scale.planet_pct`; its `system_pct` stays 100, it never
+# goes to space), by size class: small early craft 1.5 times, sailing ships 2, steel ships about
+# 3, late ships 3.2-3.6; a transport longer than a row of six of the vehicles it carries.
+SEA_SHIP_SCALE = {
+    'trireme': 150, 'war_galley': 150, 'cog': 150,
+    'carrack': 200, 'fluyt': 200, 'frigate': 200, 'ship_of_the_line': 220,
+    'ironclad': 300, 'troopship': 320, 'destroyer': 300, 'landing_ship': 350, 'dreadnought': 340,
+    'missile_cruiser': 350, 'drone_cruiser': 360, 'hover_frigate': 320,
+}
+# Each sea ship model's length, bow to stern, milli-tiles at its own size (checked against the
+# models by rom-app's `sea_hull_lengths_are_the_models`).
+SEA_HULL_LENGTH = {
+    'trireme': 3950, 'war_galley': 4040, 'cog': 3270, 'carrack': 3810, 'fluyt': 4120,
+    'frigate': 4770, 'ship_of_the_line': 5500, 'ironclad': 4260, 'troopship': 4080,
+    'destroyer': 4630, 'landing_ship': 4310, 'dreadnought': 5600, 'missile_cruiser': 4760,
+    'drone_cruiser': 4630, 'hover_frigate': 5500,
+}
+# A sea ship's collision radius is this share of its drawn length (percent), so the larger ships
+# keep apart, up to SEA_SHIP_RADIUS_MAX: troops must still come near enough to board a transport
+# (`SHORE_REACH` plus `BOARD_SLACK` in rom-sim, 4 000 milli-tiles) past the push of its circle.
+SEA_SHIP_RADIUS_PCT = 20
+SEA_SHIP_RADIUS_MAX = 3000
+
+
+def sea_ship_sizes(row, emit):
+    """Task 208: the sea ships drawn at a believable size on the planet, and their collision
+    radius grown with the drawn hull."""
+    for key, planet in SEA_SHIP_SCALE.items():
+        row('et_view_scale', entity_type_id=Ref('unit.' + key), planet_pct=planet, system_pct=100)
+        drawn = SEA_HULL_LENGTH[key] * planet // 100
+        radius = min(drawn * SEA_SHIP_RADIUS_PCT // 100 // 100 * 100, SEA_SHIP_RADIUS_MAX)
+        emit(f"UPDATE entity_type SET radius={radius} WHERE id={val(Ref('unit.' + key))};")
 
 
 # Task 73: automated colonies (docs/database.md "Automated colonies"). The colony's own wealth

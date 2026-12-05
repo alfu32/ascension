@@ -1066,11 +1066,16 @@ pub(crate) fn scale_ship_view(view: &mut EntityView, factor: f32) {
 /// drawn at its type's planet scale (in orbit and, for a starship, on the ground), holds at the
 /// height its drawn length gives it ([`hover_altitude`], bigger ships higher), raised further
 /// where a smaller ship of another class holds under it, and ships that would still overlap
-/// (of one class over one point) are spread sideways by their size. Presentation only.
+/// (of one class over one point) are spread sideways by their size. Any other type with a scale
+/// (a sea ship, task 208) is drawn at its size on the ground. Presentation only.
 pub(crate) fn dress_ships(views: &mut [EntityView], scales: &ShipScales, globe: &Globe) {
     let mut aloft = Vec::new();
     for (i, view) in views.iter_mut().enumerate() {
         if !view.spacecraft {
+            let factor = scales.of(view.kind).landed;
+            if factor != 1.0 {
+                scale_ship_view(view, factor);
+            }
             continue;
         }
         let nominal = view.altitude;
@@ -2033,6 +2038,24 @@ mod tests {
         ];
         dress_ships(&mut again, &scales, &globe);
         assert_eq!(again[..], views[..4]);
+    }
+
+    /// A sea ship (a type with a scale that does not cross space, task 208) is drawn at its size
+    /// on the water and stays there; a unit without a scale keeps its own size.
+    #[test]
+    fn sea_ships_are_drawn_at_their_scale_on_the_water() {
+        use crate::layers::{ShipScale, ShipScales};
+        let globe = Globe::new(&hilly_planet(64));
+        let scales = ShipScales([(5, ShipScale::from_pct(300, 100))].into_iter().collect());
+        let sea = |id, kind| EntityView {
+            spacecraft: false,
+            ..ship(id, kind, 4.0, 0.0)
+        };
+        let mut views = vec![sea(1, 5), sea(2, 6)];
+        dress_ships(&mut views, &scales, &globe);
+        assert!((unit_width(&views[0]) - 12.0).abs() < 1e-3);
+        assert!((unit_width(&views[1]) - 4.0).abs() < 1e-3);
+        assert_eq!((views[0].altitude, views[0].x), (0.0, 32.5));
     }
 
     #[test]

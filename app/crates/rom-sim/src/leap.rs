@@ -18,6 +18,7 @@ use crate::{
     geometry::{Tile, turn_facing},
     math::facing_of,
     movement::Walk,
+    pathing::Pathing,
 };
 use rom_rules::{DefId, EntityClass, Rules};
 use std::collections::BTreeSet;
@@ -438,7 +439,8 @@ impl World {
         let slot = self.slot(pos.body);
         let pathing = &mut self.surfaces[slot].pathing;
         let index = pathing.join_spread(landing);
-        let (dx, dy) = pathing.spread_offset(index);
+        let radius = self.rules.entity_types[&type_id].radius;
+        let (dx, dy) = Pathing::spread_offset(index, radius);
         let spread = self.geo(pos.body).offset(landing, dx, dy).0;
         let landing = [spread, landing].into_iter().find(|p| {
             self.geo(pos.body).within(pos, *p, range)

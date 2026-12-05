@@ -1,0 +1,18 @@
+# Task 208: a modern landing ship beside a row of six modern tanks on the shore. Seed 1,
+# player one (red) in the Modern age; the ship lies in the bay north-east of the city, the tanks
+# stand in a row on the shore south of it, three tiles apart.
+#   ROM_STILL_CLOCK=30 rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed \
+#     --size 1600x900 --script app/docs/tasks/208-landing-ship-script.txt --after 12 --screenshot app/docs/img/208-landing-ship.png
+# The picture app/docs/img/208-before.png is the same command on 0.177.2, before the change.
+0 grant-age age.modern
+0 place 1 unit.landing_ship @15,-27
+0 place 1 unit.tank @5,-18
+0 place 1 unit.tank @8,-18
+0 place 1 unit.tank @11,-18
+0 place 1 unit.tank @14,-18
+0 place 1 unit.tank @17,-18
+0 place 1 unit.tank @20,-18
+5 click transport1
+6 cam focus
+40 cam wheel 2 800,420
+50 escape
