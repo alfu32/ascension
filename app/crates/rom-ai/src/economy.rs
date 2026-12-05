@@ -246,10 +246,15 @@ pub(crate) fn assess(view: &View<'_>, weights: &Weights, memory: &Memory) -> Eco
         } else if income.capped {
             working
         } else {
+            // What a hundred raw pays: as measured, or before the first worker from the
+            // income modifiers (which rise with the ages, task 209) and the setup's pace.
             let pct = if income.raw > 0 {
                 (income.effective * 100 / income.raw).max(1)
             } else {
-                100
+                view.world
+                    .pace()
+                    .gathered(view.modified_income(*resource, 100))
+                    .max(1)
             };
             let room = (cap - income.effective).max(0) * 100;
             working + (room + per_worker * pct - 1) / (per_worker * pct)

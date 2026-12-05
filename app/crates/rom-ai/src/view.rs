@@ -324,6 +324,17 @@ impl<'a> View<'a> {
         self.rules.player_stat("commerce_cap", base, &self.active)
     }
 
+    /// What `raw` income of a base resource pays after the player's income modifiers, before
+    /// the commerce cap (task 209: the age advances raise both).
+    pub fn modified_income(&self, resource: DefId, raw: i64) -> i64 {
+        self.rules
+            .key(resource)
+            .strip_prefix("res.")
+            .map(|suffix| format!("income.{suffix}"))
+            .filter(|stat| self.rules.stats.contains_key(stat))
+            .map_or(raw, |stat| self.rules.player_stat(&stat, raw, &self.active))
+    }
+
     /// How many cities the player may have.
     pub fn city_limit(&self) -> i64 {
         let base = self.rules.constant("player.city_limit.base").unwrap_or(0);
