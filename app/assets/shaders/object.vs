@@ -2,7 +2,8 @@
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 // Baked feature objects and crop rows, instanced. The vertex alpha is the program id of the
 // part; foliage and crops sway with the wind, more towards their tops. The instance
-// transform's spare cells (m3, m7, m11) carry its tint: fog of war times a variation.
+// transform's spare cells (m3, m7, m11) carry its tint: fog of war times a variation; m15
+// carries the fade of a tree blending between its close and near meshes (1 = none).
 in vec3 vertexPosition;
 in vec3 vertexNormal;
 in vec4 vertexColor;
@@ -14,12 +15,15 @@ out vec3 fragWorld;
 out vec3 fragColour;
 flat out vec3 fragTint;
 flat out int fragProgram;
+flat out float fragFade;
 void main() {
     mat4 transform = instanceTransform;
     fragTint = vec3(transform[0][3], transform[1][3], transform[2][3]);
     transform[0][3] = 0.0;
     transform[1][3] = 0.0;
     transform[2][3] = 0.0;
+    fragFade = transform[3][3];
+    transform[3][3] = 1.0;
     int program = int(vertexColor.a * 255.0 + 0.5);
     vec3 local = vertexPosition;
     if (program == 7 || program == 9) {

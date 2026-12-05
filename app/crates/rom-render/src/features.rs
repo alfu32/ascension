@@ -14,6 +14,10 @@ use crate::looks::{Generator, ObjectLook, Program, SceneLooks};
 use crate::terrain::{ChunkMesh, TileKind};
 use crate::vision::ChunkSpec;
 
+mod trees;
+
+use trees::Detail;
+
 /// Side of an object chunk in tiles: at most one instance per tile and object kind, so a chunk
 /// holds at most `OBJECT_CHUNK_TILES²` instances.
 pub const OBJECT_CHUNK_TILES: u32 = 16;
@@ -56,6 +60,11 @@ pub struct BakedFeatures {
     pub meshes: Vec<ChunkMesh>,
     /// The same variants with fewer triangles, for instances far from the eye; same indices.
     pub far_meshes: Vec<ChunkMesh>,
+    /// The same variants in more detail, for instances close to the eye (trees only, task
+    /// 204); same indices.
+    pub close_meshes: Vec<Option<ChunkMesh>>,
+    /// Conifers among the trees of each mesh (0 for every other object).
+    pub conifers: Vec<u8>,
     /// Snow per mesh: the height above sea level from which it shows and its colour.
     pub snow: Vec<Option<(f32, [f32; 3])>>,
     /// Instances grouped by object chunk, in face / row / column order.
@@ -477,76 +486,6 @@ fn add_trunk(mesh: &mut MeshBuilder, base: [f32; 3], top: f32, radius: f32, colo
     }
 }
 
-/// A closed canopy for a tile inside a forest: `count` overlapping clumps reaching beyond the
-/// tile so neighbouring canopies merge.
-fn forest_centre(look: &ObjectLook, rng: &mut Rng, fine: bool) -> ChunkMesh {
-    let mut mesh = MeshBuilder::default();
-    let count = look.count.max(1);
-    let colours = [look.material.colour, look.material.colour_alt];
-    // A low fill keeps the ground from showing between the clumps.
-    add_clump(
-        &mut mesh,
-        rng,
-        [0.0, look.height * 0.45, 0.0],
-        [0.62, look.height * 0.42, 0.62],
-        mix3(colours[0], colours[1], 0.15),
-        look.material.program,
-        fine,
-    );
-    for i in 0..count {
-        let angle = (i as f32 + rng.range(-0.3, 0.3)) / count as f32 * TAU;
-        let spread = rng.range(0.15, 0.32);
-        let r = look.radius * rng.range(0.85, 1.15);
-        let centre = [
-            angle.cos() * spread,
-            look.height - r * 0.75 + rng.range(-0.12, 0.08),
-            angle.sin() * spread,
-        ];
-        let tone = mix3(colours[0], colours[1], rng.range(0.0, 0.55));
-        add_clump(
-            &mut mesh,
-            rng,
-            centre,
-            [r, r * 0.82, r],
-            tone,
-            look.material.program,
-            fine,
-        );
-    }
-    mesh.finish()
-}
-
-/// A tile at the edge of a forest: `count` trees whose trunks show under their crowns.
-fn forest_edge(look: &ObjectLook, rng: &mut Rng, fine: bool) -> ChunkMesh {
-    let mut mesh = MeshBuilder::default();
-    let (trunk_height, bark) = look
-        .trunk
-        .unwrap_or((look.height * 0.4, [0.36, 0.26, 0.19]));
-    let count = look.count.max(1);
-    let colours = [look.material.colour, look.material.colour_alt];
-    for i in 0..count {
-        let angle = (i as f32 + rng.range(-0.25, 0.25)) / count as f32 * TAU + rng.range(0.0, 1.0);
-        let spread = rng.range(0.12, 0.3);
-        let (x, z) = (angle.cos() * spread, angle.sin() * spread);
-        let size = rng.range(0.8, 1.15);
-        let trunk = trunk_height * size;
-        let r = look.radius * size;
-        add_trunk(&mut mesh, [x, -0.25, z], trunk + r * 0.5, 0.06 * size, bark);
-        let crown = (look.height * size - trunk).max(r * 1.2);
-        let tone = mix3(colours[0], colours[1], rng.range(0.0, 0.6));
-        add_clump(
-            &mut mesh,
-            rng,
-            [x, trunk + crown * 0.5, z],
-            [r, crown * 0.55, r],
-            tone,
-            look.material.program,
-            fine,
-        );
-    }
-    mesh.finish()
-}
-
 /// A ridged rock peak of unit radius and height (the instance scales it); its rim sinks below
 /// the ground so peaks on slopes leave no gaps.
 fn rock_peak(look: &ObjectLook, rng: &mut Rng, fine: bool) -> ChunkMesh {
@@ -670,22 +609,98 @@ fn crop_row(look: &ObjectLook, rng: &mut Rng) -> ChunkMesh {
     baked
 }
 
-/// Bakes the `variants` meshes of `look`, seeded by `seed` and `salt`.
-/// Bakes the `variants` meshes of `look`, seeded by `seed` and `salt`, each as a near and a
-/// far (coarser) mesh of the same shape.
-fn bake_variants(look: &ObjectLook, seed: u64, salt: u64) -> Vec<(ChunkMesh, ChunkMesh)> {
-    (0..look.variants.clamp(1, 16))
-        .map(|v| {
-            let build = |fine: bool| {
-                let mut rng = Rng::new(seed, salt * 64 + u64::from(v));
-                match look.generator {
-                    Generator::ForestCentre => forest_centre(look, &mut rng, fine),
-                    Generator::ForestEdge => forest_edge(look, &mut rng, fine),
-                    Generator::RockMassif => rock_peak(look, &mut rng, fine),
-                    Generator::CropRows => crop_row(look, &mut rng),
-                }
+/// One baked variant: its close mesh (trees only), its near mesh and its far mesh.
+type Variant = (Option<ChunkMesh>, ChunkMesh, ChunkMesh);
+
+/// Mesh ids of a look's variants, by class.
+type Classes = Vec<Vec<u16>>;
+
+/// Most classes a forest look is baked in (one per number of conifers on a tile).
+const MAX_CLASSES: u32 = 8;
+
+/// Whether `look` is a forest whose tiles mix broadleaf trees and conifers.
+fn is_forest(look: &ObjectLook) -> bool {
+    matches!(
+        look.generator,
+        Generator::ForestCentre | Generator::ForestEdge
+    )
+}
+
+/// Number of classes `look` is baked in.
+fn class_count(look: &ObjectLook) -> u32 {
+    if is_forest(look) {
+        look.count.clamp(1, MAX_CLASSES - 1) + 1
+    } else {
+        1
+    }
+}
+
+/// Conifers among the trees of class `class` of `look`: the class number, and every tree in
+/// the last class.
+fn conifers_of_class(look: &ObjectLook, class: u32) -> u32 {
+    if !is_forest(look) {
+        0
+    } else if class + 1 == class_count(look) {
+        look.count.max(1)
+    } else {
+        class
+    }
+}
+
+/// The class of a tile of `look` with `conifers` conifers among its trees.
+fn class_of(look: &ObjectLook, conifers: u32) -> usize {
+    let classes = class_count(look);
+    if classes == 1 {
+        0
+    } else if conifers >= look.count.max(1) {
+        (classes - 1) as usize
+    } else {
+        conifers.min(classes - 2) as usize
+    }
+}
+
+/// Bakes the variants of `look`, seeded by `seed` and `salt`, by class: a forest look in one
+/// class per number of conifers on a tile (mixed classes with half the variants), any other
+/// look in one class. Each variant has a near and a far (coarser) mesh of the same shape, and a
+/// tree variant a close (finer) one too.
+fn bake_variants(look: &ObjectLook, seed: u64, salt: u64) -> Vec<Vec<Variant>> {
+    let trees = is_forest(look);
+    let classes = class_count(look);
+    let variants = look.variants.clamp(1, 16);
+    (0..classes)
+        .map(|class| {
+            let mixed = class > 0 && class + 1 < classes;
+            let count = if mixed {
+                (variants / 2).max(1)
+            } else {
+                variants
             };
-            (build(true), build(false))
+            let conifers = conifers_of_class(look, class);
+            (0..count)
+                .map(|v| {
+                    let build = |detail: Detail| {
+                        let salt = (salt * 64 + u64::from(v)) ^ (u64::from(class) << 40);
+                        let mut rng = Rng::new(seed, salt);
+                        match look.generator {
+                            Generator::ForestCentre => {
+                                trees::forest_centre(look, &mut rng, detail, conifers)
+                            }
+                            Generator::ForestEdge => {
+                                trees::forest_edge(look, &mut rng, detail, conifers)
+                            }
+                            Generator::RockMassif => {
+                                rock_peak(look, &mut rng, detail != Detail::Far)
+                            }
+                            Generator::CropRows => crop_row(look, &mut rng),
+                        }
+                    };
+                    (
+                        trees.then(|| build(Detail::Close)),
+                        build(Detail::Near),
+                        build(Detail::Far),
+                    )
+                })
+                .collect()
         })
         .collect()
 }
@@ -726,19 +741,29 @@ pub fn bake_flat(surface: &Surface, looks: &SceneLooks) -> BakedFeatures {
 
 fn bake(grid: &dyn TileGrid, ground: &dyn Footing, looks: &SceneLooks) -> BakedFeatures {
     let mut baked = BakedFeatures::default();
-    // Variant meshes of every object look, in the order of the look table.
-    let mut variants: BTreeMap<(usize, Part), (Vec<u16>, ObjectLook)> = BTreeMap::new();
+    // Variant meshes of every object look by class, in the order of the look table.
+    let mut variants: BTreeMap<(usize, Part), (Classes, ObjectLook)> = BTreeMap::new();
     let add_meshes = |baked: &mut BakedFeatures, look: &ObjectLook, salt: u64| {
-        let first = baked.meshes.len();
-        for (near, far) in bake_variants(look, looks.seed, salt) {
-            baked.meshes.push(near);
-            baked.far_meshes.push(far);
-            baked
-                .snow
-                .push(look.snow.map(|s| (s.line, s.material.colour)));
-        }
-        (first..baked.meshes.len())
-            .map(|i| i as u16)
+        bake_variants(look, looks.seed, salt)
+            .into_iter()
+            .enumerate()
+            .map(|(class, class_variants)| {
+                let conifers = conifers_of_class(look, class as u32);
+                class_variants
+                    .into_iter()
+                    .map(|(close, near, far)| {
+                        let id = baked.meshes.len() as u16;
+                        baked.meshes.push(near);
+                        baked.far_meshes.push(far);
+                        baked.close_meshes.push(close);
+                        baked.conifers.push(conifers.min(255) as u8);
+                        baked
+                            .snow
+                            .push(look.snow.map(|s| (s.line, s.material.colour)));
+                        id
+                    })
+                    .collect::<Vec<u16>>()
+            })
             .collect::<Vec<_>>()
     };
     for (index, (_, tile_look)) in looks.tiles.iter().enumerate() {
@@ -755,7 +780,7 @@ fn bake(grid: &dyn TileGrid, ground: &dyn Footing, looks: &SceneLooks) -> BakedF
     }
     for (&kind, look) in &looks.buildings {
         let ids = add_meshes(&mut baked, look, 1_000_000 + u64::from(kind));
-        baked.buildings.insert(kind, ids);
+        baked.buildings.insert(kind, ids.concat());
     }
     let look_of = |kind: TileKind| looks.tiles.iter().position(|(k, _)| *k == kind);
     let has_objects = |kind: TileKind| {
@@ -786,7 +811,7 @@ fn bake(grid: &dyn TileGrid, ground: &dyn Footing, looks: &SceneLooks) -> BakedF
         };
         let edge = is_edge(grid, i);
         let part = if edge { Part::Edge } else { Part::Centre };
-        let Some((ids, object)) = variants
+        let Some((classes, object)) = variants
             .get(&(look_index, part))
             .or_else(|| variants.get(&(look_index, Part::Centre)))
             .or_else(|| variants.get(&(look_index, Part::Edge)))
@@ -794,6 +819,22 @@ fn bake(grid: &dyn TileGrid, ground: &dyn Footing, looks: &SceneLooks) -> BakedF
             continue;
         };
         let (face, x, y) = grid.coords(i);
+        // A forest tile's conifers follow its latitude and height (task 204).
+        let class = if classes.len() > 1 {
+            let (cx, cy) = (x as f32 + 0.5, y as f32 + 0.5);
+            let latitude = if ground.is_round() {
+                let up = ground.frame(face, cx, cy).up;
+                up[1].abs().min(1.0).asin().to_degrees()
+            } else {
+                0.0
+            };
+            let share = trees::conifer_share(latitude, ground.height_at(face, cx, cy));
+            let conifers = trees::conifers_on_tile(looks.seed, i, share, object.count.max(1));
+            class_of(object, conifers)
+        } else {
+            0
+        };
+        let ids = &classes[class.min(classes.len() - 1)];
         let mut rng = Rng::new(looks.seed, 0x7f4a_0000_0000 + i as u64);
         let mesh = ids[rng.below(ids.len() as u32) as usize];
         let angle = rng.range(0.0, TAU);
@@ -1046,8 +1087,9 @@ mod tests {
         }
         // A diagonal neighbour of another kind is enough to make an edge.
         let baked = bake_flat(&surface, &looks(3));
+        // Each forest part bakes 4 + 2 + 2 + 4 variants: none, one, two and three conifers.
         let meshes_of = |part: usize| -> Vec<u16> {
-            let per_look = 4;
+            let per_look = 12;
             ((part * per_look) as u16..((part + 1) * per_look) as u16).collect()
         };
         let (centre_meshes, edge_meshes) = (meshes_of(0), meshes_of(1));
@@ -1140,8 +1182,13 @@ mod tests {
                 .iter()
                 .all(|m| m.positions.len() < usize::from(u16::MAX))
         );
-        assert_eq!(baked.meshes.len(), 4 + 4 + 4 + 2);
-        assert_eq!(baked.buildings[&42], vec![12, 13]);
+        assert_eq!(baked.meshes.len(), 12 + 12 + 4 + 2);
+        assert_eq!(baked.buildings[&42], vec![28, 29]);
+        // Trees have close meshes, rocks and crops do not.
+        let closes: Vec<bool> = baked.close_meshes.iter().map(Option::is_some).collect();
+        assert_eq!(closes, [vec![true; 24], vec![false; 6]].concat());
+        assert_eq!(baked.far_meshes.len(), baked.meshes.len());
+        assert_eq!(baked.conifers.len(), baked.meshes.len());
     }
 
     #[test]
@@ -1174,6 +1221,81 @@ mod tests {
             core.is_empty() || mean(&core) > mean(&rim),
             "core {core:?} rim {rim:?}"
         );
+    }
+
+    /// Mean share of conifers among the trees of the instances whose origin `pick` accepts.
+    fn conifer_mean(baked: &BakedFeatures, pick: &dyn Fn([f32; 3]) -> bool) -> f32 {
+        let (mut conifers, mut trees) = (0_u32, 0_u32);
+        for instance in baked.chunks.iter().flat_map(|c| &c.instances) {
+            let t = &instance.transform;
+            if pick([t[12], t[13], t[14]]) {
+                conifers += u32::from(baked.conifers[usize::from(instance.mesh)]);
+                trees += 3;
+            }
+        }
+        assert!(trees > 0);
+        conifers as f32 / trees as f32
+    }
+
+    #[test]
+    fn conifers_grow_towards_the_poles() {
+        // A planet of forest on even ground: the conifers follow the latitude alone.
+        let n = 24_u32;
+        let tiles = (6 * n * n) as usize;
+        let planet = PlanetScene {
+            sea_level: None,
+            n,
+            kinds: vec![FOREST; tiles],
+            heights: vec![100; tiles],
+            feature_colors: BTreeMap::new(),
+            starts: Vec::new(),
+            nodes: Vec::new(),
+            sun: Default::default(),
+        };
+        let globe = Globe::new(&planet);
+        let baked = bake_planet(&globe, &looks(5));
+        let latitude = |o: [f32; 3]| (o[1].abs() / dot(o, o).sqrt()).asin().to_degrees();
+        let tropics = conifer_mean(&baked, &|o| latitude(o) < 15.0);
+        let middle = conifer_mean(&baked, &|o| (35.0..50.0).contains(&latitude(o)));
+        let polar = conifer_mean(&baked, &|o| latitude(o) > 65.0);
+        assert!(tropics < 0.05, "tropics {tropics}");
+        assert!(middle > tropics + 0.3 && middle < polar, "middle {middle}");
+        assert!(polar > 0.95, "polar {polar}");
+        // Every player sees the same forest.
+        assert_eq!(baked, bake_planet(&globe, &looks(5)));
+    }
+
+    #[test]
+    fn conifers_climb_the_heights() {
+        // Lowland forest to the west, the same forest on high ground to the east.
+        let (width, height) = (24_u32, 12_u32);
+        let mut kinds = vec![TileKind::Land; (width * height) as usize];
+        let mut heights = vec![0_u8; (width * height) as usize];
+        for y in 0..height {
+            for x in 0..width {
+                let i = (y * width + x) as usize;
+                if (2..22).contains(&x) && (2..10).contains(&y) {
+                    kinds[i] = FOREST;
+                }
+                if x >= 12 {
+                    heights[i] = 255;
+                }
+            }
+        }
+        let surface = Surface::new(Arc::new(TerrainScene {
+            width,
+            height,
+            heights,
+            kinds,
+            feature_colors: BTreeMap::new(),
+            starts: Vec::new(),
+            nodes: Vec::new(),
+        }));
+        let baked = bake_flat(&surface, &looks(4));
+        let low = conifer_mean(&baked, &|o| o[0] < 10.0);
+        let high = conifer_mean(&baked, &|o| o[0] > 14.0);
+        assert!(low < 0.05, "lowland {low}");
+        assert!(high > 0.95, "highland {high}");
     }
 
     fn farm(facing: f32, footprint: (u8, u8)) -> EntityView {

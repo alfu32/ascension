@@ -373,6 +373,68 @@ within 40 tiles. Screenshots: `docs/img/materials-street.png`,
 `materials-blend.png`, `materials-globe.png`, `materials-globe-day.png`,
 `materials-flat.png`.
 
+## Detailed trees up close, and conifers (task 204)
+
+Owner (2026-12-04): "make the trees more detailed in close range ... add a type of tree that
+looks coniferous ... coniferae could be more predominant at higher latitudes or higher
+altitudes." Community edition; presentation only (`rom-render`, the object shaders): forests are
+the same terrain with the same deposits and rules, and the simulation hashes do not change.
+
+- **Before.** A forest tile had one instance of one of four variants: inside a forest a closed
+  canopy of four lumpy clumps (an icosphere displaced by noise, no trunk), at its edge three
+  trees with a six-sided trunk under one clump each. Each variant was baked twice: near (the
+  icosphere subdivided once, 80 triangles a clump) within 36 tiles of the eye and coarse (20)
+  beyond, and in the shadow map.
+- **Conifers** (`features/trees.rs`). A spruce is a narrow cone of drooping tiers in a dark
+  blue-green derived from the forest's own leaf colours (so another planet's foliage gives its
+  own conifers), on a thin trunk; at a forest's edge three in ten conifers are pines, with a tall
+  bare trunk and a flat crown of two or three wide layers. Every level of detail puts its tiers
+  on one envelope, so the levels share a silhouette.
+- **Where they grow.** A tile's conifer share is `conifer_share(latitude, height)`: none in the
+  lowlands at the equator, 0.85 of the trees at 52°, all from 70°; height above sea level adds
+  from 1 tile (a fifth of the relief) to all at 2.5 tiles (on the seed-1 planet forests stand
+  from 0.5 to 2.8 tiles). The latitude comes from the tile's direction on the cube sphere (flat
+  test maps count as equator). Each of the tile's trees is a conifer when a draw from the map
+  seed and the tile falls under the share (`conifers_on_tile`), so all players see the same
+  forest, the same every frame. Forest looks are baked by class, one per number of conifers on a
+  tile (none, one, two, all three: 4 + 2 + 2 + 4 variants per part), and a tile takes a variant
+  of its class.
+- **Detail up close.** Trees get a third, close mesh: broadleaf crowns of seven to nine leaf
+  masses round a core (five or six on the top of a canopy crown), lit as one body; a tapered,
+  slightly bent eight-sided trunk with three or four branches; spruces with seven tiers of
+  drooping branch sprays round a dark core; pines with bare limbs into the crown. Every tree
+  varies in size, hue (towards yellow or blue) and lean at every level. Within 12 tiles of the eye
+  a tree draws its close mesh; between 12 and 17 tiles the close and near meshes share a
+  screen-door pattern, the close mesh's share falling from all to none (the instance's spare
+  transform cell m15 carries the fade, `fade_close` / `fade_near`; drawn with the fading object
+  shader), so nothing pops. Rocks and crops keep two levels. The shadow map keeps the coarse
+  meshes; its pass now sorts each chunk's instances by mesh and walks the chunks once.
+- **Snow, moons.** Snow follows the forest look's own snow row, as before (the seed gives forests
+  none). A painted planet or moon (task 77) bakes its forests by the same rules.
+- **Bake.** Seed 1 (sphere n = 192): 35 variant meshes (was 19), 6 752 near-mesh vertices (was
+  2 960), 18 690 instances, bake about 45–65 ms (was 27).
+
+Benches (1280×800, seed 1, `--universe`, `frame_ms_avg` and fps; the machine shared with another
+task's build, load average 4–9; the parent's binary benched alternately in the same sessions).
+The run-to-run spread of the parent alone is wider than the 5 % budget, so the budget can only be
+read as "no change beyond the noise":
+
+| Run | Before (main, six runs) | After (final build) |
+| --- | --- | --- |
+| default (`--bench 30`) | 3.81, 4.11, 5.15, 5.57, 5.23, 5.04 ms; 57.3, 57.3, 54.0, 55.0, 56.0, 56.2 fps | 5.32, 5.44 ms; 53.3, 55.8 fps (5.01, 4.90 ms with a 20-tile close range) |
+| big battle (`--players 2 --ai none --script assets/scripts/big-battle.txt --bench 30`) | 7.71, 12.40, 10.16, 7.22, 11.03, 8.44 ms; 56.2, 51.2, 53.6, 52.9, 53.0, 53.7 fps | 10.64, 11.54 ms; 53.1, 52.5 fps (10.00, 9.27 ms before) |
+| closest zoom over a forest edge (`--look-at ter.forest,8`, 20–30 s) | 5.66, 5.71, 4.72, 4.52, 3.07, 4.28 ms; 54.0–57.8 fps | 4.56, 3.75 ms; 56.9, 56.3 fps |
+
+The close range was first 14 tiles plus a 6-tile blend: the closest zoom then cost 1.2–4.4 ms
+more (5.88, 9.14, 7.35, 6.16 ms); 12 plus 5 tiles, fewer masses on canopy crowns and none on the
+canopy's low fill brought it back within the noise.
+
+Screenshots (`docs/tasks/204-trees-script.txt` gives the commands): `docs/img/204-close.png`
+(detailed broadleaf trees and spruces at a forest edge by the home city), `204-north.png` (a
+high-latitude forest, conifers with a few broadleaf trees), `204-slope.png` (a forest climbing to
+higher ground at 24° south: broadleaf in front, conifers up the slope), `204-far.png` (the usual
+playing distance).
+
 ## Asynchronous read-back (task 36)
 
 The render thread no longer waits for the GPU. After drawing a frame it sets the

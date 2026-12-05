@@ -1788,17 +1788,12 @@ impl Scene {
             if let Some(grass) = &mut self.grass {
                 grass.draw(pixel_angle);
             }
-            let (object_shader, object_material) = if self.detail >= 1.0 {
-                (&mut self.object_shader_solid, &self.object_material_solid)
-            } else {
-                (&mut self.object_shader, &self.object_material)
-            };
             draw_features(
                 &mut world,
                 self.detail,
                 self.features.as_ref(),
-                object_shader,
-                object_material,
+                (&mut self.object_shader_solid, &self.object_material_solid),
+                (&mut self.object_shader, &self.object_material),
             );
             if !gpu.markers.is_empty() {
                 world.draw_instances(&self.box_mesh, self.entity_material.clone(), &gpu.markers);
@@ -2086,17 +2081,12 @@ impl Scene {
                         Matrix::identity(),
                     );
                 }
-                let (object_shader, object_material) = if self.detail >= 1.0 {
-                    (&mut self.object_shader_solid, &self.object_material_solid)
-                } else {
-                    (&mut self.object_shader, &self.object_material)
-                };
                 draw_features(
                     &mut world,
                     self.detail,
                     self.features.as_ref(),
-                    object_shader,
-                    object_material,
+                    (&mut self.object_shader_solid, &self.object_material_solid),
+                    (&mut self.object_shader, &self.object_material),
                 );
                 if self.draw_markers {
                     for (centre, size, color) in &terrain.pillars {
@@ -2212,19 +2202,27 @@ fn flat_chunk_touches_change(spec: ChunkSpec, width: u32, height: u32, changed: 
     })
 }
 
-/// Draws the feature objects and crops prepared for this frame, when `detail` shows them.
+/// Draws the feature objects and crops prepared for this frame, when `detail` shows them: with
+/// the `solid` object shader at full detail, else with the `fading` one, which also draws the
+/// trees blending between their close and near meshes (task 204).
 fn draw_features(
     world: &mut impl RaylibDraw3D,
     detail: f32,
     features: Option<&materials::FeatureGpu>,
-    shader: &mut Shader,
-    material: &WeakMaterial,
+    solid: (&mut Shader, &WeakMaterial),
+    fading: (&mut Shader, &WeakMaterial),
 ) {
     if detail <= 0.01 {
         return;
     }
     if let Some(features) = features {
-        features.draw(world, shader, material);
+        let (shader, material) = fading;
+        if detail >= 1.0 {
+            features.draw(world, solid.0, solid.1);
+        } else {
+            features.draw(world, shader, material);
+        }
+        features.draw_blended(world, shader, material);
     }
 }
 

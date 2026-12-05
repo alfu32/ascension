@@ -26,6 +26,55 @@ const OBJECT_DRAW_DISTANCE: f32 = 130.0;
 const OBJECT_SHADOW_DISTANCE: f32 = 70.0;
 /// Distance from the eye, in tiles, beyond which objects use their coarse meshes.
 const OBJECT_NEAR_DISTANCE: f32 = 36.0;
+/// Distance from the eye, in tiles, within which trees use their close meshes (task 204).
+const OBJECT_CLOSE_DISTANCE: f32 = 12.0;
+/// Distance, in tiles, beyond [`OBJECT_CLOSE_DISTANCE`] over which trees blend from their close
+/// meshes to their near meshes.
+const OBJECT_CLOSE_BLEND: f32 = 5.0;
+/// Steps of the blend: shares are multiples of its inverse, so the two fades of an instance
+/// split the screen-door pattern exactly.
+const BLEND_STEPS: f32 = 256.0;
+
+/// Which meshes draw an instance at some distance from the eye.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Lod {
+    /// The close mesh alone.
+    Close,
+    /// The close and the near mesh, each on its part of a screen-door pattern; the close
+    /// mesh's share of the pixels.
+    Blend(f32),
+    /// The near mesh.
+    Near,
+}
+
+/// The meshes of an instance `distance_sq` (squared tiles) from the eye, within the near
+/// distance, whose object has a close mesh when `close` is set.
+fn lod_at(distance_sq: f32, close: bool) -> Lod {
+    let blend_end = OBJECT_CLOSE_DISTANCE + OBJECT_CLOSE_BLEND;
+    if !close || distance_sq >= blend_end * blend_end {
+        return Lod::Near;
+    }
+    if distance_sq < OBJECT_CLOSE_DISTANCE * OBJECT_CLOSE_DISTANCE {
+        return Lod::Close;
+    }
+    let t = (blend_end - distance_sq.sqrt()) / OBJECT_CLOSE_BLEND;
+    match (t.clamp(0.0, 1.0) * BLEND_STEPS).round() / BLEND_STEPS {
+        share if share >= 1.0 => Lod::Close,
+        share if share <= 0.0 => Lod::Near,
+        share => Lod::Blend(share),
+    }
+}
+
+/// The instance cell (m15) the object shader reads as the fade of the close mesh of a blended
+/// instance: it keeps the pixels whose pattern value is below `share`.
+fn fade_close(share: f32) -> f32 {
+    share
+}
+
+/// The fade of the near mesh of a blended instance: it keeps the pixels the close mesh leaves.
+fn fade_near(share: f32) -> f32 {
+    -1.0 - share
+}
 
 /// Texture unit the noise texture is bound to while the world is drawn.
 pub(super) const NOISE_SLOT: i32 = 2;
@@ -139,8 +188,12 @@ pub(super) fn load_object_shader(
     load_shader(rl, thread, ext, "object", OBJECT_VS, &expand(OBJECT_FS))
 }
 
-/// The screen-door fade of the object shader, the one statement that may discard a fragment.
-const OBJECT_FADE: &str = "    if (hash13(vec3(floor(gl_FragCoord.xy), 3.0)) > detail) discard;\n";
+/// The screen-door fade of the object shader, the one statement that may discard a fragment:
+/// the material level of detail, then the instance's blend between its close and near meshes
+/// (task 204; 1 = no blend).
+const OBJECT_FADE: &str = "    float screen = hash13(vec3(floor(gl_FragCoord.xy), 3.0));
+    if (screen > detail || (fragFade < 0.0 ? screen < -1.0 - fragFade : screen >= fragFade)) discard;
+";
 
 /// Asks for the depth test before the fragment program where the driver offers it.
 const EARLY_DEPTH_TEST: &str = "#ifdef GL_ARB_shader_image_load_store
@@ -277,6 +330,8 @@ pub(super) struct FeatureGpu {
     meshes: Vec<Mesh>,
     /// Coarse versions of `meshes`, for distant instances and the shadow map.
     far_meshes: Vec<Mesh>,
+    /// Detailed versions of `meshes`, for trees close to the eye.
+    close_meshes: Vec<Option<Mesh>>,
     snow: Vec<Option<(f32, [f32; 3])>>,
     chunks: Vec<ChunkGpu>,
     pub(super) buildings: BTreeMap<u16, Vec<u16>>,
@@ -284,6 +339,12 @@ pub(super) struct FeatureGpu {
     lists: Vec<Vec<Matrix>>,
     /// Distant instances to draw this frame with the coarse meshes.
     far_lists: Vec<Vec<Matrix>>,
+    /// Close instances to draw this frame with the detailed meshes.
+    close_lists: Vec<Vec<Matrix>>,
+    /// Instances blending this frame, with their fade for the detailed meshes …
+    blend_close: Vec<Vec<Matrix>>,
+    /// … and for the near meshes.
+    blend_near: Vec<Vec<Matrix>>,
     /// Crop instances of this frame, per mesh (they also cast shadows).
     pub(super) crops: Vec<Vec<Matrix>>,
     /// The buildings the instances were last hidden under: face, centre and footprint.
@@ -309,13 +370,25 @@ impl FeatureGpu {
         if meshes.len() != baked.meshes.len() || far_meshes.len() != meshes.len() {
             return None;
         }
+        // A close mesh that fails to upload leaves its trees at the near level.
+        let mut close_meshes: Vec<Option<Mesh>> = baked
+            .close_meshes
+            .iter()
+            .map(|m| m.as_ref().and_then(|m| upload(thread, m)))
+            .collect();
+        close_meshes.resize_with(meshes.len(), || None);
         let chunks = baked.chunks.iter().map(chunk_gpu).collect();
+        let empty = vec![Vec::new(); meshes.len()];
         Some(Self {
-            lists: vec![Vec::new(); meshes.len()],
-            far_lists: vec![Vec::new(); meshes.len()],
-            crops: vec![Vec::new(); meshes.len()],
+            lists: empty.clone(),
+            far_lists: empty.clone(),
+            close_lists: empty.clone(),
+            blend_close: empty.clone(),
+            blend_near: empty.clone(),
+            crops: empty,
             meshes,
             far_meshes,
+            close_meshes,
             snow: baked.snow.clone(),
             chunks,
             buildings: baked.buildings.clone(),
@@ -379,7 +452,14 @@ impl FeatureGpu {
     /// Fills the draw lists with the chunks `visible` accepts within reach of `eye`, then the
     /// crops of this frame.
     pub(super) fn prepare(&mut self, eye: [f32; 3], visible: &dyn Fn([f32; 3], f32) -> bool) {
-        for list in self.lists.iter_mut().chain(&mut self.far_lists) {
+        for list in self
+            .lists
+            .iter_mut()
+            .chain(&mut self.far_lists)
+            .chain(&mut self.close_lists)
+            .chain(&mut self.blend_close)
+            .chain(&mut self.blend_near)
+        {
             list.clear();
         }
         for chunk in &self.chunks {
@@ -393,17 +473,25 @@ impl FeatureGpu {
             let near = distance - chunk.radius < OBJECT_NEAR_DISTANCE;
             for placed in chunk.placed.iter().filter(|p| !p.hidden && !p.built_over) {
                 let e = placed.transform;
-                let lists = if near
-                    && (e.m12 - eye[0]).powi(2)
-                        + (e.m13 - eye[1]).powi(2)
-                        + (e.m14 - eye[2]).powi(2)
-                        < OBJECT_NEAR_DISTANCE * OBJECT_NEAR_DISTANCE
-                {
-                    &mut self.lists
-                } else {
-                    &mut self.far_lists
-                };
-                lists[usize::from(placed.mesh)].push(e);
+                let index = usize::from(placed.mesh);
+                let distance_sq =
+                    (e.m12 - eye[0]).powi(2) + (e.m13 - eye[1]).powi(2) + (e.m14 - eye[2]).powi(2);
+                if !near || distance_sq >= OBJECT_NEAR_DISTANCE * OBJECT_NEAR_DISTANCE {
+                    self.far_lists[index].push(e);
+                    continue;
+                }
+                match lod_at(distance_sq, self.close_meshes[index].is_some()) {
+                    Lod::Close => self.close_lists[index].push(e),
+                    Lod::Blend(share) => {
+                        let mut close = e;
+                        close.m15 = fade_close(share);
+                        self.blend_close[index].push(close);
+                        let mut near = e;
+                        near.m15 = fade_near(share);
+                        self.blend_near[index].push(near);
+                    }
+                    Lod::Near => self.lists[index].push(e),
+                }
             }
         }
         for (list, crops) in self.lists.iter_mut().zip(&self.crops) {
@@ -416,48 +504,77 @@ impl FeatureGpu {
         self.chunks.iter().map(|c| (c.centre, c.radius))
     }
 
-    /// Draws this frame's lists with `material`, setting each mesh's snow on `shader`.
+    /// Draws this frame's whole instances (near, far and close) with `material`, setting each
+    /// mesh's snow on `shader`.
     pub(super) fn draw(
         &self,
         world: &mut impl RaylibDraw3D,
         shader: &mut Shader,
         material: &WeakMaterial,
     ) {
-        let snow_on = shader.get_shader_location("hasSnow");
-        let line = shader.get_shader_location("snowLine");
-        let colour = shader.get_shader_location("snowColour");
-        let sets = [
-            (&self.meshes, &self.lists),
-            (&self.far_meshes, &self.far_lists),
-        ];
-        for (index, (meshes, list)) in sets.iter().flat_map(|(meshes, lists)| {
-            lists
-                .iter()
-                .enumerate()
-                .map(move |(i, l)| (i, (*meshes, l)))
-        }) {
-            if list.is_empty() {
-                continue;
+        let mut pass = Pass::new(world, shader, material);
+        for (index, list) in self.lists.iter().enumerate() {
+            self.draw_list(&mut pass, index, &self.meshes[index], list);
+        }
+        for (index, list) in self.far_lists.iter().enumerate() {
+            self.draw_list(&mut pass, index, &self.far_meshes[index], list);
+        }
+        for (index, list) in self.close_lists.iter().enumerate() {
+            if let Some(mesh) = &self.close_meshes[index] {
+                self.draw_list(&mut pass, index, mesh, list);
             }
-            match self.snow[index] {
-                Some((height, tone)) => {
-                    shader.set_shader_value(snow_on, 1_i32);
-                    shader.set_shader_value(line, height);
-                    shader.set_shader_value(colour, tone);
-                }
-                None => shader.set_shader_value(snow_on, 0_i32),
+        }
+    }
+
+    /// Draws this frame's blending instances, both meshes of each on their parts of the
+    /// screen-door pattern, with `material`, whose shader must keep the fade.
+    pub(super) fn draw_blended(
+        &self,
+        world: &mut impl RaylibDraw3D,
+        shader: &mut Shader,
+        material: &WeakMaterial,
+    ) {
+        let mut pass = Pass::new(world, shader, material);
+        for (index, list) in self.blend_close.iter().enumerate() {
+            if let Some(mesh) = &self.close_meshes[index] {
+                self.draw_list(&mut pass, index, mesh, list);
             }
-            let crop = !self.crops[index].is_empty();
-            if crop {
-                // Blades are single quads, seen from both sides.
-                // SAFETY: render thread with an active GL context; restored below.
-                unsafe { raylib::ffi::rlDisableBackfaceCulling() }
+        }
+        for (index, list) in self.blend_near.iter().enumerate() {
+            self.draw_list(&mut pass, index, &self.meshes[index], list);
+        }
+    }
+
+    /// Draws `list` with `mesh`, a version of variant `index`, setting its snow first.
+    fn draw_list<W: RaylibDraw3D>(
+        &self,
+        pass: &mut Pass<'_, W>,
+        index: usize,
+        mesh: &Mesh,
+        list: &[Matrix],
+    ) {
+        if list.is_empty() {
+            return;
+        }
+        let [on, line, colour] = pass.snow;
+        match self.snow[index] {
+            Some((height, tone)) => {
+                pass.shader.set_shader_value(on, 1_i32);
+                pass.shader.set_shader_value(line, height);
+                pass.shader.set_shader_value(colour, tone);
             }
-            world.draw_instances(&meshes[index], material.clone(), list);
-            if crop {
-                // SAFETY: as above; raylib's default is culling on.
-                unsafe { raylib::ffi::rlEnableBackfaceCulling() }
-            }
+            None => pass.shader.set_shader_value(on, 0_i32),
+        }
+        let crop = !self.crops[index].is_empty();
+        if crop {
+            // Blades are single quads, seen from both sides.
+            // SAFETY: render thread with an active GL context; restored below.
+            unsafe { raylib::ffi::rlDisableBackfaceCulling() }
+        }
+        pass.world.draw_instances(mesh, pass.material.clone(), list);
+        if crop {
+            // SAFETY: as above; raylib's default is culling on.
+            unsafe { raylib::ffi::rlEnableBackfaceCulling() }
         }
     }
 
@@ -471,22 +588,30 @@ impl FeatureGpu {
         touches: &dyn Fn([f32; 3], f32) -> bool,
         scratch: &mut Vec<Matrix>,
     ) {
-        for (index, mesh) in self.far_meshes.iter().enumerate() {
-            scratch.clear();
-            for chunk in &self.chunks {
+        let reached: Vec<&ChunkGpu> = self
+            .chunks
+            .iter()
+            .filter(|chunk| {
                 let d = [0, 1, 2].map(|k| chunk.centre[k] - eye[k]);
                 let distance = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
-                if distance - chunk.radius < OBJECT_SHADOW_DISTANCE
+                distance - chunk.radius < OBJECT_SHADOW_DISTANCE
                     && touches(chunk.centre, chunk.radius)
-                {
-                    scratch.extend(
-                        chunk
-                            .placed
-                            .iter()
-                            .filter(|p| !p.hidden && !p.built_over && usize::from(p.mesh) == index)
-                            .map(|p| p.transform),
-                    );
-                }
+            })
+            .collect();
+        for (index, mesh) in self.far_meshes.iter().enumerate() {
+            scratch.clear();
+            for chunk in &reached {
+                // A chunk's instances are sorted by mesh.
+                let from = chunk
+                    .placed
+                    .partition_point(|p| usize::from(p.mesh) < index);
+                scratch.extend(
+                    chunk.placed[from..]
+                        .iter()
+                        .take_while(|p| usize::from(p.mesh) == index)
+                        .filter(|p| !p.hidden && !p.built_over)
+                        .map(|p| p.transform),
+                );
             }
             scratch.extend_from_slice(&self.crops[index]);
             if !scratch.is_empty() {
@@ -496,8 +621,30 @@ impl FeatureGpu {
     }
 }
 
+/// What one batch of feature draws goes to: the world, the object shader and its material, and
+/// the locations of the shader's snow uniforms (on, line, colour).
+struct Pass<'a, W> {
+    world: &'a mut W,
+    shader: &'a mut Shader,
+    material: &'a WeakMaterial,
+    snow: [i32; 3],
+}
+
+impl<'a, W> Pass<'a, W> {
+    fn new(world: &'a mut W, shader: &'a mut Shader, material: &'a WeakMaterial) -> Self {
+        let snow =
+            ["hasSnow", "snowLine", "snowColour"].map(|name| shader.get_shader_location(name));
+        Self {
+            world,
+            shader,
+            material,
+            snow,
+        }
+    }
+}
+
 fn chunk_gpu(chunk: &FeatureChunk) -> ChunkGpu {
-    ChunkGpu {
+    let mut gpu = ChunkGpu {
         centre: chunk.centre,
         radius: chunk.radius,
         placed: chunk
@@ -512,7 +659,11 @@ fn chunk_gpu(chunk: &FeatureChunk) -> ChunkGpu {
                 built_over: false,
             })
             .collect(),
-    }
+    };
+    // Sorted by mesh, so the shadow pass finds each mesh's casters in one run (stable, so tile
+    // order within a mesh).
+    gpu.placed.sort_by_key(|p| p.mesh);
+    gpu
 }
 
 /// Uploads a land chunk with its material attributes.
@@ -600,6 +751,57 @@ mod tests {
             solid.len(),
             faded.len() - OBJECT_FADE.len() + EARLY_DEPTH_TEST.len()
         );
+    }
+
+    /// What the object shader keeps of an instance with `fade` at pattern value `screen`.
+    fn keeps(fade: f32, screen: f32) -> bool {
+        if fade < 0.0 {
+            screen >= -1.0 - fade
+        } else {
+            screen < fade
+        }
+    }
+
+    #[test]
+    fn trees_blend_from_close_to_near_without_gaps_or_overlap() {
+        let square = |d: f32| d * d;
+        assert_eq!(lod_at(0.0, true), Lod::Close);
+        assert_eq!(
+            lod_at(square(OBJECT_CLOSE_DISTANCE - 0.1), true),
+            Lod::Close
+        );
+        assert_eq!(
+            lod_at(square(OBJECT_CLOSE_DISTANCE - 0.1), false),
+            Lod::Near
+        );
+        let end = OBJECT_CLOSE_DISTANCE + OBJECT_CLOSE_BLEND;
+        assert_eq!(lod_at(square(end), true), Lod::Near);
+        assert!(end < OBJECT_NEAR_DISTANCE);
+        // Across the band the close mesh's share falls steadily from all to none.
+        let mut last = 1.0;
+        for step in 0..=60 {
+            let d = OBJECT_CLOSE_DISTANCE + OBJECT_CLOSE_BLEND * step as f32 / 60.0;
+            let share = match lod_at(square(d), true) {
+                Lod::Close => 1.0,
+                Lod::Blend(share) => share,
+                Lod::Near => 0.0,
+            };
+            assert!(share <= last, "{d}");
+            last = share;
+            // Every pattern value is drawn by exactly one of the two meshes.
+            if let Lod::Blend(share) = lod_at(square(d), true) {
+                for k in 0..1024 {
+                    let screen = k as f32 / 1024.0;
+                    assert!(
+                        keeps(fade_close(share), screen) != keeps(fade_near(share), screen),
+                        "{share} {screen}"
+                    );
+                }
+            }
+        }
+        assert_eq!(last, 0.0);
+        // A whole instance keeps every pixel.
+        assert!((0..1024).all(|k| keeps(1.0, k as f32 / 1024.0)));
     }
 
     #[test]
