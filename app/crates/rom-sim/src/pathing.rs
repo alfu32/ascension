@@ -136,8 +136,6 @@ pub(crate) struct Pathing {
     pub search: Option<Search>,
     pub next_request: u64,
     pub budget: u64,
-    /// Lattice spacing for spreading a group around a shared goal.
-    pub spacing: i64,
     pub stats: PathStats,
     // Search workspace, sized at the surface's first search (`workspace`); entries are live
     // only where `stamp` equals the search generation.
@@ -275,17 +273,16 @@ fn swim_grids(rules: &Rules, map: &MapGrid, classes: &mut BTreeMap<u32, ClassGri
     }
 }
 
+/// Lattice spacing for spreading units of collision radius `radius` around a shared goal: their
+/// diameter and a tenth of a tile between them.
+pub fn spread_spacing(radius: i64) -> i64 {
+    radius.max(0).saturating_mul(2).saturating_add(100)
+}
+
 impl Pathing {
     pub fn new(rules: &Rules, map: &MapGrid, geo: Geometry) -> Self {
         let tiles = map.terrain.len();
         let classes = class_grids(rules, map);
-        let radius = rules
-            .entity_types
-            .values()
-            .filter(|et| et.movement.is_some())
-            .map(|et| et.radius.max(0))
-            .max()
-            .unwrap_or(0);
         let space = if geo.is_flat() {
             Vec::new()
         } else {
@@ -304,7 +301,6 @@ impl Pathing {
             budget: rules
                 .constant("path.nodes_per_tick")
                 .map_or(DEFAULT_NODES_PER_TICK, |v| v.max(1) as u64),
-            spacing: radius.saturating_mul(2).saturating_add(100),
             stats: PathStats::default(),
             g: Vec::new(),
             parent: Vec::new(),
@@ -624,8 +620,10 @@ impl Pathing {
         out
     }
 
-    /// Lattice offset of the `index`-th unit sent to one goal, in growing square rings.
-    pub fn spread_offset(&self, index: u32) -> (i64, i64) {
+    /// Lattice offset of the `index`-th unit sent to one goal, in growing square rings, for a
+    /// unit of collision radius `radius`: the lattice is its diameter plus a gap, so a large
+    /// ship keeps clear of its neighbours (task 208) and small units stay close.
+    pub fn spread_offset(index: u32, radius: i64) -> (i64, i64) {
         if index == 0 {
             return (0, 0);
         }
@@ -641,7 +639,8 @@ impl Pathing {
             2 => (ring - t, ring),
             _ => (-ring, ring - t),
         };
-        (x * self.spacing, y * self.spacing)
+        let spacing = spread_spacing(radius);
+        (x * spacing, y * spacing)
     }
 
     /// Next spread index for a goal point within the current tick, across all classes.
@@ -1230,10 +1229,9 @@ mod tests {
 
     #[test]
     fn spread_offsets_are_distinct_and_ring_bounded() {
-        let (grid, _) = setup(&["."]);
-        let offsets: Vec<_> = (0..49).map(|i| grid.spread_offset(i)).collect();
+        let offsets: Vec<_> = (0..49).map(|i| Pathing::spread_offset(i, 250)).collect();
         for (i, a) in offsets.iter().enumerate() {
-            assert!(a.0.abs().max(a.1.abs()) <= 3 * grid.spacing);
+            assert!(a.0.abs().max(a.1.abs()) <= 3 * spread_spacing(250));
             for b in &offsets[i + 1..] {
                 assert_ne!(a, b);
             }

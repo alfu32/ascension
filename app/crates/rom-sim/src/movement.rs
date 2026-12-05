@@ -6,7 +6,7 @@ use crate::{
     geometry::turn_facing,
     math::{facing_of, mul_div},
     order::MoveState,
-    pathing::{Found, TileRect},
+    pathing::{Found, Pathing, TileRect},
 };
 
 /// Consecutive repaths without reaching a waypoint before the walk gives up.
@@ -54,7 +54,7 @@ impl World {
         if order.movement.is_none() {
             let own = if spread {
                 let index = pathing.join_spread(goal);
-                let (dx, dy) = pathing.spread_offset(index);
+                let (dx, dy) = Pathing::spread_offset(index, motion.radius);
                 // Off-surface goals keep their point; the offset never leaves a flat map's
                 // coordinate range and crosses edges on a sphere.
                 let candidate = if geo.contains(goal) || geo.is_flat() {

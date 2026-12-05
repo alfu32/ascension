@@ -845,13 +845,10 @@ mod tests {
                 EntityClass::Building | EntityClass::Node
             );
             let vehicle = is_vehicle(entry);
-            // Ships drawn in space (with an `et_view_scale` row) have four times a vehicle's
-            // near budget and the same far budget (task 93).
-            let spacecraft = rules
-                .entity_type(entry.entity)
-                .unwrap()
-                .view_scale
-                .is_some();
+            // Ships drawn in space (with an `et_view_scale` row; not a sea ship's, task 208)
+            // have four times a vehicle's near budget and the same far budget (task 93).
+            let et = rules.entity_type(entry.entity).unwrap();
+            let spacecraft = et.view_scale.is_some() && !crate::looks::sails(&rules, et);
             // A crew of foot figures (a machine gun's) has each figure's budget.
             let crew = entry
                 .baked

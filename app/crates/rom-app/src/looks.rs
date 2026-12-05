@@ -178,6 +178,29 @@ pub fn ship_scales(rules: &Rules) -> ShipScales {
     ShipScales(scales)
 }
 
+/// Whether units of `et` sail: their movement class moves only on water (fluid terrains). A sea
+/// ship's `et_view_scale` row sizes it on the planet only (task 208); it never goes to space.
+#[cfg(test)]
+pub(crate) fn sails(rules: &Rules, et: &rom_rules::EntityType) -> bool {
+    let Some(movement) = et.movement.as_ref() else {
+        return false;
+    };
+    let mut open = rules
+        .movement_class_terrain
+        .get(&movement.movement_class_id)
+        .into_iter()
+        .flatten()
+        .filter(|r| r.speed_pct > 0)
+        .peekable();
+    open.peek().is_some()
+        && open.all(|r| {
+            rules
+                .terrains
+                .get(&r.terrain_id)
+                .is_some_and(|t| t.layer == rom_rules::Layer::Fluid)
+        })
+}
+
 /// Everything the renderer needs to draw a planet or map of these rules up close, its baked
 /// objects seeded by `seed`.
 pub fn scene_looks(rules: &Rules, seed: u64, base: BaseTerrains) -> SceneLooks {
@@ -580,6 +603,11 @@ mod tests {
         for (kind, scale) in ships {
             let et = &rules.entity_types[&DefId(u32::from(*kind))];
             assert!(et.movement.is_some(), "{kind}");
+            // Sea ships are sized on the planet only (task 208,
+            // `every_sea_ship_has_its_size_on_the_planet`).
+            if sails(&rules, et) {
+                continue;
+            }
             // Two to three times their true size above a planet (task 72: the starships as
             // large on the ground; orbital craft come down at their own size); in space a
             // class from a quarter to a half (task 96: the floor on screen and the marker).
@@ -600,8 +628,8 @@ mod tests {
             .0
             .iter()
             .filter(|(kind, _)| {
-                rules.entity_types[&DefId(u32::from(**kind))].class
-                    != rom_rules::EntityClass::Building
+                let et = &rules.entity_types[&DefId(u32::from(**kind))];
+                et.class != rom_rules::EntityClass::Building && !sails(&rules, et)
             })
             .map(|(_, s)| (s.planet * 100.0) as i64)
             .collect();
@@ -656,6 +684,10 @@ mod tests {
         let mut by_class: Vec<(f32, f32, String)> = Vec::new();
         for (&kind, &scale) in &scales.0 {
             let entity = DefId(u32::from(kind));
+            // Sea ships never go to space.
+            if sails(&rules, &rules.entity_types[&entity]) {
+                continue;
+            }
             for entry in book.entries.iter().filter(|e| e.entity == entity) {
                 let model = rom_render::ModelRef {
                     index: 0,
@@ -683,5 +715,157 @@ mod tests {
             lengths.iter().sum::<f32>() / lengths.len().max(1) as f32
         };
         assert!(mean(largest) > mean(1.0), "{by_class:?}");
+    }
+
+    /// The length of `entry`'s model bow to stern (its depth, `z`), in tiles at its own size.
+    fn model_length(entry: &rom_models::book::ModelEntry) -> f32 {
+        let [lo, hi] = entry.baked.bounds();
+        (hi[2] - lo[2]) * entry.look.scale
+    }
+
+    /// The age part of a model id, `<entity key>@<age>[+<faction>]`.
+    fn model_age(id: &str) -> &str {
+        let age = id.split_once('@').map_or("", |(_, a)| a);
+        age.split_once('+').map_or(age, |(a, _)| a)
+    }
+
+    /// Task 208: every sea ship has a size on the planet, by size class 1.5 to 4 times its own,
+    /// never a class in space, and is drawn there through `ship_scales` at that size.
+    #[test]
+    fn every_sea_ship_has_its_size_on_the_planet() {
+        let rules = load_rules().expect("rules");
+        let scales = ship_scales(&rules);
+        let ship_class = rules
+            .movement_classes
+            .iter()
+            .find(|(_, c)| c.key == "ship")
+            .map(|(id, _)| *id)
+            .expect("movement class ship");
+        let mut checked = 0;
+        for (id, et) in &rules.entity_types {
+            if et
+                .movement
+                .as_ref()
+                .is_none_or(|m| m.movement_class_id != ship_class)
+            {
+                continue;
+            }
+            assert!(sails(&rules, et), "{id:?}");
+            let row = et
+                .view_scale
+                .as_ref()
+                .unwrap_or_else(|| panic!("{} has no et_view_scale row", rules.key(*id)));
+            assert!((150..=400).contains(&row.planet_pct), "{row:?}");
+            assert_eq!(row.system_pct, 100, "{row:?}");
+            let scale = scales.of(u16::try_from(id.0).unwrap());
+            assert_eq!(scale.landed, scale.planet);
+            assert!((scale.planet - row.planet_pct as f32 / 100.0).abs() < 1e-6);
+            checked += 1;
+        }
+        assert!(checked >= 15, "{checked} sea ships");
+    }
+
+    /// Task 208: a sea ship's collision radius grows with the hull the planet view draws (a
+    /// fifth of its drawn length, up to 3 000 milli-tiles), so the generator's hull lengths are
+    /// the models'.
+    #[test]
+    fn sea_ship_radius_follows_the_drawn_hull() {
+        let rules = load_rules().expect("rules");
+        let book = ModelBook::new(&rules);
+        let mut checked = 0;
+        for entry in &book.entries {
+            let et = &rules.entity_types[&entry.entity];
+            let Some(row) = et.view_scale.as_ref().filter(|_| sails(&rules, et)) else {
+                continue;
+            };
+            let drawn = model_length(entry) * row.planet_pct as f32 / 100.0 * 1000.0;
+            let expected = (drawn / 5.0).min(3000.0);
+            assert!(
+                (et.radius as f32 - expected).abs() <= 150.0,
+                "{}: radius {}, drawn hull {drawn}",
+                entry.id,
+                et.radius
+            );
+            checked += 1;
+        }
+        assert!(checked >= 15, "{checked} sea ship models");
+    }
+
+    /// Task 208 (owner: "a landing ship that accommodates 20 or 30 units is as big as 2 tanks"):
+    /// drawn on the planet, a sea transport is longer than what it carries, one carrying 20 or
+    /// more longer than a row of six of the vehicles of its age (their tracks or wheels), and a
+    /// dreadnought larger than a destroyer.
+    #[test]
+    fn sea_ships_are_drawn_larger_than_what_they_carry() {
+        use rom_render::PartShape as Shape;
+        let rules = load_rules().expect("rules");
+        let book = ModelBook::new(&rules);
+        let drawn = |entry: &rom_models::book::ModelEntry| {
+            let et = &rules.entity_types[&entry.entity];
+            let pct = et.view_scale.as_ref().map_or(100, |r| r.planet_pct);
+            model_length(entry) * pct as f32 / 100.0
+        };
+        // The running gear of each tracked or wheeled vehicle: its length on the ground.
+        let gear = |entry: &rom_models::book::ModelEntry| {
+            let parts = entry
+                .baked
+                .parts
+                .iter()
+                .filter(|p| matches!(p.shape, Shape::Track | Shape::Wheel));
+            let (lo, hi) = parts.fold((f32::MAX, f32::MIN), |(lo, hi), p| {
+                (lo.min(p.bounds[0][2]), hi.max(p.bounds[1][2]))
+            });
+            (hi > lo).then_some((hi - lo) * entry.look.scale)
+        };
+        let mut rows = 0;
+        for ship in &book.entries {
+            let et = &rules.entity_types[&ship.entity];
+            let Some(capacity) = et.container.as_ref().map(|c| c.capacity) else {
+                continue;
+            };
+            if !sails(&rules, et) {
+                continue;
+            }
+            let age = model_age(&ship.id);
+            let length = drawn(ship);
+            for cargo in book.entries.iter().filter(|e| model_age(&e.id) == age) {
+                let ct = &rules.entity_types[&cargo.entity];
+                if ct.class != rom_rules::EntityClass::Unit || sails(&rules, ct) {
+                    continue;
+                }
+                if ct.movement.as_ref().is_some_and(|m| {
+                    rules
+                        .movement_classes
+                        .get(&m.movement_class_id)
+                        .is_some_and(|c| c.flies)
+                }) {
+                    continue;
+                }
+                assert!(
+                    length > model_length(cargo),
+                    "{} ({length}) beside {}",
+                    ship.id,
+                    cargo.id
+                );
+                if capacity >= 20
+                    && let Some(vehicle) = gear(cargo)
+                {
+                    assert!(
+                        length >= 6.0 * vehicle,
+                        "{} ({length}) is shorter than six {} ({vehicle})",
+                        ship.id,
+                        cargo.id
+                    );
+                    rows += 1;
+                }
+            }
+        }
+        assert!(
+            rows >= 2,
+            "the large transports carry vehicles of their age"
+        );
+        let of = |id: &str| drawn(book.entries.iter().find(|e| e.id == id).unwrap());
+        assert!(of("unit.dreadnought@modern") > of("unit.destroyer@modern"));
+        assert!(of("unit.ship_of_the_line@enlightenment") > of("unit.frigate@enlightenment"));
     }
 }

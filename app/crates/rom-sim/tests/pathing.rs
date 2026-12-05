@@ -404,15 +404,10 @@ fn group_spreads_at_goal() {
             assert_ne!(a, b);
         }
     }
-    // 16 units fill two square rings; spacing is two radii plus a margin.
-    let radius = w
-        .rules()
-        .entity_types
-        .values()
-        .filter(|et| et.movement.is_some())
-        .map(|et| et.radius)
-        .max()
-        .unwrap();
+    // 16 units fill two square rings; spacing is two of their radii plus a margin (task 208:
+    // each unit's own radius, not the largest of every type's).
+    let citizen = w.rules().id_of("unit.citizen").unwrap();
+    let radius = w.rules().entity_types[&citizen].radius;
     let spacing = 2 * radius + 100;
     let bound = (2 * spacing) as u64 * 3 / 2 + radius as u64;
     assert!(spots.iter().all(|p| p.distance(goal) <= bound), "{spots:?}");
