@@ -14,7 +14,16 @@ use rom_geo::{CubeSurface, SPHERE_SCALE, SurfacePos, Tile};
 pub use crate::vision::ChunkSpec;
 
 use crate::entities::{Footing, GroundFrame};
+use crate::looks::{Program, SceneLooks};
 use crate::terrain::{ChunkMesh, FLOOR_DEEP, RELIEF, Shape, TileKind, byte, cross, mix, normalize};
+
+/// Height of a river's water above its bed, in tiles: shallow enough to wade (task 205).
+pub const RIVER_LIFT: f32 = 0.06;
+/// The depth a river's water is drawn with, on the sea shader's 0 (coast) to 1 (deep) scale:
+/// clear shallows, past the coast's foam.
+const RIVER_DEPTH: f32 = 0.15;
+/// How fast a river's ripples drift downstream, in tiles per second.
+const RIVER_FLOW: f32 = 0.6;
 
 /// Largest chunk side in tiles on a globe: small enough that chunks behind the horizon or
 /// outside the view are skipped in bulk (at most the 64 tiles that keep indices in 16 bits).
@@ -229,6 +238,10 @@ pub struct Globe {
     normals: Vec<[f32; 3]>,
     colors: Vec<[f32; 3]>,
     tile_normals: Vec<[f32; 3]>,
+    /// The feature kinds drawn as rivers: their surface is a water material (task 205).
+    river_kinds: Vec<u16>,
+    /// River tiles and the way their water flows (planet space, tiles a second), by index.
+    rivers: BTreeMap<usize, [f32; 3]>,
 }
 
 impl Globe {
@@ -240,10 +253,96 @@ impl Globe {
     /// The geometry of this planet painted anew (task 77): the vertex directions are kept,
     /// heights, colours and normals follow `planet`, which must be valid and of the same size.
     pub fn repainted(&self, planet: &PlanetScene) -> Self {
-        if planet.n != self.surface.n {
-            return Self::new(planet);
+        let mut globe = if planet.n != self.surface.n {
+            Self::new(planet)
+        } else {
+            Self::build(planet, Some(&self.dirs))
+        };
+        globe.river_kinds.clone_from(&self.river_kinds);
+        globe.find_rivers();
+        globe
+    }
+
+    /// This globe with the tiles of every feature whose surface is a water material drawn as
+    /// shallow running water (task 205): a river is told by its look, not by a key.
+    pub fn with_rivers(mut self, looks: &SceneLooks) -> Self {
+        self.river_kinds = looks
+            .tiles
+            .iter()
+            .filter_map(|(kind, look)| match kind {
+                TileKind::Feature(id)
+                    if look.surface.is_some_and(|m| m.program == Program::Water) =>
+                {
+                    Some(*id)
+                }
+                _ => None,
+            })
+            .collect();
+        self.find_rivers();
+        self
+    }
+
+    fn is_river_kind(&self, kind: TileKind) -> bool {
+        matches!(kind, TileKind::Feature(id) if self.river_kinds.contains(&id))
+    }
+
+    /// Marks the river tiles and how each flows: from the tiles beside the sea up every river,
+    /// each tile's water runs toward the neighbour it was reached from.
+    fn find_rivers(&mut self) {
+        self.rivers.clear();
+        if self.river_kinds.is_empty() {
+            return;
         }
-        Self::build(planet, Some(&self.dirs))
+        let surface = self.surface;
+        let wet = |i: usize| self.is_river_kind(self.kinds[i]);
+        let sea = |i: usize| matches!(self.kinds[i], TileKind::ShallowSea | TileKind::DeepSea);
+        let neighbours = |i: usize| {
+            let tile = surface.tile(i);
+            [(1, 0), (0, 1), (-1, 0), (0, -1)]
+                .map(|(dx, dy)| surface.neighbor(tile, dx, dy).map(|t| surface.index(t)))
+        };
+        let centre = |i: usize| self.dir_of(SurfacePos::from(surface.tile(i)));
+        let toward = |from: usize, to: usize| {
+            let (a, b) = (centre(from), centre(to));
+            let way = sub(b, a);
+            let tangent = sub(way, along(a, dot(way, a)));
+            along(normalize(tangent), RIVER_FLOW)
+        };
+        let mut flow: BTreeMap<usize, [f32; 3]> = BTreeMap::new();
+        let mut queue = std::collections::VecDeque::new();
+        for i in (0..surface.len()).filter(|&i| wet(i)) {
+            if let Some(mouth) = neighbours(i).into_iter().flatten().find(|&j| sea(j)) {
+                flow.insert(i, toward(i, mouth));
+                queue.push_back(i);
+            }
+        }
+        while let Some(i) = queue.pop_front() {
+            for j in neighbours(i).into_iter().flatten() {
+                if wet(j) && !flow.contains_key(&j) {
+                    flow.insert(j, toward(j, i));
+                    queue.push_back(j);
+                }
+            }
+        }
+        // A river cut off from the sea still shows as water, standing still.
+        for i in (0..surface.len()).filter(|&i| wet(i)) {
+            flow.entry(i).or_insert([0.0; 3]);
+        }
+        self.rivers = flow;
+    }
+
+    /// True when the tile at face-local tile coordinates is a river (task 205).
+    pub fn is_river(&self, face: u8, x: f32, y: f32) -> bool {
+        if self.rivers.is_empty() {
+            return false;
+        }
+        let pos = self.clamp_pos(face, x, y);
+        self.rivers.contains_key(&self.surface.index(pos.tile()))
+    }
+
+    /// True when the tile of dense index `index` is a river.
+    pub(crate) fn is_river_index(&self, index: usize) -> bool {
+        self.rivers.contains_key(&index)
     }
 
     fn build(planet: &PlanetScene, dirs: Option<&[[f32; 3]]>) -> Self {
@@ -264,6 +363,8 @@ impl Globe {
             normals: Vec::new(),
             colors: Vec::with_capacity(vertices),
             tile_normals: Vec::new(),
+            river_kinds: Vec::new(),
+            rivers: BTreeMap::new(),
         };
         for face in 0..6_u8 {
             for vy in 0..=n {
@@ -700,6 +801,7 @@ impl Globe {
                     (Cover::Land, kind) => kind != TileKind::Space,
                     (Cover::Water, kind) => {
                         matches!(kind, TileKind::ShallowSea | TileKind::DeepSea)
+                            || self.rivers.contains_key(&self.surface.index(tile))
                     }
                 };
                 if !covered {
@@ -735,9 +837,17 @@ impl Globe {
                         mesh.colors.push([byte(c[0]), byte(c[1]), byte(c[2]), 255]);
                     }
                     Cover::Water => {
-                        let depth = (-self.heights[index] / FLOOR_DEEP).clamp(0.0, 1.0);
+                        // A corner of a river away from the sea carries the river's water just
+                        // above its bed, flowing; every other corner the sea's, still.
+                        let (river, flow) = self.river_corner(face, x0 + i, y0 + j);
+                        let (depth, height) = if river {
+                            (RIVER_DEPTH, self.heights[index].max(0.0) + RIVER_LIFT)
+                        } else {
+                            ((-self.heights[index] / FLOOR_DEEP).clamp(0.0, 1.0), 0.0)
+                        };
                         let c = mix([0.22, 0.62, 0.74], [0.03, 0.14, 0.38], depth);
-                        mesh.positions.push(along(dir, self.radius));
+                        mesh.positions.push(along(dir, self.radius + height));
+                        mesh.normals.push(flow);
                         mesh.colors.push([
                             byte(c[0]),
                             byte(c[1]),
@@ -749,6 +859,29 @@ impl Globe {
             }
         }
         Some(mesh)
+    }
+
+    /// Whether the corner (`vx`, `vy`) of `face` carries river water (it touches a river tile and
+    /// no sea tile), and the mean flow of the river tiles around it.
+    fn river_corner(&self, face: u8, vx: u32, vy: u32) -> (bool, [f32; 3]) {
+        if self.rivers.is_empty() {
+            return (false, [0.0; 3]);
+        }
+        let (tiles, count) = self.adjoining(face, vx, vy);
+        let mut flow = [0.0; 3];
+        let (mut wet, mut sea) = (0, false);
+        for &t in &tiles[..count] {
+            if let Some(f) = self.rivers.get(&t) {
+                flow = add(flow, *f);
+                wet += 1;
+            }
+            sea |= matches!(self.kinds[t], TileKind::ShallowSea | TileKind::DeepSea);
+        }
+        if wet == 0 {
+            return (false, [0.0; 3]);
+        }
+        let flow = along(flow, 1.0 / wet as f32);
+        (!sea, flow)
     }
 
     /// Instances (column-major 4×4 with the tint in cells 3, 7 and 11) of the start pillars and
@@ -817,6 +950,10 @@ impl Footing for Globe {
         self.surface_height(face, x, y)
     }
 
+    fn wades(&self, face: u8, x: f32, y: f32) -> bool {
+        self.is_river(face, x, y)
+    }
+
     fn frame(&self, face: u8, x: f32, y: f32) -> GroundFrame {
         self.ground_frame(face, x, y)
     }
@@ -883,6 +1020,58 @@ mod tests {
             nodes: Vec::new(),
             sun: Default::default(),
         }
+    }
+
+    /// Task 205: a river feature (told by its water look) runs toward the sea, carries water
+    /// just above its bed, and a unit standing in it wades; a river cut off from the sea stands
+    /// still.
+    #[test]
+    fn rivers_flow_to_the_sea_and_carry_water_above_their_beds() {
+        let n = 16;
+        let mut planet = level_planet(n);
+        let index = |x: u32, y: u32| (y * n + x) as usize;
+        for x in 0..n {
+            for y in 0..n {
+                if x >= 12 {
+                    planet.kinds[index(x, y)] = TileKind::ShallowSea;
+                    planet.heights[index(x, y)] = 0;
+                }
+            }
+        }
+        for x in 2..12 {
+            planet.kinds[index(x, 8)] = TileKind::Feature(5);
+        }
+        planet.kinds[index(4, 2)] = TileKind::Feature(5);
+        let mut globe = Globe::new(&planet);
+        globe.river_kinds = vec![5];
+        globe.find_rivers();
+        for x in 2..12 {
+            assert!(globe.is_river(0, x as f32 + 0.5, 8.5));
+            let here = globe.dir_of(SurfacePos::from(Tile { face: 0, x, y: 8 }));
+            let next = globe.dir_of(SurfacePos::from(Tile {
+                face: 0,
+                x: x + 1,
+                y: 8,
+            }));
+            let flow = globe.rivers[&index(x, 8)];
+            assert!(
+                dot(flow, sub(next, here)) > 0.0,
+                "tile {x} flows downstream"
+            );
+        }
+        assert_eq!(globe.rivers[&index(4, 2)], [0.0; 3]);
+        assert!(!globe.is_river(0, 4.5, 7.5));
+        assert!(globe.wades(0, 6.5, 8.5) && !globe.wades(0, 6.5, 6.5));
+        // The water sheet: river corners above the land, sea corners at sea level, still.
+        let water = globe.chunks(Cover::Water);
+        let (mesh, _) = water.iter().find(|(_, spec)| spec.face == 0).unwrap();
+        let stride = n as usize + 1;
+        let corner = |vx: usize, vy: usize| vy * stride + vx;
+        let radius = |p: [f32; 3]| dot(p, p).sqrt() - globe.radius();
+        let land = globe.heights[globe.vertex_index(0, 6, 8)];
+        assert!((radius(mesh.positions[corner(6, 8)]) - (land + RIVER_LIFT)).abs() < 1e-3);
+        assert!(mesh.normals[corner(6, 8)] != [0.0; 3]);
+        assert_eq!(mesh.normals[corner(14, 8)], [0.0; 3]);
     }
 
     /// Task 77: a planet repainted keeps its vertex directions and builds the same geometry as

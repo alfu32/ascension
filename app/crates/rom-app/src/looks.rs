@@ -178,8 +178,9 @@ pub fn ship_scales(rules: &Rules) -> ShipScales {
     ShipScales(scales)
 }
 
-/// Whether units of `et` sail: their movement class moves only on water (fluid terrains). A sea
-/// ship's `et_view_scale` row sizes it on the planet only (task 208); it never goes to space.
+/// Whether units of `et` sail: their movement class moves only on water (fluid terrains, and the
+/// ground terrains whose material is water: rivers, task 205). A sea ship's `et_view_scale` row
+/// sizes it on the planet only (task 208); it never goes to space.
 #[cfg(test)]
 pub(crate) fn sails(rules: &Rules, et: &rom_rules::EntityType) -> bool {
     let Some(movement) = et.movement.as_ref() else {
@@ -194,10 +195,12 @@ pub(crate) fn sails(rules: &Rules, et: &rom_rules::EntityType) -> bool {
         .peekable();
     open.peek().is_some()
         && open.all(|r| {
-            rules
-                .terrains
-                .get(&r.terrain_id)
-                .is_some_and(|t| t.layer == rom_rules::Layer::Fluid)
+            rules.terrains.get(&r.terrain_id).is_some_and(|t| {
+                t.layer == rom_rules::Layer::Fluid
+                    || t.material_id
+                        .and_then(|m| rules.materials.get(&m))
+                        .is_some_and(|m| m.program == "water")
+            })
         })
 }
 
@@ -521,12 +524,13 @@ mod tests {
             let look = material_look(&rules, material)
                 .unwrap_or_else(|| panic!("{key}: the renderer has no program for its material"));
             programs.insert(look.program);
-            // Water stays on the sea layer, everything else on the ground.
-            assert_eq!(
-                look.program == Program::Water,
-                terrain.layer == Layer::Fluid,
-                "{key}"
-            );
+            // Water stays on the sea layer, everything else on the ground; a river (task 205) is
+            // water on the ground no one builds on.
+            if look.program == Program::Water {
+                assert!(terrain.layer == Layer::Fluid || !terrain.buildable, "{key}");
+            } else {
+                assert_eq!(terrain.layer, Layer::Ground, "{key}");
+            }
         }
         for wanted in [
             Program::Grass,

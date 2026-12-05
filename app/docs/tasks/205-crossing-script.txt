@@ -1,0 +1,11 @@
+# Task 205: two pairs of soldiers march south together (seed 6, two players, sphere 192): one
+# pair wades down the river from its source, the other walks the bank beside it.
+0 place 1 unit.spearman @25,2
+0 place 1 unit.spearman @23,2
+10 box-near army1 1
+11 rclick @25,6
+12 box-near army2 1
+13 rclick @23,6
+14 box-near army1 3
+16 cam focus
+18 cam wheel 7 640,330

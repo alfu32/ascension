@@ -195,11 +195,17 @@ fn invalid_sphere_requests_are_errors() {
     assert!(generate_sphere(&rules, &req).is_err());
 }
 
+/// The planet terrain rows laid by coverage: rivers (ground that is neither buildable nor blocks
+/// sight, task 205) follow their own rule.
 fn terrain_rows<'a>(rules: &'a Rules, map: &SpherePlanet) -> Vec<&'a rom_rules::MapStyleFeature> {
     rules.map_style_features[&map.style]
         .iter()
         .filter(|r| {
-            r.region_kind == RegionKind::Planet && rules.terrains.contains_key(&r.feature_def_id)
+            r.region_kind == RegionKind::Planet
+                && rules
+                    .terrains
+                    .get(&r.feature_def_id)
+                    .is_some_and(|t| t.layer != Layer::Ground || t.buildable || t.blocks_los)
         })
         .collect()
 }
@@ -376,6 +382,16 @@ fn every_start_has_each_per_player_terrain_in_range() {
                     }
                     let tile = m.surface.step(start, dx * 1000, dy * 1000).tile();
                     let terrain = &rules.terrains[&painted.terrain[m.surface.index(tile)]];
+                    // Rivers (task 205: ground neither buildable nor blocking sight, not the
+                    // polar cap) are laid after the starts, away from them; a planet nobody
+                    // starts on has them anywhere.
+                    let river = terrain.layer == Layer::Ground
+                        && !terrain.buildable
+                        && !terrain.blocks_los
+                        && Some(terrain.id) != rules.map_styles[&m.style].polar_terrain_id;
+                    if river {
+                        continue;
+                    }
                     total += 1;
                     buildable += usize::from(terrain.layer == Layer::Ground && terrain.buildable);
                     if dx * dx + dy * dy <= 36 && terrain.layer == Layer::Ground {

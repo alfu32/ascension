@@ -75,6 +75,40 @@ before play.
 A flat rectangular map remains available as a topology for tests, small
 skirmish maps and the existing scenarios.
 
+### Rivers (task 205)
+
+Shallow rivers run from the highlands down to the sea. Land units ford them
+from the first age, slower than on the plain (foot 50 %, wheels 40 %, hover
+craft 80 %); a unit standing in one takes a quarter more damage. A river is a
+natural defensive line, never a wall. Long rivers widen to two tiles over
+their last stretch before the sea, and ships sail that wide water (60 %) but
+never the narrow river above it.
+
+- **Generation**, after biomes, starts and their guarantees and before the
+  resource nodes: a priority flood from the coast over the ground gives every
+  land tile the neighbour it drains to (pits fill to their spill height). A
+  river starts at a random upland tile (above the lowest 40 % of the land by
+  height) whose way down to the sea is as long as a river may be (8 to 48
+  tiles), so every landmass with an upland of its own gets rivers, and
+  follows that drainage tree down to the sea; it is kept only if it is long
+  enough, keeps clear of every start (16 tiles) and does not run beside
+  another river, except where it joins one as a tributary. Eight to
+  eleven rivers are sought on a home planet, by its land area (some systems
+  join as tributaries); a small world (under
+  1 024 land tiles) has none, and neither have moons and asteroids (their
+  dormant surfaces are barren rock). A river tile replaces whatever the tile
+  was (forest, mountain, deposit ground); nodes are placed after the rivers,
+  on clear ground. Beds are lowered a little below the ground and never rise
+  toward the sea. Integers only, in tile order, from the generator's own
+  random source: the same seed gives the same rivers. Flat test maps get
+  them too.
+- **Drawing:** river tiles carry a water sheet just above their beds, drawn
+  with the sea's shallow-water look; its ripples drift downstream (each
+  river tile flows toward the tile it was reached from, searching up the
+  rivers from the sea). Units in a river stand knee-deep. The minimap draws
+  rivers at least a pixel wide. A river is told from other features by its
+  look: a feature terrain whose material is a water program.
+
 ## The universe
 
 | Level | Contents | Coordinates |

@@ -41,19 +41,23 @@ fn is_warship(rules: &Rules, type_id: DefId) -> bool {
     let Some(class) = et.movement.as_ref().map(|m| m.movement_class_id) else {
         return false;
     };
-    let crosses = |layer: Layer| {
+    // As the catalogue: water and no buildable ground (a ship may go up a wide river, task 205).
+    let crosses = |layer: Layer, buildable_only: bool| {
         rules
             .movement_class_terrain
             .get(&class)
             .into_iter()
             .flatten()
-            .any(|row| row.speed_pct > 0 && rules.terrains[&row.terrain_id].layer == layer)
+            .any(|row| {
+                let t = &rules.terrains[&row.terrain_id];
+                row.speed_pct > 0 && t.layer == layer && (t.buildable || !buildable_only)
+            })
     };
     et.class == EntityClass::Unit
         && !et.weapons.is_empty()
         && !rules.movement_classes[&class].flies
-        && crosses(Layer::Fluid)
-        && !crosses(Layer::Ground)
+        && crosses(Layer::Fluid, false)
+        && !crosses(Layer::Ground, true)
 }
 
 /// The building that trains warships.

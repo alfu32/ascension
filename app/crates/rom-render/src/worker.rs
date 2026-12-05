@@ -895,12 +895,12 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
             minimap = None;
             if planet.is_valid() {
                 let started_at = Instant::now();
-                let built_globe = Arc::new(Globe::new(&planet));
+                let looks = Arc::clone(&lock(&shared.looks));
+                let built_globe = Arc::new(Globe::new(&planet).with_rivers(&looks));
                 let geometry_ms = millis(started_at.elapsed());
                 let home_start = settings.home.or_else(|| planet.starts.first().copied());
                 let clock = SunClock::new(planet.sun, home_start.map(|s| built_globe.dir_of(s)));
                 let tick = lock(&shared.snapshots).latest_tick().unwrap_or(0);
-                let looks = Arc::clone(&lock(&shared.looks));
                 let (meshes, build_ms, upload_ms, bake) =
                     scene.set_planet(&thread, &planet, &built_globe, clock.light(tick), &looks);
                 report_bake(planet.n, &bake);
@@ -971,7 +971,7 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
             let built_at = Instant::now();
             let built = Arc::new(match &globe {
                 Some(loaded) => loaded.repainted(&painted),
-                None => Globe::new(&painted),
+                None => Globe::new(&painted).with_rivers(&lock(&shared.looks)),
             });
             let geometry_ms = millis(built_at.elapsed());
             if let Some((chunks, ms)) = scene.repaint_planet(&thread, &painted, &built) {

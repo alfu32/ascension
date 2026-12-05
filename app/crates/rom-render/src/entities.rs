@@ -573,6 +573,10 @@ pub trait Footing {
     /// The point `lift` above the ground at (`x` + `dx`, `y` + `dy`), the offset taken along
     /// the surface (it may cross a face edge on a sphere).
     fn point(&self, face: u8, x: f32, y: f32, delta: (f32, f32), lift: f32) -> [f32; 3];
+    /// Whether a unit at (`x`, `y`) stands in a river (task 205); none by default.
+    fn wades(&self, _face: u8, _x: f32, _y: f32) -> bool {
+        false
+    }
 }
 
 impl Footing for Surface {
@@ -771,6 +775,13 @@ pub(crate) fn entity_frame(view: &EntityView, ground: &dyn Footing) -> GroundFra
             origin: std::array::from_fn(|k| frame.origin[k] - frame.up[k] * depth),
             ..frame
         }
+    } else if !view.building && ground.wades(view.face, view.x, view.y) {
+        // Wading a river (task 205): knee-deep below the water, which lies just above the bed.
+        let depth = WADE_DEPTH * unit_height(view);
+        GroundFrame {
+            origin: std::array::from_fn(|k| frame.origin[k] - frame.up[k] * depth),
+            ..frame
+        }
     } else {
         frame
     }
@@ -778,6 +789,9 @@ pub(crate) fn entity_frame(view: &EntityView, ground: &dyn Footing) -> GroundFra
 
 /// Share of a swimming unit's height drawn below the water surface (task 168).
 pub const SWIM_DEPTH: f32 = 0.45;
+/// Share of a unit's height drawn below its river bed while it wades (task 205): with the
+/// water a little above the bed, about knee-deep.
+pub const WADE_DEPTH: f32 = 0.15;
 
 /// The highest ground under a ship's hull: at its point and on a ring of its half length.
 fn ship_floor(view: &EntityView, ground: &dyn Footing) -> f32 {
