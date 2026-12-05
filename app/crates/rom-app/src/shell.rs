@@ -347,7 +347,8 @@ fn world_view(
 /// the universe and their home planet (or the planet or map) and its looks; every terrain kind
 /// is shown from the start, whatever the player's age (task 202). `seed` is the match's own
 /// (in a network match the server's), given to the render extension with the terrains (task
-/// 207). Returns the drawing half of a universe match.
+/// 207) and to the scene looks ([`match_looks`], task 210). Returns the drawing half of a
+/// universe match.
 pub(crate) fn show_match(
     options: &Options,
     (built, seed): (&rom_match::Built, u64),
@@ -368,6 +369,7 @@ pub(crate) fn show_match(
         .iter()
         .find(|s| s.player == me)
         .ok_or("the match has no start for this player")?;
+    let scene_looks = Arc::new(match_looks(built, me, seed)?);
     match &built.generated {
         Generated::Universe(universe) => {
             let game = &built.game;
@@ -408,11 +410,7 @@ pub(crate) fn show_match(
                 },
             );
             bridge.publish_ship_scales(Arc::new(looks::ship_scales(&rules)));
-            bridge.publish_looks(Arc::new(looks::scene_looks(
-                &rules,
-                options.seed,
-                planet.base,
-            )));
+            bridge.publish_looks(Arc::clone(&scene_looks));
             let mut scene = terrain::to_planet_scene(planet);
             terrain::apply_terrain_colours(&mut scene.feature_colors, &rules);
             scene.sun = sun;
@@ -458,11 +456,7 @@ pub(crate) fn show_match(
                 ),
                 _ => options.orbit,
             };
-            bridge.publish_looks(Arc::new(looks::scene_looks(
-                &rules,
-                options.seed,
-                planet.base,
-            )));
+            bridge.publish_looks(Arc::clone(&scene_looks));
             bridge.publish_planet(
                 Arc::new(scene),
                 OrbitSettings {
@@ -476,11 +470,39 @@ pub(crate) fn show_match(
         Generated::Flat(map) => {
             let mut scene = terrain::to_scene(map);
             terrain::apply_terrain_colours(&mut scene.feature_colors, &rules);
-            bridge.publish_looks(Arc::new(looks::scene_looks(&rules, options.seed, map.base)));
+            bridge.publish_looks(Arc::clone(&scene_looks));
             bridge.publish_terrain(Arc::new(scene));
         }
     }
     Ok(host)
+}
+
+/// The scene looks of the planet `me` starts on, from the match's `seed` (in a network match the
+/// server's, never the player's own `--seed`): every player of a match sees the same trees and
+/// variants (task 210).
+pub(crate) fn match_looks(
+    built: &rom_match::Built,
+    me: rom_sim::PlayerId,
+    seed: u64,
+) -> Result<rom_render::SceneLooks, String> {
+    let base = match &built.generated {
+        Generated::Universe(universe) => {
+            let own = built
+                .game
+                .starts
+                .iter()
+                .find(|s| s.player == me)
+                .ok_or("the match has no start for this player")?;
+            universe
+                .planets
+                .get(&own.city_pos.body.0)
+                .map(|p| p.base)
+                .ok_or("the home planet was not generated")?
+        }
+        Generated::Sphere(planet) => planet.base,
+        Generated::Flat(map) => map.base,
+    };
+    Ok(looks::scene_looks(built.game.world.rules(), seed, base))
 }
 
 /// Generates the map or planet, publishes its terrain, builds the match and starts the
@@ -735,5 +757,65 @@ mod tests {
         assert_eq!(decorations(&options), WindowDecorations::Server);
         options.no_chrome = true;
         assert_eq!(decorations(&options), WindowDecorations::Client);
+    }
+
+    #[test]
+    fn a_network_client_shows_the_servers_looks_whatever_its_own_seed() {
+        // The server's setup (seed 77), which every player builds the match from
+        // (`net::session::begin`); player 2's client was started with `--seed 5`.
+        let rules = terrain::load_rules().expect("the rules load");
+        let setup = rom_net::MatchSetup {
+            seed: 77,
+            style: None,
+            factions: rom_match::default_factions(&rules, 2)
+                .into_iter()
+                .map(|f| rules.key(f).to_owned())
+                .collect(),
+            map: rom_net::MapSpec::Sphere { n: 32 },
+            home_size: None,
+            start_placement: None,
+            city_area: None,
+            gather_rate: 100,
+            research_time: 100,
+            curfew: String::new(),
+            cooperative_building: false,
+            teams: vec![],
+            fixed_teams: false,
+            age: None,
+            script: String::new(),
+            ai: vec![],
+            humans: vec![1, 2],
+        };
+        let settings = setup.to_settings().expect("valid setup");
+        let seed = settings.content.seed;
+        let built = settings.build().expect("the match builds");
+        // The looks `show_match` publishes in each player's window: from the match's seed alone.
+        let shown = |me: u32| match_looks(&built, rom_sim::PlayerId(me), seed).expect("looks");
+        let (host, client) = (shown(1), shown(2));
+        assert_eq!((host.seed, client.seed), (77, 77));
+        assert_eq!(host, client);
+        // The trees chosen per tile: the same bake on both, and not the one the looks built from
+        // the client's own `--seed 5` made before task 210.
+        let Generated::Sphere(planet) = &built.generated else {
+            panic!("a sphere match");
+        };
+        let globe = rom_render::Globe::new(&terrain::to_planet_scene(planet));
+        let trees = |looks: &rom_render::SceneLooks| {
+            let baked = rom_render::features::bake_planet(&globe, looks);
+            let choices: Vec<(u32, u16, u8)> = baked
+                .chunks
+                .iter()
+                .flat_map(|c| &c.instances)
+                .filter(|i| baked.close_meshes[usize::from(i.mesh)].is_some())
+                .map(|i| (i.tile, i.mesh, baked.conifers[usize::from(i.mesh)]))
+                .collect();
+            choices
+        };
+        let (on_host, on_client) = (trees(&host), trees(&client));
+        assert!(on_host.len() > 20, "a sample of forest tiles");
+        assert_eq!(on_host, on_client);
+        let base = planet.base;
+        let own_seed = looks::scene_looks(built.game.world.rules(), 5, base);
+        assert_ne!(on_host, trees(&own_seed), "the trees depend on the seed");
     }
 }
