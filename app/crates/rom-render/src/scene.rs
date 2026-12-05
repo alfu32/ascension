@@ -38,6 +38,7 @@ use crate::terrain::{
     build_terrain_chunks_with_specs, ground_height, star_field, star_triangles,
 };
 use crate::vision::{ChunkSpec, shade_chunk};
+use crate::world_data::{BiomeSample, BodyInView, ControlledUnit, Season, Wind, WorldInfo};
 
 mod globe_eye;
 mod grass;
@@ -430,6 +431,36 @@ pub(crate) struct Scene {
     frame_drawn: bool,
     /// The render tick and the newest tick of this frame.
     ticks: (f64, u64),
+    /// What the frame context says of the match and this frame beyond the picture (task 207).
+    pub(crate) edition: EditionFrame,
+}
+
+/// What the render loop tells the scene each frame for the extension's frame context (task
+/// 207): the match's world, the planet's air and day, the unit under control.
+#[derive(Clone, Debug)]
+pub(crate) struct EditionFrame {
+    /// The match's seed and terrains.
+    pub world: Arc<WorldInfo>,
+    /// Whether the loaded planet has air.
+    pub air: bool,
+    /// Ticks of the loaded planet's day (0: the default day).
+    pub day_ticks: u64,
+    /// The loaded planet's universe id and kind (0 and habitable without a universe).
+    pub body: (u32, crate::universe::BodyViewKind),
+    /// The unit under direct control.
+    pub controlled: Option<ControlledUnit>,
+}
+
+impl Default for EditionFrame {
+    fn default() -> Self {
+        Self {
+            world: Arc::default(),
+            air: true,
+            day_ticks: 0,
+            body: (0, crate::universe::BodyViewKind::Habitable),
+            controlled: None,
+        }
+    }
 }
 
 /// A chunk mesh whose vertex colours follow the player's fog of war and borders.
@@ -843,7 +874,21 @@ impl Scene {
             frame: FrameContext::default(),
             frame_drawn: false,
             ticks: (0.0, 0),
+            edition: EditionFrame::default(),
         }
+    }
+
+    /// The frame context of this frame without a planet's pass: the match's seed and world, the
+    /// wind and the season over the north, the clocks and the unit under control, at `size`.
+    pub(crate) fn base_frame(&self, size: (u32, u32)) -> FrameContext {
+        let mut frame = FrameContext::of_world(Arc::clone(&self.edition.world));
+        frame.size = size;
+        frame.time = self.clock_seconds();
+        (frame.render_tick, frame.tick) = self.ticks;
+        frame.wind = Wind::at(frame.seed, frame.render_tick);
+        frame.season = Season::at(frame.render_tick, self.edition.day_ticks, [0.0, 1.0, 0.0]);
+        frame.controlled = self.edition.controlled;
+        frame
     }
 
     /// Seconds of the clock that drives wind, waves and the models' motion (wrapping at an
@@ -1739,20 +1784,20 @@ impl Scene {
         let eye = eye.eye;
         let vector = |v: [f32; 3]| Vector3::new(v[0], v[1], v[2]);
         let view = Camera3D::perspective(vector(eye), vector(target_point), vector(up), 45.0);
-        self.frame = FrameContext {
-            planet: true,
-            eye,
-            target: target_point,
-            up,
-            fovy: 45.0,
-            size: (target.texture.width as u32, target.texture.height as u32),
-            planet_radius: orbit.radius,
-            toward_sun: frame.toward,
-            time: self.clock_seconds(),
-            render_tick: self.ticks.0,
-            tick: self.ticks.1,
-            ground: ground_in_view(&gpu.globe, eye, target_point),
-        };
+        let mut context =
+            self.base_frame((target.texture.width as u32, target.texture.height as u32));
+        context.planet = true;
+        context.eye = eye;
+        context.target = target_point;
+        context.up = up;
+        context.fovy = 45.0;
+        context.planet_radius = orbit.radius;
+        context.toward_sun = frame.toward;
+        context.ground = ground_in_view(&gpu.globe, eye, target_point);
+        context.biome = BiomeSample::of(&gpu.globe, target_point);
+        context.air = self.edition.air;
+        context.season = Season::at(context.render_tick, self.edition.day_ticks, target_point);
+        self.frame = context;
         self.frame_drawn = true;
         if let Some(grass) = &mut self.grass {
             let shown = self.show_grass && self.detail > 0.0;
@@ -1843,6 +1888,20 @@ impl Scene {
             materials::bind_noise(None);
             self.ext
                 .atmosphere(Atmosphere::AfterWorld, &mut world, &self.frame);
+            // The loaded planet as a body, for a cloud layer seen from orbit (task 207).
+            let (id, kind) = self.edition.body;
+            let body = BodyInView {
+                id,
+                kind,
+                air: self.edition.air,
+                centre: [0.0; 3],
+                radius,
+                rotation: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                toward_star: frame.toward,
+                opacity: 1.0,
+                globe: true,
+            };
+            self.ext.body_in_space(&mut world, &body, &self.frame);
         }
         set_clip_planes(DEFAULT_NEAR, DEFAULT_FAR);
     }
@@ -1855,14 +1914,16 @@ impl Scene {
         thread: &RaylibThread,
         target: &mut RenderTexture2D,
     ) {
+        let size = (target.texture.width as u32, target.texture.height as u32);
         let mut frame = if std::mem::take(&mut self.frame_drawn) {
-            self.frame
+            self.frame.clone()
         } else {
-            FrameContext::default()
+            self.base_frame(size)
         };
-        frame.size = (target.texture.width as u32, target.texture.height as u32);
+        frame.size = size;
         frame.time = self.clock_seconds();
         (frame.render_tick, frame.tick) = self.ticks;
+        frame.controlled = self.edition.controlled;
         self.ext.post_process(rl, thread, target, &frame);
     }
 

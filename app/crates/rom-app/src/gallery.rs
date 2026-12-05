@@ -622,7 +622,7 @@ pub fn write_manifest(path: &std::path::Path) -> Result<usize, String> {
     std::fs::write(path, manifest(&rules, &book))
         .map_err(|error| format!("writing {}: {error}", path.display()))?;
     for line in changed_models(&book, &approved(APPROVED)) {
-        eprintln!("rise-of-man: approved model changed: {line}");
+        crate::edition::report!("approved model changed: {line}");
     }
     Ok(book.entries.len())
 }

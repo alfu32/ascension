@@ -21,7 +21,17 @@ pub struct Surroundings {
     pub in_space: bool,
     /// Daylight over the point looked at: 1 by day, 0 by night.
     pub daylight: f32,
+    /// Buildings standing within [`BUILT_UP_REACH`] tiles of the point looked at (task 207);
+    /// 0 in space.
+    pub buildings: u32,
+    /// How built-up that place is: the share of the ground within [`BUILT_UP_REACH`] tiles that
+    /// buildings cover, 0 open land to 1 a packed city.
+    pub built_up: f32,
 }
+
+/// The reach, in tiles about the point looked at, within which [`Surroundings::buildings`] and
+/// [`Surroundings::built_up`] count.
+pub const BUILT_UP_REACH: f32 = 6.0;
 
 /// A stage of the mixer, run on the audio thread for every block it mixes: it may change the
 /// sound of each category before the categories, the music and the master are summed. It must

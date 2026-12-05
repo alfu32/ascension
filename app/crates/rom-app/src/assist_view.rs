@@ -288,7 +288,7 @@ impl AssistRunner {
                 self.seed,
             ) {
                 Ok(assistant) => self.assistant = Some(assistant),
-                Err(error) => eprintln!("rise-of-man: the assistant: {error}"),
+                Err(error) => crate::edition::report!("the assistant: {error}"),
             }
         }
         let Some(assistant) = self.assistant.as_mut() else {
@@ -300,7 +300,7 @@ impl AssistRunner {
         if assistant.pace() != settings.pace
             && let Err(error) = assistant.set_pace(&settings.pace)
         {
-            eprintln!("rise-of-man: the assistant: {error}");
+            crate::edition::report!("the assistant: {error}");
         }
         assistant.set_reserve(settings.reserve);
         let tick = sink.tick();

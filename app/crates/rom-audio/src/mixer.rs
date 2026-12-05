@@ -1188,6 +1188,8 @@ mod tests {
             surface: 1.0,
             in_space: false,
             daylight: 0.5,
+            buildings: 3,
+            built_up: 0.2,
         };
         staged.apply(Command::Surroundings(around));
         assert_eq!(scene(staged), plain);

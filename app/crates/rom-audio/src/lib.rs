@@ -26,5 +26,5 @@ pub use mixer::{
 };
 pub use music::{MusicCommand, MusicId, MusicNow, MusicPlay, MusicPlayer, music_cues};
 pub use placement::{Listener, Placement};
-pub use stage::{EditionSound, MixStage, StageFactory, Surroundings};
+pub use stage::{BUILT_UP_REACH, EditionSound, MixStage, StageFactory, Surroundings};
 pub use table::{Category, Kind, SoundId};

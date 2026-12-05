@@ -1089,7 +1089,9 @@ impl Director {
         let day = ear
             .and_then(|e| e.sun_height)
             .map_or(1.0, |h| smoothstep(-0.05, 0.2, h));
-        // The edition's mixer stage hears where the listener is (task 199); nothing without one.
+        // The edition's mixer stage hears where the listener is (task 199) and how built-up the
+        // place is (task 207); nothing without one.
+        let (buildings, built_up) = ear.map_or((0, 0.0), |ear| built_up(snapshot, ear));
         engine.set_surroundings(rom_audio::Surroundings {
             terrain: ground
                 .as_ref()
@@ -1098,6 +1100,8 @@ impl Director {
             surface,
             in_space,
             daylight: day,
+            buildings,
+            built_up,
         });
         for (i, bed) in book.beds.iter().take(BED_SLOTS).enumerate() {
             let target = match bed.view {
@@ -1185,6 +1189,31 @@ impl Hearing {
             pan: p.pan,
         }
     }
+}
+
+/// The buildings standing within [`rom_audio::BUILT_UP_REACH`] tiles of the point the ear looks
+/// at, and the share of the ground there their footprints cover (task 207).
+fn built_up(snapshot: &EntitySnapshot, ear: &Ear) -> (u32, f32) {
+    let reach = rom_audio::BUILT_UP_REACH;
+    let at = ear.point(ear.target.face, ear.target.x, ear.target.y, 0.0);
+    let (mut count, mut area) = (0_u32, 0.0_f32);
+    for view in snapshot.entities.iter().filter(|v| v.building) {
+        let p = ear.point(
+            view.face,
+            (view.x * 1000.0) as i64,
+            (view.y * 1000.0) as i64,
+            0.0,
+        );
+        let d: f32 = (0..3).map(|i| (p[i] - at[i]).powi(2)).sum();
+        if d <= reach * reach {
+            count += 1;
+            area += f32::from(view.footprint.0) * f32::from(view.footprint.1);
+        }
+    }
+    (
+        count,
+        (area / (std::f32::consts::PI * reach * reach)).min(1.0),
+    )
 }
 
 /// The ground in view: its terrain at the ear's sample points, and those points in space.

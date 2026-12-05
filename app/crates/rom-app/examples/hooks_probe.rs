@@ -1,9 +1,10 @@
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! A test-only edition (task 199) that proves every hook is called: it tints the sea through a
-//! shader replacement, draws the beam troopers as boxes and the riflemen with a material of its
-//! own, tints the shots green and marks each one in flight, draws one fog quad before the eye,
-//! frames the picture in red after the world, replaces one interface sound and runs a mixer
-//! stage. It is an example, never built into a release or shipped, and holds no content of any
+//! shader replacement and patterns it with a texture of its own bound to the sea's program
+//! (task 207), draws the beam troopers as boxes and the riflemen with a material of its own,
+//! tints the shots green and marks each one in flight, draws one fog quad before the eye, rings
+//! every body with air seen from space, frames the picture in red after the world, prints the
+//! frame's world data once, replaces one interface sound and runs a mixer stage. It is an example, never built into a release or shipped, and holds no content of any
 //! edition. Run it as the game: `cargo run --release -p rom-app --example hooks_probe -- <args>`.
 
 use std::collections::BTreeSet;
@@ -17,9 +18,9 @@ use rom_app::rom_render::raylib::prelude::{
     RaylibThread, Rectangle, RenderTexture2D, Shader, Vector3, WeakMaterial,
 };
 use rom_app::rom_render::{
-    Atmosphere, FrameContext, MaterialLook, ModelLook, ModelOverride, ModelSpec, PartShape,
-    PartSpec, Program, ProjectileGeometry, RenderExtension, ShaderSource, Shots, WorldPass,
-    bake_model,
+    Atmosphere, BodyInView, FrameContext, MaterialLook, ModelLook, ModelOverride, ModelSpec,
+    PartShape, PartSpec, Program, ProjectileGeometry, RenderExtension, SamplerTexture,
+    ShaderSource, Shots, WorldPass, bake_model,
 };
 
 /// A plain instanced shader for the probe's material: the game's instance layout (owner colour
@@ -52,6 +53,8 @@ void main() {
 struct Probe {
     _shader: Shader,
     material: WeakMaterial,
+    /// A checker texture bound to the sea's program (task 207).
+    clouds: RenderTexture2D,
     said: BTreeSet<String>,
 }
 
@@ -69,16 +72,49 @@ impl RenderExtension for Probe {
         if name != "sea" {
             return None;
         }
-        // The sea, half magenta: the last statement of its fragment program tints it.
+        // The sea, half magenta: the last statement of its fragment program tints it, patterned
+        // by the probe's texture (task 207).
         let end = fragment.rfind('}')?;
+        let head = fragment.find('\n')? + 1;
         let fragment = format!(
-            "{}    finalColor.rgb = mix(finalColor.rgb, vec3(0.9, 0.1, 0.8), 0.5);\n}}\n",
-            &fragment[..end]
+            "{}uniform sampler2D probeClouds;\n{}    finalColor.rgb = mix(finalColor.rgb, vec3(0.9, 0.1, 0.8), 0.5) * (0.5 + 0.5 * texture(probeClouds, gl_FragCoord.xy / 64.0).r);\n}}\n",
+            &fragment[..head],
+            &fragment[head..end]
         );
         Some(ShaderSource {
             vertex: vertex.to_owned(),
             fragment,
         })
+    }
+
+    fn samplers(&mut self, name: &str) -> Vec<SamplerTexture> {
+        self.say(format!("samplers {name}"));
+        vec![SamplerTexture {
+            sampler: "probeClouds".into(),
+            texture: self.clouds.texture.id,
+        }]
+    }
+
+    fn body_in_space(
+        &mut self,
+        world: &mut WorldPass<'_, '_, '_>,
+        body: &BodyInView,
+        _frame: &FrameContext,
+    ) {
+        self.say(format!(
+            "body_in_space {:?} air {} globe {}",
+            body.kind, body.air, body.globe
+        ));
+        if body.air && !body.globe {
+            let [x, y, z] = body.centre;
+            world.draw_sphere_wires(
+                Vector3::new(x, y, z),
+                body.radius * 1.15,
+                8,
+                16,
+                Color::new(255, 255, 255, 200),
+            );
+        }
     }
 
     fn model(&mut self, look: &ModelLook) -> Option<ModelOverride> {
@@ -187,6 +223,38 @@ impl RenderExtension for Probe {
         frame: &FrameContext,
     ) {
         self.say(format!("post_process (planet {})", frame.planet));
+        if frame.planet && self.said.insert("frame data".into()) {
+            eprintln!(
+                "hooks-probe: frame seed {} air {} wind {:.0}° {:.2} season {:.3} ground {:?} biome {:?} relief {:.2} controlled {:?}",
+                frame.seed,
+                frame.air,
+                frame.wind.bearing_deg,
+                frame.wind.strength,
+                frame.season.local,
+                frame.ground_terrain().map(|t| t.key.as_str()),
+                frame
+                    .biome
+                    .as_ref()
+                    .and_then(|b| frame.world.dominant(b))
+                    .map(|t| t.key.as_str()),
+                frame.biome.map_or(0.0, |b| b.relief()),
+                frame.controlled.map(|c| (c.entity, c.view)),
+            );
+        }
+        // The unit under direct control (task 207): once when steered, once when moving and
+        // once after it fired.
+        if let Some(unit) = frame.controlled {
+            let stage = if unit.since_fired.is_some() {
+                "fired"
+            } else if unit.speed > 0.2 {
+                "moving"
+            } else {
+                "steered"
+            };
+            if self.said.insert(format!("controlled {stage}")) {
+                eprintln!("hooks-probe: controlled {stage}: {unit:?}");
+            }
+        }
         let (w, h) = (image.texture.width as f32, image.texture.height as f32);
         let mut d = rl.begin_texture_mode(thread, image);
         d.draw_rectangle_lines_ex(Rectangle::new(0.0, 0.0, w, h), 8.0, Color::RED);
@@ -196,6 +264,8 @@ impl RenderExtension for Probe {
 /// A mixer stage that passes the sound through and says when it first runs.
 struct Stage {
     said: bool,
+    /// Whether it printed the built-up place once.
+    heard: bool,
 }
 
 impl MixStage for Stage {
@@ -207,7 +277,13 @@ impl MixStage for Stage {
     }
 
     fn surroundings(&mut self, surroundings: &Surroundings) {
-        let _ = surroundings;
+        if surroundings.buildings > 0 && !self.heard {
+            self.heard = true;
+            eprintln!(
+                "hooks-probe: surroundings {} buildings, built-up {:.2}",
+                surroundings.buildings, surroundings.built_up
+            );
+        }
     }
 }
 
@@ -220,21 +296,36 @@ fn main() -> ExitCode {
     }
     rom_app::run(Edition {
         name: "Ascension hooks probe".into(),
+        app_id: "ascension-hooks-probe".into(),
         render: Arc::new(|rl: &mut RaylibHandle, thread: &RaylibThread| {
             let shader = rl.load_shader_from_memory(thread, Some(PLAIN_VS), Some(PLAIN_FS));
             let mut material = rl.load_material_default(thread);
             material.set_shader(&shader);
+            // A checker of four squares, drawn into a texture of the probe's own.
+            let mut clouds = rl
+                .load_render_texture(thread, 64, 64)
+                .expect("the probe's texture loads");
+            {
+                let mut d = rl.begin_texture_mode(thread, &mut clouds);
+                d.clear_background(Color::WHITE);
+                d.draw_rectangle(0, 0, 32, 32, Color::BLACK);
+                d.draw_rectangle(32, 32, 32, 32, Color::BLACK);
+            }
             eprintln!("hooks-probe: extension made on the render thread");
             Box::new(Probe {
                 _shader: shader,
                 material,
+                clouds,
                 said: BTreeSet::new(),
             }) as Box<dyn RenderExtension>
         }),
         sound: EditionSound {
             overrides,
             stage: Some(Arc::new(|_rate| {
-                Box::new(Stage { said: false }) as Box<dyn MixStage>
+                Box::new(Stage {
+                    said: false,
+                    heard: false,
+                }) as Box<dyn MixStage>
             })),
         },
     })

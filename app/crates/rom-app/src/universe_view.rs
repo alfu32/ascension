@@ -94,6 +94,7 @@ pub fn to_universe_scene(
                     .n
                     .unwrap_or_else(|| 1 + b.node_entity_type.map_or(0, |t| t.0 % 3)),
                 home_race_colour: b.home_race.and_then(|_| colour_of(b.id)),
+                air: crate::world_info::has_air(b.kind),
             })
             .collect(),
         routes: universe
@@ -207,6 +208,22 @@ mod tests {
             );
             assert_eq!(view.home_race_colour.is_some(), body.home_race.is_some());
         }
+        // Planets have air; moons and rocks have none (task 207).
+        for (view, body) in scene.bodies.iter().zip(&u.bodies) {
+            assert_eq!(
+                view.air,
+                body.kind == rom_rules::BodyKind::Habitable,
+                "{}",
+                view.name
+            );
+        }
+        assert!(
+            scene
+                .bodies
+                .iter()
+                .any(|b| b.kind == BodyViewKind::Resource && !b.air),
+            "an airless moon says so"
+        );
         // The first player's home planet is a habitable body with a generated surface.
         let home = scene.bodies.iter().find(|b| b.id == bodies[0]).unwrap();
         assert_eq!(home.kind, BodyViewKind::Habitable);

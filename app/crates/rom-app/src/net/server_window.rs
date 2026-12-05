@@ -45,7 +45,7 @@ pub fn run(options: &Options) -> ExitCode {
     let application = match std::panic::catch_unwind(Application::new) {
         Ok(application) => application,
         Err(_) => {
-            eprintln!("rise-of-man: could not initialise the windowing system");
+            crate::edition::report!("could not initialise the windowing system");
             return ExitCode::FAILURE;
         }
     };
@@ -69,7 +69,7 @@ pub fn run(options: &Options) -> ExitCode {
                 title: Some(title.clone().into()),
                 ..Default::default()
             }),
-            app_id: Some("rise-of-man-server".into()),
+            app_id: Some(crate::edition::current().window_id("server")),
             ..Default::default()
         };
         let opened = cx.open_window(window_options, move |window, cx| {
@@ -79,7 +79,7 @@ pub fn run(options: &Options) -> ExitCode {
             cx.new(|cx| Root::new(view, window, cx))
         });
         if let Err(error) = opened {
-            eprintln!("rise-of-man: could not open the server window: {error:#}");
+            crate::edition::report!("could not open the server window: {error:#}");
             app_exit.store(1, Ordering::Relaxed);
             cx.spawn(async |cx| {
                 let _ = cx.update(|cx| cx.quit());
@@ -148,7 +148,7 @@ fn start_server(options: &Options, shared: &Arc<Mutex<Shared>>) {
                         s.keys = keys;
                     }
                     Err(error) => {
-                        eprintln!("rise-of-man: the server did not start: {error}");
+                        crate::edition::report!("the server did not start: {error}");
                         s.error = Some(format!("The server did not start: {error}"));
                     }
                 }

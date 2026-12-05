@@ -13,6 +13,7 @@ mod aim;
 mod bars;
 mod camera;
 mod capitals;
+mod controlled;
 pub mod direct;
 mod ear;
 mod entities;
@@ -58,6 +59,7 @@ mod terrain;
 pub mod universe;
 pub mod vision;
 mod worker;
+pub mod world_data;
 pub mod zoom;
 
 pub use rom_kit::{kit, models, pods, rig};
@@ -67,7 +69,10 @@ pub use raylib;
 
 pub use extension::{
     Atmosphere, Community, ExtensionFactory, FrameContext, GroundInView, ModelOverride,
-    RenderExtension, ShaderSource, Shots, WorldPass,
+    RenderExtension, SamplerTexture, ShaderSource, Shots, WorldPass,
+};
+pub use world_data::{
+    BiomeCell, BiomeSample, BodyInView, ControlledUnit, Season, TerrainInfo, Wind, WorldInfo,
 };
 
 pub use aim::{AimView, Aiming};

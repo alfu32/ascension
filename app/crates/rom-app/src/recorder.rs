@@ -83,7 +83,7 @@ fn encoder(path: &PathBuf, width: u32, height: u32) -> Option<std::process::Chil
         .arg(path)
         .stdin(Stdio::piped())
         .spawn()
-        .map_err(|e| eprintln!("rise-of-man: cannot start ffmpeg: {e}"))
+        .map_err(|e| crate::edition::report!("cannot start ffmpeg: {e}"))
         .ok()
 }
 

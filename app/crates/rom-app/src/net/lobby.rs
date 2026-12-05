@@ -27,14 +27,14 @@ pub fn open(cx: &mut App, ctx: WindowCtx, session: Session) -> Result<(), String
         Some(name) => format!("{} · Lobby · {name}", crate::args::window_title()),
         None => format!("{} · Lobby", crate::args::window_title()),
     };
-    let (width, height) = crate::placement::window_size().unwrap_or((1280., 800.));
+    let (width, height) = lobby_size(crate::placement::window_size(), ctx.options.size);
     let options = WindowOptions {
         window_bounds: Some(crate::placement::bounds(px(width), px(height), cx)),
         titlebar: Some(TitlebarOptions {
             title: Some(title.clone().into()),
             ..Default::default()
         }),
-        app_id: Some("rise-of-man-lobby".into()),
+        app_id: Some(crate::edition::current().window_id("lobby")),
         window_decorations: crate::placement::decorations(),
         ..Default::default()
     };
@@ -46,6 +46,13 @@ pub fn open(cx: &mut App, ctx: WindowCtx, session: Session) -> Result<(), String
     })
     .map(|_| ())
     .map_err(|error| format!("could not open the lobby: {error:#}"))
+}
+
+/// The lobby's size in pixels: `ROM_WINDOW_SIZE` (`placed`) when set, else the game window's
+/// `--size`, so a `--connect` or `--host` run opens every window at the size asked for, as a
+/// local match does (task 207).
+fn lobby_size(placed: Option<(f32, f32)>, size: (u32, u32)) -> (f32, f32) {
+    placed.unwrap_or((size.0 as f32, size.1 as f32))
 }
 
 /// The lobby window's view.
@@ -139,8 +146,8 @@ impl LobbyView {
                 if self.ctx.options.bench_seconds.is_some()
                     || self.ctx.options.screenshot.is_some() =>
             {
-                eprintln!(
-                    "rise-of-man: {}",
+                crate::edition::report!(
+                    "{}",
                     self.state.error.as_deref().unwrap_or("network play failed")
                 );
                 Step::Quit(1)
@@ -160,7 +167,7 @@ impl LobbyView {
             .and_then(|sim| sim.as_ref().map(crate::sim_thread::SimThread::link));
         let Some(link) = link else { return };
         if let Err(error) = crate::shell::open_match_window(cx, &ctx, link) {
-            eprintln!("rise-of-man: {error}");
+            crate::edition::report!("{error}");
             ctx.exit_code.store(1, std::sync::atomic::Ordering::Relaxed);
             cx.quit();
             return;
@@ -647,5 +654,38 @@ impl Render for LobbyView {
                 .overflow_y_scroll()
                 .child(page),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lobby_size;
+
+    #[test]
+    fn the_lobby_takes_the_size_asked_for() {
+        let options = crate::args::parse(
+            [
+                "--connect",
+                "http://127.0.0.1:7457/",
+                "--key",
+                "k",
+                "--size",
+                "960x600",
+            ]
+            .map(str::to_owned),
+        )
+        .expect("valid arguments");
+        assert_eq!(options.size, (960, 600), "--size applies with --connect");
+        assert_eq!(lobby_size(None, options.size), (960.0, 600.0));
+        // A recorded session places and sizes its windows itself.
+        assert_eq!(
+            lobby_size(Some((1882.0, 1011.0)), options.size),
+            (1882.0, 1011.0)
+        );
+        let default = crate::args::parse(
+            ["--connect", "http://127.0.0.1:7457/", "--key", "k"].map(str::to_owned),
+        )
+        .expect("valid arguments");
+        assert_eq!(lobby_size(None, default.size), (1280.0, 800.0));
     }
 }

@@ -370,7 +370,7 @@ fn run(
     let (connection, welcome) =
         rom_net::hello(&url, &credential, &name).map_err(|e| words(&url, &e))?;
     if !hosting && let Err(error) = crate::launcher::remember_token(&url, &welcome.seat_token) {
-        eprintln!("rise-of-man: could not remember the seat token: {error}");
+        crate::edition::report!("could not remember the seat token: {error}");
     }
     println!(
         "joined seat {} (player {}){}",
@@ -565,6 +565,8 @@ fn begin(
 ) -> Result<SimThread, String> {
     let mut backlog = VecDeque::new();
     let settings = start.setup.to_settings()?;
+    // The server's seed, the same for every player of the match (task 207).
+    let seed = settings.content.seed;
     let building = std::thread::Builder::new()
         .name("rom-net build".into())
         .spawn(move || settings.build())
@@ -582,7 +584,7 @@ fn begin(
         .map_err(|_| "building the match failed".to_owned())??;
     update(state, |s| s.status = "Preparing the world …".into());
     let me = start.player;
-    let host = crate::shell::show_match(options, &built, me, &slots.bridge)?;
+    let host = crate::shell::show_match(options, (&built, seed), me, &slots.bridge)?;
     let script = match &options.script {
         Some(path) => Some(crate::shell::read_script(path, &built.game, me)?),
         None => None,

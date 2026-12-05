@@ -30,7 +30,7 @@ pub fn start(
         match capture(&path, after, &view, &bridge, cx).await {
             Ok(size) => println!("screenshot {} {}x{}", path.display(), size.0, size.1),
             Err(error) => {
-                eprintln!("rise-of-man: screenshot failed: {error}");
+                crate::edition::report!("screenshot failed: {error}");
                 exit_code.store(1, Ordering::Relaxed);
             }
         }

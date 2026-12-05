@@ -1,4 +1,4 @@
-# Hooks for another edition (task 199)
+# Hooks for another edition (tasks 199 and 207)
 
 This page is for someone who builds a program on top of this repository's crates, such as the HD
 edition in the private repository (`docs/editions.md`), without reading the renderer. It
@@ -35,6 +35,7 @@ use rom_app::{Edition, rom_audio::EditionSound};
 fn main() -> std::process::ExitCode {
     rom_app::run(Edition {
         name: "Ascension HD".into(),
+        app_id: "ascension-hd".into(),
         render: Arc::new(|rl, thread| Box::new(MyLook::load(rl, thread))),
         sound: EditionSound { overrides: my_sounds(), stage: Some(Arc::new(|rate| Box::new(MyReverb::new(rate)))) },
     })
@@ -48,6 +49,13 @@ fn main() -> std::process::ExitCode {
 - **`Edition::name`** replaces "Ascension" in the window titles and the in-match menu. Any name
   other than the community's also comes before the version in the launcher's title and version
   line ("Ascension HD 0.177.0"). The community edition's name is `Edition::COMMUNITY`.
+  `--version`, `--help`, the usage line and every error message the program prints begin with
+  `Edition::program()`: the edition's name, and "rise-of-man" for the community edition (its
+  packages and release checks compare that text). Task 207.
+- **`Edition::app_id`** is the X11 window class and the application id of the game's window,
+  for desktop entries (`StartupWMClass`) and stores. The launcher, lobby and server windows use
+  `<app_id>-launcher`, `<app_id>-lobby` and `<app_id>-server` (`Edition::window_id`). The
+  community edition keeps `Edition::COMMUNITY_APP_ID`, "rise-of-man". Task 207.
 - **`Edition::render`** makes the render extension (below).
 - **`Edition::sound`** holds the recorded sounds and the mixer stage (below).
 - `rom_app::rom_render`, `rom_app::rom_audio` and `rom_app::rom_render::raylib` are re-exported.
@@ -77,7 +85,7 @@ Arc<dyn Fn(&mut RaylibHandle, &RaylibThread) -> Box<dyn RenderExtension> + Send 
   for as long as the thread runs.
 - **Must not:** block on the network or on other threads, or keep the handle beyond the call.
 
-`RenderExtension` is a trait with five methods, each with a default. The type `Community` uses
+`RenderExtension` is a trait with seven methods, each with a default. The type `Community` uses
 every default. The extension is not `Send`: it lives and dies on the render thread, so raylib
 objects can be held in it directly.
 
@@ -92,8 +100,9 @@ For every per-frame hook below, these rules apply:
   globals: what you draw must not change what happens.
 - **Keep raylib's state as you found it.** End every mode you begin (texture mode, shader mode,
   blend mode, 3D mode), and restore what you change (depth test, face culling, clip planes).
-- **Do not hold on to borrowed values.** `WorldPass`, `Shots` and `&FrameContext` borrow from the
-  frame.
+- **Do not hold on to borrowed values.** `WorldPass`, `Shots`, `&BodyInView` and
+  `&FrameContext` borrow from the frame. Clone what you keep (`FrameContext` is `Clone`; its
+  `world` is an `Arc`, so a clone is cheap).
 
 ### `shader(name, vertex, fragment) -> Option<ShaderSource>`
 
@@ -131,6 +140,30 @@ For every per-frame hook below, these rules apply:
 
 The shared GLSL pieces `materials.glsl` (the procedural material programs) and `noise.glsl` are
 already expanded into the sources you receive.
+
+### `samplers(name) -> Vec<SamplerTexture>`
+
+Task 207. Textures of the extension for the programs it replaced, for example a cloud texture
+read by `terrain` and `sea` for cheap cloud shadows, or a detail texture for `object`.
+
+- **When:** once for each program replaced through `shader` (never for a program the hook
+  kept), right after it is compiled.
+- **Receives:** the program's name, as in the table above.
+- **Returns:** `SamplerTexture { sampler, texture }` pairs. `sampler` is the name of a
+  `uniform sampler2D` your source declares; `texture` is the GL id of a texture the extension
+  owns (`Texture2D::id`, or `RenderTexture2D::texture.id`). The default returns none.
+- **What the game does:** each texture gets a texture unit of its own, from 12 to 15 (raylib's
+  material maps use 0 to 11), and the sampler is set to it. One texture named by several
+  programs keeps one unit. At most four textures across all programs: a fifth prints one line on
+  standard error and is not bound. Each frame, before anything is drawn, the game binds the
+  textures to their units again, so they are there whatever raylib bound meanwhile. Without
+  textures this makes no GL call, so the community edition draws as before.
+- **Must not:** unload a texture it returned while the render thread runs. To change what is
+  drawn, draw into a render texture of its own (in `post_process`, say) and name that texture.
+
+A vertex shader is supplied the same way as a fragment shader: `ShaderSource::vertex` replaces
+the game's vertex stage (keeping its attributes and the uniforms the game sets), so the waves of
+the sea or the sway of trees can change shape as well as colour.
 
 ### `model(look) -> Option<ModelOverride>`
 
@@ -210,6 +243,34 @@ already expanded into the sources you receive.
 - **Must not:** clear the depth buffer or the colour of the target, or leave a shader or blend
   mode on.
 
+### `body_in_space(world, body, frame)`
+
+Task 207. Planets seen from space, so an edition can show its cloud layer from orbit and in the
+star-system view.
+
+- **When:**
+  - in the star-system view, each frame, once for each body drawn as a sphere (planets, moons,
+    rocks; not the star), after every body and its halo are drawn;
+  - on a planet, each frame, once for the loaded planet itself (`body.globe`), after the
+    `AfterWorld` atmosphere: as the camera rises to orbit, this is where the cloud layer is drawn.
+- **Receives:** the 3D pass the body was drawn in (for the star-system view, the system's frame
+  and camera), a `BodyInView` and the frame context.
+
+  | Field | Meaning |
+  | --- | --- |
+  | `id` | the body's universe id; 0 for the planet of a match without a universe |
+  | `kind` | `BodyViewKind`: habitable planet, resource body (a moon, a rock) or the celestial planet |
+  | `air` | whether it has air (below) |
+  | `centre` | its centre in the frame drawn: the system frame, or the origin for the globe |
+  | `radius` | its radius as drawn, in the units of that frame (tiles for the globe) |
+  | `rotation` | its axes in that frame (x, y north, z): in the star-system view the loaded planet turns with the day; other bodies, and the globe in its own frame, keep the identity |
+  | `toward_star` | unit vector from its centre toward its star's light |
+  | `opacity` | how far the system's detail has faded in, 0 to 1 (1 for the globe): fade your layer with it |
+  | `globe` | this is the loaded planet in its own frame (the planet pass) |
+
+- **Must not:** clear the depth buffer, or leave a shader or blend mode on. The star-system view
+  is drawn on top of the planet pass while zooming out: draw only around the bodies given.
+
 ### `post_process(rl, thread, image, frame)`
 
 - **When:** each frame, once the world (a planet, the star-system view or a flat test map) is
@@ -228,7 +289,8 @@ already expanded into the sources you receive.
 
 ### The frame context
 
-`FrameContext` is a plain copy:
+`FrameContext` is a plain value (`Clone`; it was `Copy` before task 207, when it gained the
+shared `world`):
 
 | Field | Meaning |
 | --- | --- |
@@ -242,6 +304,16 @@ already expanded into the sources you receive.
 | `render_tick` | the simulation time drawn, in ticks (20 a game second), between two snapshots |
 | `tick` | the newest simulation tick received |
 | `ground` | `Some(GroundInView)` on a planet when the camera looks at its surface |
+| `seed` | the match's seed: the same for every player of the match (in network play, the server's) |
+| `world` | `Arc<WorldInfo>`: the match's seed and every terrain of the rules (below) |
+| `biome` | `Some(BiomeSample)` on a planet when the camera looks at its surface: the ground around that point |
+| `air` | the planet drawn has air; false when no planet is drawn |
+| `wind` | `Wind` at `render_tick` |
+| `season` | `Season` at `render_tick`, for the hemisphere of the point looked at |
+| `controlled` | `Some(ControlledUnit)` while a unit is under direct control (task 200) |
+
+All but `ground` are task 207. Every value is presentation only, and every player of a match
+sees the same seed, terrains, wind and season.
 
 `GroundInView` describes the ground at the point looked at:
 
@@ -251,8 +323,58 @@ already expanded into the sources you receive.
 - `height` is the ground's height (or the sea's surface) above sea level, in tiles.
 - `altitude` is the eye's height above that ground, in tiles.
 
-Weather follows the biome from `ground` and the time of day from `toward_sun` against the point
-looked at. Pausing the game stops `render_tick` but not `time`.
+`frame.ground_terrain()` resolves `ground` to its terrain.
+
+**Terrains.** `WorldInfo` holds `seed`, `terrains` (one `TerrainInfo` per terrain of the rules,
+ascending by id) and `base` (the terrains behind the plain tile kinds land, shallow and deep sea,
+and space). A `TerrainInfo` has the definition `id`, its `key` (`ter.desert`), its movement
+`layer` (`ground`, `fluid`, `space`) and its tag keys, ascending (`has_tag`). `world.terrain(id)`
+and `world.terrain_of(kind)` look a terrain up; `world.dominant(&biome)` gives the terrain most
+cells of a sample are. Branch on tags; read keys only to name what you load (`AGENTS.md`,
+rule 2).
+
+**Biome sample.** `BiomeSample` is 5 by 5 cells (`BIOME_SIDE`), 4 tiles apart (`BIOME_SPACING`),
+with the point looked at in `cells[2][2]`. Rows run from north to south and columns from west to
+east along the surface, across the cube's face edges. Each `BiomeCell` has the tile `kind` and
+the ground's `height` above sea level, in tiles. `centre()`, `share(test)` (the share of cells
+whose kind passes), `relief()` (highest minus lowest, tiles) and `hollow()` (how far the centre
+lies below its neighbours: positive in a valley) help pick fog in valleys, dust over deserts or
+snow on high ground.
+
+**Air.** The rules have no column for it, so it follows the body kind: a habitable planet has
+air (a body brought to life becomes one); a resource body (moon, asteroid), the star, the black
+hole and the celestial planet have none. A match without a universe is on a planet with air.
+
+**Wind.** `Wind::at(seed, tick)` is a function of the match's seed and the simulation time only:
+spells of `WIND_SPELL_TICKS` (2,400 ticks, two game minutes), each with its own direction and
+strength from the seed, turning smoothly from one to the next, with gusts every
+`WIND_GUST_TICKS` (160). `bearing_deg` is the direction it blows toward, degrees clockwise from
+north; `strength` runs from 0 (calm) to 1 (a gale). `wind.along(up)` gives the direction as a
+unit vector along the ground at the point whose outward direction is `up`. It is one wind for
+the whole planet; it does not move units or shots.
+
+**Season.** The world model has no year (the planet's axis has no tilt), so the season is a
+deterministic slow cycle of `YEAR_DAYS` (12) days of the light, starting at the northern spring
+at tick 0. `year` is the share of the year gone (0 spring, 0.25 summer, 0.5 autumn, 0.75 winter,
+in the north); `local` is the same for the hemisphere of the point looked at, half a year later
+in the south; `southern` says which. Snow, leaf colour and the length of shadows may follow it;
+nothing in play does.
+
+**The unit under direct control.** `ControlledUnit` has the unit's `entity` id, its entity
+`type_id` (definition id in the rules), the camera `view` (`DriveView`: `FirstPerson`, `Chase`,
+`Flight`, `Space`), its `position` and unit `heading` in the planet's frame (tiles) or, for a
+ship in space, the system frame, its `speed` (units of that frame a game second, smoothed over
+a few ticks), `since_fired` and `since_hit` (ticks since it last fired, or since its hit points
+fell; `None` until seen) and `camera` (the steering camera draws this frame). Use it for engine
+sound, recoil, cockpit or helmet overlays and screen shake.
+
+Weather follows the biome and the season, the wind, and the time of day from `toward_sun`
+against the point looked at. Pausing the game stops `render_tick` (and with it the wind and the
+season) but not `time`.
+
+**Without the launcher.** A program that drives `RenderWorker` itself hands the match to the
+render thread with `RenderBridge::publish_world(Arc<WorldInfo>)`; until then `world` is empty
+and the seed 0. `rom-app` publishes it when a match is shown.
 
 For pictures that must match exactly, the environment variable `ROM_STILL_CLOCK=<seconds>` holds
 `time` (and every animation clock of the renderer) still. Pause the match in the script
@@ -304,6 +426,8 @@ Send + Sync>`.
   | `surface` | 1 near the ground, 0 far above it |
   | `in_space` | the camera is in space |
   | `daylight` | 1 by day, 0 by night |
+  | `buildings` | buildings standing within `BUILT_UP_REACH` (6) tiles of the point looked at; 0 in space (task 207) |
+  | `built_up` | the share of the ground within that reach that buildings cover: 0 open land, 1 a packed city (task 207) |
 
 - **Must not:** block, lock, allocate, print or read files. Any of these in an audio callback
   makes the sound crackle. Keep the work per block small, because the callback has a few
@@ -323,7 +447,14 @@ Task 199 compared the community build before and after the hooks:
 - `--bench` timings within run-to-run noise;
 - the playthrough, ascension and duel hashes unchanged.
 
+Task 207 repeated the comparison for its fields and hooks: the battle, the city and the
+star-system view, and a city in a universe match, before and after, with `ROM_STILL_CLOCK`: 0
+differing pixels; the simulation figures unchanged.
+
 The example `rom-app/examples/hooks_probe.rs` is a test-only edition that uses every hook. It
-tints the sea, replaces two models, colours the shots, draws a fog quad, frames the picture and
-runs a pass-through mixer stage. Run it like the game (`cargo run --release -p rom-app --example
+tints the sea and patterns it with a texture of its own (`samplers`), replaces two models,
+colours the shots, draws a fog quad, rings the bodies with air seen from space (`body_in_space`),
+frames the picture and runs a pass-through mixer stage. It prints the new frame data once (seed,
+air, wind, season, ground terrain, biome, the unit under control) and the built-up
+surroundings. Run it like the game (`cargo run --release -p rom-app --example
 hooks_probe -- <arguments>`) to see where each hook acts. It is never packaged.

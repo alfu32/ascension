@@ -93,6 +93,12 @@ pub struct HudDirect {
     pub state: String,
     /// The keys, one line each.
     pub hints: Vec<String>,
+    /// Its entity type: its definition id in the rules (task 207).
+    pub type_id: u32,
+    /// The tick it last fired in, as the simulation thread saw it; `None` if not seen to fire.
+    pub fired_tick: Option<u64>,
+    /// The tick its hit points last fell in; `None` if not seen hit.
+    pub hit_tick: Option<u64>,
 }
 
 /// What the person steers the unit under control with (task 200): sent by the render thread
@@ -741,6 +747,17 @@ impl DriveCamera {
             uses: self.uses,
         };
         self.send(now, steer)
+    }
+
+    /// Where the spaceship under control is drawn this frame and where it heads, in the system
+    /// frame (task 207).
+    pub(crate) fn drawn_space(&self) -> Option<([f32; 3], [f32; 3])> {
+        self.session
+            .as_ref()
+            .filter(|s| s.view == DriveView::Space)?;
+        let (ship, at, _) = self.track.drawn.as_ref()?;
+        let theta = ship.facing_deg.to_radians();
+        Some((*at, [theta.cos(), 0.0, theta.sin()]))
     }
 
     /// The unit not to draw: the one under control in first person, where the eye is.
