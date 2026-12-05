@@ -51,7 +51,9 @@ pub struct ScriptSetup {
 }
 
 impl ScriptSetup {
-    /// Applies parsed resource grants before the first simulation tick.
+    /// Applies parsed resource grants, research and test scenes before the first simulation
+    /// tick. The age, technology and ascension grants are applied while the players are made
+    /// (`build_match_with_setup` and the other builders, task 212).
     pub fn apply_grants(&self, world: &mut rom_sim::World) -> Result<(), String> {
         self.apply_teams(world)?;
         for owner in &self.research_all {
