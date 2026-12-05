@@ -420,7 +420,7 @@ pub(crate) fn fight_on(
     for (i, side) in [first, second].iter().enumerate() {
         let owner = PlayerId(i as u32 + 1);
         let et = &rules.entity_types[&side.unit];
-        let count = count_for(rules, side.unit, budget);
+        let mut count = count_for(rules, side.unit, budget);
         let building = et.class == EntityClass::Building;
         // Rows of five, in columns going back from the front; buildings two tiles apart.
         let spacing = if building {
@@ -434,6 +434,17 @@ pub(crate) fn fight_on(
             front + gap as i32 + extent(rules, side.unit) as i32
         };
         let back = if i == 0 { -1 } else { 1 };
+        if building {
+            // Units of the later ages cost many times a building (task 209): a side of
+            // buildings fields as many as stand on its half of the field.
+            let half = extent(rules, side.unit) as i32;
+            let room = if i == 0 {
+                edge - half
+            } else {
+                MAP_W as i32 * 1000 - edge - half
+            };
+            count = count.min(5 * i64::from((room / spacing + 1).max(1)));
+        }
         for n in 0..count as i32 {
             let (column, row) = (n / 5, n % 5);
             let mut x = edge + back * column * spacing;

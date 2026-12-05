@@ -4021,3 +4021,76 @@ starships had an `et_view_scale` row; every sea ship was drawn at its model's ow
   trains a trireme, carrack, ironclad, landing ship and drone cruiser at a dock by player one's
   city on `map.many_worlds` and `map.one_world` (seed 1) and sails each to open water.
 - **Lint views** stay empty; the seed loads with the new rows. No table or column changed.
+
+## Prices rise by age (task 209)
+
+Owner (2026-12-05): "the base prices for newly available units (after age upgrade) as well as
+price increase for research should be higher from one age to another .... spaceships should have
+a base price at least 10x higher". Data, from the content generator, and one fix in the computer
+players' site planning.
+
+- **Prices** (`cost`; `PRICE_PCT` and `priced` in `db/content/generate.py`). A unit's price, every
+  resource and its `ramp`, is its formula price times the factor of the age it first appears in
+  (`first_age_id`); a technology's (upgrades, tracks, age advances, projects and every other
+  research) times the factor of the age it needs. Rounded to a multiple of 5, of 10 from 1 000;
+  the ratios between a price's resources stay. Buildings keep their prices.
+
+  | Age | 0–1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 and later |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Factor | 1 | 1.2 | 1.4 | 1.7 | 2 | 2.4 | 3 | 3.6 | 4.4 | 10 |
+
+  The space era (ordinal 10 on) is ten times: a corvette costs 3 000 metal and 1 500 energy, a
+  battleship 12 000 and 5 000. The satellite, buildable from the Freedom Age but of the
+  Spacefaring Age (its `first_age_id`), costs 1 500 metal and 1 000 oil; the space probe (Freedom
+  Age) 240 and 120. The hand-written researches follow the same rule: Swimming (industrial) 300
+  food and 300 wealth, Combat Swimming (fusion) 1 320 food, 2 200 wealth, 1 100 knowledge;
+  Jetpacks 6 000 metal, 4 000 energy, 5 500 knowledge; Orbital Drop 9 000, 6 000, 7 000;
+  Lift-off Engines ten times a third of their building's price.
+- **Free advances.** The advances into Abundance, Galactic War and the Galactic Federation stay
+  without a cost: free on purpose (`docs/content.md` section 2, "Abundance (12) and later cost
+  nothing but take time"). Everything researched or built from the Age of Abundance on is free
+  anyway (`cost.all mul 0`), the Ascension (20 000 → 200 000, still the dearest research)
+  included; its rows rise like the rest, and the descent's grant, a share of the library's
+  research costs, with them.
+- **Income follows** (`INCOME_STEP_PCT`): each advance from the Medieval to the Starfaring Age
+  (key `expansion`) multiplies the income of every base resource (`income.<resource>`, `mul`) and
+  the commerce cap (`commerce_cap`, `mul`) by its step: 105, 115, 120, 115, 120, 125, 125, 130,
+  220 (into the Spacefaring Age), 110. Together ×1.05 in the Medieval Age, ×1.21 Discovery, ×1.45
+  Enlightenment, ×1.67 Industrial, ×2.00 Modern, ×2.50 Freedom, ×3.13 Automation, ×4.06 Fusion,
+  ×8.94 Spacefaring and ×9.83 Starfaring: prices rise about 1.1 to 1.2 times faster than income.
+  Multiplying (`mul`) keeps the research bonuses (`pct`) in proportion; the cap rises with the
+  income, or a player at the cap would gain nothing. Gathering, the sites' own output and trade
+  deliveries all read `income.*`.
+- **Computer players** (`rom-ai`). Room for another gather site around a city was kept while the
+  slots of a resource paid less than twice the commerce cap, counting a worker's raw output
+  against the modified cap; with the cap raised by the ages the computer kept room for sites it
+  never filled, and in all three solo matches measured found no room for the reactor or the
+  fusion plant (no energy, so no starships). Two of them build it again (the third found no room
+  at 0.178.0 either). It now counts a worker's output after the player's income
+  modifiers (`View::modified_income`), as the cap is; the worker estimate for a resource nobody
+  gathers yet does the same.
+- **Fight matrix** (`rom-cli`). At equal cost a side of buildings against a starship or a
+  space-age unit is many buildings; the ground and orbit matrices field a side of buildings only
+  as many as stand on its half of the field (before, 24 cities ran off the map).
+- **Rich starts**: the scripts of the Fusion, Spacefaring and Starfaring Ages
+  (`assets/scripts/rich-start-09…11`, `docs/tasks/rich-start-09…11-*-script.txt`) grant 1 000 000
+  of every resource (was 100 000), enough for a fleet at the new prices.
+- **Measured.** Age reached by a computer player alone (`rom ai-match --players
+  balanced:moderate --seeds 1, 2, 3`, flat map, 500 of each resource at the start), mean tick of
+  the three seeds, 0.178.0 → now, and the time spent in the age before (ratio): Classical 18 187
+  → 18 187 (1.00), Medieval 36 627 → 36 627 (1.00), Discovery 45 757 → 46 917 (1.13),
+  Enlightenment 55 432 → 58 559 (1.20), Industrial 66 357 → 70 784 (1.12), Modern 76 673 →
+  83 280 (1.21), Freedom 89 493 → 97 333 (1.10), Automation 102 797 → 114 257 (1.27), Fusion
+  116 045 → 133 185 (1.43), Spacefaring 133 171 → 157 624 (1.43), Starfaring 148 100 → 177 540
+  (1.33), Abundance 159 673 → 193 500 (1.38). Single seeds spread more (1.03 to 1.63). The
+  playthrough (`rom playthrough --seed 1`) starts with a million of each resource and is held by
+  research time, so it reaches every age at the same tick (classical 2 783 … federation 57 999);
+  `hash=47c5509996b730ca` → `5209285ef294e195`, ascension `d75f72f81ad7b944` →
+  `7cb7d696cf45bc95` (the descent's grant grew with the library's prices: food 58 815 →
+  319 608). `rom duel --profiles balanced:moderate,balanced:easiest --seeds 1..20`: 19–0 with one
+  draw, mean tick 49 006 → 18–0 with two draws, mean tick 47 986. `rom fight-matrix`: strengths
+  329 → 326, `unanswered=0`.
+- **Not fixed.** A computer player whose towns leave no 4 × 4 plot for the reactor or the fusion
+  plant never earns energy (seed 2 at 0.178.0 already; seed 3 now, seed 1 builds it): the site
+  is not kept free ahead as the first mine is.
+- **Lint views** stay empty; the seed loads. No table or column changed.

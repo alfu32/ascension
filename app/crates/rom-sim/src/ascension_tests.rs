@@ -460,7 +460,8 @@ fn the_descent_resources_follow_the_library_research_costs() {
         }
     }
     // The seed: food and knowledge from the age advances and tracks, timber from a few. Task 164
-    // added the four track levels of age 14 (1 500 food each, 90 %: 5 400 more).
+    // added the four track levels of age 14; task 209 raised every research price by the factor
+    // of the age it needs (1 to 10), so 58 815 became 319 608.
     let food = id(&w, "res.food");
     assert_eq!(
         w.descent_resources()
@@ -468,7 +469,7 @@ fn the_descent_resources_follow_the_library_research_costs() {
             .find(|(r, _)| *r == food)
             .unwrap()
             .1,
-        58_815
+        319_608
     );
 }
 

@@ -693,18 +693,21 @@ fn reserve_first_sites(view: &View<'_>, ground: &mut Ground, memory: &Memory, si
         let first = !sites.iter().any(|s| view.line_count(*s) > 0);
         if !first {
             // Sites stand already: room is kept for another while they hold fewer workers
-            // than twice the commerce cap pays for.
-            let per_worker = view
-                .cat
-                .harvesters
-                .get(resource)
-                .into_iter()
-                .flatten()
-                .flat_map(|t| rules.entity_types[t].harvester.iter())
-                .filter(|h| h.resource_id == *resource)
-                .map(|h| h.amount)
-                .max()
-                .unwrap_or(0);
+            // than twice the commerce cap pays for. A worker's output is counted as paid,
+            // after the income modifiers, which rise with the ages as the cap does (task 209).
+            let per_worker = view.modified_income(
+                *resource,
+                view.cat
+                    .harvesters
+                    .get(resource)
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|t| rules.entity_types[t].harvester.iter())
+                    .filter(|h| h.resource_id == *resource)
+                    .map(|h| h.amount)
+                    .max()
+                    .unwrap_or(0),
+            );
             let slots: i64 = view
                 .own
                 .iter()
