@@ -141,6 +141,51 @@ fn set_age_by_ordinal(
     Ok(())
 }
 
+/// Applies the player grants of a script before the world is built, the same on every map kind
+/// (task 212): the script's age for every non-neutral player, then the age of `age_ordinal` over
+/// it, the script's technologies for player one, and every technology at the library with the
+/// price of the ascension for each `ascension-ready` player (task 76).
+fn grant_players(
+    rules: &Rules,
+    players: &mut [Player],
+    age_ordinal: Option<i64>,
+    setup: &ScriptSetup,
+) -> Result<(), SetupError> {
+    if let Some(key) = &setup.age {
+        let age = rules
+            .id_of(key)
+            .filter(|id| rules.ages.contains_key(id))
+            .ok_or_else(|| SetupError::Setup(format!("unknown age {key:?}")))?;
+        for player in players.iter_mut().filter(|p| p.id != NEUTRAL) {
+            player.age = age;
+        }
+    }
+    set_age_by_ordinal(rules, players, age_ordinal)?;
+    for key in &setup.techs {
+        let tech = rules
+            .id_of(key)
+            .filter(|id| rules.techs.contains_key(id))
+            .ok_or_else(|| SetupError::Setup(format!("unknown technology {key:?}")))?;
+        if let Some(player) = players.iter_mut().find(|p| p.id == PLAYER_ONE) {
+            player.techs.insert(tech, 1);
+        }
+    }
+    // Task 76: everything at the library, and the price of the ascension.
+    for owner in &setup.ascension_ready {
+        if let Some(player) = players.iter_mut().find(|p| p.id == PlayerId(*owner)) {
+            for tech in rules.ascension_requirements() {
+                player.techs.insert(tech, 1);
+            }
+            for tech in rules.techs.keys().filter(|t| rules.ascends(**t)) {
+                for cost in rules.costs.get(tech).into_iter().flatten() {
+                    *player.resources.entry(cost.resource_id).or_default() += cost.amount;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The players of a match: neutral player 0 and one per faction, each on its own team.
 fn make_players(rules: &Rules, factions: &[DefId]) -> Result<Vec<Player>, SetupError> {
     let first_age = start_age(rules).ok_or(SetupError::NoFaction)?;
@@ -193,6 +238,27 @@ pub fn build_match_in_age(
     seed: u64,
     age_ordinal: Option<i64>,
 ) -> Result<Match, SetupError> {
+    build_match_with_setup(
+        rules,
+        map,
+        factions,
+        seed,
+        age_ordinal,
+        &ScriptSetup::default(),
+    )
+}
+
+/// [`build_match_in_age`] with a script's age, technology and ascension grants applied to the
+/// players before the world is built, as in [`build_universe_match`] (task 212). The script's
+/// other setup is [`ScriptSetup::apply_grants`], once the world stands.
+pub fn build_match_with_setup(
+    rules: &Arc<Rules>,
+    map: &GeneratedMap,
+    factions: &[DefId],
+    seed: u64,
+    age_ordinal: Option<i64>,
+    setup: &ScriptSetup,
+) -> Result<Match, SetupError> {
     let city = city_type(rules).ok_or(SetupError::NoCity)?;
     let builder = builder_type(rules).ok_or(SetupError::NoBuilder)?;
     let builder_id = builder.id;
@@ -200,7 +266,7 @@ pub fn build_match_in_age(
         return Err(SetupError::NoFaction);
     }
     let mut players = make_players(rules, factions)?;
-    set_age_by_ordinal(rules, &mut players, age_ordinal)?;
+    grant_players(rules, &mut players, age_ordinal, setup)?;
     let mut world = World::new(Arc::clone(rules), map.grid.clone(), seed, players)?;
 
     let mut starts = Vec::new();
@@ -250,6 +316,26 @@ pub fn build_sphere_match_in_age(
     seed: u64,
     age_ordinal: Option<i64>,
 ) -> Result<Match, SetupError> {
+    build_sphere_match_with_setup(
+        rules,
+        planet,
+        factions,
+        seed,
+        age_ordinal,
+        &ScriptSetup::default(),
+    )
+}
+
+/// [`build_sphere_match_in_age`] with a script's age, technology and ascension grants applied to
+/// the players before the world is built, as in [`build_universe_match`] (task 212).
+pub fn build_sphere_match_with_setup(
+    rules: &Arc<Rules>,
+    planet: &SpherePlanet,
+    factions: &[DefId],
+    seed: u64,
+    age_ordinal: Option<i64>,
+    setup: &ScriptSetup,
+) -> Result<Match, SetupError> {
     let city = city_type(rules).ok_or(SetupError::NoCity)?;
     let builder = builder_type(rules).ok_or(SetupError::NoBuilder)?;
     let builder_id = builder.id;
@@ -257,7 +343,7 @@ pub fn build_sphere_match_in_age(
         return Err(SetupError::NoFaction);
     }
     let mut players = make_players(rules, factions)?;
-    set_age_by_ordinal(rules, &mut players, age_ordinal)?;
+    grant_players(rules, &mut players, age_ordinal, setup)?;
     let mut world = World::from_sphere(
         Arc::clone(rules),
         planet.surface,
@@ -393,38 +479,7 @@ pub fn build_universe_match(
         return Err(SetupError::NoFaction);
     }
     let mut players = make_players(rules, factions)?;
-    if let Some(key) = &setup.age {
-        let age = rules
-            .id_of(key)
-            .filter(|id| rules.ages.contains_key(id))
-            .ok_or_else(|| SetupError::Setup(format!("unknown age {key:?}")))?;
-        for player in players.iter_mut().filter(|p| p.id != NEUTRAL) {
-            player.age = age;
-        }
-    }
-    set_age_by_ordinal(rules, &mut players, age_ordinal)?;
-    for key in &setup.techs {
-        let tech = rules
-            .id_of(key)
-            .filter(|id| rules.techs.contains_key(id))
-            .ok_or_else(|| SetupError::Setup(format!("unknown technology {key:?}")))?;
-        if let Some(player) = players.iter_mut().find(|p| p.id == PLAYER_ONE) {
-            player.techs.insert(tech, 1);
-        }
-    }
-    // Task 76: everything at the library, and the price of the ascension.
-    for owner in &setup.ascension_ready {
-        if let Some(player) = players.iter_mut().find(|p| p.id == PlayerId(*owner)) {
-            for tech in rules.ascension_requirements() {
-                player.techs.insert(tech, 1);
-            }
-            for tech in rules.techs.keys().filter(|t| rules.ascends(**t)) {
-                for cost in rules.costs.get(tech).into_iter().flatten() {
-                    *player.resources.entry(cost.resource_id).or_default() += cost.amount;
-                }
-            }
-        }
-    }
+    grant_players(rules, &mut players, age_ordinal, setup)?;
     let homes: BTreeMap<PlayerId, BodyId> = universe
         .starts
         .iter()

@@ -11,7 +11,9 @@ use crate::content::{
 };
 use crate::core::MatchCore;
 use crate::script_setup::ScriptSetup;
-use crate::setup::{Match, build_match_in_age, build_sphere_match_in_age, build_universe_match};
+use crate::setup::{
+    Match, build_match_with_setup, build_sphere_match_with_setup, build_universe_match,
+};
 
 /// What a match is played on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -107,30 +109,33 @@ impl MatchSettings {
             }
             MapKind::Sphere(n) => {
                 let content = generate_sphere_content(request, n)?;
-                let game = build_sphere_match_in_age(
+                let game = build_sphere_match_with_setup(
                     &content.rules,
                     &content.planet,
                     &content.factions,
                     request.seed,
                     self.age,
+                    &self.script,
                 )
                 .map_err(setup_error)?;
                 (game, Generated::Sphere(content.planet), content.factions)
             }
             MapKind::Flat => {
                 let content = generate_content(request)?;
-                let game = build_match_in_age(
+                let game = build_match_with_setup(
                     &content.rules,
                     &content.map,
                     &content.factions,
                     request.seed,
                     self.age,
+                    &self.script,
                 )
                 .map_err(setup_error)?;
                 (game, Generated::Flat(content.map), content.factions)
             }
         };
-        // A universe match applies the script's setup itself (task 110).
+        // Every map kind takes the script's age, technology and ascension grants while the
+        // players are made (task 212); a universe match applies the rest itself (task 110).
         if self.map != MapKind::Universe {
             self.script.apply_grants(&mut game.world)?;
         }

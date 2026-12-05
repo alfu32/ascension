@@ -30,9 +30,9 @@ pub use script_setup::ScriptSetup;
 pub use settings::{Built, Generated, MapKind, MatchSettings};
 pub use setup::{
     BUILDERS_PER_PLAYER, Match, NEUTRAL, PLAYER_ONE, PlayerStart, START_RESOURCES, SetupError,
-    build_match, build_match_in_age, build_sphere_match, build_sphere_match_in_age,
-    build_universe_match, builder_type, city_type, default_factions, planet_surface, start_age,
-    universe_setup,
+    build_match, build_match_in_age, build_match_with_setup, build_sphere_match,
+    build_sphere_match_in_age, build_sphere_match_with_setup, build_universe_match, builder_type,
+    city_type, default_factions, planet_surface, start_age, universe_setup,
 };
 pub use teams::{
     MAX_TEAMS, any_team, apply_teams, check_teams, parse_teams, shared_teams, team_name,
