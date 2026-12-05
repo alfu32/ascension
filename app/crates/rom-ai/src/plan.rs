@@ -4,7 +4,7 @@
 
 use crate::{
     memory::Memory,
-    sites::{Ground, Hold, Site, at_spot, find_city_site, find_site, node_spot},
+    sites::{Ground, Hold, Site, at_spot, find_city_site, find_site, free_spot, node_spot},
     view::View,
 };
 use rom_rules::{DefId, LimitScope, ProductionMode, ResourceKind};
@@ -606,6 +606,13 @@ impl<'a> Plan<'a> {
                 }
             }
         }
+        // The spot kept for the first site of a resource that earns itself (task 209): found
+        // already, so a crowded town is not searched through again.
+        if again == Site::Nowhere
+            && let Some(spot) = ground.kept_spot(building)
+        {
+            again = at_spot(&self.view, ground, building, spot);
+        }
         let site = match again {
             Site::At(_) => again,
             _ if is_city => find_city_site(&self.view, ground, building, &self.city_terrains),
@@ -660,7 +667,8 @@ impl<'a> Plan<'a> {
 /// resource whose sites hold fewer workers than twice its commerce cap pays for, the spot
 /// its next site would take is kept free of other buildings, also while that very site is
 /// being placed (else another node site takes its spot); nothing after a search for it
-/// found nothing in this situation.
+/// found nothing in this situation. Then the first site of each resource that sites earn by
+/// themselves (`reserve_first_unattended`).
 fn reserve_first_sites(view: &View<'_>, ground: &mut Ground, memory: &Memory, situation: u64) {
     let rules = view.rules;
     let cap = view.commerce_cap();
@@ -746,6 +754,74 @@ fn reserve_first_sites(view: &View<'_>, ground: &mut Ground, memory: &Memory, si
     for (hold, site) in wanted {
         if let Some((pos, _)) = node_spot(view, ground, site) {
             ground.reserve(&rules.entity_types[&site], pos, hold);
+        }
+    }
+    reserve_first_unattended(view, ground);
+}
+
+/// Keeps ground free for the first site of a resource no worker gathers, which sites earn by
+/// themselves (energy: the reactor, task 209), from the age before the site's first age: by
+/// then the towns are crowded, and a player whose towns had no room for its footprint earned
+/// no energy all match. Kept as firmly as the first mine: while the site is still to come
+/// other buildings take the spot only when they find no other room. The footprint and the age
+/// come from the site's type.
+fn reserve_first_unattended(view: &View<'_>, ground: &mut Ground) {
+    let rules = view.rules;
+    let age = view.age_ordinal();
+    for (resource, sites) in &view.cat.gather_sites {
+        if rules
+            .resources
+            .get(resource)
+            .is_none_or(|r| r.kind != ResourceKind::Base)
+        {
+            continue;
+        }
+        let gathered = view
+            .cat
+            .harvesters
+            .get(resource)
+            .is_some_and(|types| types.iter().any(|t| rules.is_available(*t, view.faction)));
+        if gathered || sites.iter().any(|s| view.line_count(*s) > 0) {
+            continue;
+        }
+        let first_age = |s: DefId| {
+            rules.entity_types[&s]
+                .first_age_id
+                .and_then(|a| rules.ages.get(&a))
+                .map_or(0, |a| a.ordinal)
+        };
+        let unattended = |s: &DefId| {
+            rules.is_available(*s, view.faction)
+                && !view.obsolete(*s)
+                && rules.entity_types[s].gather_site.as_ref().is_some_and(|g| {
+                    g.slots_max == 0 && g.self_income > 0 && g.needs_node_terrain_id.is_none()
+                })
+        };
+        // The site the player can build now, else the one whose age comes first.
+        let Some(site) = sites
+            .iter()
+            .copied()
+            .filter(unattended)
+            .find(|s| view.unlocked(*s))
+            .or_else(|| {
+                sites
+                    .iter()
+                    .copied()
+                    .filter(unattended)
+                    .min_by_key(|s| (first_age(*s), *s))
+            })
+        else {
+            continue;
+        };
+        let hold = if view.unlocked(site) {
+            Hold::First
+        } else if age + 1 >= first_age(site) {
+            Hold::Coming
+        } else {
+            continue;
+        };
+        if let Some(pos) = free_spot(view, ground, site) {
+            ground.reserve_with_lane(&rules.entity_types[&site], pos, hold);
         }
     }
 }

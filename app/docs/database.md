@@ -4065,10 +4065,16 @@ players' site planning.
   slots of a resource paid less than twice the commerce cap, counting a worker's raw output
   against the modified cap; with the cap raised by the ages the computer kept room for sites it
   never filled, and in all three solo matches measured found no room for the reactor or the
-  fusion plant (no energy, so no starships). Two of them build it again (the third found no room
-  at 0.178.0 either). It now counts a worker's output after the player's income
-  modifiers (`View::modified_income`), as the cap is; the worker estimate for a resource nobody
-  gathers yet does the same.
+  fusion plant (no energy, so no starships). It now counts a worker's output after the player's
+  income modifiers (`View::modified_income`), as the cap is; the worker estimate for a resource
+  nobody gathers yet does the same. And the first site of a resource no worker gathers, which
+  sites earn by themselves (energy: the reactor), keeps its plot from the age before the site's
+  first age (`reserve_first_unattended`; footprint and age read from the type): the spot
+  farthest from a city's centre with room for the footprint and its lane is kept free (firmly
+  once the site can be built, else as the first mine's is), searched with an allowance of its
+  own (a player of six towns had spent the thought's allowance before the reactor was looked
+  for), and the site's own search tries that spot first. All three solo matches earn energy
+  within about 2 000 ticks of reaching the Automation Age (at 0.178.0 seed 2 never did).
 - **Fight matrix** (`rom-cli`). At equal cost a side of buildings against a starship or a
   space-age unit is many buildings; the ground and orbit matrices field a side of buildings only
   as many as stand on its half of the field (before, 24 cities ran off the map).
@@ -4081,8 +4087,9 @@ players' site planning.
   → 18 187 (1.00), Medieval 36 627 → 36 627 (1.00), Discovery 45 757 → 46 917 (1.13),
   Enlightenment 55 432 → 58 559 (1.20), Industrial 66 357 → 70 784 (1.12), Modern 76 673 →
   83 280 (1.21), Freedom 89 493 → 97 333 (1.10), Automation 102 797 → 114 257 (1.27), Fusion
-  116 045 → 133 185 (1.43), Spacefaring 133 171 → 157 624 (1.43), Starfaring 148 100 → 177 540
-  (1.33), Abundance 159 673 → 193 500 (1.38). Single seeds spread more (1.03 to 1.63). The
+  116 045 → 131 912 (1.33), Spacefaring 133 171 → 152 724 (1.22), Starfaring 148 100 → 172 593
+  (1.33), Abundance 159 673 → 187 687 (1.30). Single seeds spread more (at most 1.47). Seeds 2
+  and 3 reach the Galactic Federation within 200 000 ticks, seed 1 the Age of Galactic War. The
   playthrough (`rom playthrough --seed 1`) starts with a million of each resource and is held by
   research time, so it reaches every age at the same tick (classical 2 783 … federation 57 999);
   `hash=47c5509996b730ca` → `5209285ef294e195`, ascension `d75f72f81ad7b944` →
@@ -4090,7 +4097,4 @@ players' site planning.
   319 608). `rom duel --profiles balanced:moderate,balanced:easiest --seeds 1..20`: 19–0 with one
   draw, mean tick 49 006 → 18–0 with two draws, mean tick 47 986. `rom fight-matrix`: strengths
   329 → 326, `unanswered=0`.
-- **Not fixed.** A computer player whose towns leave no 4 × 4 plot for the reactor or the fusion
-  plant never earns energy (seed 2 at 0.178.0 already; seed 3 now, seed 1 builds it): the site
-  is not kept free ahead as the first mine is.
 - **Lint views** stay empty; the seed loads. No table or column changed.

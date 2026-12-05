@@ -491,3 +491,125 @@ fn an_automation_age_start_builds_energy_sites() {
     };
     assert_eq!(play(), play());
 }
+
+/// Task 209: the first energy site keeps its plot in a crowded town. The city's ground is
+/// filled with towers but for two plots, each with room for one building of the energy site's
+/// size and the lane around it, and the player starts in the site's age with its buildings to
+/// build (automated farms and laboratories of the same size want the plots too): the energy
+/// site still gets one and earns energy. The same start twice gives the same state.
+#[test]
+fn the_first_energy_site_keeps_its_plot_in_a_crowded_town() {
+    let rules = common::rules();
+    // A site that earns a resource by itself, which no unit gathers: energy.
+    let energy_site = |t: &rom_rules::EntityType| {
+        t.gather_site.as_ref().is_some_and(|s| {
+            s.self_income > 0
+                && s.slots_max == 0
+                && !rules
+                    .entity_types
+                    .values()
+                    .any(|u| u.harvester.iter().any(|h| h.resource_id == s.resource_id))
+        })
+    };
+    // The first of them and its age.
+    let site = rules
+        .entity_types
+        .values()
+        .filter(|t| energy_site(t) && t.upgrades_from_id.is_none())
+        .min_by_key(|t| t.id)
+        .expect("an energy site");
+    let age = site.first_age_id.expect("the energy site's age");
+    let ordinal = rules.ages[&age].ordinal;
+    let later_age = |tech: &DefId| {
+        rules.tech_effects.get(tech).into_iter().flatten().any(|e| {
+            e.effect == rom_rules::TechEffectKind::SetAge
+                && e.target_def_id
+                    .and_then(|a| rules.ages.get(&a))
+                    .is_some_and(|a| a.ordinal > ordinal)
+        })
+    };
+    let techs: Vec<DefId> = rules
+        .techs
+        .keys()
+        .copied()
+        .filter(|t| !later_age(t))
+        .collect();
+    let filler = rules.id_of("bld.tower").unwrap();
+    let (fw, fh) = {
+        let t = &rules.entity_types[&filler];
+        (t.footprint_w as i32, t.footprint_h as i32)
+    };
+    let (sw, sh) = (site.footprint_w as i32, site.footprint_h as i32);
+    let finished_energy = |w: &World| {
+        w.entities()
+            .filter(|e| {
+                e.owner == ME
+                    && e.build_progress.is_none()
+                    && energy_site(&w.rules().entity_types[&e.type_id])
+            })
+            .count()
+    };
+    let play = || {
+        let (mut world, mut brains) =
+            common::plain_in(&rules, 3, &[("balanced", "tougher")], age, &techs);
+        let city = world
+            .entities()
+            .find(|e| e.owner == ME && world.is_city_type(e.type_id))
+            .map(|e| (e.id, e.pos))
+            .unwrap();
+        let reach = world.city_economic_radius(city.0) / 1000 + 2;
+        let (cx, cy) = (city.1.x / 1000, city.1.y / 1000);
+        // Two plots inside the economic radius, east and south of the centre: the site's
+        // footprint and a lane of a tile round it, and the lane of the towers beside.
+        let plots = [
+            (cx + reach as i32 - 9, cy - 3),
+            (cx - 3, cy + reach as i32 - 9),
+        ];
+        let in_plot = |x: i32, y: i32| {
+            plots
+                .iter()
+                .any(|(px, py)| x + fw > *px && x < px + sw + 3 && y + fh > *py && y < py + sh + 3)
+        };
+        let units: Vec<Pos> = world
+            .entities()
+            .filter(|e| {
+                e.owner == ME
+                    && world.rules().entity_types[&e.type_id].class != EntityClass::Building
+            })
+            .map(|e| e.pos)
+            .collect();
+        let r = reach as i32;
+        for y in (cy - r..=cy + r).step_by((fh + 1) as usize) {
+            for x in (cx - r..=cx + r).step_by((fw + 1) as usize) {
+                let (dx, dy) = (x - cx, y - cy);
+                // The city's own footprint and the ground next to it stay free, as do the
+                // plots and the builders' places.
+                if dx.abs() <= 5 && dy.abs() <= 5 || dx * dx + dy * dy > r * r || in_plot(x, y) {
+                    continue;
+                }
+                let at = Pos::flat(x * 1000 + fw * 500, y * 1000 + fh * 500);
+                if units
+                    .iter()
+                    .any(|u| (u.x - at.x).abs() < 2500 && (u.y - at.y).abs() < 2500)
+                {
+                    continue;
+                }
+                // Node terrain refuses a building; it stays as it is.
+                let _ = world.place_for_setup(filler, ME, at);
+            }
+        }
+        let mut built = None;
+        for _ in 0..30 {
+            common::run(&mut world, &mut brains, 200);
+            if finished_energy(&world) > 0 {
+                built = Some(world.tick());
+                break;
+            }
+        }
+        let built = built.unwrap_or_else(|| panic!("no energy site by tick {}", world.tick()));
+        common::run(&mut world, &mut brains, 1200);
+        assert!(income(&world, energy_site) > 0, "no energy income");
+        (built, world.hash(), brains[0].save())
+    };
+    assert_eq!(play(), play());
+}

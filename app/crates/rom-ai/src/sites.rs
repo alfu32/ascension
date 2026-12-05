@@ -18,6 +18,10 @@ const PREVIEWS: usize = 4;
 const LOOKUPS: usize = 60_000;
 /// Radius, in tiles, in which a new city's surroundings are valued.
 const CITY_VALUE_TILES: i32 = 10;
+/// Tile lookups one search for a spot to keep (`free_spot`) may spend, apart from the
+/// thought's allowance: a player with many cities spent that on its node sites, and its energy
+/// site found no room all match. Six crowded towns took ten thousand.
+const SPOT_LOOKUPS: usize = LOOKUPS;
 /// Tiles around node terrain kept for the first gather site of its resource: room for a
 /// footprint beside the deposit.
 const MARGIN_TILES: i32 = 4;
@@ -51,9 +55,13 @@ pub(crate) struct Ground {
     pub threat: BTreeMap<Cell, i64>,
     /// Buildings planned during this thought: line root and city.
     planned: Vec<(DefId, Option<EntityId>)>,
-    /// Footprints kept free for gather sites drawn from a node terrain, by tile: the site
-    /// type each is kept for, and how firmly (`Hold`).
+    /// Footprints kept free for gather sites drawn from a node terrain, and for the first site
+    /// that earns a resource by itself (energy, task 209), by tile: the site type each is kept
+    /// for, and how firmly (`Hold`).
     reserved: BTreeMap<Tile, (DefId, Hold)>,
+    /// Spots kept with their lane for a site of a type (`reserve_with_lane`): its search
+    /// tries them first.
+    kept: BTreeMap<DefId, Pos>,
     /// Whether the reservations of this thought have been made.
     pub reserved_done: bool,
     /// Ground near the node terrain of a resource the player has no gather site for yet
@@ -194,6 +202,28 @@ impl Ground {
         }
     }
 
+    /// Keeps the footprint of a planned site and the lane around it free of other buildings:
+    /// a building beside the footprint would leave the site no lane.
+    pub fn reserve_with_lane(&mut self, et: &EntityType, pos: Pos, hold: Hold) {
+        self.kept.insert(et.id, pos);
+        let (x0, y0, w, h) = footprint(et, pos);
+        for y in y0 - 1..=y0 + h {
+            for x in x0 - 1..=x0 + w {
+                let tile = (pos.body.0, pos.face, x, y);
+                let hold = self
+                    .reserved
+                    .get(&tile)
+                    .map_or(hold, |(_, held)| hold.max(*held));
+                self.reserved.insert(tile, (et.id, hold));
+            }
+        }
+    }
+
+    /// The spot kept with its lane for a site of `type_id`, if any.
+    pub fn kept_spot(&self, type_id: DefId) -> Option<Pos> {
+        self.kept.get(&type_id).copied()
+    }
+
     /// Records a building this thought has ordered, so later choices keep clear of it.
     pub fn plan(&mut self, view: &View<'_>, type_id: DefId, pos: Pos) {
         self.occupy(&view.rules.entity_types[&type_id], pos);
@@ -287,12 +317,13 @@ impl<'a> Needs<'a> {
     }
 }
 
-/// How firmly a spot is kept for a node site, from the loosest.
+/// How firmly a spot is kept for a site, from the loosest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Hold {
     /// The next site of a resource that has sites already.
     Next,
-    /// The first site of a resource whose age has not come yet.
+    /// The first site of a resource whose age has not come yet (an energy site: from the age
+    /// before).
     Coming,
     /// The first site of a resource the player can build now: no other building takes it.
     First,
@@ -348,13 +379,10 @@ fn fits(
             ground.spend(1);
             let tile = (pos.body.0, pos.face, x, y);
             // Ground kept for another node site is not taken: a woodcutter's camp on the
-            // spot kept beside the only rock left no room for a mine all match.
+            // spot kept beside the only rock left no room for a mine all match. A site may
+            // always take the ground kept for its own type.
             let kept = ground.reserved.get(&tile).is_some_and(|(for_type, hold)| {
-                if needs.node_site {
-                    *for_type != et.id
-                } else {
-                    keep.keeps(*hold)
-                }
+                *for_type != et.id && (needs.node_site || keep.keeps(*hold))
             });
             if obstacles.contains(&tile)
                 || kept
@@ -816,6 +844,54 @@ pub(crate) fn node_spot(view: &View<'_>, ground: &Ground, subject: DefId) -> Opt
                 });
             if let Some((slots, _, pos)) = found.first() {
                 return Some((*pos, -slots));
+            }
+        }
+    }
+    None
+}
+
+/// A spot for a building that draws on no node terrain (an energy site, task 209) near one of
+/// the player's cities, to keep free until it is built: the farthest from the centre that
+/// leaves a lane around it, inside the type's reach of the city, so the ground near the centre
+/// stays for the buildings that want it. Only what the player knows is checked; the simulation
+/// is not asked. The search has its own allowance of lookups (`SPOT_LOOKUPS`) and leaves the
+/// thought's untouched.
+pub(crate) fn free_spot(view: &View<'_>, ground: &Ground, subject: DefId) -> Option<Pos> {
+    let start = ground.lookups.get();
+    let found = spot_farthest_out(view, ground, subject, start);
+    ground.lookups.set(start);
+    found
+}
+
+/// The search of `free_spot`, cities in order, the strict pass first, from the edge of each
+/// city's reach inwards; gives up past `SPOT_LOOKUPS` lookups from `start`.
+fn spot_farthest_out(
+    view: &View<'_>,
+    ground: &Ground,
+    subject: DefId,
+    start: usize,
+) -> Option<Pos> {
+    let needs = Needs::of(view, subject)?;
+    for keep in [Keep::All, Keep::Spots] {
+        for city in view.cities.iter().filter(|c| c.complete) {
+            let reach = search_radius(&needs, city);
+            let spots: Vec<(i32, i32)> = view
+                .cat
+                .spiral
+                .iter()
+                .copied()
+                .take_while(|(dx, dy)| dx * dx + dy * dy <= reach * reach)
+                .collect();
+            for (dx, dy) in spots.into_iter().rev() {
+                if ground.lookups.get() - start > SPOT_LOOKUPS {
+                    return None;
+                }
+                let at = view
+                    .world
+                    .offset(city.pos, i64::from(dx) * 1000, i64::from(dy) * 1000);
+                if let Some(pos) = fits(view, ground, &needs, at, true, needs.own_territory, keep) {
+                    return Some(pos);
+                }
             }
         }
     }
