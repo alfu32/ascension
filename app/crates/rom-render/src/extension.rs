@@ -17,6 +17,7 @@ use raylib::prelude::{
 };
 
 use crate::cockpit::Cockpit;
+use crate::globe::PlanetScene;
 use crate::models::{BakedModel, ModelLook};
 use crate::projectiles::{ProjectileGeometry, ShotFlight};
 use crate::terrain::TileKind;
@@ -330,6 +331,17 @@ pub trait RenderExtension {
         let _ = (world, body, frame);
     }
 
+    /// Each time the render thread takes up a planet's surface: when a planet is published
+    /// (`body` is its universe body id, or 0 on a map without a universe, such as a flat test
+    /// map or a headless scene) and again, with the new scene, after each repaint of it (task
+    /// 77's painted planets; same `body`). `scene` is the loaded planet: `n`, `kinds`,
+    /// `heights` and `sea_level`; [`crate::Globe::new`] builds the geometry from it. It runs on
+    /// the render thread before the planet's first frame, so return quickly and do heavy work
+    /// (a climate bake, say) elsewhere, keeping the `Arc`. The default does nothing.
+    fn planet_surface(&mut self, body: u32, scene: &Arc<PlanetScene>) {
+        let _ = (body, scene);
+    }
+
     /// Each frame, once the world is drawn into `image` and before the HUD is drawn over it:
     /// change the picture (draw it through a shader into a target of your own and back).
     fn post_process(
@@ -358,6 +370,15 @@ pub trait RenderExtension {
         let _ = frame;
         crate::cockpit::draw_cockpit(rl, thread, image, cockpit);
     }
+}
+
+/// Tells the extension which planet scene the render thread took up.
+pub(crate) fn offer_planet_surface(
+    ext: &mut dyn RenderExtension,
+    body: u32,
+    scene: &Arc<PlanetScene>,
+) {
+    ext.planet_surface(body, scene);
 }
 
 /// The extension's sources for the program `name` and its samplers' units, or `None` to keep the
@@ -443,6 +464,39 @@ mod tests {
                 _ => vec![bind("cloudMap", 99)],
             }
         }
+    }
+
+    /// Records the planet scenes it is handed.
+    #[derive(Default)]
+    struct Surfaces(Vec<(u32, u32, Option<u8>)>);
+
+    impl RenderExtension for Surfaces {
+        fn planet_surface(&mut self, body: u32, scene: &Arc<PlanetScene>) {
+            self.0.push((body, scene.n, scene.sea_level));
+        }
+    }
+
+    fn scene_of(sea_level: Option<u8>) -> Arc<PlanetScene> {
+        Arc::new(PlanetScene {
+            n: 1,
+            kinds: Vec::new(),
+            heights: Vec::new(),
+            feature_colors: Default::default(),
+            starts: Vec::new(),
+            nodes: Vec::new(),
+            sun: Default::default(),
+            sea_level,
+        })
+    }
+
+    #[test]
+    fn the_extension_sees_a_published_planet_and_its_repaint() {
+        let mut ext = Surfaces::default();
+        offer_planet_surface(&mut ext, 7, &scene_of(None));
+        offer_planet_surface(&mut ext, 7, &scene_of(Some(90)));
+        assert_eq!(ext.0, vec![(7, 1, None), (7, 1, Some(90))]);
+        // The community edition ignores it.
+        offer_planet_surface(&mut Community, 7, &scene_of(None));
     }
 
     #[test]
