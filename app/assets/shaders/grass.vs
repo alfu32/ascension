@@ -48,6 +48,7 @@ out vec4 color;
 out float bladeFade;
 /*NOISE*/
 /*MATERIALS*/
+/*CLIMATE*/
 uint hash(uint x) { x ^= x >> 16u; x *= 0x7feb352du; x ^= x >> 15u; x *= 0x846ca68bu; return x ^ (x >> 16u); }
 float random(uint x) { return float(hash(x) & 0x00ffffffu) / 16777216.0; }
 // Past reach.w the blades are fewer by the square of this and as many times wider.
@@ -102,7 +103,9 @@ void main() {
     // Meshcraft's three segments of two triangles, drawn from the blade's eight corners (two
     // per row, four rows) through an index list, so shared corners are shaded once.
     vec2 uv = vec2(float(gl_VertexID % 2) * 2.0 - 1.0, float(gl_VertexID / 2) / 3.0);
-    float h = u_height * (0.7 + 0.6 * random(key + 5u)) * fade;
+    // The climate (task 222): blades sink under lying snow.
+    float h = u_height * (0.7 + 0.6 * random(key + 5u)) * fade
+            * (1.0 - smoothstep(0.25, 0.85, climateSnow(root)));
     float wind = u_wind * sin(time * 1.7 + root.x * 0.5 + root.z * 0.7 + angle);
     vec3 position = root + normal * (uv.y * h)
         + side * (uv.x * u_width * widen(away) * 0.5 * (1.0 - uv.y))
@@ -113,6 +116,9 @@ void main() {
     vec3 ground = landMaterial(1, root, slotColour[slot], slotAlt[slot], slotScale[slot], px).rgb;
     vec3 shade = unpackShade(mapShade.x) * weights.x + unpackShade(mapShade.y) * weights.y
         + unpackShade(mapShade.z) * weights.z;
+    float leafy = smoothstep(0.015, 0.09, ground.g - max(ground.r, ground.b));
+    vec3 dormant = dot(ground, vec3(0.3, 0.59, 0.11)) * vec3(1.22, 1.0, 0.6);
+    ground = mix(ground, dormant, leafy * (1.0 - climateGreen(root)) * 0.55);
     color = vec4(ground * shade, 1.0);
     // Meshcraft's seeded variation and darker base; fading blades take the ground's own tone.
     float tone = (1.0 - u_variation * random(key + 6u)) * (0.65 + 0.35 * uv.y) * toneGain;

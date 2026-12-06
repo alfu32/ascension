@@ -23,6 +23,9 @@ uniform float reveal;
 uniform int starLight;
 uniform vec4 starShade;
 uniform float starFill;
+// Snow a model may carry (task 222): 1 for a building's patches, less for a unit's dusting, 0
+// for none.
+uniform float snowShare;
 /*LIGHTING*/
 /*NOISE*/
 /*MATERIALS*/
@@ -52,6 +55,20 @@ void main() {
         b = mix(fragTeam * 0.62, fragAlt, 0.12);
     }
     vec4 m = modelMaterial(fragProgram, fragLocal, normalize(fragLocalNormal), a, b, fragScale, px);
+    if (starLight == 0 && snowShare > 0.0 && fragTeamFace == 0 && fragProgram != 18) {
+        // The climate's snow (task 222): a few patches on roofs and ledges of a building (a
+        // pattern of its own where it stands), a light dusting on a unit; never on the owner's
+        // colour; by the latitude, height and season and the face's slope, never by its light.
+        float lying = climateSnow(fragWorld);
+        if (lying > 0.0) {
+            float facing = smoothstep(0.45, 0.85, dot(normal, normalize(fragWorld)));
+            float patches = valueNoise(fragWorld * 2.1) * 0.65 + valueNoise(fragWorld * 6.3) * 0.35;
+            float cover = snowShare >= 1.0
+                ? smoothstep(0.55, 0.61, patches)
+                : snowShare * smoothstep(0.35, 0.75, valueNoise(fragLocal * 9.0));
+            m.rgb = mix(m.rgb, SNOW_WHITE, lying * facing * cover);
+        }
+    }
     if (fragProgram == 18) {
         finalColor = vec4(m.rgb, 1.0);
         return;

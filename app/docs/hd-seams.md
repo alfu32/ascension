@@ -1,4 +1,4 @@
-# Hooks for another edition (tasks 199 and 207)
+# Hooks for another edition (tasks 199, 207 and 222)
 
 This page is for someone who builds a program on top of this repository's crates, such as the HD
 edition in the private repository (`docs/editions.md`), without reading the renderer. It
@@ -137,6 +137,9 @@ For every per-frame hook below, these rules apply:
 | `shadow_depth` | the shadow map: plain meshes | `rom-render/src/scene/shadow.rs` |
 | `shadow_depth_instanced` | the shadow map: instanced meshes | `rom-render/src/scene/shadow.rs` |
 | `body` | planets, moons and stars in the star-system view | `rom-render/src/scene/space.rs` |
+| `climate` | the climate state pass (task 222): one fragment a texel of the climate grid | `assets/shaders/climate.fs` |
+| `clouds` | the cloud layer round a planet, at every zoom (task 222) | `assets/shaders/clouds.*` |
+| `winter_lights` | the winter lights: instanced soft points (task 222) | `assets/shaders/lights.*` |
 
 The shared GLSL pieces `materials.glsl` (the procedural material programs) and `noise.glsl` are
 already expanded into the sources you receive.
@@ -286,6 +289,45 @@ star-system view.
   land and sea, terrain kinds) on a thread of your own.
 - **Must not:** block or do heavy work on the render thread, or touch the simulation.
 
+### `climate_baked(body, baked)` (task 222)
+
+- **When:** on the render thread, each time a climate bake finishes: the loaded planet's from its
+  surface (and again after each repaint, the new bake identical for the same surface and seed),
+  and, for each habitable body the star-system view shows, a uniform planet's (zonal only) until
+  that body's surface is seen.
+- **Receives:** the body id and `&Arc<rom_climate::Baked>` (`rom_render::rom_climate` is the
+  same crate). `baked.static_texels()` gives the three float images the game uploads;
+  `baked.climate(dir, height, year)` the temperature, the chances of rain, cloud and storm, the
+  snow lying, the green and the aridity anywhere; `baked.sky(dir, height, tick, year_ticks)` (or
+  `sky_in` with a held season) the weather at that moment: cloud, rain, snow, storm;
+  `baked.winter(dir, year)` how deep a place is in its winter. `docs/climate-model.md` describes
+  every field.
+- **Default:** does nothing.
+- **Do here:** keep the `Arc` for rain and snow particles, sound and lightning at the camera's
+  point, all from the same climate the game draws. Never read the GPU state back.
+
+### `cloud_layer(world, body, frame) -> bool` (task 222)
+
+- **When:** inside the world pass. On a planet, after `body_in_space`, for the loaded planet
+  (`body.globe`) while its cloud layer shows (from below in the street view, as a veil from high
+  above, fully from orbit); in the star-system view, for each habitable body with air, after
+  `body_in_space`. Not called when the clouds setting is off.
+- **Returns:** `true` when the extension drew its own clouds for that body in place of the game's
+  shell; the default returns `false`. The game's clouds' shadows on the ground stay (they are in
+  the world programs; replace `terrain` and `sea` to change them).
+- **Must not:** leave a shader, blend mode or depth state changed.
+
+### `winter_lights(world, lights, frame) -> bool` (task 222)
+
+- **When:** inside a planet's world pass, after the overlays, while any winter lights are near
+  the eye.
+- **Receives:** `&[WinterLight]`: each point's `position` (planet frame, tiles), `colour`
+  (linear), `phase` (0 to 1: its place in the flicker and the chase along its string),
+  `strength` (how deep its building is in winter, 0 to 1) and `building` (entity id). The game
+  chooses the buildings (below) and drops lights beyond 75 tiles.
+- **Returns:** `true` when the extension drew them (with bloom, say) in place of the game's
+  points; the default returns `false`.
+
 ### `post_process(rl, thread, image, frame)`
 
 - **When:** each frame, once the world (a planet, the star-system view or a flat test map) is
@@ -347,6 +389,7 @@ shared `world`):
 | `wind` | `Wind` at `render_tick` |
 | `season` | `Season` at `render_tick`, for the hemisphere of the point looked at |
 | `controlled` | `Some(ControlledUnit)` while a unit is under direct control (task 200) |
+| `climate` | `Some(ClimateFrame)` on a planet once its climate is baked (task 222) |
 
 All but `ground` are task 207. Every value is presentation only, and every player of a match
 sees the same seed, terrains, wind and season.
@@ -389,12 +432,40 @@ north; `strength` runs from 0 (calm) to 1 (a gale). `wind.along(up)` gives the d
 unit vector along the ground at the point whose outward direction is `up`. It is one wind for
 the whole planet; it does not move units or shots.
 
-**Season.** The world model has no year (the planet's axis has no tilt), so the season is a
+**Season.** The simulation has no year (the planet's axis has no tilt), so the season is a
 deterministic slow cycle of `YEAR_DAYS` (12) days of the light, starting at the northern spring
 at tick 0. `year` is the share of the year gone (0 spring, 0.25 summer, 0.5 autumn, 0.75 winter,
 in the north); `local` is the same for the hemisphere of the point looked at, half a year later
-in the south; `southern` says which. Snow, leaf colour and the length of shadows may follow it;
-nothing in play does.
+in the south; `southern` says which. The game's climate (task 222) runs on the same year: snow,
+the vegetation's tone and the clouds follow it; nothing in play does.
+
+**Climate.** `ClimateFrame` (task 222) has the planet's `body`, its `baked` climate
+(`Arc<rom_climate::Baked>`; `from_surface` says whether it was baked from the planet's surface or
+as a uniform planet), the moment shown (`year`, the share of the year, held still when the
+seasons setting is off; `tick`, the simulation time drawn, which moves the weather; `year_ticks`),
+the GL ids of the fixed fields (`fields`, three RGBA32F images, `static_texels` order) and of this
+frame's state (`state`: `climateState` = cloud margin, precipitation margin, sea-level
+temperature °C, snow margin at sea level; `climateTone` = green, storm margin, aridity, rain
+chance; RGBA16F on the climate's latitude-longitude grid, rows from the north pole, columns from
+−180°, wrapped east to west), `cloud_radius` (tiles) and the `settings`. `frame.climate()` and
+`frame.sky()` evaluate it at a direction on the CPU. A replaced world program may read the state
+as the game's do: declare `uniform sampler2D climateState, climateTone;` (bound to texture units
+8 and 9 while the planet's world is drawn) and the uniforms `climateOn`, `climateFade`,
+`climateRadius`, `climateCloud` and `climateShadow` (`rom-render/src/scene/climate.rs`,
+`glsl_climate`, is inserted into the sources you receive with the lighting). Snow lies at a
+point where `margin + LAPSE·h > 0`, `h` the point's height above sea level in tiles. The cloud
+margin is cloud where it passes 0 (`smoothstep(−0.25, 0.25, margin)`). Texture units 5 to 7 are
+the climate pass's while it draws, before the world.
+
+**Winter lights.** In its local winter a building may wear strings of small lights (red, green,
+gold, blue and white) along its eaves and ridge: chosen from the match's seed and the building's
+id (about a third of the buildings in a city, a seventh elsewhere, a few wall and field pieces),
+never on units, ruins or buildings under construction; brightest at dusk and at night.
+
+**Settings.** `RenderBridge::publish_climate(ClimateSettings)`: `clouds` (the cloud layer and its
+shadows), `seasons` (off holds the year at `fixed_season`), `winter_lights`. The environment
+variables `ROM_CLOUDS=0`, `ROM_WINTER_LIGHTS=0` and `ROM_SEASON=<share of the year>` override
+them (for pictures and benches).
 
 **The unit under direct control.** `ControlledUnit` has the unit's `entity` id, its entity
 `type_id` (definition id in the rules), the camera `view` (`DriveView`: `FirstPerson`, `Chase`,

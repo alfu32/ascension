@@ -561,6 +561,9 @@ pub struct HudOverlay {
     /// Where the reticle of direct control stands (task 200), in the same pixels as the
     /// layout.
     pub reticle: Option<(f32, f32)>,
+    /// The season of the place looked at on a planet with a climate (task 222), shown by the
+    /// clock: "Winter (north)".
+    pub season: Option<String>,
 }
 
 impl HudOverlay {
@@ -2632,6 +2635,12 @@ impl HudPainter {
             Align::Centre,
             WHITE,
         );
+        // The season of the place looked at, under the clock (task 222).
+        if let Some(season) = &overlay.season {
+            let area = l.map(T, Rect::new(1318.0, 101.0, 130.0, 15.0));
+            let factor = self.fit_factor(season, area.w, TextSize::Small).min(1.0);
+            self.text_scaled(season, area, (TextSize::Small, factor), Align::Centre, GOLD);
+        }
         for (i, icon) in ["diplomacy", "chat", "menu", "pause"]
             .into_iter()
             .enumerate()

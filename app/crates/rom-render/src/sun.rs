@@ -277,6 +277,7 @@ const float DAY_AMBIENT = {DAY_AMBIENT:.4};
 const float DIRECT = {DIRECT:.4};
 const vec3 NIGHT_AMBIENT = vec3({:.4}, {:.4}, {:.4});
 const float SHADOW_STRENGTH = {SHADOW_STRENGTH:.4};
+{climate}
 vec3 terrainFactor(float sunHeight, float diffuse, float lit) {{
     vec3 day = vec3(DAY_AMBIENT + DIRECT * max(diffuse, 0.0) * lit);
     return mix(NIGHT_AMBIENT, day, smoothstep(-TERMINATOR, TERMINATOR, sunHeight));
@@ -303,18 +304,21 @@ float visibility(vec3 world, vec3 normal) {{
 }}
 vec3 terrainLight(vec3 world, vec3 normal) {{
     float diffuse = max(dot(normal, toSun), 0.0);
-    float lit = diffuse > 0.0 ? visibility(world, normal) : 1.0;
+    float lit = diffuse > 0.0 ? visibility(world, normal) * cloudShade(world) : 1.0;
     vec3 day = vec3(DAY_AMBIENT + DIRECT * diffuse * lit);
     return mix(NIGHT_AMBIENT, day, daylight(world));
 }}
 float entityLight(vec3 world, vec3 normal) {{
     vec3 up = planet == 1 ? normalize(world) : vec3(0.0, 1.0, 0.0);
     float fill = 0.55 + 0.45 * max(dot(normal, up), 0.0);
-    float lit = dot(normal, toSun) > 0.0 ? visibility(world, normal) : 1.0;
+    float lit = dot(normal, toSun) > 0.0 ? visibility(world, normal) * cloudShade(world) : 1.0;
     return fill * (1.0 - daylight(world) * (1.0 - lit));
 }}
 "#,
-        NIGHT_AMBIENT[0], NIGHT_AMBIENT[1], NIGHT_AMBIENT[2],
+        NIGHT_AMBIENT[0],
+        NIGHT_AMBIENT[1],
+        NIGHT_AMBIENT[2],
+        climate = crate::scene::glsl_climate(),
     )
 }
 

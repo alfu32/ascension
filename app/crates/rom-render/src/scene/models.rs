@@ -18,6 +18,8 @@ const MODEL_FS: &str = include_str!("../../../../assets/shaders/model.fs");
 const MODEL_NEAR_DISTANCE: f32 = 70.0;
 /// Distance from the eye, in tiles, beyond which models cast no shadow.
 const MODEL_SHADOW_DISTANCE: f32 = 90.0;
+/// The most snow a unit carries (task 222): a light dusting where a building has patches.
+const UNIT_DUSTING: f32 = 0.3;
 /// `reveal` of a finished model: nothing is cut off.
 const REVEAL_ALL: f32 = 1.0e9;
 /// Texture unit the pose texture is bound to while models are drawn.
@@ -282,6 +284,129 @@ struct ModelMeshes {
     icon_extent: [[f32; 2]; 2],
     /// The render extension's material for it, in place of the model shader's (task 199).
     material: Option<WeakMaterial>,
+    /// Where strings of winter lights hang on it (task 222), in model units.
+    eaves: Eaves,
+}
+
+/// Where a model's winter lights hang (task 222), in model units: round its footprint at the
+/// height of its eaves, and along its ridge when its roof rises above them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Eaves {
+    /// The footprint's corners across (x) and deep (z).
+    lo: [f32; 2],
+    hi: [f32; 2],
+    /// Height of the eaves.
+    eave: f32,
+    /// Height of the ridge (the model's top).
+    ridge: f32,
+}
+
+/// The eaves of a model whose vertices are `positions`: the footprint is the bounding box of
+/// its body (the vertices above [`BODY_SHARE`] of its height, so yards, plinths and fences at
+/// its feet do not widen it); the eave is the lowest of the four sides' highest points near that
+/// side (a gable end rises to the ridge, a long side stops at the eave).
+pub(super) fn eaves_of(positions: &[[f32; 3]]) -> Eaves {
+    let ridge = positions
+        .iter()
+        .map(|p| p[1])
+        .fold(f32::NEG_INFINITY, f32::max);
+    let body = || positions.iter().filter(move |p| p[1] >= BODY_SHARE * ridge);
+    let mut lo = [f32::INFINITY; 3];
+    let mut hi = [f32::NEG_INFINITY; 3];
+    for p in body() {
+        for k in 0..3 {
+            lo[k] = lo[k].min(p[k]);
+            hi[k] = hi[k].max(p[k]);
+        }
+    }
+    if !lo[0].is_finite() || ridge <= 0.0 {
+        return Eaves {
+            lo: [0.0; 2],
+            hi: [0.0; 2],
+            eave: 0.0,
+            ridge: 0.0,
+        };
+    }
+    let near = |k: usize| 0.08 * (hi[k] - lo[k]).max(1e-4);
+    let mut sides = [f32::NEG_INFINITY; 4];
+    for p in body() {
+        for (side, (k, edge)) in [(0, lo[0]), (0, hi[0]), (2, lo[2]), (2, hi[2])]
+            .into_iter()
+            .enumerate()
+        {
+            if (p[k] - edge).abs() <= near(k) {
+                sides[side] = sides[side].max(p[1]);
+            }
+        }
+    }
+    let mut eave = sides.iter().copied().fold(f32::INFINITY, f32::min);
+    if !eave.is_finite() || eave < 0.2 * ridge {
+        eave = 0.6 * ridge;
+    }
+    Eaves {
+        lo: [lo[0], lo[2]],
+        hi: [hi[0], hi[2]],
+        eave,
+        ridge,
+    }
+}
+
+/// The share of a model's height above which its vertices count as its body for its eaves.
+const BODY_SHARE: f32 = 0.3;
+
+impl Eaves {
+    /// The points of its strings, in model units, about `spacing` apart: round the footprint
+    /// at the eave, then along the ridge (the longer way) when it stands above the eave.
+    pub(super) fn points(&self, spacing: f32, out: &mut Vec<[f32; 3]>) {
+        let spacing = spacing.max(1e-3);
+        let [x0, z0] = self.lo;
+        let [x1, z1] = self.hi;
+        let corners = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+        for k in 0..4 {
+            let (a, b) = (corners[k], corners[(k + 1) % 4]);
+            let length = (b[0] - a[0]).hypot(b[1] - a[1]);
+            let steps = (length / spacing).round().max(1.0) as usize;
+            for i in 0..steps {
+                let t = i as f32 / steps as f32;
+                out.push([
+                    a[0] + (b[0] - a[0]) * t,
+                    self.eave,
+                    a[1] + (b[1] - a[1]) * t,
+                ]);
+            }
+        }
+        if self.ridge - self.eave > 0.15 * self.ridge.max(1e-4) {
+            let along_x = x1 - x0 >= z1 - z0;
+            let (from, to) = if along_x {
+                ([x0, 0.5 * (z0 + z1)], [x1, 0.5 * (z0 + z1)])
+            } else {
+                ([0.5 * (x0 + x1), z0], [0.5 * (x0 + x1), z1])
+            };
+            let length = (to[0] - from[0]).hypot(to[1] - from[1]);
+            let steps = (length / spacing).round().max(1.0) as usize;
+            for i in 0..=steps {
+                let t = i as f32 / steps as f32;
+                out.push([
+                    from[0] + (to[0] - from[0]) * t,
+                    self.ridge,
+                    from[1] + (to[1] - from[1]) * t,
+                ]);
+            }
+        }
+    }
+}
+
+/// A finished building placed this frame that may wear winter lights (task 222).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct LitCandidate {
+    /// Its entity id.
+    pub(super) id: u32,
+    /// Its model.
+    pub(super) model: usize,
+    /// Its transform (the owner colour in the spare cells).
+    pub(super) transform: Matrix,
+    /// A piece of a wall or field line.
+    pub(super) line_piece: bool,
 }
 
 impl ModelMeshes {
@@ -384,6 +509,10 @@ pub(super) struct ModelGpu {
     /// The index of the first drop-pod model (task 174), the others following it in the order
     /// of `rom_kit::pods::drop_pods`.
     pods: Option<usize>,
+    /// Whether each model was last placed as a building (snow patches) or a unit (a dusting).
+    building: Vec<bool>,
+    /// This frame's finished buildings, for the winter lights (task 222).
+    pub(super) lit: Vec<LitCandidate>,
 }
 
 impl ModelGpu {
@@ -458,6 +587,7 @@ impl ModelGpu {
                         [right, up]
                     }),
                     material: replaced.and_then(|r| r.material),
+                    eaves: eaves_of(&baked.near.positions),
                 })
             })
             .collect();
@@ -474,6 +604,8 @@ impl ModelGpu {
             lockstep: false,
             engine,
             pods,
+            building: vec![false; count],
+            lit: Vec::new(),
         })
     }
 
@@ -495,6 +627,7 @@ impl ModelGpu {
     /// Places the entities of `views` that have a model on `ground`.
     pub(super) fn place(&mut self, views: &[EntityView], ground: &dyn Footing) {
         self.placed.clear();
+        self.lit.clear();
         for list in &mut self.casters {
             list.clear();
         }
@@ -539,6 +672,15 @@ impl ModelGpu {
             let progress = view.under_construction.map(|p| p.clamp(0.0, 1.0));
             if progress.is_none() {
                 self.casters[index].push(transform);
+            }
+            self.building[index] = view.building;
+            if view.building && progress.is_none() && !view.engines {
+                self.lit.push(LitCandidate {
+                    id: view.id,
+                    model: index,
+                    transform,
+                    line_piece: view.line_piece,
+                });
             }
             // The last cell carries the activity and the phase; the shader puts the 1 back.
             let phase = if self.lockstep {
@@ -864,6 +1006,8 @@ impl ModelGpu {
             return;
         }
         instances.sort_by_key(|&(index, near, _)| (index, near));
+        let snow = shader.get_shader_location("snowShare");
+        shader.set_shader_value(snow, 0.0_f32);
         let reveal = shader.get_shader_location("reveal");
         shader.set_shader_value(reveal, REVEAL_ALL);
         let time = shader.get_shader_location("poseTime");
@@ -898,6 +1042,7 @@ impl ModelGpu {
         shader.set_shader_value(reveal, REVEAL_ALL);
         let time = shader.get_shader_location("poseTime");
         shader.set_shader_value(time, self.time);
+        let snow = shader.get_shader_location("snowShare");
         bind_poses(self.poses.as_ref().map(|t| t.id));
         for (index, model) in self.models.iter().enumerate() {
             let Some(model) = model else {
@@ -906,6 +1051,7 @@ impl ModelGpu {
             if self.near_lists[index].is_empty() && self.far_lists[index].is_empty() {
                 continue;
             }
+            shader.set_shader_value(snow, self.snow_share(index));
             set_poses(shader, model);
             let drawn = model.material_or(material, self.time, REVEAL_ALL);
             if !self.near_lists[index].is_empty() {
@@ -922,12 +1068,52 @@ impl ModelGpu {
                 continue;
             };
             shader.set_shader_value(reveal, model.top * progress);
+            shader.set_shader_value(snow, self.snow_share(placed.model));
             set_poses(shader, model);
             let drawn = model.material_or(material, self.time, model.top * progress);
             world.draw_instances(&model.near, drawn, &[placed.transform]);
         }
         shader.set_shader_value(reveal, REVEAL_ALL);
         bind_poses(None);
+    }
+
+    /// The snow model `index` carries (task 222): patches on a building, a dusting on a unit.
+    fn snow_share(&self, index: usize) -> f32 {
+        if self.building.get(index).copied().unwrap_or(false) {
+            1.0
+        } else {
+            UNIT_DUSTING
+        }
+    }
+
+    /// The points of the winter lights on `candidate` in the planet's frame, about `spacing`
+    /// tiles apart, appended to `out`; none when its model is gone.
+    pub(super) fn light_points(
+        &self,
+        candidate: &LitCandidate,
+        spacing: f32,
+        scratch: &mut Vec<[f32; 3]>,
+        out: &mut Vec<[f32; 3]>,
+    ) {
+        let Some(Some(model)) = self.models.get(candidate.model) else {
+            return;
+        };
+        let t = &candidate.transform;
+        let (x, y, z) = ([t.m0, t.m1, t.m2], [t.m4, t.m5, t.m6], [t.m8, t.m9, t.m10]);
+        let scale = (x[0] * x[0] + x[1] * x[1] + x[2] * x[2]).sqrt().max(1e-6);
+        scratch.clear();
+        // A little outside the walls, so the lights hang at the edge rather than inside it.
+        let mut eaves = model.eaves;
+        let grow = 0.02 * (eaves.hi[0] - eaves.lo[0]).max(eaves.hi[1] - eaves.lo[1]);
+        eaves.lo = eaves.lo.map(|v| v - grow);
+        eaves.hi = eaves.hi.map(|v| v + grow);
+        eaves.points(spacing / scale, scratch);
+        let origin = [t.m12, t.m13, t.m14];
+        out.extend(
+            scratch.iter().map(|p| {
+                std::array::from_fn(|k| origin[k] + x[k] * p[0] + y[k] * p[1] + z[k] * p[2])
+            }),
+        );
     }
 
     /// Bounding spheres of this frame's shadow casters.
@@ -986,6 +1172,34 @@ impl ModelGpu {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn winter_lights_hang_at_the_eaves_of_the_body_not_round_its_yard() {
+        // A house 2 × 1 with walls to 1 and a gable ridge along x at 1.6, on a yard 4 × 3.
+        let mut v = Vec::new();
+        for (x, z) in [(-2.0, -1.5), (2.0, -1.5), (2.0, 1.5), (-2.0, 1.5)] {
+            v.push([x, 0.05, z]);
+        }
+        for (x, z) in [(-1.0, -0.5), (1.0, -0.5), (1.0, 0.5), (-1.0, 0.5)] {
+            v.push([x, 0.0, z]);
+            v.push([x, 1.0, z]);
+        }
+        v.push([-1.0, 1.6, 0.0]);
+        v.push([1.0, 1.6, 0.0]);
+        let eaves = eaves_of(&v);
+        assert_eq!((eaves.lo, eaves.hi), ([-1.0, -0.5], [1.0, 0.5]));
+        assert_eq!((eaves.eave, eaves.ridge), (1.0, 1.6));
+        let mut points = Vec::new();
+        eaves.points(0.25, &mut points);
+        let (round, ridge): (Vec<&[f32; 3]>, Vec<&[f32; 3]>) =
+            points.iter().partition(|p| p[1] == 1.0);
+        assert_eq!(round.len(), 24, "8 + 4 + 8 + 4 along the four sides");
+        assert!(
+            ridge.iter().all(|p| p[1] == 1.6 && p[2] == 0.0),
+            "the ridge runs along x"
+        );
+        assert_eq!(ridge.len(), 9);
+    }
     use crate::rig::{Joint, Motion};
 
     fn rig(joints: usize) -> Rig {

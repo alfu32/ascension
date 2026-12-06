@@ -13,6 +13,7 @@ mod aim;
 mod bars;
 mod camera;
 mod capitals;
+pub mod climate;
 pub mod cockpit;
 mod controlled;
 pub mod direct;
@@ -67,6 +68,10 @@ pub use rom_kit::{kit, models, pods, rig};
 
 /// The raylib this crate draws with, for a render extension's own GPU objects (task 199).
 pub use raylib;
+/// The climate model the renderer draws from (task 222), for a render extension's effects.
+pub use rom_climate;
+
+pub use climate::{ClimateFrame, ClimateSettings, WinterLight};
 
 pub use cockpit::{Cockpit, CockpitKind, CockpitPiece, cockpit_pieces, draw_cockpit};
 pub use extension::{

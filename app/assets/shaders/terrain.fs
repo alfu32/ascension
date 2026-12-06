@@ -2,7 +2,8 @@
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 // Land: map colours far out, the material programs up close (the host of the material
 // library, after meshcraft's procedural.fs). `detail` follows the camera distance; each
-// fragment also loses detail with its own distance from the eye.
+// fragment also loses detail with its own distance from the eye. On a planet with a climate
+// (task 222) the season tints the vegetation and lays snow.
 in vec3 fragNormal;
 in vec4 fragColor;
 in vec3 fragWorld;
@@ -50,6 +51,24 @@ void main() {
         float amount = near * min(total, 1.0);
         albedo = mix(fragColor.rgb, sum / total * fragShade, amount);
         height *= amount / total;
+    }
+    if (climateHere()) {
+        // The climate (task 222): the vegetation browns as it dries or sleeps, and snow lies
+        // as the latitude, the height and the season say (never by the light), on the flatter
+        // ground, its edge broken by the noise.
+        vec3 up = normalize(fragWorld);
+        float leafy = smoothstep(0.015, 0.09, albedo.g - max(albedo.r, albedo.b));
+        vec3 dormant = dot(albedo, vec3(0.3, 0.59, 0.11)) * vec3(1.22, 1.0, 0.6);
+        albedo = mix(albedo, dormant, leafy * (1.0 - climateGreen(fragWorld)) * 0.55);
+        float lying = climateSnow(fragWorld);
+        if (lying > 0.0) {
+            float level = smoothstep(0.2, 0.6, dot(normal, up));
+            float edge = valueNoise(fragWorld * 0.8) * 0.6 + valueNoise(fragWorld * 3.1) * 0.4;
+            float cover = smoothstep(0.05, 0.4, lying * level - (edge - 0.5) * 0.6 * (1.0 - lying));
+            vec3 shade = min(fragShade, vec3(1.0));
+            albedo = mix(albedo, SNOW_WHITE * shade * snowUnderTint(shade), cover);
+            height *= 1.0 - cover;
+        }
     }
     vec3 lit = normal;
     if (detail > 0.002) lit = patternBump(normal, height, fragWorld);

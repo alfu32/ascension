@@ -1,0 +1,26 @@
+# Task 222: a winter town 48 tiles south of player one's city (seed 1, single planet).
+0 grant-age age.industrial
+0 place 1 bld.city @0,48
+0 place 1 bld.temple @7,48
+0 place 1 bld.market @-7,48
+0 place 1 bld.library @0,55
+0 place 1 bld.granary @0,41
+0 place 1 bld.barracks @7,55
+0 place 1 bld.stable @-7,55
+0 place 1 bld.tower @7,41
+0 place 1 bld.university @-7,41
+0 place 1 bld.smelter @11,51
+0 place 1 bld.factory @3,59
+0 place 1 bld.granary @-11,52
+0 place 1 bld.market @11,44
+0 place 1 bld.temple @-4,59
+0 place 1 bld.library @4,37
+0 place 1 bld.lumber_mill @-11,59
+0 place 1 bld.smelter @11,59
+0 place 1 bld.granary @11,37
+0 place 1 bld.stable @-11,37
+1 speed 100
+10 click city2
+12 cam focus
+14 escape
+15 escape
