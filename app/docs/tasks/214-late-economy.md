@@ -15,6 +15,10 @@ Data first: `app/db/content/generate.py` (regenerate the seed; `generate.py --ch
 seed and model rows. Code only in `rom-ai` if the computer players need to learn something new
 (from data, never by key). No schema change without stopping to report it.
 
+4. **Space frigates** (owner, chat 2026-12-06, answering issue #217 item 6): they move from
+   the Fusion age to the Spacefaring age, together with space travel. The Fusion age keeps only
+   the view of the home star system (CLAUDE.md, task 138).
+
 ## Read first
 
 - `AGENTS.md`; `app/docs/database.md` (modifiers, income caps, how content is generated);
@@ -39,6 +43,12 @@ seed and model rows. Code only in `rom-ai` if the computer players need to learn
    research, with its output, costs and upkeep scaled to that age; the fusion plant stays where
    it is and stays better. Check the computer players build it.
 
+4. **Space frigates:** their age requirement (and that of their upgrades, models and any
+   research that leads to them) moves to the Spacefaring age; check nothing else in the Fusion
+   age needed them (counter rule: every unit that outranges and beats its target type needs a
+   countermeasure now or one upgrade away; the fight matrix must stay without unanswered
+   strengths).
+
 ## Done when
 
 - **Gate:** green; database lint empty; `generate.py --check` fresh. Hashes change (old →
@@ -48,4 +58,4 @@ seed and model rows. Code only in `rom-ai` if the computer players need to learn
   0.182.0 on average); the age the computer players first build a nuclear reactor.
 - **Screenshot** (game window only): the build menu in the Modern age with the nuclear reactor.
 
-Issue #217 (items 4, 5 and 7).
+Issue #217 (items 4, 5, 6 and 7).
