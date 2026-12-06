@@ -57,6 +57,7 @@ pub(crate) struct View<'a> {
     pub pop_cap: i64,
     /// Population of units still in training queues.
     pub queued_pop: i64,
+    /// Own cities, the capital first, then by id (task 221).
     pub cities: Vec<City>,
     /// Own entities in id order.
     pub own: Vec<&'a Entity>,
@@ -131,8 +132,10 @@ impl<'a> View<'a> {
         for (type_id, count) in &have {
             *line_have.entry(cat.root_of(*type_id)).or_default() += count;
         }
-        // Automated colonies are their governors' business, not the brain's towns.
-        let cities: Vec<City> = world
+        // Automated colonies are their governors' business, not the brain's towns. The capital
+        // comes first, then the others in id order: home is where the capital is (task 221).
+        let capital = world.capital(me);
+        let mut cities: Vec<City> = world
             .cities(me)
             .into_iter()
             .filter_map(|id| world.entity(id))
@@ -148,6 +151,7 @@ impl<'a> View<'a> {
                     .map_or(0, |t| t.border_radius),
             })
             .collect();
+        cities.sort_by_key(|c| (Some(c.id) != capital, c.id));
         Some(Self {
             world,
             rules,

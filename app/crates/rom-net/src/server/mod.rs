@@ -78,6 +78,8 @@ pub struct MatchPlan {
     pub start_placement: Option<String>,
     /// `on` (the city area limits building, the default) or `off` (task 158).
     pub city_area: Option<String>,
+    /// `conquest` (the default), `capital` (capital hold) or `sudden_death` (task 221).
+    pub elimination: Option<String>,
     /// The economy's pace (task 159).
     pub pace: rom_sim::EconomyPace,
     /// The curfew roster (task 184); empty for none.
@@ -110,6 +112,7 @@ impl Default for MatchPlan {
             home_size: None,
             start_placement: None,
             city_area: None,
+            elimination: None,
             pace: rom_sim::EconomyPace::default(),
             curfew: rom_match::Roster::default(),
             cooperative_building: false,

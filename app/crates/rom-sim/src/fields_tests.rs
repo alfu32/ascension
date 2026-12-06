@@ -43,6 +43,8 @@ fn world_sized(w: u32, h: u32, age: &str) -> World {
         players,
     )
     .unwrap()
+    .with_elimination(crate::Elimination::Capital)
+    .unwrap()
 }
 fn id(w: &World, key: &str) -> DefId {
     w.rules.id_of(key).unwrap()

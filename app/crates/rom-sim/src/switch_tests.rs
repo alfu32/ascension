@@ -45,6 +45,8 @@ fn world_of(sql: &str, players: u32, teams: &[(PlayerId, u32)]) -> World {
         7,
         list,
     )
+    .unwrap()
+    .with_elimination(crate::Elimination::Capital)
     .unwrap();
     for (player, team) in teams {
         w.set_team_for_setup(*player, *team).unwrap();

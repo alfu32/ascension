@@ -22,7 +22,7 @@ use crate::ai_match_cmd::{
 use rom_ai::Brain;
 use rom_mapgen::{StartPlacement, Universe};
 use rom_rules::{DefId, Rules, VictoryRule};
-use rom_sim::{CityArea, EconomyPace, MatchOptions, Outcome, PlayerId, World};
+use rom_sim::{CityArea, EconomyPace, Elimination, MatchOptions, Outcome, PlayerId, World};
 
 const USAGE: &str = "usage: rom duel --db <rules.db> --profiles <a[:difficulty]>,<b[:difficulty]> --seeds <first>..<last> [--ticks-limit <n>] [--universe [--style <map style key>] [--start-placement separate|together]] [--victories conquest[,territory]] [--city-area <on|off>] [--gather-rate <pct>] [--research-speed <pct>] [--side <tiles>] [--jobs <n>] [--trace <ticks>]";
 /// One and a half game hours at 20 ticks per second.
@@ -291,8 +291,11 @@ pub fn play(rules: &Arc<Rules>, duel: &DuelRequest, seed: u64) -> Result<DuelRes
             map_seed: (maps > 0).then(|| seed ^ maps.wrapping_mul(0x9e37_79b9_7f4a_7c15)),
             ..request.clone()
         };
+        // The duel keeps capital hold (task 221 made conquest the setup's default): its table
+        // measures who takes the other's capital first.
         let options = MatchOptions {
             victories: duel.victories.clone(),
+            elimination: Elimination::Capital,
             ..MatchOptions::default()
         };
         maps += 1;

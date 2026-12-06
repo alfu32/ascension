@@ -905,6 +905,9 @@ fn market_prices_mid_drift() {
         vec![player],
     )
     .unwrap();
+    // A market alone is no force: under conquest, the default since task 221, its owner would
+    // be defeated.
+    w.set_elimination(rom_sim::Elimination::Capital).unwrap();
     let market = w
         .spawn(
             rules.id_of("bld.market").unwrap(),
@@ -1242,6 +1245,8 @@ fn a_city_shield_pool_under_fire() {
         players,
     )
     .unwrap();
+    // Player 1 has no city: under conquest, the default since task 221, it would be defeated.
+    w.set_elimination(rom_sim::Elimination::Capital).unwrap();
     let flat = |x: i32, y: i32| Pos::flat(x * 1000, y * 1000);
     let city = w
         .place_for_setup(id(&w, "bld.city"), PlayerId(2), flat(30, 30))

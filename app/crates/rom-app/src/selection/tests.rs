@@ -37,8 +37,13 @@ fn fixture_rules(rules: Rules, stock: i64, age: &str, researched: &[&str]) -> Fx
         techs: researched.iter().map(|key| (id(key), 1)).collect(),
     };
     let map = MapGrid::new(64, 64, vec![id("ter.plain"); 64 * 64]).expect("map");
-    let world =
+    let mut world =
         World::new(rules.clone(), map, 1, vec![player(0), player(1), player(2)]).expect("world");
+    // Players without a city or unit would be defeated under conquest, the default since task
+    // 221; these scenes keep the capital rule.
+    world
+        .set_elimination(rom_sim::Elimination::Capital)
+        .expect("before the first tick");
     Fx {
         world,
         rules,
@@ -3776,7 +3781,106 @@ fn the_own_capital_is_marked_from_the_first_tick_and_an_unknown_one_is_not() {
     };
     assert!(card.capital);
     assert!(hud.help.starts_with("Your capital"), "{}", hud.help);
-    assert!(hud.help.contains("lose the game"), "{}", hud.help);
+    // Conquest is the default (task 221): the capital passes on.
+    assert!(hud.help.contains("largest city"), "{}", hud.help);
+}
+
+/// Task 221: a selected own city that is not the capital offers "Make capital" with its price
+/// on the Order tab; pressing it pays and starts the move, the banner counts it down, and the
+/// event line tells when the city becomes the capital. Under capital hold the help line says
+/// losing the capital loses the game.
+#[test]
+fn make_capital_pays_waits_and_tells_the_new_capital() {
+    let mut fx = fixture();
+    let city_type = fx.find(|et| et.territory.as_ref().is_some_and(|t| t.is_city));
+    let first = fx.spawn(city_type, 1, 10, 10);
+    let second = fx.spawn(city_type, 1, 50, 50);
+    fx.step(1);
+    assert_eq!(fx.world.capital(PLAYER), Some(first));
+    let mut notices = crate::capital_view::CapitalNotices::default();
+    assert_eq!(notices.update(&fx.world, PLAYER), None);
+    fx.click(second, false);
+    fx.hud(
+        HudRegionKind::PaletteTab,
+        PaletteTab::Order.index(),
+        PointerButton::Left,
+        false,
+    );
+    let palette = fx.hud_snapshot().palette.expect("a palette");
+    assert_eq!(palette.tab, PaletteTab::Order);
+    let button = palette
+        .buttons
+        .iter()
+        .find(|b| b.name.starts_with("Make capital"))
+        .expect("a Make capital button")
+        .clone();
+    assert_eq!(button.price, "300 Wealth, 150 Knowledge");
+    assert_eq!(button.name, "Make capital (3 min)");
+    assert!(button.state.enabled(), "{:?}", button.state);
+    let before = fx.stock();
+    fx.hud(
+        HudRegionKind::CommandSlot,
+        button.slot,
+        PointerButton::Left,
+        false,
+    );
+    let wealth = fx.key("res.wealth");
+    assert_eq!(fx.stock()[&wealth], before[&wealth] - 300);
+    assert!(fx.world.capital_move(PLAYER).is_some());
+    let hud = fx.hud_snapshot();
+    let pressed = hud
+        .palette
+        .unwrap()
+        .buttons
+        .into_iter()
+        .find(|b| b.slot == button.slot)
+        .unwrap();
+    assert!(!pressed.state.enabled(), "{:?}", pressed.state);
+    let banner = crate::capital_view::banner(&fx.world, PLAYER);
+    assert!(banner[0].0.starts_with("CAPITAL MOVING TO"), "{banner:?}");
+    let wait = fx.world.capital_move_ticks() as usize;
+    fx.step(wait);
+    assert_eq!(fx.world.capital(PLAYER), Some(second));
+    let (line, about) = notices.update(&fx.world, PLAYER).expect("a notice");
+    assert!(line.ends_with("is your new capital"), "{line}");
+    assert!(!line.contains("fallen"), "{line}");
+    assert_eq!(about, second);
+    // The old capital is an ordinary city now and offers the button, locked by the cooldown.
+    fx.click(first, false);
+    fx.hud(
+        HudRegionKind::PaletteTab,
+        PaletteTab::Order.index(),
+        PointerButton::Left,
+        false,
+    );
+    let locked = fx
+        .hud_snapshot()
+        .palette
+        .unwrap()
+        .buttons
+        .into_iter()
+        .find(|b| b.name.starts_with("Make capital"))
+        .unwrap();
+    assert!(
+        locked.state.reason().contains("next move in"),
+        "{:?}",
+        locked.state
+    );
+}
+
+/// Task 221: the capital's help line follows the elimination rule in force.
+#[test]
+fn the_capital_help_line_follows_the_elimination_rule() {
+    let mut fx = fixture();
+    let city_type = fx.find(|et| et.territory.as_ref().is_some_and(|t| t.is_city));
+    fx.world
+        .set_elimination(rom_sim::Elimination::Capital)
+        .unwrap();
+    let city = fx.spawn(city_type, 1, 10, 10);
+    fx.step(1);
+    let entity = fx.world.entity(city).unwrap().clone();
+    let help = crate::capital_view::capital_help(&fx.world, PLAYER, &entity).unwrap();
+    assert!(help.contains("lose the game"), "{help}");
 }
 
 fn press_delete(fx: &mut Fx) {

@@ -36,6 +36,8 @@ fn world_with(techs: &[&str], stock: &[(&str, i64)]) -> World {
         7,
         vec![player],
     )
+    .unwrap()
+    .with_elimination(rom_sim::Elimination::Capital)
     .unwrap();
     for (key, amount) in stock {
         world

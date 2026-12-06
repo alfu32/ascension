@@ -472,6 +472,24 @@ fn simulation_dependent_effects_are_exposed_but_not_applied() {
     assert_eq!(rules.modifiers_from(DefId(20))[1].duration_ticks, Some(0));
 }
 
+/// Task 221: a timed effect in force comes in as a stacked source; its rows with a duration
+/// count then, and never from an active source.
+#[test]
+fn timed_rows_count_from_a_source_in_force() {
+    let rules = tiny(
+        "INSERT INTO modifier(source_def_id,stat_key,op,value,duration_ticks) VALUES
+        (20,'hp','pct',-20,600),(20,'hp','add',5,NULL);",
+    );
+    let none = ActiveSources::new();
+    let in_force = rom_rules::StackedSources::from([(DefId(20), 1)]);
+    let context = Context::default();
+    assert_eq!(
+        rules.entity_stat_stacked("hp", DefId(10), 100, &none, &in_force, &context),
+        84
+    );
+    assert_eq!(stat(&rules, &ActiveSources::from([DefId(20)])), 105);
+}
+
 #[test]
 fn targeting_accepts_exact_def_or_tag_or_no_target() {
     let rules = tiny(

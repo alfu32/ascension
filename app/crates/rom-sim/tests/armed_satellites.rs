@@ -96,6 +96,8 @@ fn world(rules: &Arc<Rules>) -> World {
         BTreeMap::from([(P1, HOME), (P2, HOME)]),
     )
     .unwrap()
+    .with_elimination(rom_sim::Elimination::Capital)
+    .unwrap()
 }
 
 fn up(w: &mut World, key: &str, owner: PlayerId, above: Pos) -> EntityId {

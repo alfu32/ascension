@@ -54,13 +54,13 @@ impl World {
         out
     }
 
-    /// A player stat of `player` with its orbiters up (task 215).
+    /// A player stat of `player` with its orbiters up (task 215) and its timed effects (task 221).
     pub(crate) fn player_stat_up(&self, player: PlayerId, stat: &str, base: i64) -> i64 {
         self.rules.player_stat_stacked(
             stat,
             base,
             &self.active_sources(player),
-            &self.orbit_sources(player, None),
+            &self.in_force_sources(player, None),
         )
     }
 

@@ -2035,6 +2035,8 @@ fn publish(
         .store(controller.aiming(world), Ordering::Relaxed);
     crate::alert_view::fill_hud(world, me, body, &mut hud);
     ascension.fill(world, &mut hud, celestial_in_view(world, bridge));
+    // A capital move under way and the penalty for a lost capital (task 221).
+    hud.banner.extend(crate::capital_view::banner(world, me));
     crate::curfew_view::fill_hud(world, rom_match::curfew::utc_now(), &mut hud);
     link.fill_diplomacy(world, me, &mut hud);
     link.fill_assist(world, me, &mut hud);
@@ -2129,6 +2131,8 @@ fn publish_hud(
         .store(controller.aiming(world), Ordering::Relaxed);
     crate::alert_view::fill_hud(world, me, body, &mut hud);
     ascension.fill(world, &mut hud, celestial_in_view(world, bridge));
+    // A capital move under way and the penalty for a lost capital (task 221).
+    hud.banner.extend(crate::capital_view::banner(world, me));
     crate::curfew_view::fill_hud(world, rom_match::curfew::utc_now(), &mut hud);
     link.fill_diplomacy(world, me, &mut hud);
     link.fill_assist(world, me, &mut hud);

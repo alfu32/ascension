@@ -109,8 +109,10 @@ pub fn measure(
         start_age: None,
     };
     let faction = duel_faction(rules, seed)?;
+    // Capital hold, as before task 221 made conquest the default.
     let options = MatchOptions {
         victories: Default::default(),
+        elimination: rom_sim::Elimination::Capital,
         ..MatchOptions::default()
     };
     let mut maps = 0_u64;

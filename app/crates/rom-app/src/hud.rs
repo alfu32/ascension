@@ -665,10 +665,12 @@ mod tests {
             techs: BTreeMap::new(),
         };
         let map = MapGrid::new(64, 64, vec![id("ter.plain"); 64 * 64]).expect("map");
-        (
-            World::new(rules.clone(), map, 1, vec![player]).expect("world"),
-            rules,
-        )
+        let mut world = World::new(rules.clone(), map, 1, vec![player]).expect("world");
+        // A player without a city or unit would be defeated under conquest (task 221).
+        world
+            .set_elimination(rom_sim::Elimination::Capital)
+            .expect("before the first tick");
+        (world, rules)
     }
     fn command(
         executor: rom_sim::EntityId,

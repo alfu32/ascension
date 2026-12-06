@@ -753,6 +753,8 @@ pub struct Notices {
     /// The person's player.
     me: PlayerId,
     started: bool,
+    /// The person's capital, to tell when it passes on or moves (task 221).
+    capital: crate::capital_view::CapitalNotices,
 }
 
 impl Default for Notices {
@@ -807,6 +809,7 @@ impl Notices {
             alerts_started: false,
             me,
             started: false,
+            capital: crate::capital_view::CapitalNotices::default(),
         }
     }
 
@@ -817,6 +820,13 @@ impl Notices {
             .into_iter()
             .map(|text| Notice { text, about: None })
             .collect();
+        // The capital passed on or moved (task 221).
+        if let Some((text, city)) = self.capital.update(world, self.me) {
+            notices.push(Notice {
+                text,
+                about: Some(city),
+            });
+        }
         let rules = world.rules();
         let faction = world
             .players()

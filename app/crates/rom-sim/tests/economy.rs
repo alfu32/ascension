@@ -45,6 +45,8 @@ fn setup(catalogue: Arc<Rules>, techs: &[&str]) -> World {
         7,
         vec![player],
     )
+    .unwrap()
+    .with_elimination(rom_sim::Elimination::Capital)
     .unwrap();
     let resources: Vec<_> = world.rules().resources.keys().copied().collect();
     for resource in resources {
@@ -237,7 +239,10 @@ fn insufficient_resources_rejected_and_nothing_deducted() {
     resources.insert(timber, 49);
     let mut p = player(&w).clone();
     p.resources = resources;
-    let mut w = World::new(w.rules().clone(), w.map().clone(), 7, vec![p]).unwrap();
+    let mut w = World::new(w.rules().clone(), w.map().clone(), 7, vec![p])
+        .unwrap()
+        .with_elimination(rom_sim::Elimination::Capital)
+        .unwrap();
     let citizen2 = spawn(&mut w, "unit.citizen", at(0, 0));
     assert_eq!(citizen, citizen2);
     town(&mut w, OWNER, at(56_500, 56_500));
@@ -447,6 +452,8 @@ fn construct_rejects_unbuildable_terrain() {
         7,
         vec![p],
     )
+    .unwrap()
+    .with_elimination(rom_sim::Elimination::Capital)
     .unwrap();
     let worker = spawn(&mut w, "unit.citizen", at(0, 0));
     let hash = w.hash();
@@ -700,8 +707,10 @@ fn per_match_limits_count_other_players_and_construction_sites_once() {
         let p = player(&initial).clone();
         let mut other = p.clone();
         other.id = PlayerId(2);
-        let mut w =
-            World::new(catalogue.clone(), initial.map().clone(), 7, vec![p, other]).unwrap();
+        let mut w = World::new(catalogue.clone(), initial.map().clone(), 7, vec![p, other])
+            .unwrap()
+            .with_elimination(rom_sim::Elimination::Capital)
+            .unwrap();
         town(&mut w, OWNER, at(56_500, 56_500));
         town(&mut w, PlayerId(2), at(56_500, 30_500));
         let worker = spawn(&mut w, "unit.citizen", at(0, 0));

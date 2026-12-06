@@ -1542,7 +1542,8 @@ rom duel --db target/rules.db --profiles balanced:moderate,balanced:easiest --se
 
 Two computer players of one race (races meet only in space) and the same
 faction, picked by the seed, start on one fair generated map (`generate_fair`) with the victory rules
-on (capital elimination, conquest by default). On odd seeds the second
+on (capital elimination, named as capital hold since task 221 made conquest the setup's
+default; conquest victory by default). On odd seeds the second
 profile takes the first start. A drawn map whose starts are unfair — one holds
 less than three quarters of the other's land, or a capital has no room for a
 gather site on a node terrain its start sites draw from — is replaced by
@@ -2163,3 +2164,16 @@ hash=d75f72f81ad7b944`; `rom duel --profiles balanced:moderate,balanced:easiest 
 19–0 with one draw, mean tick 48 775, as on main. Screenshots: `img/193-assistant-panel.png`,
 `img/193-assistant-town.png` (sixteen game minutes with nobody giving an order, research and new
 cities allowed, `docs/tasks/193-assistant-town-script.txt`).
+
+## The capital passes on (task 221)
+
+- **Home follows the capital.** `View::cities` lists the capital first; home, the rally point,
+  the home guard and defence read the first city, so when a capital passes to another city (it
+  fell under the conquest rule, now the default) or moves, the computer player's home moves with
+  it and it goes on working from there.
+- **Moving the capital** (`rom-ai/src/capital.rs`, every think): a computer player orders
+  `move_capital` when its capital is under siege (neutralised, or below half its hit points)
+  and a refuge exists: another own city at least half the capital's size (`World::city_sizes`),
+  not neutralised and above three quarters of its hit points, the largest first, then the
+  oldest. It orders nothing while a move is under way or the cooldown runs (so at most one move
+  per cooldown), nor when it cannot pay.

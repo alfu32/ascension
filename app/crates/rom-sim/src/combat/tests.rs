@@ -33,6 +33,8 @@ fn world(sql: &str) -> World {
         players,
     )
     .unwrap()
+    .with_elimination(crate::Elimination::Capital)
+    .unwrap()
 }
 
 fn at(x: i32, y: i32) -> Pos {

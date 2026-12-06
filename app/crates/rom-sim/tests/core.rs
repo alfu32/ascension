@@ -821,7 +821,8 @@ fn every_vocabulary_kind_validates_its_component_and_target() {
         .values()
         // `descend` has no executor: an ascended player gives it (task 76, `ascension_tests`);
         // nor have `bring_life` and `paint` (task 77, `life_tests`), nor the orders that switch
-        // teams (task 196, `switch_tests`).
+        // teams (task 196, `switch_tests`). Moving the capital is a city's alone and checked in
+        // `succession_tests` (task 221).
         .filter(|kind| {
             !matches!(
                 kind.key.as_str(),
@@ -835,6 +836,7 @@ fn every_vocabulary_kind_validates_its_component_and_target() {
                     | "accept_team"
                     | "decline_team"
                     | "leave_team"
+                    | rom_sim::MOVE_CAPITAL
             )
         })
     {

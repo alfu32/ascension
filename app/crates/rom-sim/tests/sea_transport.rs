@@ -73,7 +73,10 @@ fn world() -> World {
         .collect();
     let map = MapGrid::new(64, 64, terrain).unwrap();
     let players = vec![player(&rules, 1), player(&rules, 2)];
-    World::new(rules, map, 11, players).unwrap()
+    World::new(rules, map, 11, players)
+        .unwrap()
+        .with_elimination(rom_sim::Elimination::Capital)
+        .unwrap()
 }
 
 fn at(x: i32, y: i32) -> Pos {

@@ -74,7 +74,10 @@ fn flat_world(with_water: bool) -> World {
         .collect();
     let map = MapGrid::new(64, 64, terrain).unwrap();
     let players = vec![player(&rules, 1)];
-    World::new(rules, map, 7, players).unwrap()
+    World::new(rules, map, 7, players)
+        .unwrap()
+        .with_elimination(rom_sim::Elimination::Capital)
+        .unwrap()
 }
 
 fn is_water(w: &World, pos: Pos) -> bool {
@@ -211,7 +214,10 @@ fn universe() -> World {
         )]),
     };
     let players = vec![player(&rules, 0), player(&rules, 1)];
-    World::from_universe(rules, setup, 7, players, BTreeMap::from([(P1, BodyId(2))])).unwrap()
+    World::from_universe(rules, setup, 7, players, BTreeMap::from([(P1, BodyId(2))]))
+        .unwrap()
+        .with_elimination(rom_sim::Elimination::Capital)
+        .unwrap()
 }
 
 #[test]

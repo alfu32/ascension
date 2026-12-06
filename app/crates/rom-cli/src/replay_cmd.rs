@@ -77,6 +77,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::er
         cooperative_building: false,
         teams: Vec::new(),
         fixed_teams: false,
+        elimination: Default::default(),
     };
     let (mut seed, mut ticks) = (None, None);
     while let Some(flag) = args.next() {
@@ -156,6 +157,7 @@ mod tests {
             cooperative_building: false,
             teams: Vec::new(),
             fixed_teams: false,
+            elimination: Default::default(),
         };
         let first = replay(&settings, 600).unwrap();
         assert_eq!(first.checks, 6);

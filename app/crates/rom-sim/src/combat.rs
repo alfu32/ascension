@@ -95,7 +95,7 @@ impl World {
             e.type_id,
             base,
             &self.players[&e.owner].active_sources(),
-            &self.orbit_sources(e.owner, Some(body)),
+            &self.in_force_sources(e.owner, Some(body)),
             &Context::default(),
         )
     }

@@ -234,3 +234,62 @@ fn the_city_area_option_is_saved_and_a_format_21_save_limits_building() {
     assert_eq!(back.hash(), plain.hash());
     std::fs::remove_file(&path).unwrap();
 }
+
+/// Task 221: a capital move under way is saved and comes back, and finishes after the load as it
+/// would have without it; a format 33 save (before the capital tables) loads without a move.
+#[test]
+fn a_pending_capital_move_survives_a_save() {
+    let rules = rules();
+    let owner = rom_sim::PlayerId(1);
+    let key = |k: &str| rules.id_of(k).unwrap();
+    let players = (0..=2)
+        .map(|n| rom_sim::Player {
+            id: rom_sim::PlayerId(n),
+            team: n,
+            faction: key("nation.romans"),
+            age: key("age.ancient"),
+            resources: rules.resources.keys().map(|r| (*r, 5_000)).collect(),
+            techs: Default::default(),
+        })
+        .collect();
+    let map = rom_sim::MapGrid::new(96, 96, vec![key("ter.plain"); 96 * 96]).unwrap();
+    let mut w = World::new(rules.clone(), map, 3, players).unwrap();
+    let at = |x: i32, y: i32| rom_sim::Pos::flat(x * 1000 + 500, y * 1000 + 500);
+    w.place_for_setup(key("bld.city"), owner, at(20, 20))
+        .unwrap();
+    let city = w
+        .place_for_setup(key("bld.city"), owner, at(70, 70))
+        .unwrap();
+    w.place_for_setup(key("bld.city"), rom_sim::PlayerId(2), at(20, 75))
+        .unwrap();
+    ticks(&mut w, 10);
+    assert_ne!(w.capital(owner), Some(city));
+    w.submit(command(&w, city, rom_sim::MOVE_CAPITAL)).unwrap();
+    ticks(&mut w, 10);
+    let going = w.capital_move(owner).expect("a move under way");
+    let path = temp_path("capital-move");
+    rom_save::save(&path, &w, &info(&w), &ai()).unwrap();
+    let (mut loaded, _, _) = rom_save::load(&path, &rules).unwrap();
+    assert_eq!(loaded.capital_move(owner), Some(going));
+    assert_eq!(loaded.hash(), w.hash());
+    let rest = going.ends - w.tick();
+    ticks(&mut w, rest);
+    ticks(&mut loaded, rest);
+    assert_eq!(w.capital(owner), Some(city));
+    assert_eq!(loaded.capital(owner), Some(city));
+    assert_eq!(
+        loaded.capital_move_ready(owner),
+        w.capital_move_ready(owner)
+    );
+    assert_eq!(loaded.hash(), w.hash());
+    {
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "DROP TABLE capital_move; DROP TABLE player_effect; UPDATE match SET format = 33;",
+        )
+        .unwrap();
+    }
+    let (old, _, _) = rom_save::load(&path, &rules).unwrap();
+    assert_eq!(old.capital_move(owner), None);
+    std::fs::remove_file(&path).unwrap();
+}

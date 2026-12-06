@@ -37,6 +37,8 @@ fn world_with(rules: Arc<Rules>) -> World {
         7,
         vec![player],
     )
+    .unwrap()
+    .with_elimination(rom_sim::Elimination::Capital)
     .unwrap();
     let resources: Vec<_> = world.rules().resources.keys().copied().collect();
     for resource in resources {

@@ -83,7 +83,8 @@ impl Rules {
         self.player_stat_stacked(stat_key, base_value, active, &StackedSources::new())
     }
 
-    /// [`Rules::player_stat`] with sources whose rows count `n` times each (task 215).
+    /// [`Rules::player_stat`] with sources whose rows count `n` times each (task 215); their rows
+    /// with a duration count as well (a timed effect in force, task 221).
     pub fn player_stat_stacked(
         &self,
         stat_key: &str,
@@ -149,22 +150,24 @@ impl Rules {
     ) -> i64 {
         let mut selected = Vec::new();
         let mut groups: BTreeMap<(&str, ModifierOp), &Modifier> = BTreeMap::new();
-        // A stacked source's rows count once for each time it is up (a group takes one).
-        let sources = active.iter().map(|source| (*source, 1)).chain(
+        // A stacked source's rows count once for each time it is up (a group takes one). A
+        // stacked source is one in force now (a satellite up, a timed effect running, task
+        // 221): its rows with a duration count too; an active source's never do.
+        let sources = active.iter().map(|source| (*source, 1, false)).chain(
             stacked
                 .iter()
                 .filter(|(source, times)| **times > 0 && !active.contains(source))
-                .map(|(source, times)| (*source, *times)),
+                .map(|(source, times)| (*source, *times, true)),
         );
-        for (modifier, times) in sources.flat_map(|(source, times)| {
+        for (modifier, times, in_force) in sources.flat_map(|(source, times, in_force)| {
             self.modifiers_from(source)
                 .iter()
-                .zip(std::iter::repeat(times))
+                .map(move |modifier| (modifier, times, in_force))
         }) {
             if modifier.stat_key != stat_key
                 || modifier.applies_to != AppliesTo::Owner
                 || modifier.aura_radius.is_some()
-                || modifier.duration_ticks.is_some()
+                || (modifier.duration_ticks.is_some() && !in_force)
                 || !applies(modifier)
             {
                 continue;

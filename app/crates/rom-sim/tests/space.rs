@@ -100,6 +100,8 @@ fn world_at(sql: &str, age_key: &str) -> World {
         BTreeMap::from([(PlayerId(1), BodyId(2)), (PlayerId(2), BodyId(2))]),
     )
     .unwrap()
+    .with_elimination(rom_sim::Elimination::Capital)
+    .unwrap()
 }
 fn world_with(sql: &str, early: bool) -> World {
     world_at(
