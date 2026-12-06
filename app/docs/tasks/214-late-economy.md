@@ -15,9 +15,11 @@ Data first: `app/db/content/generate.py` (regenerate the seed; `generate.py --ch
 seed and model rows. Code only in `rom-ai` if the computer players need to learn something new
 (from data, never by key). No schema change without stopping to report it.
 
-4. **Space frigates** (owner, chat 2026-12-06, answering issue #217 item 6): they move from
-   the Fusion age to the Spacefaring age, together with space travel. The Fusion age keeps only
-   the view of the home star system (CLAUDE.md, task 138).
+4. **Space ship order** (owner, chat 2026-12-06, answering issue #217 item 6 and a follow-up):
+   survey ships come first, then corvettes, then frigates. Note the age keys are shifted
+   against their names: key `age.starfaring` is shown as the Spacefaring age (ordinal 10, travel
+   opens), key `age.expansion` as the Starfaring age (11). The Fusion age keeps only the view of
+   the home star system (CLAUDE.md, task 138).
 
 ## Read first
 
@@ -43,11 +45,14 @@ seed and model rows. Code only in `rom-ai` if the computer players need to learn
    research, with its output, costs and upkeep scaled to that age; the fusion plant stays where
    it is and stays better. Check the computer players build it.
 
-4. **Space frigates:** their age requirement (and that of their upgrades, models and any
-   research that leads to them) moves to the Spacefaring age; check nothing else in the Fusion
-   age needed them (counter rule: every unit that outranges and beats its target type needs a
-   countermeasure now or one upgrade away; the fight matrix must stay without unanswered
-   strengths).
+4. **Space ships:** in the Spacefaring age (key `age.starfaring`) the survey ship is available
+   on reaching the age (today it needs the Starfaring age) and the corvette behind one research
+   of that age; in the Starfaring age (key `age.expansion`) the space frigate (today in the Fusion
+   age) on reaching the age and the space cruiser behind one research of that age. The battleship
+   stays in the Age of Abundance. Move their upgrades, models and any research that leads to them
+   with them; check nothing in the Fusion age needed the frigate (counter rule: every unit that
+   outranges and beats its target type needs a countermeasure now or one upgrade away; the fight
+   matrix must stay without unanswered strengths). Computer players still build space fleets.
 
 ## Done when
 
