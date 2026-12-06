@@ -1551,6 +1551,11 @@ impl Scene {
         )
     }
 
+    /// Hands the render extension the planet scene just taken up (task 220).
+    pub(crate) fn planet_surface(&mut self, body: u32, planet: &Arc<PlanetScene>) {
+        crate::extension::offer_planet_surface(&mut *self.ext, body, planet);
+    }
+
     /// Re-bakes what painting changed on the loaded planet (task 77): the land and sea chunks
     /// whose tiles (or the tiles around them) differ between the loaded scene and `planet`, and
     /// the feature objects. The camera, the sun and everything else stay. Returns the number of
