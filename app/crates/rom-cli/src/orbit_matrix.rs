@@ -257,8 +257,10 @@ fn planet_world(
         BTreeMap::from([(PlayerId(1), PLANET), (PlayerId(2), PLANET)]),
     )
     .map_err(|e| e.to_string())?
+    // Capital hold, as before task 221 made conquest the default.
     .with_match_options(MatchOptions {
         victories: BTreeSet::new(),
+        elimination: rom_sim::Elimination::Capital,
         ..MatchOptions::default()
     })
     .map_err(|e| e.to_string())

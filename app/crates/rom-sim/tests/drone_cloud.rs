@@ -88,6 +88,8 @@ fn world(rules: &Arc<Rules>) -> World {
         BTreeMap::from([(P1, HOME), (P2, HOME)]),
     )
     .unwrap()
+    .with_elimination(rom_sim::Elimination::Capital)
+    .unwrap()
 }
 
 fn at(x: i32, y: i32) -> Pos {

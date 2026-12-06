@@ -40,6 +40,8 @@ fn world(rules: &Arc<Rules>, age: &str, techs: &[&str]) -> World {
         17,
         vec![player(0), player(1), player(2)],
     )
+    .unwrap()
+    .with_elimination(rom_sim::Elimination::Capital)
     .unwrap();
     for resource in rules.resources.keys().copied().collect::<Vec<_>>() {
         world.grant(OWNER, resource, 100_000).unwrap();

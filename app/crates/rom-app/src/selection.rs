@@ -91,6 +91,8 @@ const DELETE_SLOT: usize = 14;
 const DELETE_SLOTS: [usize; 3] = [14, 4, 9];
 /// Where Attack ground sits on the Order tab (G).
 const GROUND_SLOT: usize = 9;
+/// Where "Make capital" (task 221) stands on a city's Order tab: the first free of these.
+const CAPITAL_SLOTS: [usize; 3] = [10, 11, 12];
 /// Where Jump sits on the Order tab (S), or the first free slot after it (task 169).
 const JUMP_SLOTS: [usize; 4] = [6, 5, 4, 2];
 /// Where Drop sits on the Order tab (F), or the first free slot after it (task 169).
@@ -222,6 +224,8 @@ enum Action {
     Brush(DefId),
     /// The formation of the selection's group orders, and the selection forms up (task 143).
     Formation(DefId),
+    /// The selected own city becomes the capital after the move's wait (task 221).
+    MakeCapital(EntityId),
 }
 
 /// What the camera shows, as far as turning picks into orders needs it.
@@ -2997,10 +3001,12 @@ impl Controller {
             .iter()
             .any(|e| e.owner == me && lifts_building(world, e));
         let orders = can_move || has_workers || has_colony || markets || flying;
+        // A selected own city that is not the capital can be made the capital (task 221).
+        let capital_city = crate::capital_view::move_candidate(world, me, &own);
         // Delete (task 142) opens the Order tab of any selection, but a building whose only
-        // orders are Delete and Lift off still opens on its own pages unless the person chose
-        // Order.
-        let delete_only = !orders && (!deletable.is_empty() || liftable);
+        // orders are Delete, Lift off and Make capital still opens on its own pages unless the
+        // person chose Order.
+        let delete_only = !orders && (!deletable.is_empty() || liftable || capital_city.is_some());
         let tabs = [
             !build_pages.is_empty(),
             orders || delete_only,
@@ -3196,6 +3202,11 @@ impl Controller {
                         actions.push((slot, action));
                     }
                 }
+                if let Some(city) = capital_city
+                    && let Some(slot) = CAPITAL_SLOTS.into_iter().find(|s| free(&actions, *s))
+                {
+                    actions.push((slot, Action::MakeCapital(city)));
+                }
                 if !deletable.is_empty()
                     && let Some(slot) = DELETE_SLOTS.into_iter().find(|s| free(&actions, *s))
                 {
@@ -3359,6 +3370,9 @@ impl Controller {
             Action::Release => {
                 button.name = "Release all workers".into();
                 button.icon = "icons/cmd_cancel".into();
+            }
+            Action::MakeCapital(city) => {
+                crate::capital_view::move_button(world, me, city, &mut button);
             }
             Action::Buy(resource) | Action::Sell(resource) => {
                 trade_button(
@@ -3583,6 +3597,12 @@ impl Controller {
                 }
             }
             Action::DeleteNo => self.delete_confirm = None,
+            Action::MakeCapital(city) => {
+                if self.send(world, crate::capital_view::move_order(self.me(), city)) {
+                    let wait = crate::ascension_view::clock(world, world.capital_move_ticks());
+                    self.say(world, format!("The capital moves here in {wait}"));
+                }
+            }
             Action::CallUp | Action::StandDown => {
                 let kind = if action == Action::CallUp {
                     rom_sim::CALL_UP
@@ -5137,6 +5157,15 @@ fn rejection_message(
                 _ => format!("Must be on {target}"),
             }
         }
+        SimError::AlreadyCapital => "This city is your capital already".into(),
+        SimError::CapitalMoving => "Your capital is moving already".into(),
+        SimError::CapitalMoveCooling => format!(
+            "Your capital moved lately: next move in {}",
+            crate::ascension_view::clock(
+                world,
+                world.capital_move_ready(me).saturating_sub(world.tick())
+            )
+        ),
         _ => error.to_string(),
     }
 }

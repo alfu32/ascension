@@ -27,6 +27,7 @@ mod ascension;
 mod assist;
 mod brain;
 mod bytes;
+mod capital;
 mod catalogue;
 mod construction;
 mod diplomacy;

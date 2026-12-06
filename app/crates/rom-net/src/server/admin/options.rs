@@ -429,6 +429,9 @@ pub(crate) fn new_match(o: &MatchOptions, rules: &Rules, archive_dir: &Path) -> 
             home_size: o.home_size,
             start_placement: Some(o.start_placement.clone()),
             city_area: Some(o.city_area.clone()),
+            // The launcher's setup offers the elimination rule (task 221); the admin page plays
+            // the default, conquest.
+            elimination: None,
             pace: EconomyPace {
                 gather_rate: o.gather_rate,
                 research_time: 10_000 / o.research_speed.max(1),

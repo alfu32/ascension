@@ -19,6 +19,12 @@ pub(crate) struct CaptureState {
     /// Neutralised cities with attackers in their radius: the attacking team and the tick
     /// its hold began. The city falls to that team after `city.capture_hold_ticks`.
     pub sieges: BTreeMap<EntityId, (u32, u64)>,
+    /// Capital moves under way (task 221).
+    pub moves: BTreeMap<PlayerId, crate::CapitalMove>,
+    /// The tick from which each player may move its capital again (task 221).
+    pub move_ready: BTreeMap<PlayerId, u64>,
+    /// Timed effects in force: player and definition, and the tick each ends (task 221).
+    pub effects: BTreeMap<(PlayerId, rom_rules::DefId), u64>,
 }
 
 /// A neutralised city held down by an enemy team: who holds it and when it falls.
@@ -33,7 +39,8 @@ pub struct CaptureCountdown {
 }
 
 impl World {
-    /// The player's first founded city, retained even while another team holds it.
+    /// The player's capital: its first city, or the city it passed on or moved to (task 221);
+    /// under capital hold and sudden death retained while another team holds it.
     pub fn capital(&self, player: PlayerId) -> Option<EntityId> {
         self.capture.capitals.get(&player).copied()
     }

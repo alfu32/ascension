@@ -785,6 +785,7 @@ mod tests {
             script: String::new(),
             ai: vec![],
             humans: vec![1, 2],
+            elimination: None,
         };
         let settings = setup.to_settings().expect("valid setup");
         let seed = settings.content.seed;

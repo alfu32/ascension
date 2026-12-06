@@ -365,3 +365,33 @@ every resource's step.
 
 These are deliberately simple so that balance can be tuned in one place —
 the generator — after playing.
+
+## Capital succession and moving the capital (task 221)
+
+Owner, 2026-12-06: conquest is the default elimination; a lost capital passes on; a player may
+move the capital. Rows in `generate.py` (`capital_succession`), read by `rom-sim/src/succession.rs`.
+
+- **Elimination.** The setup option `elimination` defaults to `conquest`: a player is defeated
+  when it has no city and no unit left (the rule did not change, only the default). Capital hold
+  (an enemy holds the capital for the hold time) and sudden death (an enemy takes it) are
+  unchanged and stay as setup choices.
+- **Succession.** When a capital is lost (taken by another player under conquest, or destroyed
+  under any rule), the player's largest complete city becomes the capital at once: the most own
+  buildings in the city (the city and every own complete building placed in its area; the game
+  has no city population, so its buildings stand for it), then the oldest (lower id), on any
+  planet. Automated colonies are not cities and never take it. A captured capital is the
+  capturer's ordinary city. A player with no capital (all its cities were lost, then it founds
+  or takes one) makes the first complete city it owns its capital.
+- **Penalty.** Losing a capital puts `abl.capital_lost` ("Capital lost", tag `capital_loss`) in
+  force on the player for 6 000 ticks (5 game minutes): income of every resource −20 % and
+  `research_time` +25 % (research 20 % slower). Rows: `modifier` with `duration_ticks` 6 000.
+  Losing a second capital while the first penalty runs extends it to 5 minutes from the second
+  loss; the two do not add up.
+- **Make capital.** The order `move_capital` on an own complete city that is not the capital
+  costs 300 wealth and 150 knowledge (game constants `capital.move_wealth`,
+  `capital.move_knowledge`) × the player stat `capital_move_price` (percent; each age's row
+  gives the task 209 factor: 100 % up to the Classical age, 240 % in the Modern age, 1 000 % in
+  the last), paid at once. The old capital stays the capital for `capital.move_ticks` = 3 600
+  ticks (3 game minutes); then the city becomes the capital. The move is cancelled (the price is
+  not returned) when either city is lost first. The next move may be ordered
+  `capital.move_cooldown_ticks` = 24 000 ticks (20 game minutes) after the move completes.

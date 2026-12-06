@@ -4,13 +4,16 @@
 //! change the map (0xec90_8382_e19e_f879 before), in task 214, whose content and computer
 //! player change the match (0xe20c_0329_abde_2bde before), and in task 215, whose new
 //! definitions (the space centre and its satellites) change it again (0x7ce6_bd70_243c_4b5a
-//! before).
+//! before), and in task 221, whose capital succession (conquest the default, the capital's
+//! rows, the computer player's home after its capital) changes it once more
+//! (0x8b1b_68c6_f875_0aec before).
 
 use rom_match::{ContentRequest, MapKind, MatchSettings};
 
 /// The state hash this match reaches without a roster (0.163.0's, with rivers since task 205 and
-/// the late economy since task 214 and the space centre since task 215).
-const BEFORE_THE_CURFEW: u64 = 0x8b1b_68c6_f875_0aec;
+/// the late economy since task 214, the space centre since task 215 and the capital succession
+/// since task 221).
+const BEFORE_THE_CURFEW: u64 = 0xedd3_4b4a_c82c_1a7c;
 
 #[test]
 fn a_computer_match_without_a_roster_keeps_its_hash() {

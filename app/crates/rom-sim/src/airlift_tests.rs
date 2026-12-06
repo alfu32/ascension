@@ -58,6 +58,8 @@ fn world(age: &str, techs: &[&str]) -> World {
         1,
         players,
     )
+    .unwrap()
+    .with_elimination(crate::Elimination::Capital)
     .unwrap();
     spawn(&mut world, "bld.city", P1, 10, 20);
     world

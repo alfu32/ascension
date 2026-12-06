@@ -105,6 +105,8 @@ fn world(rules: &Arc<Rules>, age: &str) -> World {
         players,
         BTreeMap::from([(P1, HOME), (P2, HOME)]),
     )
+    .unwrap()
+    .with_elimination(rom_sim::Elimination::Capital)
     .unwrap();
     w.place_for_setup(id(&w, "bld.city"), P1, at(0, 20_500, 32_500))
         .unwrap();

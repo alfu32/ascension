@@ -811,6 +811,7 @@ def generate():
     sea_ship_sizes(row, sql.append)
     late_food(tech, need, modifier)
     space_centre(definition, row, tag, need, produce, cost)
+    capital_succession(definition, row, tag)
     research = [r for r in research if r[3] not in transport_research]
     # Library grid: one row per age, the advance in column 0 and the tracks in 1-4,
     # three ages per page. Other research is listed by the age it needs.
@@ -1751,6 +1752,53 @@ def space_centre(definition, row, tag, need, produce, cost):
         for stat, op, value, target in mods:
             row('modifier', source_def_id=Ref(unit), target_def_id=Ref(target) if target else None,
                 stat_key=stat, op=op, value=value)
+
+
+# Task 221 (owner, issue #223, 2026-12-06: "When the capital city is conquered, then the next city
+# that is still owned by the player becomes the capital. The player can also change capital
+# mid-game."). Losing the capital costs its player this share of its income of every base resource
+# and this much longer research for CAPITAL_LOSS_TICKS (modifier rows with a duration on the
+# ability `abl.capital_lost`, tagged `capital_loss`), so taking a capital still matters under the
+# conquest rule.
+CAPITAL_LOSS_INCOME_PCT = -20
+CAPITAL_LOSS_RESEARCH_TIME_PCT = 25  # research 20 % slower
+CAPITAL_LOSS_TICKS = 5 * 60 * 20  # five game minutes
+# Moving the capital (the order `move_capital` on an own city): this wealth and knowledge at the
+# Ancient age, times the age's task 209 factor (PRICE_PCT, as `capital_move_price` modifier rows on
+# the ages); the old capital stays for CAPITAL_MOVE_TICKS, and the next move waits
+# CAPITAL_MOVE_COOLDOWN_TICKS after this one.
+CAPITAL_MOVE_PRICE = {'wealth': 300, 'knowledge': 150}
+CAPITAL_MOVE_TICKS = 3 * 60 * 20  # three game minutes
+CAPITAL_MOVE_COOLDOWN_TICKS = 20 * 60 * 20  # twenty game minutes
+
+
+def capital_succession(definition, row, tag):
+    """Task 221: the penalty for losing a capital, the price, wait and cooldown of moving it, and
+    the order. Written after every other definition so earlier ids stay."""
+    row('tag', key='capital_loss', category='rule')
+    definition('ability', 'abl.capital_lost', 'Capital lost')
+    row('ability', id=Ref('abl.capital_lost'), target='none', effect='apply_modifiers')
+    tag('abl.capital_lost', 'capital_loss')
+    for resource in BASE_RESOURCES:
+        row('modifier', source_def_id=Ref('abl.capital_lost'), stat_key='income.' + resource, op='pct',
+            value=CAPITAL_LOSS_INCOME_PCT, duration_ticks=CAPITAL_LOSS_TICKS)
+    row('modifier', source_def_id=Ref('abl.capital_lost'), stat_key='research_time', op='pct',
+        value=CAPITAL_LOSS_RESEARCH_TIME_PCT, duration_ticks=CAPITAL_LOSS_TICKS)
+    row('stat', key='capital_move_price', scope='player',
+        note='percent of the base price of moving the capital (capital.move_*; task 221)')
+    for ordinal, pct in enumerate(PRICE_PCT):
+        if pct != 100:
+            row('modifier', source_def_id=Ref('age.' + AGES[ordinal]), stat_key='capital_move_price', op='pct',
+                value=pct - 100)
+    for resource, amount in CAPITAL_MOVE_PRICE.items():
+        row('game_constant', key='capital.move_' + resource, value=amount, unit=resource,
+            note='task 221: moving the capital costs this at the Ancient age, times the stat capital_move_price')
+    row('game_constant', key='capital.move_ticks', value=CAPITAL_MOVE_TICKS, unit='ticks',
+        note='task 221: the old capital stays this long after the order to move it')
+    row('game_constant', key='capital.move_cooldown_ticks', value=CAPITAL_MOVE_COOLDOWN_TICKS, unit='ticks',
+        note='task 221: after a move the next one waits this long')
+    row('order_kind', key='move_capital', needs='', target='none',
+        note='task 221: an own complete city becomes the capital after capital.move_ticks; paid at once; no executor queue')
 
 
 # Task 141 (owner, 2026-11-23): citizens are called up as militia and stood down again, free

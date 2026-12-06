@@ -40,7 +40,10 @@ fn world(age: &str, techs: &[&str]) -> World {
         resources: rules.resources.keys().map(|r| (*r, 1_000_000)).collect(),
         techs: techs.iter().map(|t| (rules.id_of(t).unwrap(), 1)).collect(),
     };
-    World::new(rules, map, 11, vec![player]).unwrap()
+    World::new(rules, map, 11, vec![player])
+        .unwrap()
+        .with_elimination(rom_sim::Elimination::Capital)
+        .unwrap()
 }
 
 fn id(w: &World, key: &str) -> DefId {

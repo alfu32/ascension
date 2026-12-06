@@ -886,7 +886,54 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
                 ascended: oint(row, 14)?.map(u),
                 ascensions: uint(row, 15, "ascensions")?,
                 tally: PlayerTally::default(),
+                capital_move: None,
+                capital_move_ready: 0,
+                effects: Vec::new(),
             });
+        }
+        // Capital moves and timed effects (task 221, format 34); earlier saves have none.
+        let format: i64 = conn.query_row("SELECT format FROM match", [], |r| r.get(0))?;
+        if format >= 34 {
+            for (player, going, ready) in query_vec(
+                conn,
+                "SELECT player_id, city_id, since_tick, ends_tick, ready_tick FROM capital_move ORDER BY player_id",
+                |r| {
+                    let going = match (ouint::<u32>(r, 1, "move city")?, oint(r, 2)?, oint(r, 3)?) {
+                        (Some(city), Some(since), Some(ends)) => Some(rom_sim::CapitalMove {
+                            city: EntityId(city),
+                            since: u(since),
+                            ends: u(ends),
+                        }),
+                        _ => None,
+                    };
+                    Ok((uint::<u32>(r, 0, "move player")?, going, u(int(r, 4)?)))
+                },
+            )? {
+                let p = players
+                    .iter_mut()
+                    .find(|p| p.player.id.0 == player)
+                    .ok_or(bad("capital move of an unknown player"))?;
+                p.capital_move = going;
+                p.capital_move_ready = ready;
+            }
+            for (player, def, end) in query_vec(
+                conn,
+                "SELECT player_id, def_id, end_tick FROM player_effect ORDER BY player_id, def_id",
+                |r| {
+                    Ok((
+                        uint::<u32>(r, 0, "effect player")?,
+                        DefId(uint(r, 1, "effect")?),
+                        u(int(r, 2)?),
+                    ))
+                },
+            )? {
+                players
+                    .iter_mut()
+                    .find(|p| p.player.id.0 == player)
+                    .ok_or(bad("timed effect of an unknown player"))?
+                    .effects
+                    .push((def, end));
+            }
         }
     }
     let kind_of = |key: String| match key.as_str() {

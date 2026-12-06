@@ -606,8 +606,10 @@ first tick.
 - **The selection panel** titles a selected capital "<name> — Capital" in gold ("Capital" under
   the title when the name leaves no room), and the help line says what losing it means under
   the capital elimination rules ("Your capital: if an enemy holds it long enough, you lose the
-  game"; sudden death: "if an enemy takes it"). Under conquest elimination a capital is a city
-  like any other and the help line says nothing of it.
+  game"; sudden death: "if an enemy takes it"). Under conquest elimination, the default since
+  task 221, it says that the capital passes on: "Your capital: if lost, your largest city takes
+  over; income, research slow 5 min" (an enemy's: "taking it slows
+  its owner's income and research for 5 min").
 
 The views read it from the world the simulation thread already holds: `HudSnapshot::capitals`
 (city level, on the shown planet) and `SpaceSnapshot::capitals` (every known capital's system
@@ -859,3 +861,26 @@ A script closes the new-age dialog with `age-close`. Pictures: `img/193-assistan
 panel with civilian affairs on), `img/193-assistant-wants-city.png` (the title asking for new
 cities, `tasks/193-assistant-hint-script.txt`) and `img/193-assistant-town.png` (two towns the
 assistant built and the Classical Age it reached in sixteen game minutes).
+
+## Capital succession and Make capital (task 221)
+
+- **Make capital.** A selected own complete city that is not the capital shows a crowned
+  button on its ORDER tab (the first free of slots Z, X, C): "Make capital (3 min)", its price
+  in the help line (300 wealth and 150 knowledge × the age's price factor) and two lines over it
+  (the wait during which the old capital stays, the 20-minute wait before the next move).
+  While a move is under way, or the cooldown runs, the button is locked and says how long is
+  left; a refusal names its reason ("Your capital moved lately: next move in 12:30").
+- **Banner** (the ascension banner's place under the title): "CAPITAL MOVING TO OSTIA 02:41"
+  in gold while a move is under way, and "CAPITAL LOST: -20 % income, +25 % research time
+  04:58" in amber while the penalty lasts (from the rows of the timed effect).
+- **Event line.** When the capital changes: "Roma has fallen: Ostia is your new capital" (the old
+  capital was taken or destroyed) or "Ostia is your new capital" (a move finished); clicking the
+  line flies to the new capital. Built in `rom-app/src/capital_view.rs` (`CapitalNotices`, read by
+  the space view's notices).
+- **Help line** of a capital: see "Capital markers" above.
+
+Screenshots (`rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size
+1280x800`): `img/221-make-capital.png` (`tasks/221-make-capital-script.txt`: a second city
+selected, the pointer on Make capital) and `img/221-new-capital.png`
+(`tasks/221-capital-falls-script.txt`: tanks of player two bring Roma down; Ostia carries the
+crowned emblem, the event line and the banner say why).

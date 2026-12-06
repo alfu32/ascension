@@ -117,7 +117,10 @@ fn world(rank: i64) -> World {
         })
         .collect();
     let homes = BTreeMap::from([(P1, BodyId(2)), (P2, BodyId(2))]);
-    World::from_universe(rules, setup, 9, players, homes).unwrap()
+    World::from_universe(rules, setup, 9, players, homes)
+        .unwrap()
+        .with_elimination(crate::Elimination::Capital)
+        .unwrap()
 }
 
 fn star_pos(w: &World, system: u32) -> Pos {

@@ -186,8 +186,8 @@ impl World {
             return raw;
         };
         let sources = owner.active_sources();
-        // Communication satellites up count (task 215).
-        let up = self.orbit_sources(player, None);
+        // Communication satellites up count (task 215), and timed effects (task 221).
+        let up = self.in_force_sources(player, None);
         self.rules
             .key(resource)
             .strip_prefix("res.")

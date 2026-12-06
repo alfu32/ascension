@@ -4343,3 +4343,49 @@ simulation (`rom-sim/src/orbiters.rs`), the computer player (`rom-ai`), the syst
   target (battleship as slow as the cruiser, or most soldiers left). Left for a decision: re-pin
   the target, change the town, or rebalance the frigate.
 
+
+## Capital succession and moving the capital (task 221)
+
+Owner, 2026-12-06 (task card 221): conquest becomes the default elimination; a lost capital passes
+to the largest own city with a timed penalty; a Make capital order moves it. Generator rows
+(`generate.py`, `capital_succession`), one validator change in `rom-rules`, two save tables;
+the simulation (`rom-sim/src/succession.rs`), the computer player (`rom-ai/src/capital.rs`) and
+the HUD (`rom-app/src/capital_view.rs`) read them. Content and numbers: `content.md`, "Capital
+succession and moving the capital".
+
+- **Default elimination.** The `match_option` row `elimination` defaults to `conquest`
+  (was `capital`); its choices are named Conquest, Capital hold and Sudden death.
+  `MatchOptions::default`, `MatchSettings`, the launcher field, `--elimination` and the network
+  setup (`MatchSetup::elimination`, `MatchPlan::elimination`, optional: absent is the default)
+  carry it. Tools and scenarios that relied on the old default name capital hold:
+  `rom duel`, `rom first-attack`, `rom fight-matrix`, the orbit matrix and the siege scenario.
+- **Timed modifier rows.** `modifier.duration_ticks` was skipped by every evaluation. A row with a
+  duration now counts only when its source is in force through `StackedSources` (the sources in
+  force: orbiters up, task 215, and now timed effects); through the active sources (researches,
+  age, faction) it is still skipped. Income, research time, combat stats and player stats read
+  the sources in force.
+- **Penalty.** The ability `abl.capital_lost` ("Capital lost", target none, effect
+  `apply_modifiers`), tagged `capital_loss` (tag category `rule`): eight `pct` modifier rows with
+  `duration_ticks` 6 000, `income.<resource>` −20 for the seven resources and `research_time` +25.
+  The simulation finds it by the tag, never by its key; its duration is the longest of its rows.
+- **Move price.** Player stat `capital_move_price` (percent, base 100), a `pct` row on each age
+  def of PRICE_PCT − 100 (the task 209 factors). Game constants `capital.move_wealth` 300,
+  `capital.move_knowledge` 150 (a constant per resource suffix; others may be added),
+  `capital.move_ticks` 3 600, `capital.move_cooldown_ticks` 24 000. Order kind `move_capital`
+  (no target).
+- **Save format 34**: tables `capital_move(player_id, city_id, since_tick, ends_tick,
+  ready_tick)` (a move under way, its city and times; `ready_tick` alone, with the other columns
+  null, keeps the cooldown) and `player_effect(player_id, def_id, end_tick)` (timed effects in
+  force). Older saves load without them.
+- **Hash.** The moves, cooldowns and effects enter the world hash only when one exists, so a
+  match in which no capital is lost or moved hashes as before.
+- **Tests that relied on the old default** now name capital hold (`with_elimination` /
+  `set_elimination`, `MatchPlan::elimination`): worlds in which a player owns nothing or only
+  buildings, which the conquest rule ends at once. The pinned hashes move with the new rows:
+  flat map generation `0x0a28_adc0_e9db_3421` → `0xf6b9_78b9_4c38_7193` (definition ids) and the
+  computer match without a curfew `0x8b1b_68c6_f875_0aec` → `0xedd3_4b4a_c82c_1a7c`.
+- **Measured.** The playthrough still reaches the Galactic Federation (hash `263f1fb9b724fb93`
+  → `827ebee524e94bc7`) and the ascension scenario still ascends (`8d4fe6235286aa66` →
+  `0308f54e80f4bc39`). The duel keeps capital hold (named in `rom duel`): 20–0, no draws, mean
+  tick 46 701, unchanged. The fight matrix is unchanged (319 strengths, none unanswered: it
+  names capital hold too).

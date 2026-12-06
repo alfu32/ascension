@@ -61,6 +61,8 @@ fn world(rules: &Arc<Rules>, techs: &[&str], energy: i64) -> (World, EntityId) {
         7,
         players,
     )
+    .unwrap()
+    .with_elimination(rom_sim::Elimination::Capital)
     .unwrap();
     let city = w
         .spawn(id(rules, "bld.city"), DEFENDER, Pos::flat(CITY.0, CITY.1))
