@@ -21,6 +21,11 @@ seed and model rows. Code only in `rom-ai` if the computer players need to learn
    opens), key `age.expansion` as the Starfaring age (11). The Fusion age keeps only the view of
    the home star system (CLAUDE.md, task 138).
 
+5. **Automated colonies come too late** (owner, chat 2026-12-06): the automated colony
+   (`bld.auto_colony`, research `tech.auto_colonies`, task 73) arrives in the Age of Abundance,
+   when the Abundance research makes everything cost nothing, so there is no reason to build
+   one. It moves to the Automation age (where the automated farms, mines and camps already are).
+
 ## Read first
 
 - `AGENTS.md`; `app/docs/database.md` (modifiers, income caps, how content is generated);
@@ -54,6 +59,13 @@ seed and model rows. Code only in `rom-ai` if the computer players need to learn
    outranges and beats its target type needs a countermeasure now or one upgrade away; the fight
    matrix must stay without unanswered strengths). Computer players still build space fleets.
 
+5. **Automated colony:** `tech.auto_colonies` and `bld.auto_colony` require the Automation age
+   instead of the Age of Abundance; the research is priced for that age (task 209 factors, the
+   steeper research factor of item 2); the colony's price and site prices stay as task 73 set them
+   unless they make no sense in that age (say so). The automated research lab follows the
+   research as now. The rom-ai colony governor works from that age (check the playthrough: the
+   first automated colony's tick and age).
+
 ## Done when
 
 - **Gate:** green; database lint empty; `generate.py --check` fresh. Hashes change (old →
@@ -63,4 +75,4 @@ seed and model rows. Code only in `rom-ai` if the computer players need to learn
   0.182.0 on average); the age the computer players first build a nuclear reactor.
 - **Screenshot** (game window only): the build menu in the Modern age with the nuclear reactor.
 
-Issue #217 (items 4, 5, 6 and 7).
+Issue #217 (items 4, 5, 6 and 7) and the owner's follow-ups in chat.
