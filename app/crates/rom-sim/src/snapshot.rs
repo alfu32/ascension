@@ -1577,7 +1577,7 @@ impl World {
         for (id, climbed) in flight {
             let ticks = world
                 .entity(id)
-                .and_then(|e| world.takeoff_ticks(e.type_id))
+                .and_then(|e| world.rise_ticks(e.type_id))
                 .ok_or_else(|| bad("flight of an entity that is not an aircraft"))?;
             if climbed >= ticks {
                 return Err(bad("aircraft climbed past its flight height"));
