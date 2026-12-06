@@ -13,7 +13,7 @@
   <a href="https://snapcraft.io/ascension?campaign=ascension.ce.snapstore.20261206">
     <img alt="Get it from the Snap Store" src="https://snapcraft.io/en/dark/install.svg" height="60">
   </a>
-  <a href="https://get.microsoft.com/installer/download/9NMRFVFPS745?referrer=appbadge&cid=ascension.ce.msstore.20261206" target="_self">
+  <a href="https://apps.microsoft.com/detail/9NMRFVFPS745?referrer=appbadge&cid=ascension.ce.msstore.20261206&mode=full" target="_blank" rel="noopener noreferrer">
     <img alt="Get it from Microsoft" src="https://get.microsoft.com/images/en-us%20dark.svg" height="60">
   </a>
 </p>
