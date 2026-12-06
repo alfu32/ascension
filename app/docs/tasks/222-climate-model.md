@@ -1,0 +1,67 @@
+# Task 222: The climate model in the standard game
+
+Owner, 2026-12-06 (chat; CLAUDE.md "Climate in the standard game"): one periodic climate function
+per planet is part of the standard game. The standard game draws seasonal snow, the vegetation
+tone and the cloud layer with its shadows at every zoom; the HD edition adds falling rain and
+snow, storms and lightning, mist and fog, volumetric clouds and sound on top of it.
+Presentation only: the climate never affects gameplay (no `rom-sim`, `rom-ai`, `rom-mapgen`).
+
+The model was derived and checked on the CPU in the HD repository (task HD-8, branch
+`hd/8-baked-climate`, commit `1eea433` of `alfu32/ascension-hd`): `docs/climate-model.md`
+(equations, constants and sources, Earth-like table) and `crates/ascension-hd/src/hd/climate/`
+(`mod.rs` bake and evaluation, `solve.rs` the complex elliptic solver, `earth.rs` the Earth-like
+test planet, `tests.rs`). Same author; port it into this repository (it is not premium content).
+Read it from `/home/alfu64/Development/ascension-hd-worktrees/HD-8-climate` (read only).
+
+## Read first
+
+- `AGENTS.md` (crates and their limits, hard rules 7–9, copyright headers), `CLAUDE.md` (the
+  climate decision, the sun's light orbiting the planet orb), `research/02-rendering-ui-stack.md`,
+  `app/docs/hd-seams.md` (the render extension; editions build on what this task exposes).
+- HD-8's `docs/climate-model.md` in full, and its §9 (the GPU plan).
+- `crates/rom-render`: `globe.rs` (`PlanetScene`, `Globe`), `worker.rs` (how a planet scene is
+  taken up and meshed), the ground, sea and grass shader programs and how snow is drawn today,
+  the star-system view's bodies, `extension.rs` (task 220 adds `planet_surface`).
+
+## Change
+
+1. **A new crate `rom-climate`**: the model as pure maths (no graphics, no threads, no clocks),
+   from HD-8's module: the bake from a planet's surface (latitude, elevation, land and sea,
+   terrain kinds) to the static fields (annual mean and harmonics of temperature, moisture and
+   rain, snow settle and melt days, vegetation), and the evaluation at a tick (a pure function of
+   planet and tick). Its tests (closed form on a uniform planet, periodicity, Earth-like belts and
+   snow lines, rain shadow, mountains whitening first, the same bake for the same surface) come
+   with it. Floats are allowed here (presentation only); add it to the crates table in
+   `AGENTS.md` ("depends on nothing but `rom-geo`", "must not depend on sim, graphics").
+   `docs/climate-model.md` moves to `app/docs/climate-model.md`.
+2. **Bake per planet** in `rom-render`, for the loaded planet and every habitable body as its
+   surface becomes known, off the critical path (spread over frames on the render thread, as the
+   planet mesh is, or before the planet is first drawn; say which), kept with the planet,
+   rebuilt identically after a repaint (task 77). Bodies whose surface the render thread has not
+   seen are baked as uniform planets (zonal only) for the system view.
+3. **Draw** (`rom-render`), as HD-8 §9 plans: static fields in textures; a per-frame fragment
+   pass writing the climate state (temperature, cloud, snow lying, vegetation tone) for the
+   planet in view only; the ground, sea and grass programs read it, with the fine elevation
+   correction per pixel (`T_pixel = T_grid − Γ·(h_pixel − h_grid)`); seasonal snow replaces
+   today's fixed snow; the vegetation tone tints grass and forest by the season; the cloud layer
+   and its shadows at every zoom, from the ground to the system view (none on airless bodies).
+   raylib only, GL 3.3 fragment shaders, on the render thread.
+4. **Expose to editions** through the render extension: the baked fields and the per-frame
+   climate state (textures and the CPU evaluation at a point), so an edition draws its effects
+   from the same climate instead of baking its own. Document in `app/docs/hd-seams.md`.
+5. **Setting:** a graphics setting to turn the clouds off (and the seasons, keeping a fixed
+   season), as the other graphics settings are kept.
+
+## Done when
+
+- Gate green (`cargo fmt`, clippy `-D warnings`, `cargo test --workspace`). Playthrough hash and
+  duel unchanged (presentation only).
+- **Bench** before and after (orbit and ground, two window sizes); the GPU time of the per-frame
+  pass; bake time and memory per planet.
+- **Screenshots** (game window only; never the desktop): the home planet from orbit in winter and
+  in summer of its northern half; a mountain range white while the plain beside it is green; the
+  cloud layer and its shadows close to the ground and from orbit; the system view with clouds on
+  a habitable planet.
+
+Issue #225. Crates `rom-climate` (new), `rom-render` (+ docs, `AGENTS.md` crates table). After
+task 220 (both change `rom-render`); parallel to tasks in other crates.

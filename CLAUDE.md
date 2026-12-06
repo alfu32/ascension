@@ -64,6 +64,12 @@ The current state of every task is in `app/docs/tasks/STATUS.md`.
   unchanged (task 199). Direct control of a unit (first person, aircraft and spaceships too) is
   gameplay and free in every edition (task 200): a thin layer that turns keys and mouse into the
   existing orders, built first and released with priority.
+- **Climate in the standard game (owner, 2026-12-06):** one periodic climate function per planet
+  (seasonal energy balance, rain bands, snow, vegetation, moving weather; a pure function of
+  planet and tick, its fixed parts baked once per planet) is in this repository. The standard
+  game draws seasonal snow, the vegetation tone and the cloud layer with its shadows at every
+  zoom; the HD edition adds falling rain and snow, storms and lightning, mist and fog, volumetric
+  clouds and sound on top of it. Presentation only: the climate never affects gameplay.
 - **Licence (owner, 2026-11-28):** the free version is "all rights reserved" (`LICENSE`).
   People may download it from the official channels and play it, host it free of charge and show
   it in videos and streams. Redistribution, modification, reuse and commercial use need the
