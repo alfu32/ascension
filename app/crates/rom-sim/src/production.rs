@@ -88,8 +88,9 @@ impl World {
                         break;
                     }
                     worked = true;
-                    // A landed aircraft takes off before it flies anywhere or fights (task 123).
-                    if crate::aircraft::takes_off_for(&order.kind) && self.take_off_step(id) {
+                    // A landed aircraft or craft takes off before it flies anywhere or fights
+                    // (tasks 123, 213).
+                    if self.takes_off_before(id, &order.kind) && self.take_off_step(id) {
                         self.entities[id.0 as usize]
                             .as_mut()
                             .expect("executor")
