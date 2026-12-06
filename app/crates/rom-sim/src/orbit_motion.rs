@@ -182,6 +182,22 @@ impl World {
 }
 
 impl World {
+    /// A point a quarter of the way round the planet from `pos` on the great circle that leaves
+    /// `pos` `inclination_mdeg` north of east (task 215: an observation satellite's path; a
+    /// patrol from `pos` to it circles that great circle). `None` off a sphere.
+    pub(crate) fn inclined_goal(&self, pos: Pos, inclination_mdeg: i64) -> Option<Pos> {
+        let cube = self.cube(pos.body)?;
+        let p = Self::sphere_of(cube, pos);
+        let scale = i128::from(SPHERE_SCALE);
+        // East: the planet's axis (y) crossed with the point; at a pole, along x.
+        let east = unit(cross([0, scale, 0], p)).unwrap_or([scale, 0, 0]);
+        let north = unit(cross(p, east))?;
+        let sin = i128::from(crate::space::sine(inclination_mdeg));
+        let cos = i128::from(crate::space::sine(inclination_mdeg + 90_000));
+        let direction: V3 = std::array::from_fn(|i| east[i] * cos + north[i] * sin);
+        unit(direction).map(|d| Self::surface_at(cube, pos.body, d))
+    }
+
     /// The direction of a surface position from its planet's centre, scaled to
     /// `rom_geo::SPHERE_SCALE`; `None` off a sphere.
     pub fn sphere_point(&self, pos: Pos) -> Option<[i32; 3]> {

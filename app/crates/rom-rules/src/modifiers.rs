@@ -3,7 +3,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::{ActiveSources, AppliesTo, Condition, DefId, Modifier, ModifierOp, Rules};
+use crate::{
+    ActiveSources, AppliesTo, Condition, DefId, Modifier, ModifierOp, Rules, StackedSources,
+};
 
 /// Entity facts used by conditional modifiers; absent facts default to false.
 #[derive(Debug, Clone, Default)]
@@ -46,7 +48,27 @@ impl Rules {
         active: &ActiveSources,
         context: &Context,
     ) -> i64 {
-        self.evaluate(stat_key, base_value, active, |modifier| {
+        self.entity_stat_stacked(
+            stat_key,
+            entity_type,
+            base_value,
+            active,
+            &StackedSources::new(),
+            context,
+        )
+    }
+
+    /// [`Rules::entity_stat`] with sources whose rows count `n` times each (task 215).
+    pub fn entity_stat_stacked(
+        &self,
+        stat_key: &str,
+        entity_type: DefId,
+        base_value: i64,
+        active: &ActiveSources,
+        stacked: &StackedSources,
+        context: &Context,
+    ) -> i64 {
+        self.evaluate(stat_key, base_value, active, stacked, |modifier| {
             context.satisfies(modifier.condition)
                 && (modifier.target_def_id == Some(entity_type)
                     || modifier
@@ -58,7 +80,18 @@ impl Rules {
 
     /// Evaluates unconditional, untargeted persistent owner effects on a player stat.
     pub fn player_stat(&self, stat_key: &str, base_value: i64, active: &ActiveSources) -> i64 {
-        self.evaluate(stat_key, base_value, active, |modifier| {
+        self.player_stat_stacked(stat_key, base_value, active, &StackedSources::new())
+    }
+
+    /// [`Rules::player_stat`] with sources whose rows count `n` times each (task 215).
+    pub fn player_stat_stacked(
+        &self,
+        stat_key: &str,
+        base_value: i64,
+        active: &ActiveSources,
+        stacked: &StackedSources,
+    ) -> i64 {
+        self.evaluate(stat_key, base_value, active, stacked, |modifier| {
             modifier.condition == Condition::Always
                 && modifier.target_def_id.is_none()
                 && modifier.target_tag_id.is_none()
@@ -111,14 +144,23 @@ impl Rules {
         stat_key: &str,
         base: i64,
         active: &ActiveSources,
+        stacked: &StackedSources,
         applies: impl Fn(&Modifier) -> bool,
     ) -> i64 {
         let mut selected = Vec::new();
         let mut groups: BTreeMap<(&str, ModifierOp), &Modifier> = BTreeMap::new();
-        for modifier in active
-            .iter()
-            .flat_map(|source| self.modifiers_from(*source))
-        {
+        // A stacked source's rows count once for each time it is up (a group takes one).
+        let sources = active.iter().map(|source| (*source, 1)).chain(
+            stacked
+                .iter()
+                .filter(|(source, times)| **times > 0 && !active.contains(source))
+                .map(|(source, times)| (*source, *times)),
+        );
+        for (modifier, times) in sources.flat_map(|(source, times)| {
+            self.modifiers_from(source)
+                .iter()
+                .zip(std::iter::repeat(times))
+        }) {
             if modifier.stat_key != stat_key
                 || modifier.applies_to != AppliesTo::Owner
                 || modifier.aura_radius.is_some()
@@ -128,7 +170,7 @@ impl Rules {
                 continue;
             }
             if modifier.stack_group.is_empty() {
-                selected.push(modifier);
+                selected.extend(std::iter::repeat_n(modifier, times as usize));
             } else {
                 let entry = groups
                     .entry((&modifier.stack_group, modifier.op))

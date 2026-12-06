@@ -6,6 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct DefId(pub u32);
 /// Ordered sources currently active for a player.
 pub type ActiveSources = BTreeSet<DefId>;
+/// Sources whose modifier rows count more than once, with how many times (task 215: the
+/// satellites a player has up, at most each type's cap).
+pub type StackedSources = BTreeMap<DefId, u32>;
 /// Entity types a player owns at least one of.
 pub type Owned = BTreeSet<DefId>;
 /// Closed rules vocabulary for DefKind.
@@ -1327,6 +1330,8 @@ pub struct EntityType {
     pub field_emitter: Option<FieldEmitter>,
     /// Attached `et_colony` row and its `et_colony_site` rows: an automated colony.
     pub colony: Option<Colony>,
+    /// Attached `et_orbiter` row: a satellite or probe of a space centre (task 215).
+    pub orbiter: Option<Orbiter>,
     /// Attached `et_market` row: its owner trades resources here (task 107).
     pub market: Option<Market>,
     /// Attached `et_drone_cloud` row: it flies a cloud of kamikaze drones that carries its
@@ -1546,6 +1551,12 @@ pub struct Producer {
     pub parallel: i64,
     /// The `has_rally` column.
     pub has_rally: bool,
+    /// What its upkeep draws while it works (task 215); `None` when it has none.
+    pub upkeep_resource_id: Option<DefId>,
+    /// Of that resource per period while it works.
+    pub upkeep: i64,
+    /// Ticks one payment of its upkeep keeps it working.
+    pub upkeep_period_ticks: i64,
 }
 /// One `et_territory` row.
 #[derive(Debug, Clone)]
@@ -1657,6 +1668,21 @@ pub struct FieldEmitter {
     pub upkeep_resource_id: Option<DefId>,
     /// Of that resource per period.
     pub upkeep: i64,
+}
+/// One `et_orbiter` row: a satellite or probe launched from a space centre (task 215).
+#[derive(Debug, Clone)]
+pub struct Orbiter {
+    /// The `entity_type_id` column.
+    pub entity_type_id: DefId,
+    /// Ticks after it was made that it decays; 0 lasts.
+    pub life_ticks: i64,
+    /// Millidegrees north of east of the great circle it circles its planet on from its launch;
+    /// `None` holds over one point.
+    pub inclination_mdeg: Option<i64>,
+    /// Most of its type whose modifier rows count at once.
+    pub bonus_cap: i64,
+    /// From its launch it flies round the other bodies of its star system.
+    pub explores_system: bool,
 }
 /// One `et_detector` row: a jump detector (task 118).
 #[derive(Debug, Clone)]
@@ -2629,4 +2655,6 @@ pub struct Rules {
     /// Derived (task 172): per building judged by the units it trains, the ground cover
     /// terrains it may stand in besides buildable ground (`Rules::stands_in_cover`).
     pub cover_terrains: BTreeMap<DefId, BTreeSet<DefId>>,
+    /// Derived (task 215): the types with an `et_orbiter` row, ascending.
+    pub orbiters: Vec<DefId>,
 }

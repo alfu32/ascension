@@ -507,6 +507,7 @@ impl Brain {
         let lift = crate::sealift::Lift::new(&plan.view, memory);
         crate::sealift::wishes(&plan.view, &lift, memory, &mut wishes);
         fleet::wishes(&plan.view, &self.weights, memory, &mut wishes);
+        production::orbiter_wishes(&plan.view, &mut wishes);
         // What the plans spend of energy, and what was lost, are known once everyone wished.
         economy::unattended_wishes(&plan.view, &eco, memory, &mut wishes);
         rebuild::wishes(&plan.view, &self.weights, &needed, memory, &mut wishes);

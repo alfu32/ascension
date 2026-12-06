@@ -810,6 +810,7 @@ def generate():
     transport_research = sea_transports(definition, row, tag, need, produce, cost, upgrade, sql.append)
     sea_ship_sizes(row, sql.append)
     late_food(tech, need, modifier)
+    space_centre(definition, row, tag, need, produce, cost)
     research = [r for r in research if r[3] not in transport_research]
     # Library grid: one row per age, the advance in column 0 and the tracks in 1-4,
     # three ages per page. Other research is listed by the age it needs.
@@ -1671,6 +1672,85 @@ def late_food(tech, need, modifier):
     for age, pct in FOOD_STEP_PCT.items():
         modifier('tech.age.' + age, 'income.food', pct, 'mul')
         modifier('tech.age.' + age, 'commerce_cap', pct, 'mul')
+
+
+# Task 215 (owner, 2026-12-06, after issue #217: energy from the Freedom age has no use "unless we
+# allow a spaceport (space centre?) that builds satellites and space probes"): a space centre of the
+# Freedom age (key `information`), behind that age's science research (Computing, as the reactor),
+# one per player. It costs metal and wealth, pays an energy upkeep while it works, and launches
+# four kinds of orbiter, each paid mostly in energy (the age's main use of it) and metal at the
+# Freedom age's unit factor (PRICE_PCT). Docs: docs/database.md "The space centre (task 215)".
+SPACE_CENTRE = dict(key='space_centre', name='Space Centre', age='information', track='science.8',
+                    hp=2600, size=6, build_ticks=400, prices={'metal': 400, 'wealth': 300},
+                    upkeep=('energy', 10, 600), view=(240, 25))
+# key, name, hit points, sight (tiles), speed, build ticks, prices (before the age's factor),
+# life (ticks; 0 lasts), inclination (millidegrees; None holds over a point), bonus cap,
+# explores its star system, most a player may have (0: no limit), modifier rows as
+# (stat, op, value, target definition or None) counted once for each one up, up to the cap.
+ORBITERS = [
+    # Circles the planet on an inclined great circle for five minutes and lifts the fog under it:
+    # 6 tiles a second round a median planet (768 tiles) is a lap in about two minutes, the band
+    # 48 tiles wide.
+    ('observation_satellite', 'Observation Satellites', 60, 24, 6000, 240, {'metal': 60, 'energy': 50},
+     6000, 50_000, 0, 0, 0, []),
+    # Research 3 % faster and wealth income 3 % higher for each, at most three.
+    ('communication_satellite', 'Communication Satellites', 100, 8, 1500, 300, {'metal': 80, 'energy': 70},
+     0, None, 3, 0, 0, [('research_time', 'pct', -3, None), ('income.wealth', 'pct', 3, None)]),
+    # What is on the planet below moves 3 % faster and aims 5 % better for each, at most two.
+    ('navigation_satellite', 'Navigation Satellites', 100, 8, 1500, 300, {'metal': 80, 'energy': 70},
+     0, None, 2, 0, 0, [('speed', 'pct', 3, None), ('accuracy', 'pct', 5, None)]),
+    # Flies round the home star system, so its bodies and what they hold are known when the system
+    # view opens (Fusion age), and the Advance to Spacefaring researches 15 % faster while it is up.
+    # One per player.
+    ('deep_space_probe', 'Deep Space Probes', 60, 30, 6000, 400, {'metal': 100, 'energy': 100},
+     0, None, 1, 1, 1, [('research_time', 'pct', -15, 'tech.age.starfaring')]),
+]
+
+
+def space_centre(definition, row, tag, need, produce, cost):
+    """Task 215: the space centre, its satellites and its probe. Written after every other
+    definition so earlier ids stay."""
+    c = SPACE_CENTRE
+    full, age, size = 'bld.' + c['key'], AGES.index(c['age']), c['size']
+    row('stat', key='accuracy', scope='entity', note='percent chance a weapon hits (et_weapon.accuracy_pct is its base; task 215)')
+    definition('entity_type', full, c['name'])
+    for key, name, *_ in ORBITERS:
+        definition('entity_type', 'unit.' + key, name)
+    row('entity_type', id=Ref(full), **{'class': 'building'}, ui_group='military', hp=c['hp'], armor=3,
+        armor_class_id=Ref('structure', 'armor_class'), los=building_sight(age, size), footprint_w=size,
+        footprint_h=size, build_ticks=c['build_ticks'], ramp_mode='per_type', limit_scope='per_player',
+        limit_count=1, first_age_id=Ref('age.' + AGES[age]))
+    tag(full, 'building', 'mechanical', 'production')
+    need(full, 'age.' + AGES[age])
+    need(full, 'tech.' + c['track'], 1)
+    cost(full, c['prices'])
+    for builder in ('citizen', 'worker_drone'):
+        produce('unit.' + builder, full, 'construct', 'military')
+    for rule in ('in_own_territory',):
+        row('placement_rule', entity_type_id=Ref(full), rule=rule)
+    row('placement_rule', entity_type_id=Ref(full), rule='on_terrain', ref_def_id=Ref('ter.plain'))
+    resource, upkeep, period = c['upkeep']
+    row('et_producer', entity_type_id=Ref(full), upkeep_resource_id=Ref('res.' + resource), upkeep=upkeep,
+        upkeep_period_ticks=period)
+    planet, system = c['view']
+    for key, name, hp, sight, speed, ticks, prices, life, inclination, cap, explores, limit, mods in ORBITERS:
+        unit = 'unit.' + key
+        row('entity_type', id=Ref(unit), **{'class': 'unit'}, ui_group=key, hp=hp, armor=0,
+            armor_class_id=Ref('shield', 'armor_class'), los=sight * 1000, pop_cost=1, build_ticks=ticks,
+            ramp_mode='per_type', limit_scope='per_player' if limit else 'none', limit_count=limit,
+            first_age_id=Ref('age.' + AGES[age]))
+        # Bound to its planet's orbit, as the satellite of the spaceport, unless it explores.
+        tag(unit, 'mechanical', *(() if explores else ('orbit_bound',)))
+        row('et_movement', entity_type_id=Ref(unit), movement_class_id=Ref('starship', 'movement_class'), speed=speed)
+        row('et_orbiter', entity_type_id=Ref(unit), life_ticks=life, inclination_mdeg=inclination,
+            bonus_cap=cap, explores_system=explores)
+        need(unit, 'age.' + AGES[age])
+        produce(full, unit, 'train', 'units')
+        cost(unit, prices, True)
+        row('et_view_scale', entity_type_id=Ref(unit), planet_pct=planet, system_pct=system)
+        for stat, op, value, target in mods:
+            row('modifier', source_def_id=Ref(unit), target_def_id=Ref(target) if target else None,
+                stat_key=stat, op=op, value=value)
 
 
 # Task 141 (owner, 2026-11-23): citizens are called up as militia and stood down again, free

@@ -445,6 +445,93 @@ fn a_freedom_age_start_builds_the_reactor() {
     starts_and_builds_an_energy_site("age.information");
 }
 
+/// Task 215: a player that starts in the Freedom age (key `information`) with its researches and
+/// a finished energy site builds a space centre, since it earns energy, and launches a satellite
+/// whose bonuses count while it is up. The same start twice gives the same state.
+#[test]
+fn a_freedom_age_start_builds_a_space_centre_and_launches_a_satellite() {
+    let rules = common::rules();
+    let start = rules.id_of("age.information").unwrap();
+    let ordinal = rules.ages[&start].ordinal;
+    let later_age = |tech: &DefId| {
+        rules.tech_effects.get(tech).into_iter().flatten().any(|e| {
+            e.effect == rom_rules::TechEffectKind::SetAge
+                && e.target_def_id
+                    .and_then(|a| rules.ages.get(&a))
+                    .is_some_and(|a| a.ordinal > ordinal)
+        })
+    };
+    let techs: Vec<DefId> = rules
+        .techs
+        .keys()
+        .copied()
+        .filter(|t| !later_age(t))
+        .collect();
+    // Found from data: a satellite whose bonus counts, and what launches it.
+    let satellite = |t: &rom_rules::EntityType| t.orbiter.as_ref().is_some_and(|o| o.bonus_cap > 0);
+    let centre = |t: &rom_rules::EntityType| {
+        t.class == EntityClass::Building
+            && rules
+                .production
+                .get(&t.id)
+                .into_iter()
+                .flatten()
+                .any(|row| {
+                    rules
+                        .entity_types
+                        .get(&row.product_def_id)
+                        .is_some_and(satellite)
+                })
+    };
+    let play = || {
+        let (mut world, mut brains) =
+            common::plain_in(&rules, 3, &[("balanced", "tougher")], start, &techs);
+        // A site that earns energy by itself (the reactor), found by data, beside the city.
+        let site = rules
+            .entity_types
+            .values()
+            .filter(|t| {
+                t.gather_site
+                    .as_ref()
+                    .is_some_and(|g| g.self_income > 0 && g.slots_max == 0)
+                    && world
+                        .rules()
+                        .is_available(t.id, world.players().nth(1).unwrap().faction)
+                    && t.first_age_id
+                        .is_some_and(|a| rules.ages[&a].ordinal <= ordinal)
+            })
+            .min_by_key(|t| t.id)
+            .expect("an energy site")
+            .id;
+        world
+            .place_for_setup(site, ME, Pos::flat(56_500, 56_500))
+            .expect("the energy site");
+        let mut built = None;
+        let mut launched = None;
+        for _ in 0..120 {
+            common::run(&mut world, &mut brains, 200);
+            let finished = |test: &dyn Fn(&rom_rules::EntityType) -> bool| {
+                world.entities().any(|e| {
+                    e.owner == ME
+                        && e.build_progress.is_none()
+                        && test(&world.rules().entity_types[&e.type_id])
+                })
+            };
+            if built.is_none() && finished(&centre) {
+                built = Some(world.tick());
+            }
+            if finished(&satellite) {
+                launched = Some(world.tick());
+                break;
+            }
+        }
+        let built = built.unwrap_or_else(|| panic!("no space centre by tick {}", world.tick()));
+        let launched = launched.unwrap_or_else(|| panic!("no satellite by tick {}", world.tick()));
+        (built, launched, world.hash(), brains[0].save())
+    };
+    assert_eq!(play(), play());
+}
+
 /// A player that starts in `age` (key) with every research of it and the ages before builds a
 /// site that earns energy by itself and earns from it; the same start twice gives the same state.
 fn starts_and_builds_an_energy_site(age: &str) {

@@ -1,6 +1,6 @@
 # Game database
 
-Files: [`../db/schema.sql`](../db/schema.sql) (143 tables, 4 views),
+Files: [`../db/schema.sql`](../db/schema.sql) (157 tables, 4 views),
 [`../db/seed.sql`](../db/seed.sql) (the full generated content catalogue and hand-written
 world rules) and the model files in [`../db/models/`](../db/models/) (one per building or
 unit model, task 55; see §10a and `docs/models-in-meshcraft.md`), which load after the seed:
@@ -4253,3 +4253,93 @@ renamed, and one rule of the computer player (`rom-ai`, from data); no table or 
   `93837a180966c836`) and the ascension scenario still ascends (`2c07f2856690faad` →
   `dc455031bb83adde`); the duel table stays 20–0 without draws (mean tick 47 896 → 46 701) and
   the fight matrix has no unanswered strength (326 → 319 strengths).
+
+## The space centre (task 215)
+
+Owner, 2026-12-06 (chat, after issue #217): energy from the Freedom age needs a use; a space
+centre launches satellites and probes. Generator rows (`generate.py`, `SPACE_CENTRE`,
+`ORBITERS`), five model files, two schema changes, one validator rule, one new stat; the
+simulation (`rom-sim/src/orbiters.rs`), the computer player (`rom-ai`), the system view
+(`rom-app`) and the match report (`rom ai-match`) read them.
+
+- **`et_producer` upkeep** (new columns `upkeep_resource_id`, `upkeep`, `upkeep_period_ticks`,
+  default none): a producer that has work pays `upkeep` of the resource for each period it works,
+  at the start of the period; with too little in store its work waits (no progress) until the
+  store has it. The tick it is paid until is kept in the entity's `energy` field, as field
+  emitters do (task 156), so saves and snapshots did not change shape.
+- **`et_orbiter`** (new table): a unit launched into its planet's orbit with a life
+  (`life_ticks`, 0 lasts; the tick it decays at is kept in its `energy` field and it is removed
+  then), an inclined path (`inclination_mdeg`: after the launch it circles the great circle
+  through the launch point heading that far north of east, a patrol leg, and takes no orders
+  but stance, disband and delete), a bonus (`bonus_cap`: its type's modifier rows count once per
+  one up, at most that many; entity stats count those over the planet the entity stands on or
+  orbits, player stats every one up) and a tour (`explores_system`: after the launch it flies to
+  every other body of its star system, nearest first, and back into orbit over its launch point;
+  it may launch and fly in its system's space before the space ages, not jump). Ground weapons
+  never reach an orbiter (anti-satellite weapons are left for later). A unit in a container or
+  being built is not up.
+- **Stacked sources** (`rom-rules`, `StackedSources`, `entity_stat_stacked`,
+  `player_stat_stacked`): the active sources (researches, age, faction) count once; each orbiter
+  type up counts as many times as it has up, capped; a stack group still keeps only its strongest
+  row. Income (`income.*` and the commerce cap), trade deliveries, research time and every
+  `effective_stat` (speed, weapons, armour) read them.
+- **Validator:** a player-stat modifier may name one research as its target (`target_def_id` of
+  a `tech`): the probe's `research_time` −15 % applies only to the advance to the Spacefaring age
+  (`tech.age.starfaring`). Research time is now an entity stat of the research, so such rows count;
+  rows without a target apply to every research as before.
+- **New stat `accuracy`** (entity, percent): a weapon's `accuracy_pct` goes through it
+  (`effective_stat`) before range and the target row are applied.
+- **System view:** a resource body shows what it holds once the player's side knows it: its place
+  on the star plane has been explored by the player or an ally (a probe or ship flew past it), it
+  is claimed by the player's side, or the player has ascended (`World::body_found`). The home
+  planet is always known. Before, every resource body of the system showed its resource.
+
+| Row | Space centre | Observation sat. | Communication sat. | Navigation sat. | Deep space probe |
+| --- | --- | --- | --- | --- | --- |
+| Key | `bld.space_centre` | `unit.observation_satellite` | `unit.communication_satellite` | `unit.navigation_satellite` | `unit.deep_space_probe` |
+| Needs | Freedom age, Computing (`tech.science.8`) | space centre | space centre | space centre | space centre |
+| Limit | 1 per player | — | — (3 count) | — (2 count) | 1 per player |
+| Price (first one; ramp per one owned) | 400 metal, 300 wealth | 180 metal, 150 energy (+3 each) | 240 metal, 210 energy (+3) | 240 metal, 210 energy (+3) | 300 metal, 300 energy |
+| Time (ticks) | 400 to build | 240 | 300 | 300 | 400 |
+| Upkeep | 10 energy / 600 ticks while working | — | — | — | — |
+| Hit points, armour | 2 600, 3 | 60, 0 | 100, 0 | 100, 0 | 60, 0 |
+| Sight (tiles) | 18 | 24 | 8 | 8 | 30 |
+| Speed (`et_movement.speed`) | — | 6 000 | 1 500 | 1 500 | 6 000 |
+| Life | — | 6 000 ticks (5 game minutes) | lasts | lasts | lasts |
+| Path | — | 50° inclined great circle | holds its orbit | holds its orbit | tours the home system, back to orbit |
+| Bonus each (cap) | — | — | `research_time` −3 %, `income.wealth` +3 % (3) | `speed` +3 %, `accuracy` +5 % on its planet (2) | `research_time` −15 % for `tech.age.starfaring` (1) |
+
+  Population 1 each; prices follow the Freedom age's factor (task 209). The `unit.satellite` and
+  `unit.space_probe` of the spaceport are unchanged. Looks: `bld.space_centre@information` (pad,
+  rocket, gantry in the owner's colour, assembly hall, blockhouse, tracking dish, tank farm) and
+  `@automation` (a heavier launcher with two boosters, a glazed hall, a second dish), one look of
+  each orbiter `@information`. Sounds (`tools/sounds/assignment.json`, then `seed.py`): the space
+  centre reuses the spaceport's, the three satellites the spaceport satellite's lines (no attack
+  or fire), the deep space probe the space probe's; their own sounds wait for a bake.
+- **Computer player:** a building that trains satellites whose bonus counts is wanted once the
+  player earns the resource of its upkeep (700, above the way to the next age, and saved for: in
+  the Freedom age wealth is otherwise always spent first), and each such satellite type is
+  trained up to its cap (650 and saved for the first, 450 for the others). Its lift-off research
+  no longer makes it wanted as a building that researches. The fleet, the space scout and the
+  rebuilding of lost producers leave orbiters out.
+- **Measured.** The playthrough still reaches the Galactic Federation (hash `b09a3966195fa89c` →
+  `263f1fb9b724fb93`) and the ascension scenario still ascends (`dc455031bb83adde` →
+  `8d4fe6235286aa66`); the duel table is unchanged (20–0, no draws, mean tick 46 701: duels end
+  before the Freedom age) and the fight matrix is unchanged (319 strengths, none unanswered; the
+  orbiters carry no weapon). `rom ai-match --players balanced:moderate --universe --ticks 160000`
+  (new `launches` line): seed 1 reaches the Freedom age at tick 104 887, finishes its space centre
+  at 118 361 (still in the Freedom age; it earned energy from then) and has its first satellite
+  in orbit at 128 441 (Automation age), six up at most; seed 2 (Freedom age at 99 967, energy from
+  about 115 000) never builds one by tick 160 000: the wish stands at 700, but the thought's order
+  budget is spent before it is served, and one site search found no 6×6 plain ground. A brain
+  started in the Freedom age with an energy site builds it at tick 600 and launches at 1 200
+  (`rom-ai`, `a_freedom_age_start_builds_a_space_centre_and_launches_a_satellite`).
+- **Open: the town-levelling target** (`rom-cli`, `orbit_matrix::tests::
+  a_frigate_or_cruiser_levels_a_town_in_three_to_five_volleys`). Its test town holds one of
+  every building of the ship's age, laid out by size around the city; with the space centre in
+  it the frigate needs six volleys (battleship 3, cruiser 5, frigate 6; the jump inhibitor is
+  pushed out to the edge). The result follows the layout, not the centre's strength: at 1 500 hit
+  points it is the same, and a footprint of 3, 4, 5, 7 or 8 tiles breaks another part of the
+  target (battleship as slow as the cruiser, or most soldiers left). Left for a decision: re-pin
+  the target, change the town, or rebalance the frigate.
+

@@ -32,7 +32,13 @@ struct Role {
     trains_traders: bool,
     defends: bool,
     unlocks: bool,
+    /// Trains satellites whose bonuses count while they are up (task 215).
+    trains_orbiters: bool,
 }
+
+/// Score of a building that launches satellites whose bonuses count, once its upkeep is earned
+/// (task 215): above the way to the next age, saved for, as it costs little beside an advance.
+const ORBITER_CENTRE_SCORE: i64 = 700;
 
 fn role(view: &View<'_>, building: DefId) -> Role {
     let rules = view.rules;
@@ -56,6 +62,12 @@ fn role(view: &View<'_>, building: DefId) -> Role {
                 .is_some_and(|t| t.runs_routes)
         }),
         defends: !et.weapons.is_empty() || et.territory.as_ref().is_some_and(|t| !t.is_city),
+        trains_orbiters: trains(&|unit| {
+            rules.entity_types[&unit]
+                .orbiter
+                .as_ref()
+                .is_some_and(|o| o.bonus_cap > 0)
+        }),
         unlocks: view
             .cat
             .dependents
@@ -177,7 +189,8 @@ pub(crate) fn wishes(
         wishes.push(Wish {
             score,
             act: Act::Construct(building),
-            reserve: score >= 900,
+            // The space centre is saved for (task 215): its wealth is otherwise spent first.
+            reserve: score >= 900 || role(view, building).trains_orbiters,
             opening: false,
         });
     }
@@ -214,6 +227,14 @@ pub(crate) fn score(
     } else if role.trains_traders {
         if have == 0 && can_trade(view) {
             580
+        } else {
+            return None;
+        }
+    } else if role.trains_orbiters {
+        // A space centre once its upkeep is earned: the satellites it launches pay it back (its
+        // research of lift-off engines does not make it wanted earlier).
+        if have == 0 && crate::production::earns_upkeep(view, building) {
+            ORBITER_CENTRE_SCORE
         } else {
             return None;
         }

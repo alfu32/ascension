@@ -1,0 +1,20 @@
+# Task 215, replayed by --script in universe mode (--players 2 --ai none, seed 1, --sun fixed):
+# player one in the Freedom age with its researches places a space centre beside its city,
+# selects it, opens the Train tab and queues a communication and a navigation satellite; the
+# camera focuses the space centre (rocket on the pad, gantry, hall, tracking dish) while the
+# second is made.
+# Screenshot: --size 1280x800 --after 14.8 (docs/img/215-launch.png): the communication
+# satellite stands beside the pad in the moment before it lifts off, the navigation satellite in
+# the queue.
+0 grant-age age.information
+0 research-all 1
+0 grant res.metal 100000
+0 grant res.wealth 100000
+0 grant res.energy 100000
+0 place 1 bld.space_centre @12,0
+2 producers
+4 hud tab 2
+6 hud slot 1
+7 hud slot 2
+8 cam focus
+10 cam wheel 2 640,400

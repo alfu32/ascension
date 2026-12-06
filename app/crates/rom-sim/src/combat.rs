@@ -88,11 +88,14 @@ impl World {
 
     pub(crate) fn effective_stat(&self, id: EntityId, stat: &str, base: i64) -> i64 {
         let e = self.entity(id).expect("stat entity");
-        self.rules.entity_stat(
+        // The owner's satellites over the planet it stands on or orbits count (task 215).
+        let body = self.orbit(id).map_or(e.pos.body, |o| o.body);
+        self.rules.entity_stat_stacked(
             stat,
             e.type_id,
             base,
             &self.players[&e.owner].active_sources(),
+            &self.orbit_sources(e.owner, Some(body)),
             &Context::default(),
         )
     }
@@ -346,9 +349,11 @@ impl World {
         if self.is_orbit_bound(self.entity(id).expect("attacker").type_id) {
             return self.bound_origin(id, target).is_some();
         }
-        // From a planet's surface (or its air) up at what orbits that planet.
+        // From a planet's surface (or its air) up at what orbits that planet; never at a
+        // satellite or probe of a space centre (task 215).
         if self.orbit(id).is_none() && self.across_orbit(id, target) {
-            return true;
+            let target_type = self.entity(target).expect("target").type_id;
+            return self.orbiter_of(target_type).is_none();
         }
         self.entity(id).expect("attacker").pos.body == self.entity(target).expect("target").pos.body
     }
@@ -672,7 +677,9 @@ impl World {
                 None => self.layer_row(&weapon.targets, hit_target),
             };
             let hit_pct = row.map_or(100, |t| t.hit_pct);
-            let accuracy = ((i128::from(weapon.accuracy_pct)
+            // Navigation satellites over its planet aim it better (task 215, stat `accuracy`).
+            let aimed = self.effective_stat(id, "accuracy", weapon.accuracy_pct);
+            let accuracy = ((i128::from(aimed)
                 - i128::from(weapon.accuracy_falloff) * i128::from(distance) / 1000)
                 * i128::from(hit_pct)
                 / 100)

@@ -1,0 +1,17 @@
+# Task 215, replayed by --script in universe mode (--players 2 --ai none, seed 1, --sun fixed,
+# --view system): player one, in the Fusion age, launches a deep space probe from its space
+# centre; it tours the home system and comes back to orbit. The system view then shows the
+# bodies it found with what they hold.
+# Screenshot: --size 1280x800 --after 60 (docs/img/215-probe.png): the bodies the probe passed
+# show what they hold (crystals, ore) and their colours. The same run without the `hud slot 3`
+# line (no probe) gives docs/img/215-probe-none.png: grey rocks, nothing shown.
+0 grant-age age.fusion
+0 research-all 1
+0 grant res.metal 100000
+0 grant res.wealth 100000
+0 grant res.energy 100000
+0 place 1 bld.space_centre @12,0
+1 speed 800
+2 producers
+4 hud tab 2
+6 hud slot 3

@@ -1,0 +1,22 @@
+# Task 215, replayed by --script in universe mode (--players 2 --ai none, seed 1, --sun fixed):
+# player one's space centre launches a communication and a navigation satellite; once they hold
+# their orbit, the first is selected and the camera focuses it over the home planet.
+# Screenshot: --size 1280x800 --after 19 (docs/img/215-orbit.png): the communication satellite,
+# selected, in the orbit above the space centre and the city.
+0 grant-age age.information
+0 research-all 1
+0 grant res.metal 100000
+0 grant res.wealth 100000
+0 grant res.energy 100000
+0 place 1 bld.space_centre @12,0
+1 speed 400
+2 producers
+4 hud tab 2
+6 hud slot 1
+8 hud slot 2
+900 speed 100
+902 click ship1
+904 cam focus
+940 cam focus
+960 cam wheel -2 640,300
+980 cam drag 640,300 640,460

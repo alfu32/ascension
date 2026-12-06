@@ -386,6 +386,7 @@ fn load_entity_type(conn: &Connection) -> Result<Vec<EntityType>, RulesError> {
             minefield: None,
             shield: None,
             field_emitter: None,
+            orbiter: None,
             market: None,
             drone_cloud: None,
             colony: None,
@@ -601,6 +602,9 @@ fn load_et_producer(conn: &Connection) -> Result<Vec<Producer>, RulesError> {
                 queue_limit: row.get("queue_limit")?,
                 parallel: row.get("parallel")?,
                 has_rally: boolean(row, "has_rally", "et_producer", &identity)?,
+                upkeep_resource_id: row.get::<_, Option<u32>>("upkeep_resource_id")?.map(DefId),
+                upkeep: row.get("upkeep")?,
+                upkeep_period_ticks: row.get("upkeep_period_ticks")?,
             })
         },
     )
@@ -715,6 +719,22 @@ fn load_et_field_emitter(conn: &Connection) -> Result<Vec<FieldEmitter>, RulesEr
                 upkeep_period_ticks: row.get("upkeep_period_ticks")?,
                 upkeep_resource_id: row.get::<_, Option<u32>>("upkeep_resource_id")?.map(DefId),
                 upkeep: row.get("upkeep")?,
+            })
+        },
+    )
+}
+fn load_et_orbiter(conn: &Connection) -> Result<Vec<Orbiter>, RulesError> {
+    read(
+        conn,
+        "SELECT * FROM et_orbiter ORDER BY entity_type_id",
+        |row| {
+            let identity = format!("entity_type_id={:?}", row.get::<_, i64>("entity_type_id")?);
+            Ok(Orbiter {
+                entity_type_id: DefId(row.get("entity_type_id")?),
+                life_ticks: row.get("life_ticks")?,
+                inclination_mdeg: row.get("inclination_mdeg")?,
+                bonus_cap: row.get("bonus_cap")?,
+                explores_system: boolean(row, "explores_system", "et_orbiter", &identity)?,
             })
         },
     )
@@ -1655,6 +1675,10 @@ impl Rules {
             let entity = entity_mut(&mut rules, row.entity_type_id, "et_field_emitter")?;
             entity.field_emitter = Some(row);
         }
+        for row in load_et_orbiter(conn)? {
+            let entity = entity_mut(&mut rules, row.entity_type_id, "et_orbiter")?;
+            entity.orbiter = Some(row);
+        }
         for row in load_et_colony(conn)? {
             let entity = entity_mut(&mut rules, row.entity_type_id, "et_colony")?;
             entity.colony = Some(row);
@@ -1689,6 +1713,12 @@ impl Rules {
             |r| r.product_def_id,
         );
         rules.cover_terrains = crate::cover::derive_cover_terrains(&rules);
+        rules.orbiters = rules
+            .entity_types
+            .values()
+            .filter(|t| t.orbiter.is_some())
+            .map(|t| t.id)
+            .collect();
         Ok(rules)
     }
 }

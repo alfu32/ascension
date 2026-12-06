@@ -1,0 +1,20 @@
+# Task 215, replayed by --script in universe mode (--players 2 --ai none, seed 1, --sun fixed,
+# --view globe): player one's space centre launches an observation satellite, which circles the
+# home planet on its inclined path, lifting the fog from the ground below it as it passes.
+# Screenshot: --size 1280x800 --after 24 (docs/img/215-band.png): the satellite, selected, on its
+# inclined path (dashed); the ground below it lies open, the rest of the day side in fog.
+0 grant-age age.information
+0 research-all 1
+0 grant res.metal 100000
+0 grant res.wealth 100000
+0 grant res.energy 100000
+0 place 1 bld.space_centre @12,0
+1 speed 800
+2 producers
+4 hud tab 2
+6 hud slot 0
+2400 speed 100
+2402 click ship1
+2404 cam focus
+2440 cam focus
+2460 cam wheel -2 640,300

@@ -82,7 +82,7 @@ pub(crate) fn spots(memory: &Memory) -> BTreeMap<DefId, Vec<Pos>> {
 /// military units.
 fn makes(view: &View<'_>, producer: DefId, product: DefId) -> bool {
     let rules: &Rules = view.rules;
-    let spacecraft = |t: DefId| view.world.is_spacecraft_type(t);
+    let spacecraft = |t: DefId| crate::fleet::fleet_type(view, t);
     rules
         .production
         .get(&producer)
