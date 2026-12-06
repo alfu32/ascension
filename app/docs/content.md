@@ -37,7 +37,7 @@ The content is too large to type by hand row by row. It is **generated**:
 | 6 | Modern | `age.modern` | planetary |
 | 7 | Freedom (called Information until task 146) | `age.information` | planetary |
 | 8 | Automation | `age.automation` | planetary |
-| 9 | Fusion | `age.fusion` | interplanetary (the home system: frigates, transports, colonies; task 155) |
+| 9 | Fusion | `age.fusion` | interplanetary (the home system: transports and colonies, task 155; frigates until task 214) |
 | 10 | Spacefaring (called Starfaring until task 155) | `age.starfaring` | interplanetary |
 | 11 | Starfaring (called Expansion until task 155) | `age.expansion` | interstellar (jumps) |
 | 12 | Abundance | `age.abundance` | interstellar |
@@ -56,8 +56,9 @@ and the age advances.
   column and Military, Civic, Commerce, Science in the next four; three ages
   per page. Projects (Continental Union, Unification) are on their own page.
 - Age techs cost food and knowledge (from Classical), growing with the age;
-  Abundance (12) and later cost nothing but take time (the Abundance modifier
-  makes every cost zero).
+  Abundance (12) and later cost nothing but take time. That rule stays (task
+  214); the Abundance modifier itself halves every other price since task 214
+  (`cost.all` × 50 %; it made every cost zero before).
 
 | Track | Effect per level (modifier rows on the track tech) | Also unlocks |
 | --- | --- | --- |
@@ -91,7 +92,7 @@ Unified Theory, Cosmic Engineering.
 | Metal | 1 | Mine (slots from nearby mountains) | Citizen |
 | Knowledge | 1 | University (7 scholar slots, one per city) | Scholar |
 | Oil | 5 | Oil Well (on oil deposits) | Citizen |
-| Energy | 8 | Nuclear Reactor (age 8), Fusion Plant (age 9); no workers, fixed income | — |
+| Energy | 7 | Nuclear Reactor (age 7, task 214), Fusion Plant (age 9); no workers, fixed income | — |
 
 Priests carry one relic at a time to the nearest completed own temple with room
 (up to five relics). Each kept relic produces 20 wealth per income period,
@@ -134,7 +135,7 @@ per-city limits). Page = command-palette page.
 | Smelter | economic | 2 | Science 2 | metal upgrades |
 | Oil Well | economic | 5 | — | oil site |
 | Refinery | economic | 5 | Science 5 | oil upgrades |
-| Nuclear Reactor | economic | 8 | Science 8 | energy (fixed income, 35 a period); becomes the Fusion Plant when its owner reaches age 9 (task 146) |
+| Nuclear Reactor | economic | 7 | Science 8 | energy (fixed income, 32 a period); becomes the Fusion Plant when its owner reaches age 9 (task 146; from age 7 since task 214) |
 | Fusion Plant | economic | 9 | Science 9 | energy (fixed income, 40 a period) |
 | Barracks | military | 0 | Military 1 | foot units |
 | Tower | military | 1 | Military 1 | defends; attrition upgrades (classical since task 71: no siege answers it in the first age) |
@@ -173,11 +174,14 @@ Nuclear Reactor → Fusion Plant (task 146) needs no research at the building: t
 the Fusion age carries the `upgrade_type` effect, so every reactor of the player, finished or
 being built, becomes a fusion plant when it reaches age 9 (keeping its hit-point percentage).
 From then on the reactor leaves the build menu (it is superseded) and fusion plants are built
-directly. The reactor costs 160 timber and 80 metal, takes 350 ticks, has 2,700 hit points and
-yields 35 energy a period, between the Oil Well (120 and 60, 275 ticks, 30 oil with three
-workers) and the Fusion Plant (200 and 100, 375 ticks, 3,420 hit points, 40 energy). Nothing
-spends energy in the Automation age: it is stored for the Fusion age (the Deep Space Tracking
-Station) and the starships, or sold at the market.
+directly. Since task 214 (owner, issue #217: the reactor was skipped, it lived one age at most)
+it comes in the Freedom age (owner, 2026-12-06) behind that age's science research (Computing,
+Science 8), so it stands through the Freedom and Automation ages. It costs 155 timber and 75
+metal, takes 325 ticks (a building of age 7), has 2,550 hit points and yields 32 energy a period,
+below the
+Fusion Plant (200 and 100, 375 ticks, 3,420 hit points, 40 energy). It has no upkeep (only
+field emitters have one). Nothing spends energy before the Fusion age: it is stored for the
+Fusion age (the Deep Space Tracking Station) and the starships, or sold at the market.
 
 ## 5. Units
 
@@ -207,11 +211,11 @@ hit-point percentage. The first step of each line needs only its age and buildin
 | Fighters | Airfield | Biplanes (5), Fighters (6), Jet Fighters (7), Drone Fighters (8), Interceptors (9) |
 | Bombers | Airfield | Bombers (6), Strategic Bombers (7), Drone Bombers (8) |
 | Rotorcraft | Airfield | Attack Helicopters (6), Gunship Helicopters (7), Hover Gunships (8) |
-| Starships | Spaceport | Space Frigates (9; stats and look of 10, task 155), Corvettes (10), Survey Ship (11; stats and look of 10, task 155), Space Cruisers (11), Battleships (12) |
+| Starships | Spaceport | task 214 (owner: survey ships first, then corvettes, then frigates): Survey Ship (10), Corvettes (10, after Fleet Doctrine, `tech.military.11`), Space Frigates (11), Space Cruisers (11, after Grand Strategy, `tech.military.12`), Battleships (12) |
 | Transport | Spaceport | Transport Ships (9; stats and look of 10, task 155): unarmed, carries 20 population; every other starship carries 1 (10) or 2 (11+) |
 | Orbital watch | Spaceport | Satellites (7; 10 until task 130): 96 tiles of sight from the orbit above the spaceport; armed since task 134 against what orbits their planet within 80 tiles (20 kinetic a second: a probe falls in under four seconds, two satellites destroy each other in seven, a starship's armour stops most of it); Space Probes (7, task 130): unarmed, 40 tiles of sight, 8 tiles a second, sweeps the planet on a patrol. Both bound to their planet's orbit |
-| Orbital craft | Airfield | Orbital Fighters (10), Orbital Bombers (10): climb from the air to their planet's orbit by themselves and come back down; leave the planet only aboard a carrier |
-| Carrier | Spaceport | Carriers (10): carries 10 orbital craft and launches them into the orbit it holds |
+| Orbital craft | Airfield | Orbital Fighters (11), Orbital Bombers (11; 10 until task 214, now with the frigate that answers them): climb from the air to their planet's orbit by themselves and come back down; leave the planet only aboard a carrier |
+| Carrier | Spaceport | Carriers (11; 10 until task 214): carries 10 orbital craft and launches them into the orbit it holds |
 | Civilian | City | Citizens (0), Worker Drones (8) |
 | Militia | called up from workers (task 141) | Levies (0, 1, 2), Militia (3, 4), Home Guard (5, 6, 7), Civil Defence (8, 9), Planetary Guard (10, 12) |
 | Scholar | University | Scholars (1) |
@@ -267,7 +271,7 @@ units ride starships; workers landed on a planet found its colony).
 
 | Building | Techs (age) | Effect |
 | --- | --- | --- |
-| Granary | Agriculture (1), Crop Rotation (3), Food Processing (5) | `income.food` +10 / +15 / +20 % |
+| Granary | Agriculture (1), Crop Rotation (3), Food Processing (5); task 214: Mechanised Farming (6), Hydroponics (8), Vertical Farming (9), Food Synthesis (10) | `income.food` +10 / +15 / +20 %; +20 / +25 / +30 / +40 % |
 | Lumber Mill | Carpentry (1), Architecture (3), Engineering (5) | `income.timber` +10/15/20 %; `build_time` −5/10/15 % for buildings |
 | Smelter | Metallurgy (2), Steel (4), Alloys (6) | `income.metal` +10/15/20 % |
 | Refinery | Cracking (5), Petrochemistry (7) | `income.oil` +15/+25 % |
@@ -336,6 +340,19 @@ by the age it needs. Buildings keep their prices.
 Income follows: each age advance from the Medieval Age to the Spacefaring Age multiplies the
 income of every base resource and the commerce cap (`INCOME_STEP_PCT`; see
 `docs/database.md`, "Prices rise by age").
+
+**Library research climbs more steeply (task 214).** The library's researches (track levels,
+age advances, its projects and the Ascension) pay the factor to the power 1.25
+(`RESEARCH_PRICE_PCT`, rounded to 5 %); every other research keeps the factor above.
+
+| Age | 0–1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 and later |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Library factor | 1 | 1.25 | 1.5 | 1.95 | 2.4 | 3 | 3.95 | 4.95 | 6.35 | 17.8 |
+
+**Food keeps pace (task 214).** Food has the granary's four later researches (section 6) and
+a food step at the advances into the Modern, Freedom, Automation, Fusion and Spacefaring ages
+(×1.10, 1.10, 1.15, 1.15, 1.20 on food income and the commerce cap, `FOOD_STEP_PCT`), on top of
+every resource's step.
 
 These are deliberately simple so that balance can be tuned in one place —
 the generator — after playing.

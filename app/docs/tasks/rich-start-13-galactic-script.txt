@@ -7,10 +7,10 @@
 # player starts in the same age with nothing researched.
 0 grant-age age.galactic
 0 research-all 1
-0 grant res.food 100000
-0 grant res.timber 100000
-0 grant res.metal 100000
-0 grant res.wealth 100000
-0 grant res.knowledge 100000
-0 grant res.oil 100000
-0 grant res.energy 100000
+0 grant res.food 1000000
+0 grant res.timber 1000000
+0 grant res.metal 1000000
+0 grant res.wealth 1000000
+0 grant res.knowledge 1000000
+0 grant res.oil 1000000
+0 grant res.energy 1000000

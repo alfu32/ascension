@@ -305,7 +305,7 @@ was not opened, its order is tested).
 | Tier rank | Camera and reach | First seeded age |
 | --- | --- | --- |
 | 0, planetary | home planet, positive `view_range` limits ground half-width; zero shows the globe | ancient; fusion has zero range |
-| 1, interplanetary | home system seen from fusion (task 138); since task 155 ships move and orbit within it from fusion too: the space frigate and the transport, which founds colonies on its other planets | fusion |
+| 1, interplanetary | home system seen from fusion (task 138); since task 155 ships move and orbit within it from fusion too: the transport, which founds colonies on its other planets (the space frigate too until task 214, which moved it to the starfaring age, key `expansion`) | fusion |
 | 2, interstellar | the cluster view of the home's star cluster and the ends of its routes (task 163), and jumps between the systems of that cluster | expansion (shown as the Starfaring Age since task 155) |
 | 3, galactic | the quadrant and galaxy views, and jumps between star clusters (task 163) | abundance (the Age of Abundance) |
 
@@ -364,8 +364,8 @@ orbital ship only when they have an `orbit` target layer (task 58, below).
   age offering only satellites and space probes (a fast orbital scout, 40 tiles of sight,
   that sweeps the planet on a patrol) and the Orbital Survey (every building on the home
   planet, no units); both ships go up into the home planet's orbit before the space age and
-  never leave it. Its other ships still arrive in the starfaring age (since task 155 the space
-  frigate and the transport in the fusion age). See `database.md`, "Capitals revealed by
+  never leave it. Its other ships still arrive in the starfaring age (since task 155 the
+  transport in the fusion age; the space frigate was there too until task 214). See `database.md`, "Capitals revealed by
   research" and "The space ages split by distance".
 - **Sight from orbit** grows with altitude and hull size (16 to 28 tiles, the survey
   ship more); see `database.md`, "Sight".
@@ -531,7 +531,7 @@ with the Pause governor switch in slot D),
 it, a colony on the home planet with the five labs its governor built) and
 `img/survey-ship-beside-corvette.png` (the spaceport's training grid in the starfaring age: the
 survey ship in slot Q beside the corvette in W, one trained and the corvette queued). Model
-sheets: `img/model-auto-colony.png` (`bld.auto_colony@abundance`) and
+sheets: `img/model-auto-colony.png` (`bld.auto_colony@starfaring`) and
 `img/model-auto-lab-alternative.png` (`bld.auto_university@automation~lab`, the alternative lab
 look, a review candidate no match draws).
 
@@ -686,7 +686,7 @@ above their planet. They never reach orbit by themselves; that stays the orbital
 ### Orbital craft, carriers and ground batteries (task 58)
 
 The airfield trains **orbital fighters** and **orbital bombers** from the
-starfaring age. They come out beside the airfield in the air (they never land; the
+starfaring age (`age.expansion` since task 214, with the frigate that answers them). They come out beside the airfield in the air (they never land; the
 other aircraft come out landed since task 123);
 **Climb to orbit** (or `lift`) takes them up to their planet's orbit by
 themselves, drawn climbing. In orbit they sit beside the ships there: fighters
@@ -694,7 +694,7 @@ engage ships and craft in orbit (and aircraft while in the air), bombers strike
 ships in orbit and, like a starship's bombardment, the ground below. **Land**
 (since task 68; right-click moves them within the orbit) brings them back down
 into the air below them. They
-never leave that orbit on their own: the **carrier** (spaceport, starfaring)
+never leave that orbit on their own: the **carrier** (spaceport, starfaring age since task 214)
 takes ten craft aboard — they board it in the orbit of their planet, climbing
 first if they are in the air — carries them between planets and systems, and
 **Launch craft** sends them out into the orbit it holds. The transport and the

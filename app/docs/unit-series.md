@@ -208,7 +208,14 @@ the orbital craft. The roles use the damage matrix as it is: `kinetic` is the an
 Since task 155 (owner, 2026-11-25) the frigate and the transport are built from the fusion age
 (9) and the survey ship from expansion (11, shown as the Starfaring Age); their stats and looks
 stay those of starfaring (10, shown as the Spacefaring Age). See `database.md`, "The space ages
-split by distance".
+split by distance". Since task 214 (owner, 2026-12-06: survey ships first, then corvettes, then
+frigates) the survey ship comes on reaching starfaring (10), the corvette there after Fleet
+Doctrine (`tech.military.11`), the frigate in expansion (11, its first age, so it wears its
+expansion look from the start) and the cruiser there after Grand Strategy (`tech.military.12`);
+the battleship stays in abundance (12). The orbital fighters, orbital bombers and the carrier
+follow the frigate to expansion (11): its point defence is their answer, and in starfaring (10)
+nothing else beat the orbital fighter (the fight matrix). See `database.md`, "The late economy
+(task 214)".
 
 Why the changes:
 

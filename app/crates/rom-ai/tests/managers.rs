@@ -435,9 +435,22 @@ fn unknown_profiles_and_difficulties_are_refused() {
 /// the same start twice gives the same state.
 #[test]
 fn an_automation_age_start_builds_energy_sites() {
+    starts_and_builds_an_energy_site("age.automation");
+}
+
+/// Task 214: the nuclear reactor comes in the Freedom age (key `information`), and a player that
+/// starts there builds it and earns energy from it.
+#[test]
+fn a_freedom_age_start_builds_the_reactor() {
+    starts_and_builds_an_energy_site("age.information");
+}
+
+/// A player that starts in `age` (key) with every research of it and the ages before builds a
+/// site that earns energy by itself and earns from it; the same start twice gives the same state.
+fn starts_and_builds_an_energy_site(age: &str) {
     let rules = common::rules();
-    let automation = rules.id_of("age.automation").unwrap();
-    let ordinal = rules.ages[&automation].ordinal;
+    let start = rules.id_of(age).unwrap();
+    let ordinal = rules.ages[&start].ordinal;
     // Every technology but the ages after this one: what a player of this age may know.
     let later_age = |tech: &DefId| {
         rules.tech_effects.get(tech).into_iter().flatten().any(|e| {
@@ -475,7 +488,7 @@ fn an_automation_age_start_builds_energy_sites() {
     };
     let play = || {
         let (mut world, mut brains) =
-            common::plain_in(&rules, 3, &[("balanced", "tougher")], automation, &techs);
+            common::plain_in(&rules, 3, &[("balanced", "tougher")], start, &techs);
         let mut built = None;
         for _ in 0..30 {
             common::run(&mut world, &mut brains, 200);
@@ -494,9 +507,9 @@ fn an_automation_age_start_builds_energy_sites() {
 
 /// Task 209: the first energy site keeps its plot in a crowded town. The city's ground is
 /// filled with towers but for two plots, each with room for one building of the energy site's
-/// size and the lane around it, and the player starts in the site's age with its buildings to
-/// build (automated farms and laboratories of the same size want the plots too): the energy
-/// site still gets one and earns energy. The same start twice gives the same state.
+/// size and the lane around it, and the player starts in the age after the site's with its
+/// buildings to build (automated farms and laboratories of the same size want the plots too):
+/// the energy site still gets one and earns energy. The same start twice gives the same state.
 #[test]
 fn the_first_energy_site_keeps_its_plot_in_a_crowded_town() {
     let rules = common::rules();
@@ -511,15 +524,23 @@ fn the_first_energy_site_keeps_its_plot_in_a_crowded_town() {
                     .any(|u| u.harvester.iter().any(|h| h.resource_id == s.resource_id))
         })
     };
-    // The first of them and its age.
+    // The first of them, and the age after its own (task 214: the site comes an age before the
+    // automated sites, which spend energy and want plots of its size; in its own age nothing
+    // spends energy yet, and a town with no room left saves for a second city first).
     let site = rules
         .entity_types
         .values()
         .filter(|t| energy_site(t) && t.upgrades_from_id.is_none())
         .min_by_key(|t| t.id)
         .expect("an energy site");
-    let age = site.first_age_id.expect("the energy site's age");
-    let ordinal = rules.ages[&age].ordinal;
+    let first = rules.ages[&site.first_age_id.expect("the energy site's age")].ordinal;
+    let age = rules
+        .ages
+        .values()
+        .find(|a| a.ordinal == first + 1)
+        .expect("the age after the site's")
+        .id;
+    let ordinal = first + 1;
     let later_age = |tech: &DefId| {
         rules.tech_effects.get(tech).into_iter().flatten().any(|e| {
             e.effect == rom_rules::TechEffectKind::SetAge

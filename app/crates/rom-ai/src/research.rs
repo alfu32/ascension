@@ -133,8 +133,25 @@ fn worth(view: &View<'_>, weights: &Weights, eco: &Economy, tech: DefId) -> i64 
         .count() as i64;
     value += unlocks.min(5) * 25;
     let cost: i64 = view.price(tech).iter().map(|(_, a)| *a).sum();
+    // An automated colony is a town more outside the city limit, with sites its governor keeps:
+    // the research that unlocks one comes first whatever its price (task 214: from the
+    // Spacefaring age its price outweighed every unlock, and no colony was ever founded).
+    let colony = view
+        .cat
+        .dependents
+        .get(&tech)
+        .into_iter()
+        .flatten()
+        .any(|d| view.is_colony(*d) && rules.is_available(*d, view.faction) && !view.unlocked(*d));
+    if colony {
+        return (value - cost / 20).max(COLONY_RESEARCH_WORTH);
+    }
     value - cost / 20
 }
+
+/// Worth of a research that unlocks an automated colony: above every other research besides the
+/// way to the next age.
+const COLONY_RESEARCH_WORTH: i64 = 1000;
 
 /// Technologies offered besides the best one when every store runs over.
 const SURPLUS_TECHS: i64 = 3;

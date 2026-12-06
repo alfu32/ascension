@@ -170,7 +170,7 @@ tower and an operations block on white paving. Ships in orbit are the same model
 five times their size; the system view still draws every ship as the generic hull of task 53.
 
 Task 73 adds two first looks for a later review round, with no new shape or material: the
-**automated colony** (`bld.auto_colony@abundance`, 5 × 5) on white paving, a glass-domed
+**automated colony** (`bld.auto_colony@starfaring`, 5 × 5) on white paving, a glass-domed
 control hub with a team-coloured band, a tall relay mast with two light rings and a tilted dish,
 a quad-rotor drone on a lit pad, two storage tanks with team caps, a tilted solar array, a robot
 arm over crates and a flag; and an **alternative look for the Automated Research Lab**,

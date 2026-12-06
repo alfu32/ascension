@@ -422,11 +422,12 @@ worlds, linked by trade lanes your fleets keep open. Each new settlement learns 
 old home. Expand, connect and defend the lanes: an empire among the stars is made of
 distances."
 
-## 12. Abundance — when nothing costs anything
+## 12. Abundance — when everything costs half
 
 **Forces.** *Social:* need is gone; people choose what to do with their lives. *Economic:*
-**every cost is zero**; only time, space and the number of hands to build with still limit
-anyone. *Political:* when there is nothing to divide, what is power for?
+**every price is halved** (it was zero until task 214, owner 2026-12-06: zero cost "takes
+away the incentive to build"); time, space and the number of hands to build with limit everyone
+more than the price does. *Political:* when there is nothing to divide, what is power for?
 
 **Outcome.** The end of scarcity, and the open question of meaning.
 
@@ -448,8 +449,8 @@ with the whole of history.
 **Interlude.** Harp and flute, the theme slowly and always resolved; once in a long while it
 stops on the B♭ and waits.
 
-*Story:* "Nothing costs anything any more. Food, metal, energy: there is enough of everything
-for everyone, and your jump drives now cross to the other star clusters. What is left to want?
+*Story:* "Everything costs half of what it did. Food, metal, energy: there is plenty for
+everyone, and your jump drives now cross to the other star clusters. What is left to want?
 Time still passes, buildings still take time to raise, and rivals still have ambitions. Plenty
 has not ended history. It has only changed what history is about."
 

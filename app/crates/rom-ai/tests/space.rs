@@ -308,10 +308,20 @@ fn a_bombarded_player_builds_ground_batteries() {
             .count()
     };
     // Unthreatened, the same player builds none in that time.
-    let mut calm = world(&rules);
-    let mut brain = Brain::new(Arc::clone(&rules), ME, "balanced", "tougher", 61).unwrap();
     // (Later, with a colony as a second city, batteries count among its ordinary defences:
-    // since task 92 it founds that colony before tick 3500.)
+    // since task 92 it founds that colony before tick 3500. Since task 214 the automated colony
+    // comes in this age too and would be a second city at once: the calm player has not
+    // researched it.)
+    let colony_research: Vec<DefId> = rules
+        .entity_types
+        .values()
+        .filter(|t| t.colony.is_some())
+        .flat_map(|t| rules.prerequisites.get(&t.id).into_iter().flatten())
+        .map(|p| p.requires_def_id)
+        .filter(|d| rules.techs.contains_key(d))
+        .collect();
+    let mut calm = world_of(&rules, &[], &|t| !colony_research.contains(&t));
+    let mut brain = Brain::new(Arc::clone(&rules), ME, "balanced", "tougher", 61).unwrap();
     run(&mut calm, &mut brain, 3000);
     assert_eq!(batteries(&calm), 0, "a battery without a threat");
     let mut w = world(&rules);

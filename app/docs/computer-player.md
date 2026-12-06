@@ -1843,7 +1843,7 @@ looks over the other worlds (an army of its own, `Role::Survey`: saved as one mo
   (`World::is_orbit_bound`), is no orbital craft, carries no troops (an unarmed carrier), launches
   no craft and trades nothing: by its rows, never its key. Of those, the cheap ones (at most twice
   the lowest price before ramps, so a type the player owns many of stays cheap, and twice the
-  lowest population, which still tells in the ages where nothing costs anything), the one that
+  lowest population, which still tells in the ages where prices are halved), the one that
   sees farthest. In the seeded rules that is the survey ship (the corvette, cheapest, sees less
   and was found to die sooner; a scout told to hold its fire died sooner still). The space probe
   and the satellite are bound to their orbit and are never scouts. No ship can leave its orbit

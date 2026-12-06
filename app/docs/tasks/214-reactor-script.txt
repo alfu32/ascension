@@ -1,0 +1,14 @@
+# Task 214: the nuclear reactor in the build menu of the Freedom age. Seed 1, player one in the
+# Freedom age with everything of that age researched (Computing, the reactor's research,
+# included); the starting builders are selected and the build tab shows the economic page that
+# holds the reactor, the pointer resting on it (its help line and price).
+#   ROM_STILL_CLOCK=30 rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed \
+#     --size 1600x900 --script app/docs/tasks/214-reactor-script.txt --after 20 --screenshot app/docs/img/214-reactor-build-menu.png
+0 grant-age age.information
+0 research-all 1
+0 grant res.timber 100000
+0 grant res.metal 100000
+5 box builders
+8 hud tab 0
+10 hud arrow 1
+12 cam point 52,797

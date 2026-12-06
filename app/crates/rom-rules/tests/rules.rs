@@ -94,32 +94,27 @@ fn seed_validates() {
     assert_eq!(seed().validate(), vec![]);
 }
 
+/// The Age of Abundance halves every price (task 214; it made everything free before) and leaves
+/// build times as they are.
 #[test]
-fn abundance_makes_everything_free() {
+fn abundance_halves_every_price() {
     let rules = seed();
     let active = sources(&rules, &["tech.age.abundance"]);
+    let none = ActiveSources::new();
     let spearman = rules.id_of("unit.spearman").unwrap();
     assert_eq!(rules.cost_of(spearman, &active).len(), 2);
-    assert!(
-        rules
-            .cost_of(spearman, &active)
-            .iter()
-            .all(|(_, amount)| *amount == 0)
-    );
     assert_eq!(
         rules.build_ticks(spearman, &active),
-        rules.build_ticks(spearman, &ActiveSources::new())
+        rules.build_ticks(spearman, &none)
     );
+    let mut halved = 0;
     for def in rules.definitions.iter().flatten() {
-        assert!(
-            rules
-                .cost_of(def.id, &active)
-                .iter()
-                .all(|(_, amount)| *amount == 0),
-            "{}",
-            def.key
-        );
+        let full = rules.cost_of(def.id, &none);
+        let half: Vec<_> = full.iter().map(|(r, a)| (*r, a * 50 / 100)).collect();
+        assert_eq!(rules.cost_of(def.id, &active), half, "{}", def.key);
+        halved += usize::from(full.iter().any(|(_, a)| *a > 1));
     }
+    assert!(halved > 100, "{halved}");
 }
 
 /// Task 209: a unit costs its price before the task times the factor of the age it first appears
@@ -176,6 +171,129 @@ fn unit_prices_rise_with_the_age_they_arrive_in() {
     for ((_, new, _), (_, old, _)) in price("unit.battleship").iter().zip(old) {
         assert!(*new >= 10 * old, "{new} < 10 × {old}");
     }
+}
+
+/// Task 214: the library's researches cost the unit factor to the power 1.25 (the Fusion age's
+/// advance, which needs the Automation age, 4.95 times; a track level of the space ages 17.8
+/// times); every other research keeps the unit factor.
+#[test]
+fn library_research_prices_climb_more_steeply_than_other_research() {
+    let rules = seed();
+    let amount = |key: &str, resource: &str| {
+        rules.costs[&rules.id_of(key).unwrap()]
+            .iter()
+            .find(|c| rules.key(c.resource_id) == resource)
+            .unwrap()
+            .amount
+    };
+    // Authored: a track level `l` costs 100 × (l + 1) food, the advance into age `a` 250 × a.
+    assert_eq!(amount("tech.science.7", "res.food"), 800 * 3);
+    assert_eq!(amount("tech.age.fusion", "res.food"), 11_140);
+    assert_eq!(amount("tech.science.11", "res.food"), 1200 * 1780 / 100);
+    // A granary research of the Automation age: 100 × 9 wealth at the unit factor 3.6.
+    assert_eq!(amount("tech.hydroponics", "res.wealth"), 900 * 360 / 100);
+}
+
+/// Task 214 (owner, 2026-12-06): the automated colony and its research come in the Spacefaring
+/// age (key `age.starfaring`), not in the Age of Abundance; the research pays the steeper factor
+/// of that age (100 × 11 wealth and 50 × 11 knowledge, 17.8 times). And nothing becomes free:
+/// the Age of Abundance halves every price.
+#[test]
+fn automated_colonies_come_in_the_spacefaring_age_and_abundance_halves_prices() {
+    let rules = seed();
+    let id = |key: &str| rules.id_of(key).unwrap();
+    let (research, colony) = (id("tech.auto_colonies"), id("bld.auto_colony"));
+    let owned = Owned::new();
+    assert!(rules.is_unlocked(research, &sources(&rules, &["age.starfaring"]), &owned));
+    assert!(!rules.is_unlocked(research, &sources(&rules, &["age.fusion"]), &owned));
+    let spacefaring = sources(&rules, &["age.starfaring", "tech.auto_colonies"]);
+    assert!(rules.is_unlocked(colony, &spacefaring, &owned));
+    assert!(!rules.is_unlocked(colony, &sources(&rules, &["age.starfaring"]), &owned));
+    assert_eq!(
+        rules.entity_types[&colony].first_age_id,
+        Some(id("age.starfaring"))
+    );
+    let price = |active: &ActiveSources| {
+        let mut price: Vec<(String, i64)> = rules
+            .cost_of(research, active)
+            .into_iter()
+            .map(|(r, n)| (rules.key(r).to_string(), n))
+            .collect();
+        price.sort();
+        price
+    };
+    let none = ActiveSources::new();
+    assert_eq!(
+        price(&none),
+        [
+            ("res.knowledge".into(), 9790),
+            ("res.wealth".into(), 19_580)
+        ]
+    );
+    let abundance = sources(&rules, &["tech.age.abundance"]);
+    assert_eq!(
+        price(&abundance),
+        [("res.knowledge".into(), 4895), ("res.wealth".into(), 9790)]
+    );
+}
+
+/// Task 214: food keeps pace in the late ages: the granary's researches from the Modern to the
+/// Spacefaring age, and a food step at each advance from the Modern to the Spacefaring age that
+/// raises the commerce cap with it.
+#[test]
+fn late_food_researches_and_steps_raise_food_income() {
+    let rules = seed();
+    let granary = [
+        "tech.agriculture",
+        "tech.crop_rotation",
+        "tech.food_processing",
+    ];
+    let ladder = [
+        "tech.mechanised_farming",
+        "tech.hydroponics",
+        "tech.vertical_farming",
+        "tech.food_synthesis",
+    ];
+    let advances: Vec<String> = [
+        "classical",
+        "medieval",
+        "gunpowder",
+        "enlightenment",
+        "industrial",
+        "modern",
+        "information",
+        "automation",
+        "fusion",
+        "starfaring",
+    ]
+    .iter()
+    .map(|age| format!("tech.age.{age}"))
+    .collect();
+    let with = |keys: &[&str]| sources(&rules, keys);
+    let food = |active: &ActiveSources| rules.player_stat("income.food", 1000, active);
+    assert_eq!(food(&with(&granary)), 1450);
+    let all: Vec<&str> = granary.iter().chain(&ladder).copied().collect();
+    assert_eq!(food(&with(&all)), 2600);
+    // Each later research needs the one before it.
+    for pair in ladder.windows(2) {
+        let (before, after) = (rules.id_of(pair[0]).unwrap(), rules.id_of(pair[1]).unwrap());
+        assert!(
+            rules.prerequisites[&after]
+                .iter()
+                .any(|p| p.requires_def_id == before),
+            "{}",
+            pair[1]
+        );
+    }
+    // The advances: food 1.92 times as much as any other resource by the Spacefaring age, and
+    // the commerce cap as much.
+    let ages: Vec<&str> = advances.iter().map(String::as_str).collect();
+    let active = with(&ages);
+    let timber = rules.player_stat("income.timber", 1000, &active);
+    let ratio = food(&active) * 1000 / timber;
+    assert!((1900..=1930).contains(&ratio), "food / timber {ratio}");
+    let cap = rules.player_stat("commerce_cap", 1000, &active);
+    assert!(cap * 1000 / timber >= 1900, "cap {cap}, timber {timber}");
 }
 
 #[test]
@@ -1123,8 +1241,12 @@ fn ship_classes_coexist() {
     let frigate = r.id_of("unit.frigate").unwrap();
     assert!(r.is_unlocked(frigate, &modern, &Owned::new()));
     assert!(!r.is_obsolete(frigate, &modern, &Owned::new()));
-    // The four space classes are all in service from the abundance age.
-    let abundance = sources(&r, &["age.abundance"]);
+    // The four space classes are all in service from the abundance age, with the researches
+    // the corvette and the cruiser wait for (task 214).
+    let abundance = sources(
+        &r,
+        &["age.abundance", "tech.military.11", "tech.military.12"],
+    );
     for key in &current[4..] {
         let id = r.id_of(key).unwrap();
         assert!(r.is_unlocked(id, &abundance, &Owned::new()), "{key}");
@@ -1466,8 +1588,85 @@ fn loads_the_market_and_rejects_a_tradeable_currency() {
     );
 }
 
-/// Task 146: the nuclear reactor brings energy from the automation age and becomes the fusion
-/// plant through the advance to the fusion age; the information age is shown as Freedom.
+/// Task 214 (owner, 2026-12-06): survey ships first, then corvettes, then frigates. The
+/// Spacefaring age (key `age.starfaring`) brings the survey ship, and the corvette behind that
+/// age's military research; the Starfaring age (key `age.expansion`) the space frigate, and the
+/// space cruiser behind that age's military research, with the orbital craft and the carrier;
+/// the battleship stays in Abundance. The Fusion age keeps the transport and the ground battery
+/// for its own star system.
+#[test]
+fn space_ships_come_in_their_order() {
+    let rules = seed();
+    let id = |key: &str| rules.id_of(key).unwrap();
+    let owned = Owned::new();
+    let unlocked =
+        |key: &str, active: &[&str]| rules.is_unlocked(id(key), &sources(&rules, active), &owned);
+    let ships = [
+        "unit.survey_ship",
+        "unit.corvette",
+        "unit.space_frigate",
+        "unit.space_cruiser",
+        "unit.battleship",
+    ];
+    for key in ships {
+        assert!(!unlocked(key, &["age.fusion"]), "{key} in the fusion age");
+    }
+    for key in ["unit.transport_ship", "bld.ground_battery"] {
+        assert!(unlocked(key, &["age.fusion"]), "{key}");
+    }
+    let spacefaring = ["age.starfaring"];
+    assert!(unlocked("unit.survey_ship", &spacefaring));
+    assert!(!unlocked("unit.corvette", &spacefaring));
+    assert!(unlocked(
+        "unit.corvette",
+        &["age.starfaring", "tech.military.11"]
+    ));
+    assert!(!unlocked(
+        "unit.space_frigate",
+        &["age.starfaring", "tech.military.11"]
+    ));
+    let starfaring = ["age.expansion", "tech.military.11"];
+    assert!(unlocked("unit.space_frigate", &starfaring));
+    assert!(!unlocked("unit.space_cruiser", &starfaring));
+    assert!(unlocked(
+        "unit.space_cruiser",
+        &["age.expansion", "tech.military.11", "tech.military.12"]
+    ));
+    assert!(!unlocked(
+        "unit.battleship",
+        &["age.expansion", "tech.military.11", "tech.military.12"]
+    ));
+    assert!(unlocked("unit.battleship", &["age.abundance"]));
+    // The orbital craft and their carrier come with the frigate, whose point defence answers
+    // them.
+    for key in [
+        "unit.orbital_fighter",
+        "unit.orbital_bomber",
+        "unit.carrier",
+    ] {
+        assert!(
+            !unlocked(key, &["age.starfaring", "tech.military.11"]),
+            "{key}"
+        );
+        assert!(unlocked(key, &["age.expansion"]), "{key}");
+    }
+    // The research each waits for is one of its own age.
+    for (ship, research, age) in [
+        ("unit.corvette", "tech.military.11", "age.starfaring"),
+        ("unit.space_cruiser", "tech.military.12", "age.expansion"),
+    ] {
+        assert!(
+            rules.prerequisites[&id(research)]
+                .iter()
+                .any(|p| p.requires_def_id == id(age)),
+            "{ship}: {research} needs {age}"
+        );
+    }
+}
+
+/// Task 146: the nuclear reactor brings energy (from the freedom age since task 214) and becomes
+/// the fusion plant through the advance to the fusion age; the information age is shown as
+/// Freedom.
 #[test]
 fn the_reactor_becomes_the_fusion_plant_at_the_fusion_age() {
     let rules = seed();
@@ -1477,7 +1676,7 @@ fn the_reactor_becomes_the_fusion_plant_at_the_fusion_age() {
     let energy = id("res.energy");
     assert_eq!(
         rules.resources[&energy].first_age_id,
-        Some(id("age.automation"))
+        Some(id("age.information"))
     );
     let site = |def| rules.entity_types[&def].gather_site.as_ref().unwrap();
     assert_eq!(site(reactor).resource_id, energy);
@@ -1488,11 +1687,20 @@ fn the_reactor_becomes_the_fusion_plant_at_the_fusion_age() {
         rules.entity_types[&plant].footprint_w
     );
     assert_eq!(rules.entity_types[&plant].upgrades_from_id, Some(reactor));
-    // Buildable in the automation age with its science level, not before.
+    // Buildable in the freedom age with that age's science research, not before (task 214).
     let owned = Owned::new();
+    let freedom = sources(&rules, &["age.information", "tech.science.8"]);
+    assert!(rules.is_unlocked(reactor, &freedom, &owned));
+    assert!(!rules.is_unlocked(reactor, &sources(&rules, &["age.information"]), &owned));
+    assert!(!rules.is_unlocked(
+        reactor,
+        &sources(&rules, &["age.modern", "tech.science.8"]),
+        &owned
+    ));
+    assert!(!rules.is_superseded_building(reactor, &freedom));
+    // It lives through the freedom and automation ages.
     let automation = sources(&rules, &["age.automation", "tech.science.8"]);
     assert!(rules.is_unlocked(reactor, &automation, &owned));
-    assert!(!rules.is_unlocked(reactor, &sources(&rules, &["age.information"]), &owned));
     assert!(!rules.is_superseded_building(reactor, &automation));
     // The advance to the fusion age changes it into the fusion plant and takes it off the menu.
     let advance = id("tech.age.fusion");
