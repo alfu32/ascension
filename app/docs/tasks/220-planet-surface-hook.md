@@ -41,4 +41,4 @@ default does nothing.
   one more after a repaint; the default implementation draws exactly as before (the existing
   extension tests still pass).
 
-Issue #223 (owner in chat; HD-8).
+Issue #224 (owner in chat; HD-8).
