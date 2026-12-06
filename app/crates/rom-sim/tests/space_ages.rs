@@ -1,6 +1,7 @@
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The space ages split by distance (task 155): a fusion-age player builds a spaceport, trains a
-//! space probe, a space frigate and a transport, and founds a colony on another planet of its
+//! space probe and a transport (the space frigate waits for the spacefaring age since task 214),
+//! and founds a colony on another planet of its
 //! own star system; a jump to another star is refused until the research of the starfaring age
 //! (key `age.expansion`) is done, and allowed after. Every scenario runs twice for equal hashes.
 
@@ -248,33 +249,25 @@ fn a_fusion_age_player_founds_a_colony_in_its_own_star_system() {
         }
         run_until(&mut w, 20_000, |w| complete(w, port));
         let built = w.hash();
-        // The corvette waits for the spacefaring age; the probe, the frigate and the transport
-        // do not.
-        assert!(train(&mut w, port, "unit.corvette").is_err());
-        assert!(train(&mut w, port, "unit.survey_ship").is_err());
-        for key in [
-            "unit.space_probe",
-            "unit.space_frigate",
-            "unit.transport_ship",
-        ] {
+        // The corvette and the frigate wait for the spacefaring age (task 214); the probe and the
+        // transport do not.
+        for key in ["unit.corvette", "unit.space_frigate", "unit.survey_ship"] {
+            assert!(train(&mut w, port, key).is_err(), "{key}");
+        }
+        for key in ["unit.space_probe", "unit.transport_ship"] {
             train(&mut w, port, key).unwrap_or_else(|e| panic!("{key}: {e}"));
         }
         run_until(&mut w, 6000, |w| {
-            [
-                "unit.space_probe",
-                "unit.space_frigate",
-                "unit.transport_ship",
-            ]
-            .iter()
-            .all(|key| in_orbit(w, key, HOME).is_some())
+            ["unit.space_probe", "unit.transport_ship"]
+                .iter()
+                .all(|key| in_orbit(w, key, HOME).is_some())
         });
         let launched = w.hash();
         let ship = in_orbit(&w, "unit.transport_ship", HOME).unwrap();
-        let frigate = in_orbit(&w, "unit.space_frigate", HOME).unwrap();
         // No jump to another star in the fusion age.
         let star = w.body_position(w.space_of(2).unwrap()).unwrap();
         assert_eq!(
-            submit(&mut w, frigate, "travel", None, None, Some(star)),
+            submit(&mut w, ship, "travel", None, None, Some(star)),
             Err(SimError::CannotEnterSpace)
         );
         // Three citizens board the transport, which comes down beside them and lifts off again.
