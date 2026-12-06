@@ -568,19 +568,26 @@ fn exclusive_group_rejected() {
     );
 }
 
+/// The Age of Abundance halves prices (task 214; it made them free before) and leaves the
+/// training time as it is.
 #[test]
-fn abundance_age_makes_training_free_but_not_instant() {
+fn abundance_age_halves_training_prices_but_not_the_time() {
+    let full = {
+        let w = setup(rules(""), &[]);
+        w.price(OWNER, id(&w, "unit.citizen"))
+    };
     let mut w = setup(rules(""), &["tech.age.abundance"]);
     let city = spawn(&mut w, "bld.city", at(10_500, 10_500));
     spawn(&mut w, "unit.citizen", at(0, 0));
     let citizen = id(&w, "unit.citizen");
-    assert!(
-        w.price(OWNER, citizen)
-            .iter()
-            .all(|(_, amount)| *amount == 0)
-    );
-    let balances = player(&w).resources.clone();
+    let half: Vec<_> = full.iter().map(|(r, a)| (*r, a * 50 / 100)).collect();
+    assert!(half.iter().any(|(_, a)| *a > 0));
+    assert_eq!(w.price(OWNER, citizen), half);
+    let mut balances = player(&w).resources.clone();
     train(&mut w, city, "unit.citizen").unwrap();
+    for (resource, amount) in &half {
+        *balances.get_mut(resource).unwrap() -= amount;
+    }
     assert_eq!(balances, player(&w).resources);
     ticks(&mut w, 99);
     assert_eq!(count(&w, "unit.citizen"), 1);

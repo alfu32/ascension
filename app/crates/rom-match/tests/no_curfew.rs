@@ -1,12 +1,14 @@
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 184: a match of computer players without a curfew roster plays exactly as it did before
 //! the curfew existed. The hash was recorded with 0.163.0 and re-pinned in task 205, whose rivers
-//! change the map (0xec90_8382_e19e_f879 before).
+//! change the map (0xec90_8382_e19e_f879 before), and in task 214, whose content and computer
+//! player change the match (0xe20c_0329_abde_2bde before).
 
 use rom_match::{ContentRequest, MapKind, MatchSettings};
 
-/// The state hash this match reaches without a roster (0.163.0's, with rivers since task 205).
-const BEFORE_THE_CURFEW: u64 = 0xe20c_0329_abde_2bde;
+/// The state hash this match reaches without a roster (0.163.0's, with rivers since task 205 and
+/// the late economy since task 214).
+const BEFORE_THE_CURFEW: u64 = 0x7ce6_bd70_243c_4b5a;
 
 #[test]
 fn a_computer_match_without_a_roster_keeps_its_hash() {

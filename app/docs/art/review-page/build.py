@@ -285,7 +285,7 @@ def round_of(m):
         return 14
     if m["id"] == "node.relics@any":
         return 13  # task 82
-    if m["id"] in ("bld.jump_inhibitor@starfaring", "bld.auto_colony@abundance",
+    if m["id"] in ("bld.jump_inhibitor@starfaring", "bld.auto_colony@starfaring",
                    "bld.auto_university@automation~lab", "bld.auto_lab@automation"):
         return 12  # first looks made with tasks 70 and 73; the lab's look adopted in round 12
     unit = m["entity"].startswith("unit.")

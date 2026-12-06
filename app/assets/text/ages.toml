@@ -103,10 +103,10 @@ story = """Your ships jump between the stars of your own cluster now, and coloni
 [[age]]
 ordinal = 12
 name = "Abundance"
-subtitle = "when nothing costs anything"
+subtitle = "when everything costs half"
 theme = "abundance.theme"
 interlude = "abundance.interlude"
-story = """Nothing costs anything any more. Food, metal, energy: there is enough of everything for everyone, and your jump drives now cross to the other star clusters. What is left to want? Time still passes, buildings still take time to raise, and rivals still have ambitions. Plenty has not ended history. It has only changed what history is about."""
+story = """Everything costs half of what it did. Food, metal, energy: there is plenty for everyone, and your jump drives now cross to the other star clusters. What is left to want? Time still passes, buildings still take time to raise, and rivals still have ambitions. Plenty has not ended history. It has only changed what history is about."""
 
 [[age]]
 ordinal = 13

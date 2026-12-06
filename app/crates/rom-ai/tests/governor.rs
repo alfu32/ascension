@@ -2,7 +2,8 @@
 //! The governor of an automated colony (task 73): it keeps its sites standing up to the caps
 //! in data, inside the colony's area, through ordinary orders; it rebuilds what is lost,
 //! stops while paused, says what it waits for, and runs the same twice. A brain in the
-//! abundance age builds a colony and keeps its governor on.
+//! abundance age builds a colony and keeps its governor on; a brain in the colony's own age
+//! researches it and founds one (task 214).
 
 mod common;
 
@@ -305,6 +306,68 @@ fn a_brain_builds_a_colony_and_keeps_its_governor_on() {
             "its governor built"
         );
         world.hash()
+    };
+    assert_eq!(run_once(), run_once());
+}
+
+/// Task 214: the colony comes in the age its research needs (the Spacefaring age); a brain that
+/// reaches that age without the research researches it, whatever its price, and founds a
+/// colony. The same start twice gives the same state.
+#[test]
+fn a_brain_researches_the_colony_in_its_age_and_founds_one() {
+    let rules = rules();
+    let research = rules
+        .prerequisites
+        .get(&colony_type(&rules))
+        .into_iter()
+        .flatten()
+        .map(|p| p.requires_def_id)
+        .find(|d| rules.techs.contains_key(d))
+        .expect("the colony's research");
+    let age = rules
+        .prerequisites
+        .get(&research)
+        .into_iter()
+        .flatten()
+        .map(|p| p.requires_def_id)
+        .find(|d| rules.ages.contains_key(d))
+        .expect("the research's age");
+    let run_once = || {
+        let (w, _) = common::plain(&rules, 7, &[("balanced", "moderate")]);
+        let mut players: Vec<Player> = w.players().cloned().collect();
+        for p in players.iter_mut().filter(|p| p.id == P1) {
+            p.age = age;
+            p.resources = rules.resources.keys().map(|r| (*r, 60_000)).collect();
+        }
+        let mut world = World::new(rules.clone(), w.map().clone(), 7, players)
+            .unwrap()
+            .with_match_options(MatchOptions {
+                victories: Default::default(),
+                ..MatchOptions::default()
+            })
+            .unwrap();
+        for e in w.entities() {
+            world.place_for_setup(e.type_id, e.owner, e.pos).unwrap();
+        }
+        world.reveal_terrain(P1, rom_sim::BodyId(0));
+        let mut brain = Brain::new(rules.clone(), P1, "balanced", "moderate", 7).unwrap();
+        let mut founded = None;
+        for _ in 0..12_000 {
+            brain.step(&mut world);
+            run_governors(&mut world);
+            world.step();
+            if rom_ai::governor::colonies(&world, P1)
+                .into_iter()
+                .any(|c| world.entity(c).is_some_and(|e| e.build_progress.is_none()))
+            {
+                founded = Some(world.tick());
+                break;
+            }
+        }
+        let player = world.players().find(|p| p.id == P1).unwrap();
+        assert!(player.techs.contains_key(&research), "the research is done");
+        let founded = founded.expect("the brain founded a colony");
+        (founded, world.hash())
     };
     assert_eq!(run_once(), run_once());
 }

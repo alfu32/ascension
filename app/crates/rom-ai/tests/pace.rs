@@ -134,7 +134,9 @@ fn workers_with_no_work_left_leave_in_the_automated_ages() {
             world.spawn(builder, ME, at).unwrap();
         }
         assert_eq!(workers(&world), 25);
-        common::run(&mut world, &mut brains, 1200);
+        // Since task 214 the last ages pay half price, not nothing: the first thoughts go to
+        // what the player can now afford, and the last idle workers leave by tick 1500.
+        common::run(&mut world, &mut brains, 2400);
         let cities = world
             .entities()
             .filter(|e| {

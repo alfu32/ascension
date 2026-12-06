@@ -1,5 +1,7 @@
 # Test scene set up before tick one; training and attack use the ordinary palette and picks.
 0 grant-age age.starfaring
+# Since task 214 the corvette waits for Fleet Doctrine, a library research of the age.
+0 grant-tech tech.military.11
 0 grant res.metal 5000
 0 grant res.energy 5000
 0 place 1 bld.spaceport @0,12

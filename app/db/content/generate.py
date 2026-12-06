@@ -37,13 +37,25 @@ LATER_AGES = {'federation': 'galactic'}
 # buildings keep their prices. By age ordinal; the spacefaring age and later (spaceships and every
 # unit of the space era) ten times.
 PRICE_PCT = [100, 100, 120, 140, 170, 200, 240, 300, 360, 440, 1000, 1000, 1000, 1000, 1000]
+# Task 214 (owner, issue #217: library research costs should climb by a "slightly bigger" per-age
+# coefficient): the researches of the library (the track levels, the age advances and its projects)
+# pay the unit factor to the power 1.25 instead, rounded to 5 percent: 6.35 times in the Fusion
+# age, 17.8 times from the Spacefaring age. Every other research keeps PRICE_PCT.
+RESEARCH_PRICE_PCT = [100, 100, 125, 150, 195, 240, 300, 395, 495, 635, 1780, 1780, 1780, 1780, 1780]
+# Other researches that pay RESEARCH_PRICE_PCT (task 214, owner: the automated colonies' research
+# is priced with the steeper factor).
+STEEP_RESEARCH = {'tech.auto_colonies'}
 # The economy follows (task 209): the advance into an age multiplies the income of every base
 # resource and the commerce cap by this percent (`mul` modifiers, so they compound and keep the
 # research bonuses in proportion), so an age takes at most about half as long again as before the
-# prices rose. From the Age of Abundance nothing costs anything.
+# prices rose. The Age of Abundance halves every price (ABUNDANCE_COST_PCT).
 INCOME_STEP_PCT = {'medieval': 105, 'gunpowder': 115, 'enlightenment': 120, 'industrial': 115,
                    'modern': 120, 'information': 125, 'automation': 125, 'fusion': 130,
                    'starfaring': 220, 'expansion': 110}
+# The advance into the Age of Abundance multiplies every price by this percent (`cost.all`). It was
+# 0, nothing cost anything; task 214 (owner, 2026-12-06: zero cost "takes away the incentive to
+# build"): half price.
+ABUNDANCE_COST_PCT = 50
 BASE_RESOURCES = ('food', 'timber', 'metal', 'wealth', 'knowledge', 'oil', 'energy')
 
 
@@ -88,12 +100,16 @@ BUILDINGS = [
 # Buildings and units that may be built from another age than the one their stats and look are
 # of (`first_age_id` stays that age). Task 130 (owner, 2026-11-23): the spaceport opens in the
 # information age with satellites and space probes. Task 155 (owner, 2026-11-25): the own star
-# system is reached in the fusion age, with the space frigate, the transport that founds colonies
-# on its other planets, and the ground battery that answers ships in orbit; the corvette and the
-# rest of the fleet come in the spacefaring age (key `starfaring`); the survey ship, a picket
-# for jumps, in the starfaring age (key `expansion`), when ships first jump to other stars.
-BUILDABLE_FROM = {'spaceport': 'information', 'space_frigate': 'fusion', 'transport_ship': 'fusion',
-                  'ground_battery': 'fusion', 'survey_ship': 'expansion'}
+# system is reached in the fusion age, with the transport that founds colonies on its other
+# planets and the ground battery that answers ships in orbit; the warships come later. Task 214
+# (owner, 2026-12-06: "survey ships first, then corvettes, then frigates"; the fusion age keeps
+# only the view of the home system): the survey ship on reaching the spacefaring age (key
+# `starfaring`, travel opens; it was the starfaring age, key `expansion`), the corvette there
+# behind that age's military research; the space frigate (in the fusion age since task 155) on
+# reaching the starfaring age (key `expansion`), the space cruiser there behind that age's
+# military research (SHIP_RESEARCH); the battleship stays in the age of abundance.
+BUILDABLE_FROM = {'spaceport': 'information', 'transport_ship': 'fusion', 'ground_battery': 'fusion'}
+SHIP_RESEARCH = {'corvette': 'tech.military.11', 'space_cruiser': 'tech.military.12'}
 # line, producer (switch at age 5), steps key:name:age
 LINES = [
     ('infantry', 'barracks', 'spearman:Spearmen:0|hoplite:Hoplites:1|pikeman:Pikemen:2|musketeer:Musketeers:3|fusilier:Fusiliers:4|rifleman:Riflemen:5|infantry:Infantry:6|assault_infantry:Assault Infantry:7|combat_robot:Combat Robots:8|exo_trooper:Exo-Troopers:9|marine:Marines:10|shock_marine:Shock Marines:12'),
@@ -118,7 +134,7 @@ LINES = [
     ('rotorcraft', 'airfield', 'attack_helicopter:Attack Helicopters:6:late|gunship_helicopter:Gunship Helicopters:7:late|hover_gunship:Hover Gunships:8:late'),
     # The survey ship has a line of its own, so the corvette never supersedes it (task 73).
     ('survey', 'spaceport', 'survey_ship:Survey Ship:10'),
-    ('starship', 'spaceport', 'corvette:Corvettes:10|space_frigate:Space Frigates:10|space_cruiser:Space Cruisers:11|battleship:Battleships:12'),
+    ('starship', 'spaceport', 'corvette:Corvettes:10|space_frigate:Space Frigates:11|space_cruiser:Space Cruisers:11|battleship:Battleships:12'),
     ('civilian', 'city', 'citizen:Citizens:0|worker_drone:Worker Drones:8'),
     ('scholar', 'university', 'scholar:Scholars:1'),
     ('merchant', 'market', 'merchant:Merchants:0'),
@@ -351,6 +367,9 @@ def generate():
     out = [sql]
     # Task 209: the age whose PRICE_PCT each priced definition pays (units and technologies).
     price_age = {}
+    # Task 214: the researches that pay RESEARCH_PRICE_PCT: the library's, and those named in
+    # STEEP_RESEARCH.
+    steep_research = set()
     def row(table, **columns):
         if table == 'entity_type' and columns.get('class') == 'unit':
             price_age[columns['id'].key] = AGES.index(columns['first_age_id'].key.split('.', 1)[1])
@@ -374,8 +393,10 @@ def generate():
         row('production', producer_type_id=Ref(producer), product_def_id=Ref(product), mode=mode,
             ui_page=palette_page, ui_col=slot % 5, ui_row=(slot % 15) // 5)
     def cost(key, prices, ramp=False):
-        # A unit's or a technology's price rises with its age (task 209); a building's stays.
-        pct = PRICE_PCT[price_age[key]] if key in price_age else 100
+        # A unit's or a technology's price rises with its age (task 209), a library research's
+        # more steeply (task 214); a building's stays.
+        table = RESEARCH_PRICE_PCT if key in steep_research else PRICE_PCT
+        pct = table[price_age[key]] if key in price_age else 100
         for resource, amount in prices.items():
             row('cost', def_id=Ref(key), resource_id=Ref('res.' + resource), amount=priced(amount, pct),
                 ramp=max(1, (max(1, amount * 2 // 100) * pct + 50) // 100) if ramp else 0)
@@ -389,6 +410,8 @@ def generate():
         row('tech', id=Ref(key), kind=kind, track=track, level=level, research_ticks=ticks)
         need(key, 'age.' + AGES[age])
         research.append((building, age, len(research), key, kind, track))
+        if building == 'library' or key in STEEP_RESEARCH:
+            steep_research.add(key)
         cost(key, prices)
     def weapon(key, damage, dc, reach, layers, cooldown=30, slot=0, **extra):
         kind = PROJECTILES.get((key, slot)) or (PROJECTILES.get(key) if slot == 0 else None)
@@ -663,6 +686,8 @@ def generate():
                 row('et_container', entity_type_id=Ref(full), capacity=20 if line == 'transport' else squads,
                     accept_tag_id=Ref('passenger', 'tag'))
             need(full, 'age.' + BUILDABLE_FROM.get(key, AGES[age]))
+            if key in SHIP_RESEARCH:
+                need(full, SHIP_RESEARCH[key], 1)
             produce('bld.' + building, full, 'train', 'units')
             cost(full, prices, True)
             if old:
@@ -714,7 +739,7 @@ def generate():
             for resource in BASE_RESOURCES:
                 modifier(key, 'income.' + resource, INCOME_STEP_PCT[AGES[age]], 'mul')
             modifier(key, 'commerce_cap', INCOME_STEP_PCT[AGES[age]], 'mul')
-    modifier('tech.age.abundance', 'cost.all', 0, 'mul')
+    modifier('tech.age.abundance', 'cost.all', ABUNDANCE_COST_PCT, 'mul')
     for building, stat, entries in RESEARCH:
         previous = None
         for index, entry in enumerate(entries.split('|')):
@@ -784,6 +809,7 @@ def generate():
     shield_emitters(definition, row, tag, need, produce, cost)
     transport_research = sea_transports(definition, row, tag, need, produce, cost, upgrade, sql.append)
     sea_ship_sizes(row, sql.append)
+    late_food(tech, need, modifier)
     research = [r for r in research if r[3] not in transport_research]
     # Library grid: one row per age, the advance in column 0 and the tracks in 1-4,
     # three ages per page. Other research is listed by the age it needs.
@@ -828,11 +854,18 @@ def generate():
     return '\n'.join(sql)
 
 
+# Task 214: the orbital craft and their carrier come in the starfaring age (key `expansion`)
+# with the space frigate, whose point defence answers them; in the Spacefaring age before it
+# nothing would (the fight matrix). The ground battery stays in the Spacefaring age.
+ORBITAL_CRAFT_AGE = 'expansion'
+
+
 def orbital_combat(definition, row, tag, need, produce, cost, weapon):
     """Task 58: orbital craft trained at the airfield, the carrier that takes them between planets
     and the ground battery that fires on ships in orbit. Defined after every other generated
     definition so the ids of earlier content stay stable."""
     age = AGES.index('starfaring')
+    craft_age = Ref('age.' + ORBITAL_CRAFT_AGE)
     # key, name, hp, armor, speed, climb ticks, build ticks, prices
     craft = [('orbital_fighter', 'Orbital Fighters', 420, 4, 5000, 100, 400, {'metal': 220, 'energy': 80}),
              ('orbital_bomber', 'Orbital Bombers', 520, 4, 4000, 120, 450, {'metal': 260, 'energy': 100})]
@@ -844,7 +877,7 @@ def orbital_combat(definition, row, tag, need, produce, cost, weapon):
         full = 'unit.' + key
         row('entity_type', id=Ref(full), **{'class': 'unit'}, ui_group=key, hp=hp, armor=armor,
             armor_class_id=Ref('vehicle', 'armor_class'), los=ship_sight(key), pop_cost=1, build_ticks=ticks,
-            ramp_mode='per_type', first_age_id=Ref('age.starfaring'))
+            ramp_mode='per_type', first_age_id=craft_age)
         tag(full, 'mechanical', 'military', 'aircraft', 'orbital_craft')
         row('et_movement', entity_type_id=Ref(full), movement_class_id=Ref('aircraft', 'movement_class'),
             speed=speed, climb_ticks=climb)
@@ -855,20 +888,20 @@ def orbital_combat(definition, row, tag, need, produce, cost, weapon):
             weapon(full, 30, 'explosive', 4000, ['orbit', 'space'], 40)
             # Strikes the ground below its orbit, like a starship's bombardment.
             weapon(full, 90, 'explosive', 8000, ['ground'], 60, slot=1, orbit_only=1)
-        need(full, 'age.starfaring')
+        need(full, 'age.' + ORBITAL_CRAFT_AGE)
         produce('bld.airfield', full, 'train', 'units')
         cost(full, prices, True)
     full = 'unit.carrier'
     row('entity_type', id=Ref(full), **{'class': 'unit'}, ui_group='carrier', hp=2000, armor=6,
         armor_class_id=Ref('shield', 'armor_class'), los=ship_sight('carrier'), pop_cost=2, build_ticks=500,
-        ramp_mode='per_type', first_age_id=Ref('age.starfaring'))
+        ramp_mode='per_type', first_age_id=craft_age)
     tag(full, 'mechanical', 'military', 'starship')
     row('et_movement', entity_type_id=Ref(full), movement_class_id=Ref('starship', 'movement_class'), speed=2400)
     weapon(full, 25, 'energy', 6000, ['space', 'orbit'], 30)
     # Ten craft in its hangar, launched into the orbit it holds.
     row('et_container', entity_type_id=Ref(full), capacity=10, accept_tag_id=Ref('orbital_craft', 'tag'),
         launches=1)
-    need(full, 'age.starfaring')
+    need(full, 'age.' + ORBITAL_CRAFT_AGE)
     produce('bld.spaceport', full, 'train', 'units')
     cost(full, {'metal': 700, 'energy': 300}, True)
     full = 'bld.ground_battery'
@@ -1067,6 +1100,10 @@ def sea_ship_sizes(row, emit):
 COLONY_INCOME = 30
 COLONY_SITE_SHARE_PCT = 10
 COLONY_SITES = [('auto_farm', 5), ('auto_woodcutter_camp', 5), ('auto_lab', 5)]
+# The age of the colony and its research. Task 214 (owner, 2026-12-06): it came in the age of
+# abundance, when nothing cost anything and there was no reason to build one; it comes in the
+# spacefaring age (key `starfaring`).
+COLONY_AGE = 'starfaring'
 # How fast a colony builds its own sites, percent of a worker's pace.
 COLONY_BUILD_PCT = 200
 # What an automated site costs to build (owner, 2026-11-17: a governor must really wait when its
@@ -1079,14 +1116,14 @@ AUTO_SITE_PRICES = {
 
 
 def automated_colonies(definition, row, tag, need, produce, cost, tech, emit):
-    """Task 73: the automated colony of the abundance age, a city outside the city limit
-    whose governor (rom-ai) keeps automated farms, woodcutter camps and research labs standing
-    around it; the automated university is the Auto Lab; the orders that
+    """Task 73: the automated colony (of the automation age since task 214), a city outside the
+    city limit whose governor (rom-ai) keeps automated farms, woodcutter camps and research labs
+    standing around it; the automated university is the Auto Lab; the orders that
     pause and resume a governor. Defined last so the ids of earlier content stay stable."""
     emit("INSERT INTO order_kind(key,needs,target,note) VALUES "
          "('pause_governor','colony','none','an automated colony''s governor stops placing and paying for sites; applied at once, the queue stays'), "
          "('resume_governor','colony','none','the governor of an automated colony works again; applied at once');")
-    age = AGES.index('abundance')
+    age = AGES.index(COLONY_AGE)
     research = 'tech.auto_colonies'
     tech(research, 'Automated Colonies', age, 'city', 300 + age * 50,
          {'wealth': 100 * (age + 1), 'knowledge': 50 * (age + 1)})
@@ -1095,9 +1132,10 @@ def automated_colonies(definition, row, tag, need, produce, cost, tech, emit):
     definition('entity_type', full, 'Automated Colony')
     row('entity_type', id=Ref(full), **{'class': 'building'}, ui_group='economic', hp=3000, armor=4,
         armor_class_id=Ref('structure', 'armor_class'), los=building_sight(age, size), footprint_w=size,
-        footprint_h=size, build_ticks=150 + 25 * age, ramp_mode='per_type', first_age_id=Ref('age.abundance'))
+        footprint_h=size, build_ticks=150 + 25 * age, ramp_mode='per_type',
+        first_age_id=Ref('age.' + COLONY_AGE))
     tag(full, 'building', 'mechanical', 'city')
-    need(full, 'age.abundance')
+    need(full, 'age.' + COLONY_AGE)
     need(full, research, 1)
     cost(full, {'metal': 400, 'energy': 200}, True)
     for builder in ('citizen', 'worker_drone'):
@@ -1560,14 +1598,20 @@ def armed_satellites(weapon):
 
 # Task 146 (owner, 2026-11-23): "we should have energy collecting building before the fusion age
 # (lets make a nuclear reactor that will become a fusion reactor in the age before fusion)". The
-# reactor is built from the automation age, without workers, and the advance to the fusion age
-# turns every reactor of its owner into the fusion plant (an `upgrade_type` effect of the age
-# technology, `docs/database.md`). Its price, time and output lie between the oil well's (120
+# reactor is built from the automation age (the freedom age since task 214), without workers,
+# and the advance to the fusion age turns every reactor of its owner into the fusion plant (an
+# `upgrade_type` effect of the age technology, `docs/database.md`). Its price, time and output lie between the oil well's (120
 # timber and 60 metal, 275 ticks, 30 oil a period with three workers) and the fusion plant's (200
 # and 100, 375 ticks, 40 energy); one per city, on the fusion plant's footprint, so the plant
 # it becomes stands where it stood.
-REACTOR = dict(age='automation', track='science.8', hp=2700, size=4, build_ticks=350,
-               prices={'timber': 160, 'metal': 80}, energy=35, becomes='bld.fusion_plant')
+# Task 214 (owner, issue #217: "the nuclear reactor is skipped", it lived for one age at most; the
+# owner, 2026-12-06: from the Freedom age): it comes in the freedom age (key `information`) behind
+# that age's science research (Computing, the library's freedom row), with the hit points, build
+# time, price and output of a building of that age; the advance to the fusion age still turns it
+# into the fusion plant, which stays the better site (40 energy).
+REACTOR = dict(age='information', track='science.8', hp=2550, size=4, build_ticks=325,
+               prices={'timber': 155, 'metal': 75}, energy=32, becomes='bld.fusion_plant',
+               becomes_at='fusion')
 
 
 def nuclear_reactor(definition, row, tag, need, produce, cost, emit):
@@ -1594,9 +1638,39 @@ def nuclear_reactor(definition, row, tag, need, produce, cost, emit):
     # The fusion plant is the next step of the reactor's line; the advance to the fusion age
     # changes the reactors already standing (and those being built) into it.
     emit(f"UPDATE entity_type SET upgrades_from_id={val(Ref(full))} WHERE id={val(Ref(r['becomes']))};")
-    following = 'tech.age.' + AGES[age + 1]
-    row('tech_effect', tech_id=Ref(following), effect='upgrade_type', from_def_id=Ref(full),
-        target_def_id=Ref(r['becomes']))
+    row('tech_effect', tech_id=Ref('tech.age.' + r['becomes_at']), effect='upgrade_type',
+        from_def_id=Ref(full), target_def_id=Ref(r['becomes']))
+
+
+# Task 214 (owner, issue #217: "in the last ages energy gathering reaches thousands, even ten
+# thousand, while food stays capped around 600; more upgrades are welcome"). Food comes only
+# from farms of one worker each, at most five a city, and its last research was the industrial
+# age's (+45 % in all), while the late ages cost far more food than anything else (the library's
+# advances and tracks, the soldiers). The granary gets a ladder of later researches (key, name,
+# age, `income.food` percent), each after the one before it, priced as the granary's others ...
+FOOD_RESEARCH = [('mechanised_farming', 'Mechanised Farming', 'modern', 20),
+                 ('hydroponics', 'Hydroponics', 'automation', 25),
+                 ('vertical_farming', 'Vertical Farming', 'fusion', 30),
+                 ('food_synthesis', 'Food Synthesis', 'starfaring', 40)]
+# ... and the advance into each of these ages multiplies the food income (and the commerce cap
+# with it, or the food would stop at the cap) by this percent, on top of every resource's step.
+FOOD_STEP_PCT = {'modern': 110, 'information': 110, 'automation': 115, 'fusion': 115, 'starfaring': 120}
+
+
+def late_food(tech, need, modifier):
+    """Task 214: the granary's late researches and the food steps of the late age advances.
+    Written after every other definition so earlier ids stay."""
+    previous = 'tech.' + next(r for b, _, r in RESEARCH if b == 'granary').split('|')[-1].split(':')[0]
+    for key, name, age, amount in FOOD_RESEARCH:
+        full, ordinal = 'tech.' + key, AGES.index(age)
+        tech(full, name, ordinal, 'granary', 300 + ordinal * 50,
+             {'wealth': 100 * (ordinal + 1), 'knowledge': 50 * (ordinal + 1)})
+        need(full, previous, 1)
+        modifier(full, 'income.food', amount)
+        previous = full
+    for age, pct in FOOD_STEP_PCT.items():
+        modifier('tech.age.' + age, 'income.food', pct, 'mul')
+        modifier('tech.age.' + age, 'commerce_cap', pct, 'mul')
 
 
 # Task 141 (owner, 2026-11-23): citizens are called up as militia and stood down again, free

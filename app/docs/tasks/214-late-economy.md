@@ -48,9 +48,13 @@ seed and model rows. Code only in `rom-ai` if the computer players need to learn
    space ages). Report the table. Keep every advance reachable: the computer players must still
    reach the last ages in the playthrough and duels.
 3. **Nuclear reactor:** make it available earlier, so it has a life before fusion: from the
-   Modern age (nuclear power is a mid-20th-century technology), behind that age's science
-   research, with its output, costs and upkeep scaled to that age; the fusion plant stays where
-   it is and stays better. Check the computer players build it.
+   Freedom age (`age.information`, ordinal 7; owner correction 2026-12-06, was the Modern age),
+   behind that age's science research, with its output, costs and upkeep scaled to that age; the
+   fusion plant stays where it is and stays better. Check the computer players build it. Energy
+   has no use that early: card 215 (a space centre launching satellites and probes that spend
+   energy) gives it one, so no energy sinks here. Check that `res.energy` is a usable resource
+   (shown in the HUD, storable) from the Freedom age once a reactor produces it; if it only
+   becomes a resource later, make it available from the Freedom age in data and report how.
 
 4. **Space ships:** in the Spacefaring age (key `age.starfaring`) the survey ship is available
    on reaching the age (today it needs the Starfaring age) and the corvette behind one research
@@ -82,6 +86,6 @@ seed and model rows. Code only in `rom-ai` if the computer players need to learn
 - **Measures:** per-age income table (food, metal, energy) before/after; research factor table;
   mean age duration of the computer players before/after (no age more than 1.5× slower than at
   0.182.0 on average); the age the computer players first build a nuclear reactor.
-- **Screenshot** (game window only): the build menu in the Modern age with the nuclear reactor.
+- **Screenshot** (game window only): the build menu in the Freedom age with the nuclear reactor.
 
 Issue #217 (items 4, 5, 6 and 7) and the owner's follow-ups in chat.

@@ -160,7 +160,7 @@ Examples in the seed:
 
 | Design intent | Row |
 | --- | --- |
-| Age of Abundance: everything is free, build times stay | source `tech.age.abundance`, stat `cost.all`, `mul 0` |
+| Age of Abundance: everything at half price, build times stay (free until task 214) | source `tech.age.abundance`, stat `cost.all`, `mul 50` |
 | Religion makes temples push borders | source `tech.religion`, tag `temple`, stat `border_radius`, `add 2000` |
 | Commerce adds a route slot | source `tech.commerce.1`, stat `caravan_limit`, `add 1` |
 
@@ -864,9 +864,9 @@ definition so earlier ids stay stable):
 
 | Key | Where | Stats |
 | --- | --- | --- |
-| `unit.orbital_fighter` | airfield, starfaring | 420 HP, armour 4 vehicle, speed 5000 (aircraft), climb 100 ticks; 40 explosive, range 5 tiles, every 20 ticks, at `air`, `orbit`, `space`; 220 metal 80 energy, 400 ticks |
-| `unit.orbital_bomber` | airfield, starfaring | 520 HP, armour 4 vehicle, speed 4000, climb 120 ticks; slot 0: 30 explosive, 4 tiles, 40 ticks, at `orbit`, `space`; slot 1 (`orbit_only`): 90 explosive, 8 tiles, 60 ticks, at `ground` (task 75: 300 kinetic, 80 ticks, a 4-tile blast); 260 metal 100 energy, 450 ticks |
-| `unit.carrier` | spaceport, starfaring | 2000 HP, armour 6 shield, speed 2400 (starship), `pop_cost` 2; 25 energy, 6 tiles, at `space`, `orbit`; container 10 population, accepts `orbital_craft`, `launches`; 700 metal 300 energy, 500 ticks |
+| `unit.orbital_fighter` | airfield, starfaring age (`age.expansion`, task 214) | 420 HP, armour 4 vehicle, speed 5000 (aircraft), climb 100 ticks; 40 explosive, range 5 tiles, every 20 ticks, at `air`, `orbit`, `space`; 220 metal 80 energy, 400 ticks |
+| `unit.orbital_bomber` | airfield, starfaring age (`age.expansion`, task 214) | 520 HP, armour 4 vehicle, speed 4000, climb 120 ticks; slot 0: 30 explosive, 4 tiles, 40 ticks, at `orbit`, `space`; slot 1 (`orbit_only`): 90 explosive, 8 tiles, 60 ticks, at `ground` (task 75: 300 kinetic, 80 ticks, a 4-tile blast); 260 metal 100 energy, 450 ticks |
+| `unit.carrier` | spaceport, starfaring age (`age.expansion`, task 214) | 2000 HP, armour 6 shield, speed 2400 (starship), `pop_cost` 2; 25 energy, 6 tiles, at `space`, `orbit`; container 10 population, accepts `orbital_craft`, `launches`; 700 metal 300 energy, 500 ticks |
 | `bld.ground_battery` | built by citizens and worker drones, starfaring, military page, own territory, plain | 2400 HP, armour 5 structure, 3 × 3, sight 16 tiles; 150 explosive, 14 tiles to the subpoint, every 30 ticks, at `orbit`; 400 metal 200 energy (task 75: 9 000 HP, armour class `hull`, 520 explosive, 20 tiles, 40 ticks; see "Orbital bombardment") |
 
 `et_view_scale` rows: carrier 450 / 45, fighter 300 / 25, bomber 320 / 25. A
@@ -958,7 +958,7 @@ reads a key. Rules of thumb, in tiles:
 | bld.auto_woodcutter_camp | 17 | 4×4 | 0 | automation |
 | bld.fusion_plant | 17 | 4×4 | 0 | fusion |
 | bld.citadel | 18 | 6×6 | 10 | fusion |
-| bld.auto_colony | 17.5 | 5×5 | 0 | abundance |
+| bld.auto_colony | 17.5 | 5×5 | 0 | starfaring |
 | bld.spaceport | 19 | 8×8 | 0 | starfaring |
 | bld.ground_battery | 21 | 3×3 | 14 | starfaring |
 
@@ -1327,7 +1327,7 @@ in `LINES`; both lint views stay empty and the seed loads.
 | Row | Value |
 | --- | --- |
 | `tech.auto_colonies` "Automated Colonies" | research at the city, abundance age, 1 300 wealth and 650 knowledge, 900 ticks |
-| `bld.auto_colony` "Automated Colony" | abundance age, needs the research; 5 × 5, 3 000 HP, armour 4 structure, sight 17.5 tiles, 450 ticks; 400 metal and 200 energy (ramped); built by citizens and worker drones on plain ground; tags `building`, `mechanical`, `city` |
+| `bld.auto_colony` "Automated Colony" | Spacefaring age (`age.starfaring`, task 214), needs the research; 5 × 5, 3 000 HP, armour 4 structure, sight 17.5 tiles, 400 ticks; 400 metal and 200 energy (ramped); built by citizens and worker drones on plain ground; tags `building`, `mechanical`, `city` |
 | its `et_territory` | city, border 24 tiles, economic radius 16 tiles (as a city's), capturable |
 | its `et_builder` | `build_pct` **200**: it builds its sites at twice a worker's pace |
 | its `et_colony` | **30 wealth** per income period (30 s), plus **10 %** of its sites' own income as wealth |
@@ -1342,10 +1342,11 @@ With everything of one colony standing (five farms at 10 food, five camps at 100
 at 70 knowledge a period), the colony adds 30 + 10 % × 900 = 120 wealth a period. Its fifteen
 sites cost 3 500 metal, 1 000 timber and 750 knowledge. A governor pays them as it places them
 and waits, naming what is missing ("needs 200 Metal"), when its owner cannot pay. Note: the
-abundance age's own research makes every price zero (`tech.age.abundance`, `cost.all × 0`), so a
-player who researched the age pays nothing and a governor waits only for a player who reached
+abundance age's own research made every price zero (`tech.age.abundance`, `cost.all × 0`), so a
+player who researched the age paid nothing and a governor waited only for a player who reached
 the age without that research (a granted age, as in the screenshots). The owner kept this
-(2026-11-18): the automated sites' prices stay as they are, free after the abundance research.
+(2026-11-18): the automated sites' prices stay as they are. Since task 214 the colony comes in the
+Spacefaring age and the abundance research halves prices instead (`cost.all × 50`).
 
 Removing "Upgrade to Corvettes" moved the ids of every definition generated after it down by one
 (and shifted the spaceport's research grid); the new definitions come last.
@@ -3065,12 +3066,16 @@ stars one age later. Rows only: no schema change and no code; both lint views st
   and the satellite did for task 130). A fusion transport carries settlers to another planet
   of the home system and they found a city there (task 54); a fusion frigate claims a resource
   body by presence like any starship with the claim tag; the computer player does both by data
-  (`computer-player.md`, "Space").
+  (`computer-player.md`, "Space"). **Since task 214** (owner, 2026-12-06: survey ships first, then
+  corvettes, then frigates) the space frigate waits for the starfaring age (`age.expansion`), the
+  fusion age keeps the transport, the ground battery and the view of the home system, and the
+  survey ship comes on reaching the spacefaring age (see "The late economy (task 214)").
 - **The space probe** stays bound to its planet's orbit (`orbit_bound`, task 130). The other
   planets and bodies of the home system are explored by the frigate and the transport; a probe
   that leaves its orbit would need a code rule or a new unit type with its own model.
 - **Spacefaring (10)**: corvettes, carriers, orbital craft, the space freighter, the Deep Space
-  Survey, as before.
+  Survey, as before. (Since task 214 the carrier and the orbital craft come in the starfaring
+  age, `age.expansion`, with the frigate.)
 - **Starfaring (11): jumps.** A `travel` order (a jump along a route) is refused below map-scale
   rank 2 (`SimError::CannotEnterSpace`), and rank 2 is first seeded at `age.expansion`. So the
   research that opens the jumps is the age's own advance, **Advance to Starfaring**
@@ -4048,8 +4053,8 @@ players' site planning.
   Lift-off Engines ten times a third of their building's price.
 - **Free advances.** The advances into Abundance, Galactic War and the Galactic Federation stay
   without a cost: free on purpose (`docs/content.md` section 2, "Abundance (12) and later cost
-  nothing but take time"). Everything researched or built from the Age of Abundance on is free
-  anyway (`cost.all mul 0`), the Ascension (20 000 → 200 000, still the dearest research)
+  nothing but take time"). Everything researched or built from the Age of Abundance on was free
+  anyway (`cost.all mul 0`; half price since task 214), the Ascension (20 000 → 200 000, still the dearest research)
   included; its rows rise like the rest, and the descent's grant, a share of the library's
   research costs, with them.
 - **Income follows** (`INCOME_STEP_PCT`): each advance from the Medieval to the Starfaring Age
@@ -4139,3 +4144,112 @@ changed. Generation and drawing in `docs/world-model.md` "Rivers".
   `0x19f8c14ae49d38c5`; the computer match of `rom-match`'s `no_curfew` test (flat, seed 5)
   `0xec90_8382_e19e_f879` → `0xe20c_0329_abde_2bde`.
 - **Lint views** stay empty; the seed loads.
+
+## The late economy (task 214)
+
+Owner, issue #217 (2026-12-05) and chat (2026-12-06): food stays near 600 in the late ages while
+energy reaches thousands; library research costs should climb by a "slightly bigger" per-age
+coefficient; the nuclear reactor is skipped; the space ships come in the order survey ship,
+corvette, frigate; automated colonies come in the Spacefaring age; nothing ever becomes free.
+Generator and seed rows (`generate.py`, the `res.energy` row of `seed.sql`), one model file
+renamed, and one rule of the computer player (`rom-ai`, from data); no table or column changed.
+
+- **What held food.** Food comes only from farms of one worker each, at most five a city (raw
+  50 a city a period); its researches stopped at the Industrial age (+45 %), and from then on only
+  the age steps every resource shares raised it. It is not the commerce cap: in the computer
+  matches below food is capped in the early ages and never from the Industrial age on. Yet the
+  late ages cost more food than anything else (the library's advances and tracks, the
+  soldiers): food was the one store that stayed near empty while timber and wealth piled up.
+- **Food ladder** (`FOOD_RESEARCH`, written after every other definition so earlier ids stay).
+  The granary's researches go on after Food Processing, each after the one before it and priced
+  as the granary's others: Mechanised Farming (Modern, `income.food` +20 %), Hydroponics
+  (Automation, +25 %), Vertical Farming (Fusion, +30 %), Food Synthesis (Spacefaring, +40 %).
+- **Food steps** (`FOOD_STEP_PCT`): the advances into the Modern, Freedom, Automation, Fusion and
+  Spacefaring ages multiply food income by 110, 110, 115, 115 and 120 (`income.food` `mul`, ×1.92
+  by the Spacefaring age) on top of every resource's step, and the commerce cap by as much, or
+  the food would stop at the cap.
+- **Library research** (`RESEARCH_PRICE_PCT`): the researches of the library (track levels, age
+  advances, Continental Union, Unification, the Ascension) and the Automated Colonies research
+  (`STEEP_RESEARCH`) pay the unit factor to the power 1.25, rounded to 5 %; every other research
+  (unit upgrades, the granary's, the city's and so on) keeps `PRICE_PCT`. The descent's grant
+  follows (food 319 608 → 522 684). Every advance stays reachable: the playthrough and the
+  computer matches below reach the Galactic Federation.
+
+  | Age the research needs | 0–1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 and later |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Unit factor (task 209) | 1 | 1.2 | 1.4 | 1.7 | 2 | 2.4 | 3 | 3.6 | 4.4 | 10 |
+  | Library factor | 1 | 1.25 | 1.5 | 1.95 | 2.4 | 3 | 3.95 | 4.95 | 6.35 | 17.8 |
+
+- **Nuclear reactor** (`REACTOR`): from the Freedom age (`age.information`; owner, 2026-12-06,
+  correcting the card's Modern age) behind that age's science research (`tech.science.8`,
+  Computing, in the library's Freedom row), so it stands through the Freedom and Automation ages.
+  Scaled to a building of age 7: 2 550 hit points (was 2 700), 325 build ticks (350), 155 timber
+  and 75 metal (160 and 80), 32 energy a period (35).
+  The advance to the Fusion age still turns it into the fusion plant (`becomes_at`, no longer
+  the age after the reactor's), which stays where it was and better (40 energy). There is no
+  upkeep for gather sites (only `et_field_emitter` has one), so none was added.
+  `res.energy.first_age_id` is `age.information` (was `age.automation`): energy is a base
+  resource, kept in every player's store from the start like any other and paid by the reactor
+  from its first period; the HUD's resource bar shows a resource from its `first_age_id` on
+  (`hud.rs`, `visible`), so energy now appears in the Freedom age (it stayed hidden until the
+  Automation age, after a Freedom-age reactor would already be earning). Nothing spends it in the
+  Freedom age yet (task 215 will give it a use); it can be sold at the market.
+  The look stays `bld.nuclear_reactor@automation` (approved): the game draws a type's earliest
+  look in the ages before it (`ModelBook::resolve_any`).
+- **Space ships** (owner, 2026-12-06: "survey ships first, then corvettes, then frigates"). The
+  Fusion age keeps the transport, the ground battery and the view of the home system; no warship
+  is built there any more. In the Spacefaring age (`age.starfaring`) the survey ship comes on
+  reaching the age and the corvette after Fleet Doctrine (`tech.military.11`, `SHIP_RESEARCH`);
+  in the Starfaring age (`age.expansion`) the space frigate comes on reaching the age (its first
+  age, so it wears its approved `@expansion` look from the start; the `@starfaring` look stays as
+  an earlier look) and the space cruiser after Grand Strategy (`tech.military.12`); the
+  battleship stays in the Age of Abundance. No ship had an upgrade research of its own to move.
+  The **orbital fighters, orbital bombers and the carrier** (`ORBITAL_CRAFT_AGE`) follow the
+  frigate to the Starfaring age: the frigate's point defence is the answer to the orbital
+  fighter, and in the Spacefaring age without the frigate nothing beat it (the fight matrix had
+  one unanswered strength; moving only the fighter left the corvette's strength over the bomber
+  unanswered). Their looks of the Spacefaring age serve as earlier looks.
+- **Automated colonies** (`COLONY_AGE`): the Automated Colonies research and the colony move from
+  the Age of Abundance to the Spacefaring age (`age.starfaring`), and the research is priced for
+  that age with the library's steeper factor (9 790 knowledge and 19 580 wealth). The colony
+  (400 metal and 200 energy, ramped) and its sites keep the prices task 73 set: they are cheap
+  beside the space age's other prices, but buildings keep their prices from the age they were
+  written for everywhere else, so they were left. The automated research lab of the colony
+  follows the research (it is a colony site). Its look was renamed
+  `bld.auto_colony@starfaring` (geometry and fingerprint unchanged; `approved.toml` follows).
+  The computer player gives the research that unlocks a colony type a worth above every other
+  research besides the way to the next age (`COLONY_RESEARCH_WORTH`, read from the colony
+  component, not a key): at the Spacefaring price its cost had outweighed every unlock and no
+  colony was founded.
+- **Half price in the Age of Abundance** (`ABUNDANCE_COST_PCT`): `tech.age.abundance` now
+  multiplies `cost.all` by 50 instead of 0, so nothing becomes free. The Ascension costs
+  89 000 knowledge and 89 000 wealth there (178 000 each before the half). The age advances
+  into ages 12–14 keep their free prices (task 209, "Free advances") as they were. What relied on
+  free prices: the rich-start scripts of ages 12–14 (`assets/scripts/rich-start-12…14`,
+  `docs/tasks/rich-start-12…14-*-script.txt`) grant 1 000 000 of each resource (was 100 000),
+  as those of ages 9–11 do; the computer player's last-age worker test runs longer (the first
+  thoughts go to what the player can now afford); the text of the age (`ages.toml`,
+  `ages-story.md`, `content.md`) says everything costs half.
+- **Measured** (`rom ai-match --players balanced:moderate`, seeds 1–3, 260 000 ticks, against
+  0.183.0 with the same seeds). Every run reaches the Galactic Federation (at 0.183.0, run for 200 000
+  ticks, seed 1 reached age 11). Ages 0–3 take as long as before; ages 4–7 take 1.05–1.27 times as long on average
+  (at most 1.40 for one seed); ages 8–12 take as long or less. The Age of Galactic War and the
+  Galactic Federation, which followed the free Abundance age within 2 600 ticks, now take 5 654 and
+  4 478 ticks (2.2 and 1.7 times; seeds 2 and 3 only, the ones that got there at 0.183.0): half
+  price is not free. The first reactor earns energy in the Freedom age (ticks 129 600, 118 200 and
+  117 600; age 8 or 9 before). The computer player researches Automated Colonies early in the
+  Spacefaring age (tick 162 000 in seed 2, 1 700 ticks after reaching it) but founded no colony in
+  these matches (its colony wish scores below the crowded town's other buildings); a brain started
+  in the Spacefaring age researches it and founds one (`rom-ai`,
+  `a_brain_researches_the_colony_in_its_age_and_founds_one`). Mean income a period, food / metal /
+  energy:
+
+  | Age | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | 0.183.0 | 510 / 343 / 0 | 666 / 432 / 0 | 838 / 548 / 138 | 1 092 / 709 / 261 | 2 475 / 1 663 / 571 | 2 794 / 1 766 / 670 | 3 519 / 2 067 / 437 | 3 891 / 4 165 / 570 | 3 877 / 4 548 / 570 |
+  | Task 214 | 558 / 341 / 0 | 767 / 442 / 30 | 1 100 / 558 / 130 | 1 643 / 730 / 217 | 4 798 / 1 723 / 487 | 5 938 / 2 001 / 509 | 7 211 / 2 009 / 527 | 9 098 / 3 027 / 540 | 11 433 / 4 319 / 668 |
+
+  The playthrough still reaches the Galactic Federation (hash `642915aed0734655` →
+  `93837a180966c836`) and the ascension scenario still ascends (`2c07f2856690faad` →
+  `dc455031bb83adde`); the duel table stays 20–0 without draws (mean tick 47 896 → 46 701) and
+  the fight matrix has no unanswered strength (326 → 319 strengths).
