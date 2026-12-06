@@ -18,9 +18,9 @@ use rom_app::rom_render::raylib::prelude::{
     RaylibThread, Rectangle, RenderTexture2D, Shader, Vector3, WeakMaterial,
 };
 use rom_app::rom_render::{
-    Atmosphere, BodyInView, FrameContext, MaterialLook, ModelLook, ModelOverride, ModelSpec,
-    PartShape, PartSpec, Program, ProjectileGeometry, RenderExtension, SamplerTexture,
-    ShaderSource, Shots, WorldPass, bake_model,
+    Atmosphere, BodyInView, Cockpit, FrameContext, MaterialLook, ModelLook, ModelOverride,
+    ModelSpec, PartShape, PartSpec, Program, ProjectileGeometry, RenderExtension, SamplerTexture,
+    ShaderSource, Shots, WorldPass, bake_model, draw_cockpit,
 };
 
 /// A plain instanced shader for the probe's material: the game's instance layout (owner colour
@@ -258,6 +258,26 @@ impl RenderExtension for Probe {
         let (w, h) = (image.texture.width as f32, image.texture.height as f32);
         let mut d = rl.begin_texture_mode(thread, image);
         d.draw_rectangle_lines_ex(Rectangle::new(0.0, 0.0, w, h), 8.0, Color::RED);
+    }
+
+    /// The pilot's view (task 211): the community cockpit, then a red bar over its top edge.
+    fn cockpit(
+        &mut self,
+        rl: &mut RaylibHandle,
+        thread: &RaylibThread,
+        image: &mut RenderTexture2D,
+        cockpit: &Cockpit,
+        frame: &FrameContext,
+    ) {
+        self.say(format!(
+            "cockpit ({:?}, pilot {})",
+            cockpit.kind,
+            frame.controlled.is_some_and(|c| c.pilot)
+        ));
+        draw_cockpit(rl, thread, image, cockpit);
+        let [x, y, w, _] = cockpit.area;
+        let mut d = rl.begin_texture_mode(thread, image);
+        d.draw_rectangle_rec(Rectangle::new(x, y, w, 4.0), Color::RED);
     }
 }
 

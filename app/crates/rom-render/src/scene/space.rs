@@ -130,6 +130,8 @@ pub(super) struct SpaceState {
     /// The spaceship under direct control (task 201): drawn never shorter than a share of the
     /// picture's height, as the chase camera behind it shows it.
     chased: Option<u32>,
+    /// The spaceship flown from the pilot's seat (task 211): not drawn, the eye is in it.
+    unseen: Option<u32>,
 }
 
 /// A ship above the loaded globe as the globe draws it.
@@ -490,9 +492,11 @@ impl Scene {
         }
     }
 
-    /// The spaceship under direct control for the next draw (task 201), if any.
-    pub(crate) fn set_chased_ship(&mut self, ship: Option<u32>) {
+    /// The spaceship under direct control for the next draw (task 201), if any, and the one not
+    /// drawn because the eye is in it (the pilot's view, task 211).
+    pub(crate) fn set_chased_ship(&mut self, ship: Option<u32>, unseen: Option<u32>) {
         self.space_state.chased = ship;
+        self.space_state.unseen = unseen;
     }
 
     /// What the pointer rests on in space, highlighted in the next draw.
@@ -1124,7 +1128,7 @@ impl Scene {
                     .snapshot
                     .ships
                     .iter()
-                    .filter(|s| s.system == system_id)
+                    .filter(|s| s.system == system_id && Some(s.id) != state.unseen)
                 {
                     let scale = state.scales.of(ship.kind);
                     let class = state.scales.class(ship.kind);

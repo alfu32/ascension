@@ -1,4 +1,4 @@
-# Direct control (tasks 200 and 201)
+# Direct control (tasks 200, 201 and 211)
 
 A person may take direct control of one of their own units: the camera goes to the unit's eyes
 (first person) or behind and above it (a chase camera), the keys move it and the pointer aims.
@@ -27,7 +27,8 @@ An aircraft flies instead of walking:
 | pointer toward a side, **A D**, **Q E** | steer: the view turns and the aircraft follows it |
 | left click | attack what the reticle is on (as on the ground) |
 | **Space** | land on the ground in the sights (or straight ahead); landed, take off |
-| wheel | the flight camera's distance |
+| wheel | the flight camera's distance; in past the nearest, the pilot's view (task 211) |
+| **V** | the pilot's view, or back to the flight camera (task 211) |
 
 A spaceship in a star system's space (task 201) flies in the system's plane, seen in the system
 view from behind and above:
@@ -39,7 +40,8 @@ view from behind and above:
 | pointer toward a side, **A D**, **Q E** | steer: the view turns and the ship follows it |
 | left click | attack the ship under the reticle, else the nearest enemy in a narrow cone around the aim |
 | **Space** | hold station at the planet, moon or rock under the reticle (or the nearest one in the cone): an `orbit` order. A rock or moon keeps it in the system's space, beside the body, where it claims it as any ship there does; a planet takes it into its orbit, which ends control |
-| wheel | the chase camera's distance |
+| wheel | the chase camera's distance; in past the nearest, the pilot's view (task 211) |
+| **V** | the pilot's view, or back to the chase camera (task 211) |
 
 Taking control is instant, without a menu. Who may be controlled comes from data: an own unit
 that has a movement row, is not inside a building or aboard a carrier and is not in orbit, and is
@@ -118,6 +120,39 @@ A ship in orbit, landed on a planet, or travelling between systems is not taken 
 it follows `orbit`, `land` and `travel` orders, which have no direction to steer. Neither is a
 satellite, which is bound to its orbit.
 
+## The pilot's view (task 211)
+
+An aircraft or a spaceship under control may be flown from the pilot's seat. **V** switches
+between the chase camera and the pilot's view; the wheel in past the chase camera's nearest
+distance enters it, and the wheel out leaves it (the chase camera then at its nearest). The
+choice holds while the same unit stays under control; the next unit starts with the chase
+camera. A soldier or a vehicle has no pilot's view: for them V does nothing.
+
+- **The eye.** On a planet it sits at the pilot's seat, found from the model's bounds, never
+  from the unit's name: 0.4 of the model's half-depth ahead of its middle on its long axis (a
+  unit's model faces its heading with its +z) and 0.65 of its height above its underside (a
+  model without bounds uses the box it is drawn as). It looks along the view's heading, the way
+  the chase camera does, pitched down past the horizon's dip so the horizon stands about 4°
+  above the middle of the picture: on a planet this small the horizon lies well below level at
+  flying height. It follows the seat with a time constant of 0.02 s and never goes below the
+  ground: at least 1 tile above it, about a standing soldier's eye (the cockpit stands so low
+  that the grass drawn near the eye would fill the picture), on the runway, at take-off and over high ground. In space the eye is at the ship, 1.5 system units above the plane (a ship is far
+  smaller than a system unit), looking along its heading about 3° down, with a near clip of
+  half a unit so ships close by stay in the picture; the system is drawn at the same level as
+  with the chase camera.
+- **The unit itself** is not drawn (nor its health bar); its shots still fly from it. Other
+  units, the reticle, the minimap and the panel are as with the chase camera.
+- **The cockpit.** The community edition draws a plain frame around the picture of the world,
+  after the world and before the HUD: for an aircraft a canopy bow across the top, two
+  windscreen posts and the glare shield along the bottom; for a spaceship a braced viewport with
+  two thin mullions and a console. Dark, flat-shaded, no textures; the middle stays clear for the
+  reticle. An edition replaces it through the render extension's `cockpit` hook
+  (`app/docs/hd-seams.md`).
+- **Orders.** None change: the keys give the same orders as with the chase camera. The render
+  thread says in its samples whether the pilot's view is on (`Steer::pilot`) only so the panel
+  can show it (`HudDirect::pilot`) and name the key back; the simulation thread gives no order
+  for it.
+
 ## How input becomes orders
 
 Two threads share the work.
@@ -164,7 +199,8 @@ person below that of a person clicking quickly. Computer players never use direc
 ## Scripts
 
 `key h` takes control of the one unit selected (and hands it back). Under control,
-`cam key <w|a|s|d|q|e|use> <down|up>` holds and lets go of the movement, turn and ability keys,
+`cam key <w|a|s|d|q|e|use> <down|up>` holds and lets go of the movement, turn and ability keys
+(`cam key v down` switches to the pilot's view and back, task 211),
 `cam point x,y` moves the reticle, `point <entity>` puts it on an entity (through the chase
 camera, for a spaceship) and `cam click x,y` fires. The screenshots of tasks 200 and 201 are
 taken this way (`app/docs/tasks/200-*-script.txt`, `app/docs/tasks/201-*-script.txt`).

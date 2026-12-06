@@ -85,7 +85,7 @@ Arc<dyn Fn(&mut RaylibHandle, &RaylibThread) -> Box<dyn RenderExtension> + Send 
   for as long as the thread runs.
 - **Must not:** block on the network or on other threads, or keep the handle beyond the call.
 
-`RenderExtension` is a trait with seven methods, each with a default. The type `Community` uses
+`RenderExtension` is a trait with eight methods, each with a default. The type `Community` uses
 every default. The extension is not `Send`: it lives and dies on the render thread, so raylib
 objects can be held in it directly.
 
@@ -287,6 +287,27 @@ star-system view.
 - **Must not:** read the picture back to the CPU. The game already reads it once per frame for
   the window, and a second read stalls the GPU. Leave the target at its size.
 
+### `cockpit(rl, thread, image, cockpit, frame)`
+
+- **When:** each frame in the pilot's view of an aircraft or a spaceship under direct control
+  (task 211: `frame.controlled` is `Some` with `pilot` true), right after `post_process` and
+  before the HUD.
+- **Receives:**
+  - the raylib handle and thread, and `image`, the frame's target, as in `post_process`;
+  - `cockpit: &Cockpit`: its `kind` (`CockpitKind::Aircraft` or `CockpitKind::Spaceship`) and
+    its `area`, the picture of the world in target pixels (`[x, y, width, height]`: between the
+    HUD's top bar and its bottom panels while the HUD is shown, else the whole target);
+  - the frame context, whose `controlled` says which unit, its heading and speed.
+- **Default:** draws the community edition's plain frame, `rom_render::draw_cockpit`: a few
+  dark, flat-shaded struts and a canopy bow (aircraft) or a braced viewport (spaceships) around
+  the edge of `area`, no textures. `rom_render::cockpit_pieces(kind, area)` gives the same
+  shapes as polygons.
+- **Do here:** draw the edition's own cockpit (canopy, instruments, glass reflections) in place
+  of the plain one, or call `draw_cockpit` first and draw over it. An empty body draws no
+  cockpit at all.
+- **Must not:** cover the middle of `area`: the reticle is drawn there by the HUD, and the unit
+  fires at what it is on.
+
 ### The frame context
 
 `FrameContext` is a plain value (`Clone`; it was `Copy` before task 207, when it gained the
@@ -362,11 +383,13 @@ nothing in play does.
 
 **The unit under direct control.** `ControlledUnit` has the unit's `entity` id, its entity
 `type_id` (definition id in the rules), the camera `view` (`DriveView`: `FirstPerson`, `Chase`,
-`Flight`, `Space`), its `position` and unit `heading` in the planet's frame (tiles) or, for a
+`Flight`, `Space`: what the unit is), `pilot` (task 211: the camera is the pilot's view of an
+aircraft or a spaceship, the eye at the pilot's seat and the unit itself not drawn; the HUD's
+`HudDirect` carries the same flag), its `position` and unit `heading` in the planet's frame (tiles) or, for a
 ship in space, the system frame, its `speed` (units of that frame a game second, smoothed over
 a few ticks), `since_fired` and `since_hit` (ticks since it last fired, or since its hit points
 fell; `None` until seen) and `camera` (the steering camera draws this frame). Use it for engine
-sound, recoil, cockpit or helmet overlays and screen shake.
+sound, recoil, helmet overlays and screen shake; the cockpit has its own hook (`cockpit` above).
 
 Weather follows the biome and the season, the wind, and the time of day from `toward_sun`
 against the point looked at. Pausing the game stops `render_tick` (and with it the wind and the
@@ -454,7 +477,8 @@ differing pixels; the simulation figures unchanged.
 The example `rom-app/examples/hooks_probe.rs` is a test-only edition that uses every hook. It
 tints the sea and patterns it with a texture of its own (`samplers`), replaces two models,
 colours the shots, draws a fog quad, rings the bodies with air seen from space (`body_in_space`),
-frames the picture and runs a pass-through mixer stage. It prints the new frame data once (seed,
+frames the picture, marks the cockpit's top edge over the community cockpit (`cockpit`) and runs
+a pass-through mixer stage. It prints the new frame data once (seed,
 air, wind, season, ground terrain, biome, the unit under control) and the built-up
 surroundings. Run it like the game (`cargo run --release -p rom-app --example
 hooks_probe -- <arguments>`) to see where each hook acts. It is never packaged.

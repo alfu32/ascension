@@ -481,17 +481,24 @@ impl DirectControl {
             (DriveView::Space, true) => format!("{state}, thrust on"),
             _ => state,
         };
+        // Task 211: V (or the wheel past the nearest distance) switches to the pilot's view.
+        let pilot = self.steer.as_ref().is_some_and(|s| s.pilot) && self.view.has_pilot_view();
+        let camera = if pilot {
+            "Left click: fire at the reticle    V or wheel out: chase camera"
+        } else {
+            "Left click: fire at the reticle    V or wheel in: pilot's view"
+        };
         let mut hints = match self.view {
             DriveView::Flight => vec![
                 "W: throttle open    S: throttle closed (hold)".to_owned(),
                 "Pointer toward an edge, A D or Q E: steer".to_owned(),
-                "Left click: fire at what the reticle is on    Wheel: camera distance".to_owned(),
+                camera.to_owned(),
                 "Space: land where the reticle is, or take off".to_owned(),
             ],
             DriveView::Space => vec![
                 "W: thrust on    S: thrust off (hold)".to_owned(),
                 "Pointer toward an edge, A D or Q E: steer".to_owned(),
-                "Left click: fire at what the reticle is on    Wheel: camera distance".to_owned(),
+                camera.to_owned(),
                 "Space: hold station at the planet, moon or rock in the sights".to_owned(),
             ],
             _ => vec![
@@ -520,6 +527,7 @@ impl DirectControl {
             type_id: unit.type_id.0,
             fired_tick: self.fired_tick,
             hit_tick: self.hit_tick,
+            pilot,
         })
     }
 }

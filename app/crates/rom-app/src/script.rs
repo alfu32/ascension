@@ -864,8 +864,8 @@ fn camera_input(words: &[&str]) -> Result<Vec<rom_render::InputEvent>, String> {
             ]
         }
         Some("key") => {
-            // Under direct control (task 200) the letters steer: `w a s d`, `q e` turn and `use`
-            // is the ability key (Space).
+            // Under direct control (task 200) the letters steer: `w a s d`, `q e` turn, `use`
+            // is the ability key (Space) and `v` the pilot's view (task 211).
             let key = words
                 .get(1)
                 .and_then(|w| match *w {
@@ -874,7 +874,7 @@ fn camera_input(words: &[&str]) -> Result<Vec<rom_render::InputEvent>, String> {
                 })
                 .ok_or(
                     "cam key needs a camera key: up, down, left, right, shift+up, shift+down, f4, \
-                     or under direct control w, a, s, d, q, e, use",
+                     or under direct control w, a, s, d, q, e, v, use",
                 )?;
             match words.get(2).copied() {
                 Some("down") => vec![InputEvent::KeyDown(key)],

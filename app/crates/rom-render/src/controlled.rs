@@ -23,14 +23,14 @@ pub(crate) struct ControlTracker {
 impl ControlTracker {
     /// The unit under control this frame: `direct` from the HUD, `drawn` its position and
     /// heading as drawn (`None` when it is not drawn), at the simulation time `render_tick`;
-    /// `camera` whether the steering camera draws the frame. `None` without a unit under
-    /// control.
+    /// `camera` whether the steering camera draws the frame and whether it is the pilot's view
+    /// (task 211). `None` without a unit under control.
     pub(crate) fn update(
         &mut self,
         direct: Option<&HudDirect>,
         drawn: Option<([f32; 3], [f32; 3])>,
         render_tick: f64,
-        camera: bool,
+        (camera, pilot): (bool, bool),
     ) -> Option<ControlledUnit> {
         let Some(direct) = direct else {
             *self = Self::default();
@@ -71,6 +71,7 @@ impl ControlTracker {
             since_fired: since(direct.fired_tick),
             since_hit: since(direct.hit_tick),
             camera,
+            pilot: camera && pilot,
         })
     }
 }
@@ -92,14 +93,20 @@ mod tests {
     #[test]
     fn the_tracker_follows_speed_and_times_of_the_unit() {
         let mut tracker = ControlTracker::default();
-        assert_eq!(tracker.update(None, None, 0.0, false), None);
+        assert_eq!(tracker.update(None, None, 0.0, (false, false)), None);
         let one = direct(5);
         let first = tracker
-            .update(Some(&one), Some(([0.0; 3], [1.0, 0.0, 0.0])), 100.0, true)
+            .update(
+                Some(&one),
+                Some(([0.0; 3], [1.0, 0.0, 0.0])),
+                100.0,
+                (true, true),
+            )
             .expect("under control");
         assert_eq!((first.entity, first.type_id, first.speed), (5, 77, 0.0));
         assert_eq!(first.since_fired, Some(0.0));
         assert_eq!(first.since_hit, None);
+        assert!(first.camera && first.pilot);
         // One tile a game second, for a while.
         let mut last = first;
         for k in 1..=200 {
@@ -110,7 +117,7 @@ mod tests {
                     Some(&one),
                     Some(([x, 0.0, 0.0], [1.0, 0.0, 0.0])),
                     tick,
-                    true,
+                    (true, false),
                 )
                 .expect("under control");
         }
@@ -122,10 +129,12 @@ mod tests {
                 Some(&direct(6)),
                 Some(([5.0; 3], [0.0, 0.0, 1.0])),
                 400.0,
-                false,
+                (false, true),
             )
             .expect("under control");
         assert_eq!((other.entity, other.speed, other.camera), (6, 0.0, false));
-        assert_eq!(tracker.update(None, None, 401.0, false), None);
+        // The pilot's view holds only while the steering camera draws.
+        assert!(!other.pilot && !last.pilot);
+        assert_eq!(tracker.update(None, None, 401.0, (false, false)), None);
     }
 }

@@ -1733,7 +1733,7 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
             hud_snapshot.direct.as_ref(),
             drawn_unit,
             render_tick,
-            posed.is_some() || chased.is_some(),
+            (posed.is_some() || chased.is_some(), drive.pilot()),
         );
         // The camera the picture is drawn with: the chase of a spaceship, else the zoom camera.
         let view_zoom = chased.as_ref().or(zoom.as_ref());
@@ -1829,7 +1829,8 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
         );
         let leaving = zoom.as_ref().is_some_and(|z| z.fades().space > 0.0);
         let on_globe: Vec<EntityView>;
-        // In first person the unit under control is where the eye is: it is not drawn.
+        // In first person and in the pilot's view (task 211) the unit under control is where the
+        // eye is: it is not drawn.
         let unseen = drive.unseen();
         let drawn: &[EntityView] = if leaving || unseen.is_some() {
             on_globe = blended
@@ -1936,6 +1937,7 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
                 .drawn_ship()
                 .filter(|_| chased.is_some())
                 .map(|s| s.id),
+            drive.unseen_ship(),
         );
         // The world is not drawn where the HUD will cover it with opaque frame pixels.
         scene.hud_cover = match &hud {
@@ -2026,7 +2028,13 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
             },
         }
         // The finished world, before the HUD covers it: the extension's post-process (task 199).
-        scene.post_process(&mut rl, &thread, texture);
+        let world_area = if hud_visible {
+            let area = hud_layout.world_area();
+            [area.x, area.y, area.w, area.h]
+        } else {
+            [0.0, 0.0, size.0 as f32, size.1 as f32]
+        };
+        scene.post_process(&mut rl, &thread, texture, world_area);
         if let Some(review) = review
             .as_deref()
             .filter(|r| !r.labels.is_empty() || !r.sheet.is_empty())
