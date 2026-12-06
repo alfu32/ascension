@@ -484,8 +484,9 @@ fn flat_generation_is_unchanged() {
     // 205: rivers run from the highlands to the sea (0x954b4cfb35c69743 before). Re-pinned in
     // task 214: four new research definitions move the brushes' ids by four (0x19f8c14ae49d38c5
     // before). Re-pinned in task 215: the space centre, its four satellites and its lift-off
-    // research move the brushes' ids again (0x8102_6a32_8351_2bdd before).
-    let expected = 0x0a28_adc0_e9db_3421;
+    // research move the brushes' ids again (0x8102_6a32_8351_2bdd before). Re-pinned in task
+    // 221: the capital-loss ability moves them once more (0x0a28_adc0_e9db_3421 before).
+    let expected = 0xf6b9_78b9_4c38_7193;
     assert_eq!(make(&r, "map.one_world", 1, 4, 256).hash(), expected);
     let style = r.id_of("map.one_world").unwrap();
     let knobs = r.map_styles.get_mut(&style).unwrap();

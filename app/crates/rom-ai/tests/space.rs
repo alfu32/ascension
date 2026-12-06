@@ -129,6 +129,9 @@ fn world_of(rules: &Arc<Rules>, more: &[BodyId], keep: &dyn Fn(DefId) -> bool) -
         BTreeMap::from([(ME, HOME), (PlayerId(2), HOME)]),
     )
     .unwrap();
+    // Player 2 has nothing on the ground: under conquest, the default since task 221, it would
+    // be defeated at once and the match over.
+    w.set_elimination(rom_sim::Elimination::Capital).unwrap();
     w.reveal_terrain(ME, HOME);
     let at = |x, y| Pos {
         x,

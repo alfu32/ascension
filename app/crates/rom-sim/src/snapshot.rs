@@ -403,10 +403,16 @@ pub struct PlayerSnapshot {
     pub land_owned: Option<u64>,
     /// Tiles owned over all surfaces.
     pub owned_tiles: Option<u64>,
-    /// First founded city.
+    /// The capital: the first city, or the one it passed on or moved to (task 221).
     pub capital: Option<EntityId>,
     /// Enemy team and start tick of a capital occupation.
     pub hold: Option<(u32, u64)>,
+    /// The capital move under way (task 221).
+    pub capital_move: Option<crate::CapitalMove>,
+    /// The tick from which the next capital move may be ordered; 0 for any time (task 221).
+    pub capital_move_ready: u64,
+    /// Timed effects in force, each with the tick it ends, in definition order (task 221).
+    pub effects: Vec<(DefId, u64)>,
     /// The faction the player started with (task 76); a descent restores it.
     pub origin: Option<DefId>,
     /// The tick the player ascended, while it is ascended.
@@ -850,6 +856,9 @@ impl World {
                 owned_tiles: self.territory.owned.get(&p.id).copied(),
                 capital: self.capture.capitals.get(&p.id).copied(),
                 hold: self.capture.holds.get(&p.id).copied(),
+                capital_move: self.capital_move(p.id),
+                capital_move_ready: self.capital_move_ready(p.id),
+                effects: self.timed_effects(p.id).collect(),
                 origin: self.ascension.origins.get(&p.id).copied(),
                 ascended: self.ascension.ascended.get(&p.id).copied(),
                 ascensions: self.ascensions(p.id),
@@ -1515,6 +1524,23 @@ impl World {
             sieges: sieges
                 .into_iter()
                 .map(|(id, team, since)| (id, (team, since)))
+                .collect(),
+            moves: players
+                .iter()
+                .filter_map(|p| p.capital_move.map(|m| (p.player.id, m)))
+                .collect(),
+            move_ready: players
+                .iter()
+                .filter(|p| p.capital_move_ready > 0)
+                .map(|p| (p.player.id, p.capital_move_ready))
+                .collect(),
+            effects: players
+                .iter()
+                .flat_map(|p| {
+                    p.effects
+                        .iter()
+                        .map(|(def, end)| ((p.player.id, *def), *end))
+                })
                 .collect(),
         };
         world.victory = VictoryState {

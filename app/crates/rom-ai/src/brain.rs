@@ -528,6 +528,8 @@ impl Brain {
         };
         // A raided city calls up its workers before anything else is ordered (task 152).
         militia::command(&mut plan, memory, d, &hurt);
+        // A besieged capital moves to a safer, large city (task 221).
+        crate::capital::command(&mut plan);
         // Under attack, with intruders to answer once the reaction time has passed, or with
         // an army on the march, the armies take their orders first: a wave sent off a few
         // units a thought arrives piecemeal and is lost, and a slow mind with a few orders a

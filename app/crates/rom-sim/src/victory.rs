@@ -8,13 +8,40 @@ use std::collections::{BTreeMap, BTreeSet};
 /// The match's capital or total-conquest elimination rule.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Elimination {
-    /// Lose only after the last city and unit are gone.
-    Conquest,
-    /// Lose after an uninterrupted enemy capital occupation.
+    /// Lose only after the last city and unit are gone; a lost capital passes on to the largest
+    /// city left (task 221: the default).
     #[default]
+    Conquest,
+    /// Capital hold: lose after an uninterrupted enemy capital occupation.
     Capital,
     /// Lose as soon as an enemy captures the capital.
     SuddenDeath,
+}
+
+impl Elimination {
+    /// The setup's spelling, as the `match_option_choice` rows of `elimination` name it.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Conquest => "conquest",
+            Self::Capital => "capital",
+            Self::SuddenDeath => "sudden_death",
+        }
+    }
+
+    /// Reads `conquest`, `capital` (capital hold) or `sudden_death`.
+    pub fn parse(text: &str) -> Option<Self> {
+        match text
+            .trim()
+            .to_ascii_lowercase()
+            .replace([' ', '-'], "_")
+            .as_str()
+        {
+            "conquest" => Some(Self::Conquest),
+            "capital" | "capital_hold" => Some(Self::Capital),
+            "sudden_death" => Some(Self::SuddenDeath),
+            _ => None,
+        }
+    }
 }
 
 /// Whether a city's area limits where buildings stand (setup option, task 158).
@@ -73,7 +100,7 @@ pub struct MatchOptions {
 impl Default for MatchOptions {
     fn default() -> Self {
         Self {
-            elimination: Elimination::Capital,
+            elimination: Elimination::Conquest,
             victories: [VictoryRule::Conquest, VictoryRule::Territory].into(),
             city_area: CityArea::LimitsBuilding,
             pace: crate::EconomyPace::default(),
@@ -156,16 +183,11 @@ impl VictoryState {
         rules: &Rules,
         players: &BTreeMap<PlayerId, crate::Player>,
     ) -> Result<Self, SimError> {
-        let elimination = match rules
+        let elimination = rules
             .match_options
             .get("elimination")
-            .map(|row| row.default_value.as_str())
-        {
-            Some("conquest") => Elimination::Conquest,
-            Some("capital") => Elimination::Capital,
-            Some("sudden_death") => Elimination::SuddenDeath,
-            _ => return Err(SimError::InvalidOptions),
-        };
+            .and_then(|row| Elimination::parse(&row.default_value))
+            .ok_or(SimError::InvalidOptions)?;
         Ok(Self {
             options: MatchOptions {
                 elimination,
@@ -209,6 +231,21 @@ impl World {
             return Err(SimError::InvalidOptions);
         }
         self.victory.options.city_area = city_area;
+        Ok(())
+    }
+
+    /// Selects the elimination rule during construction (task 221), before the first tick.
+    pub fn with_elimination(mut self, elimination: Elimination) -> Result<Self, SimError> {
+        self.set_elimination(elimination)?;
+        Ok(self)
+    }
+
+    /// Sets the elimination rule of the setup (task 221), before the first tick.
+    pub fn set_elimination(&mut self, elimination: Elimination) -> Result<(), SimError> {
+        if self.tick != 0 {
+            return Err(SimError::InvalidOptions);
+        }
+        self.victory.options.elimination = elimination;
         Ok(())
     }
 

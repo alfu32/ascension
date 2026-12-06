@@ -915,6 +915,10 @@ impl World {
         if command.kind == crate::city_names::RENAME_CITY {
             return self.submit_rename(command);
         }
+        // So is a capital move, which waits in the world, not in the city's queue (task 221).
+        if command.kind == crate::succession::MOVE_CAPITAL {
+            return self.submit_capital_move(command);
+        }
         // An ascended player's only order needs no executor (task 76).
         if command.kind == "descend" {
             return self.submit_descent(command);
@@ -1305,6 +1309,8 @@ impl World {
         self.forget_alerts();
         self.forget_jumps();
         self.update_captures();
+        // The capital passes on, moves or is taken (task 221), before what players know of it.
+        self.pass_capitals();
         self.remember_touched();
         self.update_intel();
         self.update_claims();

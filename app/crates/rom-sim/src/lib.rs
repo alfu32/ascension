@@ -57,6 +57,7 @@ mod spatial;
 mod sphere_tests;
 mod stains;
 mod stance;
+mod succession;
 mod surface;
 mod swimming;
 mod tactics;
@@ -110,6 +111,7 @@ pub use shields::{Interception, SHIELD_MEMORY_TICKS, ShieldHit, ShieldPool, Shie
 pub use snapshot::*;
 pub use space::{BodyClaim, BodyYield, Orbit, OrbitalShot, Transit};
 pub use stains::{BUILDING_STAIN_PERMILLE, STAIN_FLOOR, Stain, UNIT_STAIN_PERMILLE};
+pub use succession::{CAPITAL_LOSS_TAG, CAPITAL_MOVE_PRICE, CapitalMove, MOVE_CAPITAL};
 pub use surface::Surface;
 pub use tally::{HistorySample, PlayerTally, ScoreParts};
 pub use transport::SHORE_REACH;
@@ -508,6 +510,15 @@ pub enum SimError {
     /// Task 196: the player is alone in its team: there is nothing to leave.
     #[error("alone in the team already")]
     TeamOfOne,
+    /// Task 221: the city is the capital already.
+    #[error("that city is the capital already")]
+    AlreadyCapital,
+    /// Task 221: a capital move is under way.
+    #[error("the capital is moving already")]
+    CapitalMoving,
+    /// Task 221: the capital moved lately; the next move waits.
+    #[error("the capital moved lately")]
+    CapitalMoveCooling,
 }
 
 #[cfg(test)]
@@ -536,6 +547,8 @@ mod leap_tests;
 mod life_tests;
 #[cfg(test)]
 mod militia_tests;
+#[cfg(test)]
+mod succession_tests;
 #[cfg(test)]
 mod support_tests;
 #[cfg(test)]

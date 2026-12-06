@@ -737,6 +737,28 @@ impl StateHash {
             self.u32(*team);
             self.u64(*start);
         }
+        // Only once a capital moved or was lost, so other worlds keep their hashes (task 221).
+        if !c.moves.is_empty() || !c.move_ready.is_empty() || !c.effects.is_empty() {
+            self.bytes(b"capitals");
+            self.u64(c.moves.len() as u64);
+            for (player, going) in &c.moves {
+                self.u32(player.0);
+                self.u32(going.city.0);
+                self.u64(going.since);
+                self.u64(going.ends);
+            }
+            self.u64(c.move_ready.len() as u64);
+            for (player, ready) in &c.move_ready {
+                self.u32(player.0);
+                self.u64(*ready);
+            }
+            self.u64(c.effects.len() as u64);
+            for ((player, def), end) in &c.effects {
+                self.u32(player.0);
+                self.u32(def.0);
+                self.u64(*end);
+            }
+        }
     }
 
     fn entity(&mut self, entity: &crate::Entity) {

@@ -358,12 +358,12 @@ INSERT INTO match_option VALUES
  ('pop_limit','Population Limit','200'), ('game_speed','Game Speed (%)','100'),
  ('start_resources','Starting Resources','standard'), ('tech_pace','Technology Cost & Speed','normal'),
  ('reveal','Reveal Map','normal'), ('rush_rule','Rush Rule','none'),
- ('elimination','Elimination','capital'), ('difficulty','Difficulty','moderate');
+ ('elimination','Elimination','conquest'), ('difficulty','Difficulty','moderate');
 INSERT INTO match_option_choice VALUES
  ('game_speed','50','Slow',0), ('game_speed','75','Relaxed',1), ('game_speed','100','Normal',2),
  ('game_speed','150','Fast',3), ('game_speed','200','Very Fast',4),
  ('reveal','normal','Normal',0), ('reveal','explored','Explored',1), ('reveal','all','All Visible',2),
- ('elimination','conquest','Conquest',0), ('elimination','capital','Capital',1), ('elimination','sudden_death','Sudden Death',2);
+ ('elimination','conquest','Conquest',0), ('elimination','capital','Capital hold',1), ('elimination','sudden_death','Sudden death',2);
 
 -- ── computer opponents ──────────────────────────────────────────────────────
 INSERT INTO ai_profile VALUES
@@ -4088,6 +4088,37 @@ INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHE
 INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='unit.deep_space_probe'),(SELECT id FROM def WHERE key='res.energy'),300,6);
 INSERT INTO et_view_scale(entity_type_id,planet_pct,system_pct) VALUES ((SELECT id FROM def WHERE key='unit.deep_space_probe'),240,25);
 INSERT INTO modifier(source_def_id,target_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='unit.deep_space_probe'),(SELECT id FROM def WHERE key='tech.age.starfaring'),'research_time','pct',-15);
+INSERT INTO tag(key,category) VALUES ('capital_loss','rule');
+INSERT INTO def(kind,key,name) VALUES ('ability','abl.capital_lost','Capital lost');
+INSERT INTO ability(id,target,effect) VALUES ((SELECT id FROM def WHERE key='abl.capital_lost'),'none','apply_modifiers');
+INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='abl.capital_lost'),(SELECT id FROM tag WHERE key='capital_loss'));
+INSERT INTO modifier(source_def_id,stat_key,op,value,duration_ticks) VALUES ((SELECT id FROM def WHERE key='abl.capital_lost'),'income.food','pct',-20,6000);
+INSERT INTO modifier(source_def_id,stat_key,op,value,duration_ticks) VALUES ((SELECT id FROM def WHERE key='abl.capital_lost'),'income.timber','pct',-20,6000);
+INSERT INTO modifier(source_def_id,stat_key,op,value,duration_ticks) VALUES ((SELECT id FROM def WHERE key='abl.capital_lost'),'income.metal','pct',-20,6000);
+INSERT INTO modifier(source_def_id,stat_key,op,value,duration_ticks) VALUES ((SELECT id FROM def WHERE key='abl.capital_lost'),'income.wealth','pct',-20,6000);
+INSERT INTO modifier(source_def_id,stat_key,op,value,duration_ticks) VALUES ((SELECT id FROM def WHERE key='abl.capital_lost'),'income.knowledge','pct',-20,6000);
+INSERT INTO modifier(source_def_id,stat_key,op,value,duration_ticks) VALUES ((SELECT id FROM def WHERE key='abl.capital_lost'),'income.oil','pct',-20,6000);
+INSERT INTO modifier(source_def_id,stat_key,op,value,duration_ticks) VALUES ((SELECT id FROM def WHERE key='abl.capital_lost'),'income.energy','pct',-20,6000);
+INSERT INTO modifier(source_def_id,stat_key,op,value,duration_ticks) VALUES ((SELECT id FROM def WHERE key='abl.capital_lost'),'research_time','pct',25,6000);
+INSERT INTO stat(key,scope,note) VALUES ('capital_move_price','player','percent of the base price of moving the capital (capital.move_*; task 221)');
+INSERT INTO modifier(source_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='age.medieval'),'capital_move_price','pct',20);
+INSERT INTO modifier(source_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='age.gunpowder'),'capital_move_price','pct',40);
+INSERT INTO modifier(source_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='age.enlightenment'),'capital_move_price','pct',70);
+INSERT INTO modifier(source_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='age.industrial'),'capital_move_price','pct',100);
+INSERT INTO modifier(source_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='age.modern'),'capital_move_price','pct',140);
+INSERT INTO modifier(source_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='age.information'),'capital_move_price','pct',200);
+INSERT INTO modifier(source_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='age.automation'),'capital_move_price','pct',260);
+INSERT INTO modifier(source_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='age.fusion'),'capital_move_price','pct',340);
+INSERT INTO modifier(source_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='age.starfaring'),'capital_move_price','pct',900);
+INSERT INTO modifier(source_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='age.expansion'),'capital_move_price','pct',900);
+INSERT INTO modifier(source_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='age.abundance'),'capital_move_price','pct',900);
+INSERT INTO modifier(source_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='age.galactic'),'capital_move_price','pct',900);
+INSERT INTO modifier(source_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='age.federation'),'capital_move_price','pct',900);
+INSERT INTO game_constant(key,value,unit,note) VALUES ('capital.move_wealth',300,'wealth','task 221: moving the capital costs this at the Ancient age, times the stat capital_move_price');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('capital.move_knowledge',150,'knowledge','task 221: moving the capital costs this at the Ancient age, times the stat capital_move_price');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('capital.move_ticks',3600,'ticks','task 221: the old capital stays this long after the order to move it');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('capital.move_cooldown_ticks',24000,'ticks','task 221: after a move the next one waits this long');
+INSERT INTO order_kind(key,needs,target,note) VALUES ('move_capital','','none','task 221: an own complete city becomes the capital after capital.move_ticks; paid at once; no executor queue');
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.military.1'),'research','research',1,0);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.civic.1'),'research','research',2,0);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.commerce.1'),'research','research',3,0);

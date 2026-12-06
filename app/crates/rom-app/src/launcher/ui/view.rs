@@ -283,6 +283,42 @@ impl Launcher {
         .into_any_element()
     }
 
+    /// When a player is out of the match (task 221): conquest by default, capital hold or
+    /// sudden death for short matches; the sentence says what the rule chosen means.
+    fn elimination_field(&self, cx: &mut Context<Self>) -> AnyElement {
+        let current = match self.config.simple.get("elimination") {
+            "capital" => "capital",
+            "sudden_death" => "sudden_death",
+            _ => "conquest",
+        };
+        let sentence = match current {
+            "capital" => {
+                "A player is out when an enemy holds its capital long enough. For short matches."
+            }
+            "sudden_death" => "A player is out as soon as an enemy takes its capital.",
+            _ => {
+                "A player is out when its last city and unit are gone. A lost capital passes to its largest city, and the loss slows its income and research for a while."
+            }
+        };
+        let items = vec![
+            ("conquest".to_owned(), "Conquest".to_owned()),
+            ("capital".to_owned(), "Capital hold".to_owned()),
+            ("sudden_death".to_owned(), "Sudden death".to_owned()),
+        ];
+        style::field(
+            "Elimination",
+            Some(sentence.into()),
+            self.segmented(
+                "elimination",
+                items,
+                current,
+                Rc::new(|this, key, _, cx| this.simple_change("elimination", key.to_owned(), cx)),
+                cx,
+            ),
+        )
+        .into_any_element()
+    }
+
     /// Whether builders may build in an ally's territory, for the ally (task 192); every edition
     /// offers it (docs/editions.md).
     fn cooperative_field(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -957,6 +993,7 @@ impl Launcher {
                     )),
             )
             .child(self.city_area_field(cx))
+            .child(self.elimination_field(cx))
             .child(self.cooperative_field(cx))
             .child(self.team_switching_field(cx))
             .child(self.pace_fields(cx))

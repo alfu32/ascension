@@ -188,7 +188,7 @@ impl World {
                 subject,
                 self.rules.techs[&subject].research_ticks,
                 &sources,
-                &self.orbit_sources(owner, None),
+                &self.in_force_sources(owner, None),
                 &rom_rules::Context::default(),
             ))
         } else {

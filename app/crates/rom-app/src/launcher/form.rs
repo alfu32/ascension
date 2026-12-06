@@ -61,6 +61,7 @@ controls! {
     ("gather-rate", 0, "100", "Gathering rate, percent: 100, 50, 25, 10, 5, 2 or 1. Every income drawn from the world (gatherers, farms and other yields, claimed resource bodies, trade deliveries) arrives at this share; units, combat, build and training times and costs are unchanged.", false),
     ("research-speed", 0, "100", "Research speed, percent of the normal speed: 1000, 500, 200, 100, 50, 25, 20, 10, 5 or 1; lower is slower. Every research, age advances included, takes 100 / speed of its time (25 %: four times as long); prices are unchanged.", false),
     ("curfew", 0, "", "Curfew: weekly hours in UTC during which no player may attack another, for long network games, e.g. mon-fri 22:00-07:00; sat,sun 00:00-10:00 (days mon to sun, ranges and lists, or daily; an interval may cross midnight). Moving, gathering, building and research go on. Blank: none.", false),
+    ("elimination", 0, "conquest", "Elimination: conquest (a player is out when its last city and unit are gone; a lost capital passes to its largest city, and losing it slows income and research for a while), capital (capital hold: out when an enemy holds its capital long enough) or sudden_death (out when an enemy takes its capital).", false),
     ("cooperative-building", 0, "off", "Cooperative building: on, your builders may build in an ally's territory, from your stock, and what they build is the ally's; off, everyone builds only in their own.", false),
     ("team-switching", 0, "on", "Team switching: on, during the match a player may ask to join another team (a member accepts) and leave its own; off, everyone keeps the team the match starts with.", false),
     ("teams", 0, "", "Teams, one per player in player order, comma-separated: a number from 1 to 4, or - for none (a team of one), e.g. 1,2,1,2. Teammates share vision, do not harm each other, pass each other's borders and win together. Blank: everyone on their own.", false),
@@ -625,6 +626,7 @@ mod tests {
             ("start-placement", "together"),
             ("city-area", "off"),
             ("cooperative-building", "on"),
+            ("elimination", "sudden_death"),
             ("team-switching", "off"),
             ("teams", "1,2,-,2"),
             ("gather-rate", "25"),
@@ -759,7 +761,7 @@ mod tests {
             );
         }
         assert!(CONTROLS.iter().any(|c| c.flag == "script"));
-        assert_eq!(CONTROLS.len(), 80);
+        assert_eq!(CONTROLS.len(), 81);
     }
 
     #[test]

@@ -314,6 +314,9 @@ pub fn universe(rules: &Arc<Rules>) -> World {
         BTreeMap::from([(P1, HOME), (P2, HOME)]),
     )
     .unwrap();
+    // Player 2 owns only what a scenario spawns: under conquest, the default since task 221, it
+    // would be defeated once that is gone.
+    w.set_elimination(rom_sim::Elimination::Capital).unwrap();
     let city = id(&w, "bld.city");
     w.place_for_setup(city, P1, at(HOME, 20_500, 32_500))
         .unwrap();

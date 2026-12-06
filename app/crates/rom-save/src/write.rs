@@ -608,6 +608,25 @@ fn write_players(
                 p.ascensions,
             ],
         )?;
+        // A capital move and its cooldown, and timed effects (task 221, format 34).
+        if p.capital_move.is_some() || p.capital_move_ready > 0 {
+            tx.execute(
+                "INSERT INTO capital_move VALUES (?,?,?,?,?)",
+                params![
+                    id.0,
+                    p.capital_move.map(|m| m.city.0),
+                    p.capital_move.map(|m| w(m.since)),
+                    p.capital_move.map(|m| w(m.ends)),
+                    w(p.capital_move_ready),
+                ],
+            )?;
+        }
+        for (def, end) in &p.effects {
+            tx.execute(
+                "INSERT INTO player_effect VALUES (?,?,?)",
+                params![id.0, def.0, w(*end)],
+            )?;
+        }
         for (resource, amount) in &p.player.resources {
             tx.execute(
                 "INSERT INTO player_resource VALUES (?,?,?)",

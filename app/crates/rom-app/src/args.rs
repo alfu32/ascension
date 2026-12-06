@@ -7,7 +7,7 @@ use std::path::PathBuf;
 pub const USAGE: &str = "usage: rise-of-man [--bench <seconds>] [--screenshot <file.png>] \
 [--size <width>x<height>] [--scale <percent>] [--style <key>] [--seed <n>] [--players <n>] [--factions <key,key,...>] [--ai <profile:difficulty,...|none>] [--watch] [--autopilot <profile:difficulty>] [--event-log <file>] [--record-video <file.mkv>] [--audio-record <file.wav>] [--audio-silent] \
 [--map-size <width>x<height>] [--sphere <n>] [--single-planet] [--orbit <lon_deg>,<lat_deg>,<distance>,<heading_deg>] [--camera <x>,<y>,<distance>,<yaw_deg>,<pitch_deg>] [--boxes <n>] [--demo] \
-[--universe] [--start-placement <separate|together>] [--city-area <on|off>] [--gather-rate <percent>] [--research-speed <percent>] [--curfew \"<roster>\"] [--cooperative-building <on|off>] [--teams <team,team,...>] [--team-switching <on|off>] [--zoom-all] [--zoom-out] [--age <ordinal>] [--view <surface|globe|system|cluster|quadrant|galaxy>[,home]] [--speed <percent>] [--stress-units <n>] [--after <seconds>] [--start-markers] [--no-chrome] [--no-hud] [--hud-scale <percent>] [--stats] \
+[--universe] [--start-placement <separate|together>] [--city-area <on|off>] [--gather-rate <percent>] [--research-speed <percent>] [--curfew \"<roster>\"] [--cooperative-building <on|off>] [--elimination <conquest|capital|sudden_death>] [--teams <team,team,...>] [--team-switching <on|off>] [--zoom-all] [--zoom-out] [--age <ordinal>] [--view <surface|globe|system|cluster|quadrant|galaxy>[,home]] [--speed <percent>] [--stress-units <n>] [--after <seconds>] [--start-markers] [--no-chrome] [--no-hud] [--hud-scale <percent>] [--stats] \
 [--sun <orbit|fixed|low|midnight>] [--graticule <on|off>] [--grass <on|off>] [--detail <min|medium|max|ultra>] [--projectiles <on|off>] [--look-at <terrain>[+<terrain>][,<distance>]] \
 [--mute] [--volume <percent>] [--music-volume <percent>] [--units-volume <percent>] [--buildings-volume <percent>] [--environment-volume <percent>] [--announcements-volume <percent>] [--mute-unfocused <on|off>] \
 [--middle-drag <turn|pan>] [--invert-horizontal-turn] [--invert-vertical-turn] \
@@ -82,6 +82,9 @@ pub struct Options {
     pub start_placement: Option<rom_mapgen::StartPlacement>,
     /// Whether the city area limits building (`--city-area on|off`, task 158).
     pub city_area: rom_sim::CityArea,
+    /// When a player is out (`--elimination conquest|capital|sudden_death`, task 221);
+    /// conquest by default.
+    pub elimination: rom_sim::Elimination,
     /// The economy's pace (`--gather-rate`, `--research-speed`, tasks 159 and 166).
     pub pace: rom_sim::EconomyPace,
     /// The curfew roster (`--curfew "mon-fri 22:00-07:00"`, task 184); empty for none.
@@ -276,6 +279,7 @@ impl Default for Options {
             style: None,
             start_placement: None,
             city_area: rom_sim::CityArea::LimitsBuilding,
+            elimination: rom_sim::Elimination::Conquest,
             pace: rom_sim::EconomyPace::default(),
             curfew: rom_match::Roster::default(),
             cooperative_building: false,
@@ -395,6 +399,7 @@ impl Options {
                 vec![crate::selection::PLAYER]
             },
             city_area: self.city_area,
+            elimination: self.elimination,
             pace: self.pace,
             curfew: self.curfew.clone(),
             cooperative_building: self.cooperative_building,
@@ -469,6 +474,12 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
                             rom_sim::EconomyPace::research_speed_choices()
                         )
                     })?;
+            }
+            "--elimination" => {
+                let text = value("--elimination")?;
+                options.elimination = rom_sim::Elimination::parse(&text).ok_or_else(|| {
+                    format!("--elimination expects conquest, capital or sudden_death, got {text:?}")
+                })?;
             }
             "--cooperative-building" => {
                 let text = value("--cooperative-building")?;
@@ -824,10 +835,11 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
 /// what a save keeps so loading can regenerate the same terrain, planets and looks. Window,
 /// camera and automation options are left out.
 pub fn match_arguments(arguments: &[String]) -> Vec<String> {
-    const WITH_VALUE: [&str; 17] = [
+    const WITH_VALUE: [&str; 18] = [
         "--style",
         "--start-placement",
         "--city-area",
+        "--elimination",
         "--gather-rate",
         "--research-speed",
         "--curfew",

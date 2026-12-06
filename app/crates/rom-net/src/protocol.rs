@@ -7,7 +7,7 @@ use rom_mapgen::StartPlacement;
 use rom_match::{
     ContentRequest, Entry, Journal, MapKind, MatchSettings, Roster, ScriptSetup, Spec,
 };
-use rom_sim::{BodyId, CityArea, Command, EconomyPace, EntityId, PlayerId, Pos};
+use rom_sim::{BodyId, CityArea, Command, EconomyPace, Elimination, EntityId, PlayerId, Pos};
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version: both ends must speak the same one.
@@ -428,6 +428,10 @@ pub struct MatchSetup {
     /// Whether the city area limits building (task 158): `on` or `off`; absent is on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub city_area: Option<String>,
+    /// When a player is out (task 221): `conquest`, `capital` (capital hold) or
+    /// `sudden_death`; absent is conquest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elimination: Option<String>,
     /// Percent of every income drawn from the world (task 159): one of
     /// [`EconomyPace::GATHER_RATES`].
     pub gather_rate: u32,
@@ -483,6 +487,11 @@ impl MatchSetup {
             }
             None => CityArea::default(),
         };
+        let elimination = match &self.elimination {
+            Some(text) => Elimination::parse(text)
+                .ok_or_else(|| format!("unknown elimination rule {text:?}"))?,
+            None => Elimination::default(),
+        };
         let pace = EconomyPace {
             gather_rate: self.gather_rate,
             research_time: self.research_time,
@@ -516,6 +525,7 @@ impl MatchSetup {
             ai: Some(ai),
             humans: self.humans.iter().map(|p| PlayerId(*p)).collect(),
             city_area,
+            elimination,
             pace,
             curfew,
             cooperative_building: self.cooperative_building,
@@ -804,6 +814,7 @@ mod tests {
             script: String::new(),
             ai: vec!["builder:tough".into()],
             humans: vec![1, 2],
+            elimination: Some("sudden_death".into()),
         };
         let text = encode(&setup);
         let back: MatchSetup = serde_json::from_str(&text).unwrap();
@@ -818,6 +829,7 @@ mod tests {
             Some(StartPlacement::Together)
         );
         assert_eq!(settings.city_area, CityArea::Free);
+        assert_eq!(settings.elimination, Elimination::SuddenDeath);
         // Task 192: cooperative building travels; a setup without it (off, or an older host's)
         // has it off, and an off setup does not spell it.
         assert!(settings.cooperative_building);

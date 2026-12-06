@@ -515,6 +515,8 @@ fn the_match_ends_when_no_human_is_left() {
         MatchPlan {
             ai: vec![Spec::parse("balanced:easiest").unwrap()],
             script,
+            // The marines hold the person's capital: defeat under the capital rule.
+            elimination: Some("capital".into()),
             ..plan(1, "map.solar")
         },
     );

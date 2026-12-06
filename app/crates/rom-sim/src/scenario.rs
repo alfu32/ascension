@@ -382,6 +382,9 @@ impl World {
                 players,
             )?
         };
+        // The capital elimination this scenario is about: capital hold (task 221 made conquest
+        // the default).
+        world.set_elimination(crate::Elimination::Capital)?;
         let city = world
             .city_type(PlayerId(1))
             .ok_or(SimError::ScenarioUnavailable("city"))?;

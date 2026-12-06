@@ -102,7 +102,10 @@ fn universe(generated: &[u32]) -> World {
     if generated.contains(&3) {
         homes.insert(P2, B3);
     }
-    World::from_universe(rules, setup, 7, players, homes).unwrap()
+    World::from_universe(rules, setup, 7, players, homes)
+        .unwrap()
+        .with_elimination(rom_sim::Elimination::Capital)
+        .unwrap()
 }
 
 fn id(w: &World, key: &str) -> DefId {

@@ -39,6 +39,8 @@ fn world() -> World {
         17,
         vec![player(0), player(1), player(2)],
     )
+    .unwrap()
+    .with_elimination(rom_sim::Elimination::Capital)
     .unwrap();
     w.set_curfew_roster("mon-fri 22:00-07:00").unwrap();
     w

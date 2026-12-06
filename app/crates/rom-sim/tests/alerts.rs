@@ -104,6 +104,8 @@ fn world(rules: &Arc<Rules>, age: &str, techs: &[&str]) -> World {
         BTreeMap::from([(P1, BodyId(2)), (P2, BodyId(2)), (P3, BodyId(2))]),
     )
     .unwrap()
+    .with_elimination(rom_sim::Elimination::Capital)
+    .unwrap()
 }
 
 fn id(w: &World, key: &str) -> rom_rules::DefId {

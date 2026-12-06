@@ -79,6 +79,8 @@ pub(super) const FIELDS: &[(&str, &str)] = &[
     ("city_area", "on"),
     // Whether builders may build in an ally's territory (task 192): off or on.
     ("cooperative_building", "off"),
+    // When a player is out (task 221): conquest, capital (capital hold) or sudden_death.
+    ("elimination", "conquest"),
     // Whether players may switch teams during the match (task 196): on or off.
     ("team_switching", "on"),
     // The team of each seat in seat order (task 195): `1,2,-,2`, `-` for none; blank for none.
@@ -340,6 +342,11 @@ impl Simple {
             "on" => {}
             "off" => form.set("city-area", "off"),
             _ => return Err("City area: on or off".into()),
+        }
+        match self.get("elimination") {
+            "conquest" => {}
+            rule @ ("capital" | "sudden_death") => form.set("elimination", rule),
+            _ => return Err("Elimination: conquest, capital hold or sudden death".into()),
         }
         match self.get("cooperative_building") {
             "on" => form.set("cooperative-building", "on"),
@@ -802,6 +809,19 @@ mod tests {
             simple.set("city_area", "off");
             let options = simple.options(mode, &mix(), 1).unwrap();
             assert_eq!(options.city_area, rom_sim::CityArea::Free, "{mode:?}");
+        }
+        // Task 221: conquest unless the form picks capital hold or sudden death.
+        assert_eq!(options.elimination, rom_sim::Elimination::Conquest);
+        for (rule, expected) in [
+            ("capital", rom_sim::Elimination::Capital),
+            ("sudden_death", rom_sim::Elimination::SuddenDeath),
+        ] {
+            for mode in [Mode::Play, Mode::Host, Mode::Serve] {
+                let mut simple = Simple::default();
+                simple.set("elimination", rule);
+                let options = simple.options(mode, &mix(), 1).unwrap();
+                assert_eq!(options.elimination, expected, "{mode:?}");
+            }
         }
         // Task 192: cooperative building is off unless the form turns it on, in every edition.
         assert!(!options.cooperative_building);

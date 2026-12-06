@@ -59,7 +59,10 @@ fn camp(count: usize) -> (World, EntityId, Vec<EntityId>) {
         techs: Default::default(),
     };
     let map = MapGrid::new(64, 64, terrain).unwrap();
-    let mut w = World::new(rules.clone(), map, 11, vec![player(1), player(2)]).unwrap();
+    let mut w = World::new(rules.clone(), map, 11, vec![player(1), player(2)])
+        .unwrap()
+        .with_elimination(rom_sim::Elimination::Capital)
+        .unwrap();
     let camp = w
         .place_for_setup(
             rules.id_of("bld.woodcutter_camp").unwrap(),

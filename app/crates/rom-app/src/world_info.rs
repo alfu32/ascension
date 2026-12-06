@@ -119,6 +119,7 @@ mod tests {
             script: String::new(),
             ai: vec![],
             humans: vec![1, 2],
+            elimination: None,
         };
         let rules = rules();
         let player = |_: u32| {

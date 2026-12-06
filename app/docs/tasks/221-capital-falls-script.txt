@@ -1,0 +1,28 @@
+# Task 221: player one's capital falls and passes on (universe mode, seed 1, --players 2 --ai
+# none, --sun fixed, 1280 x 800; conquest, the default elimination). Player one has a second
+# city forty tiles west, selected and in view, with a farm and barracks; twelve tanks of player
+# two against the capital's walls bring it down within seconds (the game at half speed so the
+# event line still shows). The second city becomes the capital at once: the
+# event line says "<old> has fallen: <new> is your new capital", the banner counts down the
+# penalty, and the new capital wears the crowned emblem (img/221-new-capital.png).
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1280x800
+#     --script docs/tasks/221-capital-falls-script.txt --screenshot img/221-new-capital.png --after 14
+0 place 1 bld.city @-40,0
+0 place 1 bld.farm @-40,-9
+0 place 1 bld.barracks @-31,4
+0 place 2 unit.main_battle_tank @5,0
+0 place 2 unit.main_battle_tank @-5,0
+0 place 2 unit.main_battle_tank @0,5
+0 place 2 unit.main_battle_tank @0,-5
+0 place 2 unit.main_battle_tank @5,3
+0 place 2 unit.main_battle_tank @-5,3
+0 place 2 unit.main_battle_tank @5,-3
+0 place 2 unit.main_battle_tank @-5,-3
+0 place 2 unit.main_battle_tank @3,5
+0 place 2 unit.main_battle_tank @-3,5
+0 place 2 unit.main_battle_tank @3,-5
+0 place 2 unit.main_battle_tank @-3,-5
+1 speed 50
+2 click city2
+3 cam focus
+

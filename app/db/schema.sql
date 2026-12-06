@@ -1429,6 +1429,27 @@ CREATE TABLE team_request_declined (
   PRIMARY KEY (player_id, member_id)
 ) STRICT, WITHOUT ROWID;
 
+-- A player's capital move and its cooldown (task 221, format 34): the city that becomes the
+-- capital, the tick the order was given and the tick it moves (all NULL when no move is under
+-- way), and the tick from which the next move may be ordered (0 for any time).
+CREATE TABLE capital_move (
+  player_id  INTEGER PRIMARY KEY REFERENCES player(id),
+  city_id    INTEGER,
+  since_tick INTEGER,
+  ends_tick  INTEGER,
+  ready_tick INTEGER NOT NULL DEFAULT 0,
+  CHECK ((city_id IS NULL) = (since_tick IS NULL) AND (city_id IS NULL) = (ends_tick IS NULL))
+) STRICT;
+
+-- Timed effects in force on a player (task 221, format 34): the definition whose modifier rows
+-- with a duration count (the capital lost) and the tick it ends.
+CREATE TABLE player_effect (
+  player_id INTEGER NOT NULL REFERENCES player(id),
+  def_id    INTEGER NOT NULL,
+  end_tick  INTEGER NOT NULL,
+  PRIMARY KEY (player_id, def_id)
+) STRICT, WITHOUT ROWID;
+
 -- Former teammates whose grace time runs after a switch (task 196, format 33): neither harms the
 -- other before `until_tick`. The lower id first.
 CREATE TABLE team_grace (

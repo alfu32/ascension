@@ -44,6 +44,8 @@ fn world(sql: &str) -> World {
         players,
     )
     .unwrap()
+    .with_elimination(crate::Elimination::Capital)
+    .unwrap()
 }
 fn id(w: &World, key: &str) -> DefId {
     w.rules.id_of(key).unwrap()
@@ -508,6 +510,7 @@ fn territory_world() -> World {
     world("UPDATE victory SET threshold=10,timer_ticks=5 WHERE rule='territory';")
         .with_match_options(MatchOptions {
             victories: [VictoryRule::Territory].into(),
+            elimination: Elimination::Capital,
             ..MatchOptions::default()
         })
         .unwrap()
