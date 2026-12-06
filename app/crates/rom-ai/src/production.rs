@@ -432,6 +432,53 @@ pub(crate) fn trader_wishes(view: &View<'_>, wishes: &mut Vec<Wish>) {
     }
 }
 
+/// Whether the player earns the resource a producer of type `producer` pays its upkeep in
+/// (task 215); true for one without an upkeep.
+pub(crate) fn earns_upkeep(view: &View<'_>, producer: DefId) -> bool {
+    view.rules.entity_types[&producer]
+        .producer
+        .as_ref()
+        .and_then(|p| p.upkeep_resource_id.filter(|_| p.upkeep > 0))
+        .is_none_or(|r| view.world.income(view.me, r).effective > 0)
+}
+
+/// Satellites whose bonuses count while they are up (task 215): each type up to the number
+/// that counts, from an own producer that earns its upkeep.
+pub(crate) fn orbiter_wishes(view: &View<'_>, wishes: &mut Vec<Wish>) {
+    let rules = view.rules;
+    let mut types: Vec<DefId> = view
+        .owned
+        .iter()
+        .filter(|p| earns_upkeep(view, **p))
+        .flat_map(|p| rules.production.get(p).into_iter().flatten())
+        .filter(|row| row.mode == ProductionMode::Train)
+        .map(|row| row.product_def_id)
+        .filter(|unit| view.unlocked(*unit) && !view.obsolete(*unit))
+        .collect();
+    types.sort_unstable();
+    types.dedup();
+    for unit in types {
+        let Some(cap) = rules.entity_types[&unit]
+            .orbiter
+            .as_ref()
+            .map(|o| o.bonus_cap)
+            .filter(|c| *c > 0)
+        else {
+            continue;
+        };
+        // The first of each type is saved for, ahead of the next age; the others come after.
+        let have = view.count(unit);
+        if have < cap {
+            wishes.push(Wish {
+                score: if have == 0 { 650 } else { 450 },
+                act: Act::Train(unit),
+                reserve: have == 0,
+                opening: false,
+            });
+        }
+    }
+}
+
 /// Chooses the rally point: open ground of the player's own land just beyond the capital's
 /// economic radius, which the town's buildings keep clear of (`RALLY_CLEAR`). Each move
 /// (`moves`, when units there are boxed in) tries the next direction.

@@ -4031,6 +4031,63 @@ INSERT INTO modifier(source_def_id,stat_key,op,value) VALUES ((SELECT id FROM de
 INSERT INTO modifier(source_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='tech.age.fusion'),'commerce_cap','mul',115);
 INSERT INTO modifier(source_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='tech.age.starfaring'),'income.food','mul',120);
 INSERT INTO modifier(source_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='tech.age.starfaring'),'commerce_cap','mul',120);
+INSERT INTO stat(key,scope,note) VALUES ('accuracy','entity','percent chance a weapon hits (et_weapon.accuracy_pct is its base; task 215)');
+INSERT INTO def(kind,key,name) VALUES ('entity_type','bld.space_centre','Space Centre');
+INSERT INTO def(kind,key,name) VALUES ('entity_type','unit.observation_satellite','Observation Satellites');
+INSERT INTO def(kind,key,name) VALUES ('entity_type','unit.communication_satellite','Communication Satellites');
+INSERT INTO def(kind,key,name) VALUES ('entity_type','unit.navigation_satellite','Navigation Satellites');
+INSERT INTO def(kind,key,name) VALUES ('entity_type','unit.deep_space_probe','Deep Space Probes');
+INSERT INTO entity_type(id,class,ui_group,hp,armor,armor_class_id,los,footprint_w,footprint_h,build_ticks,ramp_mode,limit_scope,limit_count,first_age_id) VALUES ((SELECT id FROM def WHERE key='bld.space_centre'),'building','military',2600,3,(SELECT id FROM armor_class WHERE key='structure'),18000,6,6,400,'per_type','per_player',1,(SELECT id FROM def WHERE key='age.information'));
+INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='bld.space_centre'),(SELECT id FROM tag WHERE key='building'));
+INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='bld.space_centre'),(SELECT id FROM tag WHERE key='mechanical'));
+INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='bld.space_centre'),(SELECT id FROM tag WHERE key='production'));
+INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='bld.space_centre'),(SELECT id FROM def WHERE key='res.metal'),400,0);
+INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='bld.space_centre'),(SELECT id FROM def WHERE key='res.wealth'),300,0);
+INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='unit.citizen'),(SELECT id FROM def WHERE key='bld.space_centre'),'construct','military_2',4,0);
+INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='unit.worker_drone'),(SELECT id FROM def WHERE key='bld.space_centre'),'construct','military_2',4,0);
+INSERT INTO placement_rule(entity_type_id,rule) VALUES ((SELECT id FROM def WHERE key='bld.space_centre'),'in_own_territory');
+INSERT INTO placement_rule(entity_type_id,rule,ref_def_id) VALUES ((SELECT id FROM def WHERE key='bld.space_centre'),'on_terrain',(SELECT id FROM def WHERE key='ter.plain'));
+INSERT INTO et_producer(entity_type_id,upkeep_resource_id,upkeep,upkeep_period_ticks) VALUES ((SELECT id FROM def WHERE key='bld.space_centre'),(SELECT id FROM def WHERE key='res.energy'),10,600);
+INSERT INTO entity_type(id,class,ui_group,hp,armor,armor_class_id,los,pop_cost,build_ticks,ramp_mode,limit_scope,limit_count,first_age_id) VALUES ((SELECT id FROM def WHERE key='unit.observation_satellite'),'unit','observation_satellite',60,0,(SELECT id FROM armor_class WHERE key='shield'),24000,1,240,'per_type','none',0,(SELECT id FROM def WHERE key='age.information'));
+INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='unit.observation_satellite'),(SELECT id FROM tag WHERE key='mechanical'));
+INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='unit.observation_satellite'),(SELECT id FROM tag WHERE key='orbit_bound'));
+INSERT INTO et_movement(entity_type_id,movement_class_id,speed) VALUES ((SELECT id FROM def WHERE key='unit.observation_satellite'),(SELECT id FROM movement_class WHERE key='starship'),6000);
+INSERT INTO et_orbiter(entity_type_id,life_ticks,inclination_mdeg,bonus_cap,explores_system) VALUES ((SELECT id FROM def WHERE key='unit.observation_satellite'),6000,50000,0,0);
+INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.space_centre'),(SELECT id FROM def WHERE key='unit.observation_satellite'),'train','units',0,0);
+INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='unit.observation_satellite'),(SELECT id FROM def WHERE key='res.metal'),180,3);
+INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='unit.observation_satellite'),(SELECT id FROM def WHERE key='res.energy'),150,3);
+INSERT INTO et_view_scale(entity_type_id,planet_pct,system_pct) VALUES ((SELECT id FROM def WHERE key='unit.observation_satellite'),240,25);
+INSERT INTO entity_type(id,class,ui_group,hp,armor,armor_class_id,los,pop_cost,build_ticks,ramp_mode,limit_scope,limit_count,first_age_id) VALUES ((SELECT id FROM def WHERE key='unit.communication_satellite'),'unit','communication_satellite',100,0,(SELECT id FROM armor_class WHERE key='shield'),8000,1,300,'per_type','none',0,(SELECT id FROM def WHERE key='age.information'));
+INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='unit.communication_satellite'),(SELECT id FROM tag WHERE key='mechanical'));
+INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='unit.communication_satellite'),(SELECT id FROM tag WHERE key='orbit_bound'));
+INSERT INTO et_movement(entity_type_id,movement_class_id,speed) VALUES ((SELECT id FROM def WHERE key='unit.communication_satellite'),(SELECT id FROM movement_class WHERE key='starship'),1500);
+INSERT INTO et_orbiter(entity_type_id,life_ticks,inclination_mdeg,bonus_cap,explores_system) VALUES ((SELECT id FROM def WHERE key='unit.communication_satellite'),0,NULL,3,0);
+INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.space_centre'),(SELECT id FROM def WHERE key='unit.communication_satellite'),'train','units',1,0);
+INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='unit.communication_satellite'),(SELECT id FROM def WHERE key='res.metal'),240,3);
+INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='unit.communication_satellite'),(SELECT id FROM def WHERE key='res.energy'),210,3);
+INSERT INTO et_view_scale(entity_type_id,planet_pct,system_pct) VALUES ((SELECT id FROM def WHERE key='unit.communication_satellite'),240,25);
+INSERT INTO modifier(source_def_id,target_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='unit.communication_satellite'),NULL,'research_time','pct',-3);
+INSERT INTO modifier(source_def_id,target_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='unit.communication_satellite'),NULL,'income.wealth','pct',3);
+INSERT INTO entity_type(id,class,ui_group,hp,armor,armor_class_id,los,pop_cost,build_ticks,ramp_mode,limit_scope,limit_count,first_age_id) VALUES ((SELECT id FROM def WHERE key='unit.navigation_satellite'),'unit','navigation_satellite',100,0,(SELECT id FROM armor_class WHERE key='shield'),8000,1,300,'per_type','none',0,(SELECT id FROM def WHERE key='age.information'));
+INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='unit.navigation_satellite'),(SELECT id FROM tag WHERE key='mechanical'));
+INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='unit.navigation_satellite'),(SELECT id FROM tag WHERE key='orbit_bound'));
+INSERT INTO et_movement(entity_type_id,movement_class_id,speed) VALUES ((SELECT id FROM def WHERE key='unit.navigation_satellite'),(SELECT id FROM movement_class WHERE key='starship'),1500);
+INSERT INTO et_orbiter(entity_type_id,life_ticks,inclination_mdeg,bonus_cap,explores_system) VALUES ((SELECT id FROM def WHERE key='unit.navigation_satellite'),0,NULL,2,0);
+INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.space_centre'),(SELECT id FROM def WHERE key='unit.navigation_satellite'),'train','units',2,0);
+INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='unit.navigation_satellite'),(SELECT id FROM def WHERE key='res.metal'),240,3);
+INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='unit.navigation_satellite'),(SELECT id FROM def WHERE key='res.energy'),210,3);
+INSERT INTO et_view_scale(entity_type_id,planet_pct,system_pct) VALUES ((SELECT id FROM def WHERE key='unit.navigation_satellite'),240,25);
+INSERT INTO modifier(source_def_id,target_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='unit.navigation_satellite'),NULL,'speed','pct',3);
+INSERT INTO modifier(source_def_id,target_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='unit.navigation_satellite'),NULL,'accuracy','pct',5);
+INSERT INTO entity_type(id,class,ui_group,hp,armor,armor_class_id,los,pop_cost,build_ticks,ramp_mode,limit_scope,limit_count,first_age_id) VALUES ((SELECT id FROM def WHERE key='unit.deep_space_probe'),'unit','deep_space_probe',60,0,(SELECT id FROM armor_class WHERE key='shield'),30000,1,400,'per_type','per_player',1,(SELECT id FROM def WHERE key='age.information'));
+INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='unit.deep_space_probe'),(SELECT id FROM tag WHERE key='mechanical'));
+INSERT INTO et_movement(entity_type_id,movement_class_id,speed) VALUES ((SELECT id FROM def WHERE key='unit.deep_space_probe'),(SELECT id FROM movement_class WHERE key='starship'),6000);
+INSERT INTO et_orbiter(entity_type_id,life_ticks,inclination_mdeg,bonus_cap,explores_system) VALUES ((SELECT id FROM def WHERE key='unit.deep_space_probe'),0,NULL,1,1);
+INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.space_centre'),(SELECT id FROM def WHERE key='unit.deep_space_probe'),'train','units',3,0);
+INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='unit.deep_space_probe'),(SELECT id FROM def WHERE key='res.metal'),300,6);
+INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='unit.deep_space_probe'),(SELECT id FROM def WHERE key='res.energy'),300,6);
+INSERT INTO et_view_scale(entity_type_id,planet_pct,system_pct) VALUES ((SELECT id FROM def WHERE key='unit.deep_space_probe'),240,25);
+INSERT INTO modifier(source_def_id,target_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='unit.deep_space_probe'),(SELECT id FROM def WHERE key='tech.age.starfaring'),'research_time','pct',-15);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.military.1'),'research','research',1,0);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.civic.1'),'research','research',2,0);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.commerce.1'),'research','research',3,0);
@@ -4967,6 +5024,12 @@ INSERT INTO prerequisite(def_id,requires_def_id,alt_group) VALUES ((SELECT id FR
 INSERT INTO prerequisite(def_id,requires_def_id,alt_group) VALUES ((SELECT id FROM def WHERE key='tech.vertical_farming'),(SELECT id FROM def WHERE key='tech.hydroponics'),1);
 INSERT INTO prerequisite(def_id,requires_def_id,alt_group) VALUES ((SELECT id FROM def WHERE key='tech.food_synthesis'),(SELECT id FROM def WHERE key='age.starfaring'),0);
 INSERT INTO prerequisite(def_id,requires_def_id,alt_group) VALUES ((SELECT id FROM def WHERE key='tech.food_synthesis'),(SELECT id FROM def WHERE key='tech.vertical_farming'),1);
+INSERT INTO prerequisite(def_id,requires_def_id,alt_group) VALUES ((SELECT id FROM def WHERE key='bld.space_centre'),(SELECT id FROM def WHERE key='age.information'),0);
+INSERT INTO prerequisite(def_id,requires_def_id,alt_group) VALUES ((SELECT id FROM def WHERE key='bld.space_centre'),(SELECT id FROM def WHERE key='tech.science.8'),1);
+INSERT INTO prerequisite(def_id,requires_def_id,alt_group) VALUES ((SELECT id FROM def WHERE key='unit.observation_satellite'),(SELECT id FROM def WHERE key='age.information'),0);
+INSERT INTO prerequisite(def_id,requires_def_id,alt_group) VALUES ((SELECT id FROM def WHERE key='unit.communication_satellite'),(SELECT id FROM def WHERE key='age.information'),0);
+INSERT INTO prerequisite(def_id,requires_def_id,alt_group) VALUES ((SELECT id FROM def WHERE key='unit.navigation_satellite'),(SELECT id FROM def WHERE key='age.information'),0);
+INSERT INTO prerequisite(def_id,requires_def_id,alt_group) VALUES ((SELECT id FROM def WHERE key='unit.deep_space_probe'),(SELECT id FROM def WHERE key='age.information'),0);
 INSERT INTO constellation(id,abbr,name,genitive) VALUES (1,'And','Andromeda','Andromedae');
 INSERT INTO constellation(id,abbr,name,genitive) VALUES (2,'Ant','Antlia','Antliae');
 INSERT INTO constellation(id,abbr,name,genitive) VALUES (3,'Aps','Apus','Apodis');
@@ -6999,6 +7062,11 @@ WITH v(k,e,s,f,g) AS (VALUES
  ('bld.smelter','build_done',0,'bld.smelter.build_done',100),
  ('bld.smelter','research_done',0,'bld.smelter.research_done',100),
  ('bld.smelter','select',0,'bld.smelter.select',100),
+ ('bld.space_centre','active',0,'bld.spaceport.active',100),
+ ('bld.space_centre','build_done',0,'bld.spaceport.build_done',100),
+ ('bld.space_centre','research_done',0,'bld.spaceport.research_done',100),
+ ('bld.space_centre','select',0,'bld.spaceport.select',100),
+ ('bld.space_centre','train_done',0,'bld.spaceport.train_done',100),
  ('bld.spaceport','active',0,'bld.spaceport.active',100),
  ('bld.spaceport','build_done',0,'bld.spaceport.build_done',100),
  ('bld.spaceport','research_done',0,'bld.spaceport.research_done',100),
@@ -7173,6 +7241,10 @@ WITH v(k,e,s,f,g) AS (VALUES
  ('unit.combat_robot','moving',0,'unit.combat_robot.moving',100),
  ('unit.combat_robot','research_done',0,'voice.combat_robot.research_done',100),
  ('unit.combat_robot','select',0,'voice.combat_robot.select',100),
+ ('unit.communication_satellite','move',0,'voice.satellite.move',100),
+ ('unit.communication_satellite','moving',0,'unit.satellite.moving',100),
+ ('unit.communication_satellite','research_done',0,'voice.satellite.research_done',100),
+ ('unit.communication_satellite','select',0,'voice.satellite.select',100),
  ('unit.corvette','attack',0,'voice.corvette.attack',100),
  ('unit.corvette','fire',0,'unit.corvette.fire',100),
  ('unit.corvette','fire',1,'unit.corvette.fire_slot1',100),
@@ -7192,6 +7264,10 @@ WITH v(k,e,s,f,g) AS (VALUES
  ('unit.cuirassier','moving',0,'unit.cuirassier.moving',100),
  ('unit.cuirassier','research_done',0,'voice.cuirassier.research_done',100),
  ('unit.cuirassier','select',0,'voice.cuirassier.select',100),
+ ('unit.deep_space_probe','move',0,'voice.space_probe.move',100),
+ ('unit.deep_space_probe','moving',0,'unit.space_probe.moving',100),
+ ('unit.deep_space_probe','research_done',0,'voice.space_probe.research_done',100),
+ ('unit.deep_space_probe','select',0,'voice.space_probe.select',100),
  ('unit.destroyer','attack',0,'voice.destroyer.attack',100),
  ('unit.destroyer','fire',0,'unit.destroyer.fire',100),
  ('unit.destroyer','fire',1,'unit.destroyer.fire_slot1',100),
@@ -7547,6 +7623,14 @@ WITH v(k,e,s,f,g) AS (VALUES
  ('unit.musketeer','moving',0,'unit.musketeer.moving',100),
  ('unit.musketeer','research_done',0,'voice.musketeer.research_done',100),
  ('unit.musketeer','select',0,'voice.musketeer.select',100),
+ ('unit.navigation_satellite','move',0,'voice.satellite.move',100),
+ ('unit.navigation_satellite','moving',0,'unit.satellite.moving',100),
+ ('unit.navigation_satellite','research_done',0,'voice.satellite.research_done',100),
+ ('unit.navigation_satellite','select',0,'voice.satellite.select',100),
+ ('unit.observation_satellite','move',0,'voice.satellite.move',100),
+ ('unit.observation_satellite','moving',0,'unit.satellite.moving',100),
+ ('unit.observation_satellite','research_done',0,'voice.satellite.research_done',100),
+ ('unit.observation_satellite','select',0,'voice.satellite.select',100),
  ('unit.orbital_bomber','attack',0,'voice.orbital_bomber.attack',100),
  ('unit.orbital_bomber','fire',0,'unit.orbital_bomber.fire',100),
  ('unit.orbital_bomber','fire',1,'unit.orbital_bomber.fire_slot1',100),

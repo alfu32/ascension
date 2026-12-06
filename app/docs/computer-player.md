@@ -78,6 +78,8 @@ Scores (higher first):
 | 560–580 | trader, and the building that trains it, once two cities can trade |
 | 880 | a site that earns energy by itself while the plans spend more energy than comes in (task 152) |
 | 600 | such a site while a city has none (task 152) |
+| 700 | a building that launches satellites whose bonuses count (`et_orbiter.bonus_cap`), once the player earns the resource of its upkeep; saved for (task 215) |
+| 650 / 450 | the first / each further such satellite up to its `bonus_cap`, from a producer whose upkeep the player earns; the first is saved for (task 215) |
 | 300–550 | other technologies, by what they improve |
 | 220–520 | other buildings, by what they produce, research or unlock |
 | 260 + `mil.defense_share_pct` | towers and forts, `defense_share / 25` per city |

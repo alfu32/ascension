@@ -39,6 +39,7 @@ mod militia;
 mod movement;
 mod orbit_motion;
 mod orbital;
+mod orbiters;
 mod order;
 mod pace;
 mod pathing;

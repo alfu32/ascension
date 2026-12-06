@@ -564,6 +564,23 @@
    "bld.smelter.select"
   ]
  },
+ "bld.space_centre": {
+  "active": [
+   "bld.spaceport.active"
+  ],
+  "build_done": [
+   "bld.spaceport.build_done"
+  ],
+  "research_done": [
+   "bld.spaceport.research_done"
+  ],
+  "select": [
+   "bld.spaceport.select"
+  ],
+  "train_done": [
+   "bld.spaceport.train_done"
+  ]
+ },
  "bld.spaceport": {
   "active": [
    "bld.spaceport.active"
@@ -1186,6 +1203,20 @@
    "voice.combat_robot.select"
   ]
  },
+ "unit.communication_satellite": {
+  "move": [
+   "voice.satellite.move"
+  ],
+  "moving": [
+   "unit.satellite.moving"
+  ],
+  "research_done": [
+   "voice.satellite.research_done"
+  ],
+  "select": [
+   "voice.satellite.select"
+  ]
+ },
  "unit.corvette": {
   "attack": [
    "voice.corvette.attack"
@@ -1252,6 +1283,20 @@
   ],
   "select": [
    "voice.cuirassier.select"
+  ]
+ },
+ "unit.deep_space_probe": {
+  "move": [
+   "voice.space_probe.move"
+  ],
+  "moving": [
+   "unit.space_probe.moving"
+  ],
+  "research_done": [
+   "voice.space_probe.research_done"
+  ],
+  "select": [
+   "voice.space_probe.select"
   ]
  },
  "unit.destroyer": {
@@ -2524,6 +2569,34 @@
   ],
   "select": [
    "voice.musketeer.select"
+  ]
+ },
+ "unit.navigation_satellite": {
+  "move": [
+   "voice.satellite.move"
+  ],
+  "moving": [
+   "unit.satellite.moving"
+  ],
+  "research_done": [
+   "voice.satellite.research_done"
+  ],
+  "select": [
+   "voice.satellite.select"
+  ]
+ },
+ "unit.observation_satellite": {
+  "move": [
+   "voice.satellite.move"
+  ],
+  "moving": [
+   "unit.satellite.moving"
+  ],
+  "research_done": [
+   "voice.satellite.research_done"
+  ],
+  "select": [
+   "voice.satellite.select"
   ]
  },
  "unit.orbital_bomber": {

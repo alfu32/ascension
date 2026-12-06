@@ -107,6 +107,8 @@ pub struct PlayerResult {
     pub sea: SeaLift,
     /// Task 169: its units' jumps and drops from orbit.
     pub leaps: Leaps,
+    /// Task 215: its space centre and the satellites it launched.
+    pub launches: Launches,
     /// Task 173: when it learnt of the enemy, at home and on other worlds, and invaded.
     pub explore: Exploration,
     /// Its cities at the end.
@@ -288,6 +290,67 @@ fn sample_sea(
         s.abroad = s.abroad.max(n.abroad);
         if n.abroad > 0 && s.first_abroad.is_none() {
             s.first_abroad = Some(world.tick());
+        }
+    }
+}
+
+/// A player's space centre and satellites over a match (task 215), sampled.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Launches {
+    /// The first sampled tick with a finished building that launches satellites (`et_orbiter`).
+    pub centre: Option<u64>,
+    /// The first sampled tick with a satellite whose bonus counts (`bonus_cap` above 0) in orbit
+    /// (made, on a map without orbits).
+    pub satellite: Option<u64>,
+    /// The most of its satellites and probes up at a sample.
+    pub up: usize,
+}
+
+/// Records, for every player (index `i` is player `i + 1`), its space centre and satellites
+/// (task 215).
+fn sample_launches(world: &World, launches: &mut [Launches]) {
+    let rules = world.rules();
+    let launches_orbiters = |type_id: DefId| {
+        rules
+            .production
+            .get(&type_id)
+            .into_iter()
+            .flatten()
+            .any(|row| {
+                row.mode == rom_rules::ProductionMode::Train
+                    && world.orbiter_of(row.product_def_id).is_some()
+            })
+    };
+    let mut up = vec![0; launches.len()];
+    let mut centre = vec![false; launches.len()];
+    let mut satellite = vec![false; launches.len()];
+    for e in world.entities() {
+        let Some(i) = (e.owner.0 as usize)
+            .checked_sub(1)
+            .filter(|&i| i < launches.len())
+        else {
+            continue;
+        };
+        if e.build_progress.is_none() && launches_orbiters(e.type_id) {
+            centre[i] = true;
+        }
+        // Up: in an orbit, or made at all on a map without one (a flat test map).
+        if let Some(orbiter) = world.orbiter_of(e.type_id)
+            && e.build_progress.is_none()
+            && (world.orbit(e.id).is_some() || world.body(e.pos.body).is_none())
+        {
+            up[i] += 1;
+            satellite[i] |= orbiter.bonus_cap > 0;
+        }
+    }
+    let tick = world.tick();
+    for (i, l) in launches.iter_mut().enumerate() {
+        l.up = l.up.max(up[i]);
+        if centre[i] {
+            l.centre.get_or_insert(tick);
+        }
+        if satellite[i] {
+            l.satellite.get_or_insert(tick);
         }
     }
 }
@@ -695,6 +758,7 @@ pub fn run_match(rules: &Arc<Rules>, request: &Request) -> Result<MatchResult, S
         .collect();
     let mut reach = vec![ClusterReach::default(); count];
     let mut sea = vec![SeaLift::default(); count];
+    let mut launches = vec![Launches::default(); count];
     let mut leaps = vec![Leaps::default(); count];
     let mut explore = vec![Exploration::default(); count];
     // Task 167: where each player's first city stands, and whether they can walk to each other.
@@ -810,6 +874,7 @@ pub fn run_match(rules: &Arc<Rules>, request: &Request) -> Result<MatchResult, S
         count_leaps(&world, &mut leaps);
         if tick % SAMPLE_TICKS == 0 {
             sample_sea(&world, &homes, &riders, &mut sea);
+            sample_launches(&world, &mut launches);
             sample_exploration(&world, &brains, &homes, &mut explore);
         }
         if let Some(universe) = &universe
@@ -989,6 +1054,7 @@ pub fn run_match(rules: &Arc<Rules>, request: &Request) -> Result<MatchResult, S
                 max_think_us: max_think_us[i],
                 space: reach[i].clone(),
                 sea: sea[i].clone(),
+                launches: launches[i].clone(),
                 leaps: leaps[i].clone(),
                 explore: Exploration {
                     surveyed: brain.surveyed_worlds().count(),
@@ -1214,6 +1280,16 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::er
             p.sea.aboard,
             p.sea.abroad,
             p.sea.first_abroad.map_or("-".to_owned(), |t| t.to_string())
+        );
+    }
+    for p in &result.players {
+        let tick = |t: Option<u64>| t.map_or("-".to_owned(), |t| t.to_string());
+        println!(
+            "launches player={} space_centre_tick={} satellite_tick={} up_max={}",
+            p.player.0,
+            tick(p.launches.centre),
+            tick(p.launches.satellite),
+            p.launches.up
         );
     }
     for p in &result.players {

@@ -314,6 +314,15 @@ pub fn space_snapshot_with(
             .filter_map(|id| world.body(*id))
             .filter(|b| b.kind == BodyKind::Resource)
         {
+            // What a body holds is shown once the player knows it (task 215: a probe or ship
+            // flew past it, or it is claimed by the player's side).
+            let held_by_side = matches!(
+                world.body_claim(info.id),
+                BodyClaim::Held(owner) if allied(world, me, owner)
+            );
+            if !held_by_side && !world.body_found(me, info.id) {
+                continue;
+            }
             let Some(mut view) = resource_view(me, world, info.id) else {
                 continue;
             };

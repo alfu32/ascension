@@ -114,6 +114,12 @@ enum Kind {
 }
 
 /// What a spacecraft type is for.
+/// Whether a type is a spacecraft of the fleet: the satellites and probes of a space centre
+/// (`et_orbiter`, task 215) keep to their own paths and are left out.
+pub(crate) fn fleet_type(view: &View<'_>, type_id: DefId) -> bool {
+    view.world.is_spacecraft_type(type_id) && view.world.orbiter_of(type_id).is_none()
+}
+
 fn kind(view: &View<'_>, tags: &BTreeSet<u32>, type_id: DefId) -> Kind {
     let et = &view.rules.entity_types[&type_id];
     if et.container.as_ref().is_some_and(|c| c.launches) {
@@ -220,11 +226,7 @@ impl Ships {
             .flat_map(|p| rules.production.get(p).into_iter().flatten())
             .filter(|row| row.mode == ProductionMode::Train)
             .map(|row| row.product_def_id)
-            .filter(|unit| {
-                view.world.is_spacecraft_type(*unit)
-                    && view.unlocked(*unit)
-                    && !view.obsolete(*unit)
-            })
+            .filter(|unit| fleet_type(view, *unit) && view.unlocked(*unit) && !view.obsolete(*unit))
             .collect();
         types.sort_unstable();
         types.dedup();
@@ -359,7 +361,7 @@ fn own_ships<'a>(view: &View<'a>) -> Vec<&'a Entity> {
     view.own
         .iter()
         .copied()
-        .filter(|e| view.world.is_spacecraft_type(e.type_id) && operational(e) && e.hp > 0)
+        .filter(|e| fleet_type(view, e.type_id) && operational(e) && e.hp > 0)
         .collect()
 }
 
@@ -429,8 +431,7 @@ fn spaceport(view: &View<'_>) -> Option<DefId> {
             view.unlocked(*b)
                 && !view.obsolete(*b)
                 && rules.production.get(b).into_iter().flatten().any(|row| {
-                    row.mode == ProductionMode::Train
-                        && view.world.is_spacecraft_type(row.product_def_id)
+                    row.mode == ProductionMode::Train && fleet_type(view, row.product_def_id)
                 })
         })
         .min()
@@ -468,7 +469,7 @@ pub(crate) fn wishes(view: &View<'_>, weights: &Weights, memory: &Memory, wishes
     let fleet: i64 = view
         .have
         .iter()
-        .filter(|(t, _)| view.world.is_spacecraft_type(**t) && kind(view, &tags, **t) == Kind::Ship)
+        .filter(|(t, _)| fleet_type(view, **t) && kind(view, &tags, **t) == Kind::Ship)
         .map(|(_, n)| *n)
         .sum::<i64>()
         - i64::from(scouting);

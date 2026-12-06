@@ -687,9 +687,20 @@ fn weapon_without_target_is_reported() {
 #[test]
 fn targeted_player_stat_is_reported() {
     assert_problem(
-        "INSERT INTO modifier(source_def_id,stat_key,op,value,target_def_id) SELECT id,'research_time','add',1,id FROM def WHERE key='tech.religion';",
+        "INSERT INTO modifier(source_def_id,stat_key,op,value,target_def_id) SELECT d.id,'research_time','add',1,u.id FROM def d, def u WHERE d.key='tech.religion' AND u.key='unit.citizen';",
         "player stat",
-        &["research_time", "tech.religion"],
+        &["research_time", "tech.religion", "unit.citizen"],
+    );
+    // Task 215: a player stat may name one research (the research time of that research only).
+    let conn = seed_db();
+    conn.execute_batch(
+        "INSERT INTO modifier(source_def_id,stat_key,op,value,target_def_id) SELECT id,'research_time','add',1,id FROM def WHERE key='tech.religion';",
+    )
+    .unwrap();
+    let problems = Rules::load(&conn).unwrap().validate();
+    assert!(
+        !problems.iter().any(|p| p.message.contains("player stat")),
+        "{problems:?}"
     );
     assert_problem(
         "INSERT INTO modifier(source_def_id,stat_key,op,value,target_tag_id) SELECT id,'research_time','add',1,(SELECT id FROM tag WHERE key='city') FROM def WHERE key='tech.religion';",
@@ -1312,8 +1323,9 @@ fn every_line_has_one_first_step_and_continuous_ages() {
     // 27 since task 73 gave the survey ship a line of its own; 33 since task 92 made four
     // classes of the warships and four of the starships; 34 since task 119 added the rotorcraft;
     // 35 since task 120 added the drone operator; 36 since task 130 added the space probe; 37
-    // since task 141 added the militia; 38 since task 167 added the sea transport.
-    assert_eq!(lines.len(), 38);
+    // since task 141 added the militia; 38 since task 167 added the sea transport; 42 since task
+    // 215 added the space centre's three satellites and its deep space probe.
+    assert_eq!(lines.len(), 42);
     for (line, steps) in lines {
         let roots: Vec<_> = steps
             .iter()

@@ -396,7 +396,14 @@ CREATE TABLE et_producer (             -- "takes production and research orders"
   entity_type_id INTEGER PRIMARY KEY REFERENCES entity_type(id),
   queue_limit    INTEGER NOT NULL DEFAULT 16,
   parallel       INTEGER NOT NULL DEFAULT 1,  -- orders worked on at once
-  has_rally      INTEGER NOT NULL DEFAULT 1
+  has_rally      INTEGER NOT NULL DEFAULT 1,
+  -- Task 215: while it works (a train or research order under way) it pays `upkeep` of
+  -- `upkeep_resource_id` from its owner's store for every `upkeep_period_ticks`; without that
+  -- much in store its work waits. 0 = no upkeep.
+  upkeep_resource_id  INTEGER REFERENCES resource(id),
+  upkeep              INTEGER NOT NULL DEFAULT 0 CHECK (upkeep >= 0),
+  upkeep_period_ticks INTEGER NOT NULL DEFAULT 600 CHECK (upkeep_period_ticks > 1),
+  CHECK (upkeep = 0 OR upkeep_resource_id IS NOT NULL)
 ) STRICT;
 
 CREATE TABLE et_territory (            -- cities, forts, temples, spaceports
@@ -483,6 +490,27 @@ CREATE TABLE et_field_emitter (
   upkeep_resource_id  INTEGER REFERENCES resource(id),
   upkeep              INTEGER NOT NULL DEFAULT 0 CHECK (upkeep >= 0),
   CHECK (upkeep = 0 OR upkeep_resource_id IS NOT NULL)
+) STRICT;
+
+-- Task 215: a satellite or probe launched from a space centre. Ground weapons never reach it.
+-- Its modifier rows (source = its type) count for its owner while it is up (in a planet's orbit,
+-- or in its system's space): once for each one up, at most `bonus_cap` times; entity stats only
+-- for what is on the planet it orbits.
+CREATE TABLE et_orbiter (
+  entity_type_id   INTEGER PRIMARY KEY REFERENCES entity_type(id),
+  life_ticks       INTEGER NOT NULL DEFAULT 0 CHECK (life_ticks >= 0),
+                                       -- 0 = lasts; else it decays (leaves the match) this many
+                                       -- ticks after it was made
+  inclination_mdeg INTEGER CHECK (inclination_mdeg BETWEEN 0 AND 90000),
+                                       -- NULL = holds over one point; else it circles its planet
+                                       -- from its launch on a great circle leaving the launch
+                                       -- point this far north of east, and takes no orders
+  bonus_cap        INTEGER NOT NULL DEFAULT 0 CHECK (bonus_cap >= 0),
+                                       -- most of its type whose modifier rows count at once
+  explores_system  INTEGER NOT NULL DEFAULT 0 CHECK (explores_system IN (0,1))
+                                       -- 1: from its launch it flies to every other body of its
+                                       -- star system, nearest first, and back into its planet's
+                                       -- orbit; it may do so before the space ages
 ) STRICT;
 
 CREATE TABLE et_inhibitor (            -- jump inhibitor (task 70): holds enemy ships where it stands

@@ -626,10 +626,11 @@ impl World {
             los: 0,
             stance: self.default_stance(),
             cooldowns: BTreeMap::new(),
+            // A satellite with a life (task 215) keeps the tick it decays at.
             energy: self.rules.entity_types[&type_id]
                 .energy
                 .as_ref()
-                .map_or(0, |e| e.max),
+                .map_or_else(|| self.decay_tick(type_id).unwrap_or(0), |e| e.max),
             energy_remainder: 0,
             heal_remainder: 0,
             attrition_remainder: 0,
@@ -1293,6 +1294,7 @@ impl World {
         self.raise_attack_alerts();
         self.apply_attrition();
         self.remove_dead();
+        self.decay_orbiters();
         self.recharge_shields();
         if !self.ascension.completing.is_empty() {
             self.complete_ascensions();
