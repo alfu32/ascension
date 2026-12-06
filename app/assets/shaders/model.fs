@@ -62,9 +62,11 @@ void main() {
         float lying = climateSnow(fragWorld);
         if (lying > 0.0) {
             float facing = smoothstep(0.45, 0.85, dot(normal, normalize(fragWorld)));
-            float patches = valueNoise(fragWorld * 2.1) * 0.65 + valueNoise(fragWorld * 6.3) * 0.35;
+            // Mostly the finer pattern, so every roof gets its own few patches: about a seventh
+            // of a roof on average and under a third on all but the rarest roof.
+            float patches = valueNoise(fragWorld * 2.1) * 0.35 + valueNoise(fragWorld * 6.3) * 0.65;
             float cover = snowShare >= 1.0
-                ? smoothstep(0.55, 0.61, patches)
+                ? smoothstep(0.62, 0.68, patches)
                 : snowShare * smoothstep(0.35, 0.75, valueNoise(fragLocal * 9.0));
             m.rgb = mix(m.rgb, SNOW_WHITE, lying * facing * cover);
         }

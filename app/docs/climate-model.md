@@ -227,10 +227,15 @@ still; the share of the time each is above ½ is its chance.
 At each static texel, at its own height, from its warmest moment with no snow, two years in steps
 of 1/64 year (the second recorded):
 
-    SWE ← clamp(SWE + P_rain·20 mm/day·snow share(T)·Δt − 4 mm/(day·K)·max(T, 0)·Δt, 0, 5000 mm)
+    SWE ← clamp(SWE + max(P_rain·20, 0.3) mm/day·snow share(T)·Δt − 4 mm/(day·K)·max(T, 0)·Δt,
+                0, 5000 mm)
 
-20 mm a day while it rains or snows (a chance of 0.1 is 730 mm a year); the degree-day factor 4
-mm d⁻¹ K⁻¹ (Hock 2003: 3–6 for snow). Snow lies where SWE ≥ 5 mm. The longest run of lying snow
+20 mm a day while it rains or snows (a chance of 0.1 is 730 mm a year), and never less than 0.3
+mm a day: the polar deserts still get 50–250 mm a year as fine snow, so land that freezes for a
+couple of weeks whitens however far it lies from the sea. Without the floor the driest, coldest
+land (the inside of a polar continent, where the moisture of §4 has run out) never gathered 5 mm
+and stayed bare poleward of a snowy coastal band (test `snow_never_thins_towards_a_colder_pole`).
+The degree-day factor is 4 mm d⁻¹ K⁻¹ (Hock 2003: 3–6 for snow). Snow lies where SWE ≥ 5 mm. The longest run of lying snow
 gives the day it settles and the day it is gone; or none, or all year.
 
 ### 6.2 Per pixel
@@ -308,8 +313,9 @@ compare it within a tolerance.
   the direct light where the ray toward the light that represents the sun crosses the cloud
   layer (by up to 55 %). On snow the territory's tint is kept faint (the fog of war's darkening
   stays whole). The climate's snow replaces the fixed snow line of the feature objects. Buildings carry
-  a few patches on their upward faces (a noise pattern of where they stand, at most about a
-  third of a roof), units a light dusting; never on the owner's colour.
+  a few patches on their upward faces (a noise pattern of where they stand, mostly at a sixth of
+  a tile so every roof gets its own: about a seventh of a roof on average, under a third on all
+  but the rarest roof), units a light dusting; never on the owner's colour.
 - **The cloud layer**: a sphere shell (`assets/shaders/clouds.*`) at `max(0.045·R, 6)` tiles above
   sea level (above the 5 tiles of relief), read from the same state, so every zoom shows one picture: full in the sky of the
   street view, gone while the eye passes through it and over the play, a thin veil from high
@@ -343,7 +349,7 @@ the `shader` hook. The climate reveals no more of unexplored land than the globe
 Task 222, on a shared machine (load average about 10), so the figures are rough:
 
 - **Bake** of a planet of face 192 (grid 512 × 256, solved on 128 × 64) on its own thread: 2.2–2.3 s
-  in `bake_at_full_size` (release, one core; checksum `f2aad42e8765d1f9` for the Earth-like
+  in `bake_at_full_size` (release, one core; checksum `cd3a89b50cdd496a` for the Earth-like
   planet, as the model's first version), 2.8–4.0 s in a running game beside the render and
   simulation threads; 8.9 MB of CPU memory; on the GPU 8.4 MB (three RGBA32F field images, two
   RGBA16F state targets). A uniform planet (128 × 64) is a small part of that.
@@ -432,7 +438,7 @@ Each share is within 0.03 of the climate's chance there: the noise's thresholds 
 | 512 × 256 | 128 × 64 | 167, 304, 200 | 190 ms | 44 ms | 1,350 ms | 48 ms | 1.65 s | 8.9 MB |
 | 256 × 128 (debug build) | 64 × 32 | 45, 89, 59 | 94 ms | 63 ms | 703 ms | 119 ms | 0.99 s | 2.2 MB |
 
-Three runs give the same checksum (`f2aad42e8765d1f9` for the 512 × 256 Earth-like planet, seed 1,
+Three runs give the same checksum (`cd3a89b50cdd496a` for the 512 × 256 Earth-like planet, seed 1,
 body 3). The snow season's integration dominates; it runs once per planet off the render thread.
 
 ## References

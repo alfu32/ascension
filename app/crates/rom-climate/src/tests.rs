@@ -600,3 +600,64 @@ fn the_static_images_hold_the_fields() {
         "the two layers always sum to one"
     );
 }
+
+/// In winter, colder and more poleward land holds at least as much snow as the land equatorward
+/// of it, even deep inside a dry polar continent far from the sea's moisture, and the poles
+/// whiten completely.
+#[test]
+fn snow_never_thins_towards_a_colder_pole() {
+    let mut geo = Geography::uniform(128, 64, 0.0, 100.0);
+    for j in 0..geo.height {
+        let lat = 90.0 - (j as f32 + 0.5) * 180.0 / geo.height as f32;
+        if !(-42.0..=62.0).contains(&lat) {
+            for i in 0..geo.width {
+                geo.land[j * geo.width + i] = 1.0;
+            }
+        }
+    }
+    let b = bake(&geo, 1, 3);
+    // Zonal means of (snow lying, temperature) along a parallel.
+    let zonal = |lat: f32, year: f32| {
+        let n = 36;
+        let (mut snow, mut t) = (0.0, 0.0);
+        for k in 0..n {
+            let lon = (k as f32 * 360.0 / n as f32 - 180.0).to_radians();
+            let c = b.climate_at(lat, lon, None, year);
+            snow += c.snow_lying;
+            t += c.temperature;
+        }
+        (snow / n as f32, t / n as f32)
+    };
+    let mut deepest = [0.0_f32; 2];
+    for m in 0..24 {
+        let year = m as f32 / 24.0;
+        for (side, lats) in [
+            &[65.0, 70.0, 75.0, 80.0, 85.0, 89.0][..],
+            &[
+                -45.0, -50.0, -55.0, -60.0, -65.0, -70.0, -75.0, -80.0, -85.0, -89.0,
+            ],
+        ]
+        .iter()
+        .enumerate()
+        {
+            let bands: Vec<(f32, f32)> = lats.iter().map(|lat| zonal(*lat, year)).collect();
+            for (k, pair) in bands.windows(2).enumerate() {
+                let [(snow, t), (pole_snow, pole_t)] = [pair[0], pair[1]];
+                if pole_t <= t && pole_t <= -3.0 {
+                    assert!(
+                        pole_snow >= snow - 0.02,
+                        "year {year}: {} has {snow:.2} snow at {t:.1} °C, {} only {pole_snow:.2} \
+                         at {pole_t:.1} °C",
+                        lats[k],
+                        lats[k + 1],
+                    );
+                }
+            }
+            deepest[side] = deepest[side].max(bands[bands.len() - 1].0);
+        }
+    }
+    assert!(
+        deepest.iter().all(|d| *d > 0.95),
+        "a white winter at both poles {deepest:?}"
+    );
+}

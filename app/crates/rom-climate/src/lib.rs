@@ -141,6 +141,10 @@ pub const RAIN_SNOW_RAMP: f32 = 1.5;
 pub const DEGREE_DAY: f32 = 4.0;
 /// Snow lies once this much water is on the ground, mm.
 pub const SNOW_LYING: f32 = 5.0;
+/// The least precipitation a day, mm of water, wherever the weather's rain chance gives less:
+/// the polar deserts still get 50–250 mm a year as fine snow, so ground that freezes for weeks
+/// whitens however far it lies from the sea (without it the driest, coldest land stayed bare).
+pub const TRACE_FALL: f32 = 0.3;
 /// Steps of the year the snow is integrated over.
 pub const SNOW_STEPS: usize = 64;
 /// Days of the climate's year.
@@ -831,7 +835,7 @@ fn snow_and_wetness(baked: &mut Baked) {
                     let t = mean + re * angle.cos() - im * angle.sin() + re2 * (2.0 * angle).cos()
                         - im2 * (2.0 * angle).sin();
                     let chance = (baked.zonal.rain(lat, tau.fract()) * wet).min(RAIN_MOST);
-                    let fall = chance * RAIN_RATE * days;
+                    let fall = (chance * RAIN_RATE).max(TRACE_FALL) * days;
                     let melt = DEGREE_DAY * t.max(0.0) * days;
                     swe = (swe + fall * snow_share(t) - melt).clamp(0.0, 5_000.0);
                     if year == 1 {
