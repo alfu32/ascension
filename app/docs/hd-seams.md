@@ -271,6 +271,21 @@ star-system view.
 - **Must not:** clear the depth buffer, or leave a shader or blend mode on. The star-system view
   is drawn on top of the planet pass while zooming out: draw only around the bodies given.
 
+### `planet_surface(body, scene)` (task 220)
+
+- **When:** on the render thread, each time it takes up a planet scene: once when a planet is
+  published (before its first frame) and again after each repaint of it (task 77's painted
+  planets), with the new scene.
+- **Receives:** `body: u32`, the universe body id of the planet (0 on a map without a universe:
+  a flat test map or a headless scene), and `scene: &Arc<PlanetScene>`: `n` (tiles along a face
+  edge), `kinds`, `heights`, `sea_level`, feature colours, starts and nodes. `Globe::new(&scene)`
+  gives `ground_height`, `tile_of`, `kinds()` and `radius()`; `planet_radius(n)` gives the radius.
+  All are public.
+- **Default:** does nothing.
+- **Do here:** keep the `Arc` and start a bake of the planet's fixed climate parts (elevation,
+  land and sea, terrain kinds) on a thread of your own.
+- **Must not:** block or do heavy work on the render thread, or touch the simulation.
+
 ### `post_process(rl, thread, image, frame)`
 
 - **When:** each frame, once the world (a planet, the star-system view or a flat test map) is

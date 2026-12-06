@@ -806,6 +806,8 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
     let mut zoom_goal: Option<(f32, f32, u32, f32)> = None;
     let mut globe: Option<Arc<Globe>> = None;
     let mut planet_scene: Option<Arc<PlanetScene>> = None;
+    // The universe body of the loaded planet (0 on a map without a universe).
+    let mut planet_body = 0u32;
     let mut terrain_scene: Option<Arc<TerrainScene>> = None;
     let mut hidden_terrain = Arc::new(Vec::new());
     let mut home_dir = [0.0, 0.0, 1.0];
@@ -939,6 +941,8 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
                 orbit_controller.set_home(home);
                 home_dir = dir_from_lon_lat(lon, lat);
                 planet_scene = Some(Arc::clone(&planet));
+                planet_body = settings.body.unwrap_or(0);
+                scene.planet_surface(planet_body, &planet);
                 map_size = GLOBE_MINIMAP_SIZE;
                 eprintln!(
                     "planet-mesh n={} meshes={meshes} build_ms={:.1} upload_ms={upload_ms:.1}",
@@ -979,6 +983,7 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
                     "planet-repaint n={} chunks={chunks} geometry_ms={geometry_ms:.1} rebake_ms={ms:.1}",
                     painted.n
                 );
+                scene.planet_surface(planet_body, &painted);
                 planet_scene = Some(painted);
                 globe = Some(built);
                 // The minimap and concealed terrain follow the new ground.
