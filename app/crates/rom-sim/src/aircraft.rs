@@ -9,6 +9,11 @@
 //! has climbed toward its flight height (0 when landed). With one it is a ground target, cannot
 //! fire and moves only by its take-off roll and landing glide (`air.takeoff_run` milli-tiles
 //! along its heading). A move, attack or patrol given to it takes off first.
+//!
+//! Orbital craft (`climb_ticks > 0`, task 213) stand on the ground the same way: trained at a
+//! building they come out landed beside it, and any order that moves them, their climb to orbit
+//! included, takes them off first, over their `climb_ticks`, rolling as a jet does. In the air
+//! and in orbit they are what task 58 made them; they never land again from the air.
 
 use crate::{
     EntityId, Order, OrderStatus, Pos, SimError, World,
@@ -41,6 +46,14 @@ impl World {
         self.takeoff_ticks(type_id).is_some()
     }
 
+    /// Ticks a flyer of this type takes to rise off the ground into the air: an aircraft's
+    /// `takeoff_ticks`, an orbital craft's `climb_ticks` (task 213); `None` for a type that
+    /// never stands on the ground.
+    pub fn rise_ticks(&self, type_id: DefId) -> Option<u64> {
+        self.takeoff_ticks(type_id)
+            .or_else(|| self.climb_ticks(type_id))
+    }
+
     /// Ticks an aircraft has climbed toward its flight height: 0 landed, rising while it takes
     /// off, falling while it lands; `None` when it is airborne (or not an aircraft).
     pub fn flight_climbed(&self, id: EntityId) -> Option<u64> {
@@ -58,14 +71,15 @@ impl World {
         self.flight.contains_key(&id)
     }
 
-    /// How far up its flight height an aircraft is, in percent: 100 airborne, 0 landed, between
-    /// while it takes off or lands; `None` for anything that is not an aircraft or is aboard.
+    /// How far up its flight height an aircraft or orbital craft is, in percent: 100 airborne
+    /// (a craft in orbit too: its height there is [`World::altitude_pct`]), 0 landed, between
+    /// while it takes off or lands; `None` for anything that never lands or is aboard.
     pub fn flight_pct(&self, id: EntityId) -> Option<i64> {
         let e = self.entity(id)?;
         if e.container_id.is_some() {
             return None;
         }
-        let ticks = self.takeoff_ticks(e.type_id)?;
+        let ticks = self.rise_ticks(e.type_id)?;
         Some(match self.flight_climbed(id) {
             Some(climbed) => (climbed.min(ticks) * 100 / ticks) as i64,
             None => 100,
@@ -192,14 +206,25 @@ impl World {
         Ok(())
     }
 
-    /// One tick of a grounded aircraft taking off before its order: it climbs and rolls along
-    /// its heading. True while it was on or near the ground this tick (the order waits).
+    /// Whether an order of `kind` takes the flyer `id` up first when it is on the ground: every
+    /// order that moves it or makes it fight, and an orbital craft's climb to orbit.
+    pub(crate) fn takes_off_before(&self, id: EntityId, kind: &str) -> bool {
+        takes_off_for(kind)
+            || (kind == "lift"
+                && self
+                    .entity(id)
+                    .is_some_and(|e| self.is_craft_type(e.type_id)))
+    }
+
+    /// One tick of a grounded aircraft or craft taking off before its order: it climbs and
+    /// rolls along its heading. True while it was on or near the ground this tick (the order
+    /// waits).
     pub(crate) fn take_off_step(&mut self, id: EntityId) -> bool {
         let Some(&climbed) = self.flight.get(&id) else {
             return false;
         };
         let e = self.entity(id).expect("aircraft");
-        let Some(ticks) = self.takeoff_ticks(e.type_id) else {
+        let Some(ticks) = self.rise_ticks(e.type_id) else {
             self.flight.remove(&id);
             return false;
         };
@@ -350,9 +375,9 @@ impl World {
         self.entities[id.0 as usize].as_mut().expect("aircraft").pos = next;
     }
 
-    /// Once a tick: aircraft whose orders no longer take them up settle back onto the ground
-    /// where they are, and entries of aircraft gone, aboard a carrier or changed into another
-    /// type are dropped.
+    /// Once a tick: aircraft and craft whose orders no longer take them up settle back onto the
+    /// ground where they are, and entries of those gone, aboard a carrier, in orbit or changed
+    /// into another type are dropped.
     pub(crate) fn settle_aircraft(&mut self) {
         if self.flight.is_empty() {
             return;
@@ -363,8 +388,11 @@ impl World {
                 self.flight.remove(&id);
                 continue;
             };
-            let ticks = self.takeoff_ticks(e.type_id);
-            if e.container_id.is_some() || ticks.is_none_or(|t| climbed >= t) {
+            let ticks = self.rise_ticks(e.type_id);
+            if e.container_id.is_some()
+                || self.orbit(id).is_some()
+                || ticks.is_none_or(|t| climbed >= t)
+            {
                 self.flight.remove(&id);
                 continue;
             }
@@ -377,8 +405,8 @@ impl World {
         }
     }
 
-    /// A new aircraft trained by a building comes out landed beside it, on the nearest free
-    /// spot; `None` when none is free (it comes out airborne).
+    /// A new aircraft or orbital craft trained by a building comes out landed beside it, on the
+    /// nearest free spot; `None` when none is free (it comes out airborne).
     pub(crate) fn landed_spawn_spot(
         &self,
         producer: EntityId,
@@ -386,7 +414,7 @@ impl World {
         near: Pos,
     ) -> Option<Pos> {
         let producer = self.entity(producer)?;
-        (self.is_aircraft_type(subject)
+        (self.rise_ticks(subject).is_some()
             && self.rules.entity_types[&producer.type_id].class == EntityClass::Building)
             .then(|| self.landing_spot(None, subject, near))
             .flatten()
@@ -395,7 +423,7 @@ impl World {
 
 /// Whether an order of this kind takes a landed aircraft up first: every order that moves it
 /// or makes it fight (its own `land` and `lift` handle the ground themselves).
-pub(crate) fn takes_off_for(kind: &str) -> bool {
+fn takes_off_for(kind: &str) -> bool {
     matches!(
         kind,
         "move"

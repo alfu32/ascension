@@ -1,0 +1,21 @@
+# Task 213: an orbital fighter trained at an airfield comes out landed beside it; sent to a
+# point south of the city with a right-click, it takes off first and flies there. Universe
+# match, seed 1, player one in the Spacefaring age with an airfield (test-only setup lines);
+# the airfield is selected (`producers`), its TRAIN page opened and the orbital fighter
+# (slot 3) queued at four times the speed; at normal speed the fighter is selected (`craft`) and the
+# ground south of the city right-clicked. It takes off over its 100 climb ticks (5 s) and is
+# in the air on its way a few seconds later, its shadow on the grass far below it.
+#   env -u WAYLAND_DISPLAY target/release/rise-of-man --universe --seed 1 --players 2 --ai none \
+#     --sun fixed --size 1280x800 --script docs/tasks/213-craft-take-off-script.txt \
+#     --screenshot docs/img/213-craft-take-off.png --after 13.5
+0 grant-age age.starfaring
+0 grant res.metal 100000
+0 grant res.energy 100000
+0 place 1 bld.airfield @14,-4
+5 producers
+7 hud tab 2
+8 hud slot 3
+9 speed 400
+430 speed 100
+432 craft
+434 rclick @-6,12

@@ -686,10 +686,16 @@ above their planet. They never reach orbit by themselves; that stays the orbital
 ### Orbital craft, carriers and ground batteries (task 58)
 
 The airfield trains **orbital fighters** and **orbital bombers** from the
-starfaring age (`age.expansion` since task 214, with the frigate that answers them). They come out beside the airfield in the air (they never land; the
-other aircraft come out landed since task 123);
+starfaring age (`age.expansion` since task 214, with the frigate that answers them). Since task 213 (issue #217) they come out landed beside the airfield, as
+the other aircraft do since task 123, and stand there as landed aircraft do (a ground target
+that cannot fire). Any order that moves them or makes them fight (move, attack, attack-move,
+patrol, boarding a carrier, Climb to orbit) takes them off first: over their `climb_ticks`
+(the schema keeps `takeoff_ticks` for the other aircraft) they climb into the air, rolling
+three tiles forward along their heading like a jet; on the ground they never move otherwise.
+In the air they are drawn at a jet's flight height, circling while idle; they do not land
+again from the air.
 **Climb to orbit** (or `lift`) takes them up to their planet's orbit by
-themselves, drawn climbing. In orbit they sit beside the ships there: fighters
+themselves, drawn climbing from their flight height. In orbit they sit beside the ships there: fighters
 engage ships and craft in orbit (and aircraft while in the air), bombers strike
 ships in orbit and, like a starship's bombardment, the ground below. **Land**
 (since task 68; right-click moves them within the orbit) brings them back down

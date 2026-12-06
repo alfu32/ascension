@@ -1303,7 +1303,9 @@ const CIRCLE_SECONDS: f32 = 10.0;
 /// (`face_side` tiles across; `None` on a flat map, where it does not circle), except the one
 /// under direct control (`steered`, task 202), which holds its place and heading. Sets
 /// [`EntityView::altitude`], the height above sea level the drawing, picking and shots use.
-/// Presentation only.
+/// An orbital craft (an aircraft that is also a spacecraft, task 213) is drawn so in its
+/// planet's air and on the ground; climbing to orbit, in it or coming down it stays a ship
+/// aloft, never drawn below the height it flies at in the air. Presentation only.
 pub(crate) fn lift_aircraft(
     views: &mut [EntityView],
     ground: &dyn Footing,
@@ -1332,8 +1334,12 @@ pub(crate) fn lift_aircraft(
         })
         .collect();
     for view in views.iter_mut() {
-        if !view.aircraft || view.building || view.spacecraft {
+        if !view.aircraft || view.building {
             continue;
+        }
+        let aloft = view.spacecraft && view.altitude > 0.0;
+        if !aloft {
+            view.spacecraft = false;
         }
         let length = unit_width(view);
         let share = if view.hover == Hover::Low {
@@ -1343,6 +1349,7 @@ pub(crate) fn lift_aircraft(
         };
         let cruise = FLIGHT_ALTITUDE * share;
         if view.flight >= 1.0
+            && !aloft
             && view.hover == Hover::Circle
             && view.activity == Activity::Idle
             && steered != Some(view.id)
@@ -1377,7 +1384,13 @@ pub(crate) fn lift_aircraft(
         let rise = crate::layers::smoothstep(view.flight.clamp(0.0, 1.0));
         // The model's underside at that height (on the ground when landed).
         let built = view.model.map_or(0.0, |m| m.floor);
-        view.altitude = floor + (base + FLIGHT_PER_TILE * length * share) * rise - built;
+        let height = floor + (base + FLIGHT_PER_TILE * length * share) * rise - built;
+        if aloft {
+            view.altitude = view.altitude.max(height);
+            view.aircraft = false;
+        } else {
+            view.altitude = height;
+        }
     }
 }
 
@@ -1725,6 +1738,67 @@ mod tests {
         }
         let headings: Vec<f32> = drawn.iter().map(|[_, other]| other.facing_deg).collect();
         assert!(headings.windows(2).all(|w| w[0] != w[1]), "{headings:?}");
+    }
+
+    /// Task 213: an orbital craft in its planet's air flies, and circles, at a jet's height; on
+    /// the ground it stands there; climbing from the air it never dips below that height, and in
+    /// orbit it keeps its ship's height. Off the ground and out of orbit it is not a ship aloft.
+    #[test]
+    fn orbital_craft_fly_in_the_air_stand_landed_and_climb_from_their_flight_height() {
+        let ground = FlatGround(&|_, _| 2.0);
+        let craft = |id: u32, flight, altitude| EntityView {
+            flight,
+            altitude,
+            aircraft: true,
+            spacecraft: true,
+            hover: Hover::Circle,
+            cloud: None,
+            model: Some(ModelRef {
+                index: 0,
+                size: [2.0, 0.5, 2.0],
+                floor: 0.0,
+            }),
+            ..view(id, 10.0 + 20.0 * id as f32, 10.0, 0.0)
+        };
+        let jet = EntityView {
+            spacecraft: false,
+            ..craft(0, 1.0, 0.0)
+        };
+        let mut views = [
+            jet,
+            craft(1, 1.0, 0.0),
+            craft(2, 0.0, 0.0),
+            craft(3, 1.0, 0.5),
+            craft(4, 1.0, ORBIT_ALTITUDE + 3.0),
+        ];
+        lift_aircraft(&mut views, &ground, 3.0, Some(128.0), None);
+        let [jet, air, landed, climbing, orbit] = views;
+        assert!(jet.altitude > 2.0 + FLIGHT_ALTITUDE, "{}", jet.altitude);
+        assert!(
+            (air.altitude - jet.altitude).abs() < 1e-4,
+            "{}",
+            air.altitude
+        );
+        assert_ne!(
+            (air.x, air.y),
+            (30.0, 10.0),
+            "an idle craft in the air circles"
+        );
+        assert!(!is_aloft_ship(&air) && air.aircraft);
+        assert!(
+            (landed.altitude - 2.0).abs() < 1e-4,
+            "landed: on the ground"
+        );
+        assert!(!is_aloft_ship(&landed));
+        assert!((climbing.altitude - jet.altitude).abs() < 1e-4);
+        assert_eq!(
+            (climbing.x, climbing.y),
+            (70.0, 10.0),
+            "no circling on the climb"
+        );
+        assert!(is_aloft_ship(&climbing) && !climbing.aircraft);
+        assert_eq!(orbit.altitude, ORBIT_ALTITUDE + 3.0);
+        assert!(is_aloft_ship(&orbit));
     }
 
     #[test]

@@ -207,21 +207,25 @@ fn train_craft(w: &mut World, key: &str, count: usize) -> Vec<EntityId> {
         .filter(|e| e.type_id == kind)
         .map(|e| e.id)
         .collect();
-    // They take off beside the airfield, as aircraft in the planet's air.
+    // They come out landed beside the airfield, as jets do (task 213).
     for c in &craft {
         let e = w.entity(*c).unwrap();
         assert_eq!(e.pos.body, HOME);
         assert!(w.orbit(*c).is_none());
         assert!(w.is_craft_type(e.type_id));
+        assert_eq!(w.flight_pct(*c), Some(0));
     }
     craft
 }
 
-/// Every craft lifts off; the climb is drawn by the altitude and ends in the planet's orbit.
+/// Every craft lifts off: landed, it takes off into the air first; the climb is drawn by the
+/// altitude and ends in the planet's orbit.
 fn climb(w: &mut World, craft: &[EntityId]) {
     for c in craft {
         order(w, *c, "lift", None, None);
     }
+    run_until(w, 400, |w| craft.iter().all(|c| !w.is_grounded(*c)));
+    assert_eq!(w.altitude_pct(craft[0]), None);
     w.step();
     w.step();
     w.step();
