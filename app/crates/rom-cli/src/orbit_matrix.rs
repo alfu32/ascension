@@ -861,7 +861,8 @@ fn town_research(rules: &Rules, age: i64) -> Vec<DefId> {
 /// building its builders construct in that age (the newest of each line), biggest first;
 /// cities, gather sites and defences that reach the orbit left out, and fortification lines and
 /// minefields too (task 156): they are laid across the way beyond a town, not in it, and do not
-/// count as a town's buildings (task 147).
+/// count as a town's buildings (task 147). Buildings limited to one per player or per match (the
+/// space centre, task 215) stand apart like a launch site, not in every town (owner, 2026-12-06).
 pub fn town(world: &World, setup: &Setup, age: i64) -> Vec<DefId> {
     let rules = world.rules();
     let Some(city) = world.city_type(PlayerId(1)) else {
@@ -883,6 +884,10 @@ pub fn town(world: &World, setup: &Setup, age: i64) -> Vec<DefId> {
             && !reaches_orbit(rules, b)
             && et.fortification.is_none()
             && et.minefield.is_none()
+            && matches!(
+                et.limit_scope,
+                rom_rules::LimitScope::None | rom_rules::LimitScope::PerCity
+            )
             && b != city
     });
     others.sort_by_key(|b| {
