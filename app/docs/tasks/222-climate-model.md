@@ -52,14 +52,25 @@ Read it from `/home/alfu64/Development/ascension-hd-worktrees/HD-8-climate` (rea
 5. **Snow on buildings and units, and the season shown** (owner, 2026-12-06, from the HD
    edition's winter: "too much white, the player colours are difficult to see"; "some buildings
    north don't turn white while some south do"): snow lies on the ground and terrain features as
-   the climate says; on buildings only on surfaces facing up and at most about a third of them,
-   on units at most a light dusting, and never on the player-colour parts. Snow lying depends
+   the climate says; on buildings as a few patches on roofs and ledges (broken up by the noise,
+   a different pattern per building, at most about a third of the look), on units at most a light
+   dusting, and never on the player-colour parts. Snow lying depends
    only on the climate (latitude, height, season), the surface's orientation and the noise,
    never on its light (the HD shader's dependence on the light level made shaded buildings bare):
    the same latitude and height carry the same snow. The hemispheres keep opposite seasons
    (owner); the HUD shows the season of the place looked at (e.g. by the clock: "Winter (north)").
-6. **Setting:** a graphics setting to turn the clouds off (and the seasons, keeping a fixed
-   season), as the other graphics settings are kept.
+6. **Winter lights** (owner, 2026-12-06, in the standard game too): in winter a random share of
+   buildings (deterministic from the match seed and the building's id, about a quarter; more on
+   cities than on military buildings) carry strings of small coloured lights along their roof
+   edges and eaves, in warm colours (red, green, gold, blue, white), each point flickering or
+   chasing gently at its own phase, brightest at dusk and night, faint by day, coming and going
+   with the local winter on any planet with one. Never on units, ruins or buildings under
+   construction. Without bloom in the standard game, draw them as small bright points with a
+   soft halo sprite; one instanced draw for all strings in view, none beyond a distance. Exposed
+   to editions (where the strings are, their colours and phases) so the HD edition can draw its
+   own glowing version (its card HD-9) in their place.
+7. **Setting:** a graphics setting to turn the clouds off (and the seasons, keeping a fixed
+   season), as the other graphics settings are kept; and one for the winter lights.
 
 ## Done when
 
@@ -70,7 +81,8 @@ Read it from `/home/alfu64/Development/ascension-hd-worktrees/HD-8-climate` (rea
 - **Screenshots** (game window only; never the desktop): the home planet from orbit in winter and
   in summer of its northern half; a mountain range white while the plain beside it is green; the
   cloud layer and its shadows close to the ground and from orbit; the system view with clouds on
-  a habitable planet.
+  a habitable planet; a winter city with patches of snow and its player colours visible, at
+  dusk with its winter lights.
 
 Issue #225. Crates `rom-climate` (new), `rom-render` (+ docs, `AGENTS.md` crates table). After
 task 220 (both change `rom-render`); parallel to tasks in other crates.
