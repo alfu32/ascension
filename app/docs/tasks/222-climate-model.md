@@ -49,7 +49,16 @@ Read it from `/home/alfu64/Development/ascension-hd-worktrees/HD-8-climate` (rea
 4. **Expose to editions** through the render extension: the baked fields and the per-frame
    climate state (textures and the CPU evaluation at a point), so an edition draws its effects
    from the same climate instead of baking its own. Document in `app/docs/hd-seams.md`.
-5. **Setting:** a graphics setting to turn the clouds off (and the seasons, keeping a fixed
+5. **Snow on buildings and units, and the season shown** (owner, 2026-12-06, from the HD
+   edition's winter: "too much white, the player colours are difficult to see"; "some buildings
+   north don't turn white while some south do"): snow lies on the ground and terrain features as
+   the climate says; on buildings only on surfaces facing up and at most about a third of them,
+   on units at most a light dusting, and never on the player-colour parts. Snow lying depends
+   only on the climate (latitude, height, season), the surface's orientation and the noise,
+   never on its light (the HD shader's dependence on the light level made shaded buildings bare):
+   the same latitude and height carry the same snow. The hemispheres keep opposite seasons
+   (owner); the HUD shows the season of the place looked at (e.g. by the clock: "Winter (north)").
+6. **Setting:** a graphics setting to turn the clouds off (and the seasons, keeping a fixed
    season), as the other graphics settings are kept.
 
 ## Done when
