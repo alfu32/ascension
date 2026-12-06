@@ -21,10 +21,12 @@ seed and model rows. Code only in `rom-ai` if the computer players need to learn
    opens), key `age.expansion` as the Starfaring age (11). The Fusion age keeps only the view of
    the home star system (CLAUDE.md, task 138).
 
-5. **Automated colonies come too late** (owner, chat 2026-12-06): the automated colony
-   (`bld.auto_colony`, research `tech.auto_colonies`, task 73) arrives in the Age of Abundance,
-   when the Abundance research makes everything cost nothing, so there is no reason to build
-   one. It moves to the Automation age (where the automated farms, mines and camps already are).
+5. **Automated colonies come too late; nothing becomes free** (owner, chat 2026-12-06): the
+   automated colony (`bld.auto_colony`, research `tech.auto_colonies`, task 73) arrives in the Age
+   of Abundance, when the Abundance research makes everything cost nothing, so there is no reason
+   to build one. Automated colonies move to the Spacefaring age (key `age.starfaring`). Zero cost
+   "takes away the incentive to build": the Abundance research no longer makes everything free;
+   it gives a large discount instead, half price (`cost.all` × 50 % rather than × 0).
 
 ## Read first
 
@@ -59,12 +61,19 @@ seed and model rows. Code only in `rom-ai` if the computer players need to learn
    outranges and beats its target type needs a countermeasure now or one upgrade away; the fight
    matrix must stay without unanswered strengths). Computer players still build space fleets.
 
-5. **Automated colony:** `tech.auto_colonies` and `bld.auto_colony` require the Automation age
-   instead of the Age of Abundance; the research is priced for that age (task 209 factors, the
-   steeper research factor of item 2); the colony's price and site prices stay as task 73 set them
-   unless they make no sense in that age (say so). The automated research lab follows the
-   research as now. The rom-ai colony governor works from that age (check the playthrough: the
-   first automated colony's tick and age).
+5. **Automated colony and the end of free costs:**
+   - `tech.auto_colonies` and `bld.auto_colony` require the Spacefaring age (key
+     `age.starfaring`) instead of the Age of Abundance; the research is priced for that age (task
+     209 factors and the steeper research factor of item 2); the colony and site prices stay as
+     task 73 set them unless they make no sense in that age (say so). The automated research lab
+     follows the research as now. The rom-ai colony governor works from that age; report the tick
+     and age of the first automated colony in the playthrough.
+   - The Abundance research's `cost.all` modifier becomes half price instead of zero. Find
+     everything that relied on free costs in the last ages (the ascension project, the computer
+     players' late-game spending, scripts, tests, `content.md`) and make it work at half price;
+     the playthrough must still reach the Galactic Federation and the ascension scenario must
+     still ascend. The free age advances into ages 12–14 (content.md, task 209) are a separate
+     rule: leave them as they are and say so.
 
 ## Done when
 
