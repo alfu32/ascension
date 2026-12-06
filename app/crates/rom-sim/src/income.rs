@@ -186,18 +186,22 @@ impl World {
             return raw;
         };
         let sources = owner.active_sources();
+        // Communication satellites up count (task 215).
+        let up = self.orbit_sources(player, None);
         self.rules
             .key(resource)
             .strip_prefix("res.")
             .map(|suffix| format!("income.{suffix}"))
             .filter(|stat| self.rules.stats.contains_key(stat))
-            .map_or(raw, |stat| self.rules.player_stat(&stat, raw, &sources))
+            .map_or(raw, |stat| {
+                self.rules.player_stat_stacked(&stat, raw, &sources, &up)
+            })
     }
 
     fn modified_income(&self, player: PlayerId, resource: DefId, raw: i64) -> Income {
-        let Some(owner) = self.players.get(&player) else {
+        if !self.players.contains_key(&player) {
             return Income::default();
-        };
+        }
         let Some(resource_row) = self
             .rules
             .resources
@@ -206,14 +210,13 @@ impl World {
         else {
             return Income::default();
         };
-        let sources = owner.active_sources();
         let modified = self.stat_modified(player, resource, raw);
         let effective = if resource_row.rate_capped {
             let base = self
                 .rules
                 .constant("player.commerce_cap.base")
                 .expect("validated commerce cap");
-            modified.min(self.rules.player_stat("commerce_cap", base, &sources))
+            modified.min(self.player_stat_up(player, "commerce_cap", base))
         } else {
             modified
         };

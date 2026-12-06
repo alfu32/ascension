@@ -84,6 +84,16 @@ impl World {
                     .target_pos
                     .is_some_and(|p| p.body == orbit.body && self.geo(orbit.body).contains(p))
             });
+        // A satellite on an inclined path keeps to it (task 215).
+        if self
+            .orbiter_of(e.type_id)
+            .is_some_and(|o| o.inclination_mdeg.is_some())
+        {
+            return match command.kind.as_str() {
+                "stance" | "disband" | "delete" | "launch" => Ok(()),
+                _ => Err(SimError::BoundToOrbit),
+            };
+        }
         if self.is_orbit_bound(e.type_id) {
             return match command.kind.as_str() {
                 "stop" | "stance" | "disband" | "delete" | "launch" | "attack"

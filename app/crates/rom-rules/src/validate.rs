@@ -70,11 +70,17 @@ impl Rules {
             }
         }
         for row in self.modifiers.values().flatten() {
+            // A player stat may name one technology (task 215: the research time of one research).
+            let one_tech = row.target_tag_id.is_none()
+                && row
+                    .target_def_id
+                    .is_some_and(|id| self.kind(id) == Some(DefKind::Tech));
             if self
                 .stats
                 .get(&row.stat_key)
                 .is_some_and(|stat| stat.scope == StatScope::Player)
                 && (row.target_def_id.is_some() || row.target_tag_id.is_some())
+                && !one_tech
             {
                 let target = row
                     .target_def_id

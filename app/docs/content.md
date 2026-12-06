@@ -180,8 +180,17 @@ Science 8), so it stands through the Freedom and Automation ages. It costs 155 t
 metal, takes 325 ticks (a building of age 7), has 2,550 hit points and yields 32 energy a period,
 below the
 Fusion Plant (200 and 100, 375 ticks, 3,420 hit points, 40 energy). It has no upkeep (only
-field emitters have one). Nothing spends energy before the Fusion age: it is stored for the
-Fusion age (the Deep Space Tracking Station) and the starships, or sold at the market.
+field emitters and, since task 215, the space centre have one). Until task 215 nothing spent
+energy before the Fusion age (the Deep Space Tracking Station and the starships).
+
+Since task 215 the **Space Centre** spends it from the Freedom age: one per player, behind
+Computing (Science 8) like the reactor, 400 metal and 300 wealth, 10 energy every 600 ticks while
+it works. It launches four satellites, each paid in metal and energy: the observation satellite
+(lifts the fog along an inclined path round the home planet for 6 000 ticks, then decays), the
+communication satellite (research 3 % faster and wealth income 3 % higher each, three count),
+the navigation satellite (speed 3 % and accuracy 5 % for what is on the planet below, two count)
+and the deep space probe (one a player: tours the home system, finds its bodies and what they
+hold, and shortens the advance to the Spacefaring age by 15 %). Ground weapons never reach them.
 
 ## 5. Units
 

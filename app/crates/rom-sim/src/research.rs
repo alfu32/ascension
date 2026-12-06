@@ -181,10 +181,15 @@ impl World {
         }
         let ticks = if research {
             // At the setup's research time (task 159).
-            self.pace().research_ticks(self.rules.player_stat(
+            // The research's own `research_time` rows count too, and the owner's satellites and
+            // probes up (task 215).
+            self.pace().research_ticks(self.rules.entity_stat_stacked(
                 "research_time",
+                subject,
                 self.rules.techs[&subject].research_ticks,
                 &sources,
+                &self.orbit_sources(owner, None),
+                &rom_rules::Context::default(),
             ))
         } else {
             self.rules.build_ticks(subject, &sources)

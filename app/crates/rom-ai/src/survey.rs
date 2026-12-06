@@ -43,7 +43,7 @@ const TOUR_POINTS: usize = 15;
 fn suits(view: &View<'_>, type_id: DefId) -> bool {
     let world = view.world;
     let et = &view.rules.entity_types[&type_id];
-    world.is_spacecraft_type(type_id)
+    crate::fleet::fleet_type(view, type_id)
         && !world.is_orbit_bound(type_id)
         && !world.is_craft_type(type_id)
         && et.trader.is_none()

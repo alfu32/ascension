@@ -512,10 +512,7 @@ impl World {
             .strip_prefix("res.")
             .map(|s| format!("income.{s}"));
         stat.filter(|s| self.rules.stats.contains_key(s))
-            .map_or(income, |s| {
-                self.rules
-                    .player_stat(&s, income, &self.players[&player].active_sources())
-            })
+            .map_or(income, |s| self.player_stat_up(player, &s, income))
     }
 
     /// Pays one delivery of a route to its runner's player and, if another, the partner.

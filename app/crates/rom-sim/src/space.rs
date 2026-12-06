@@ -229,9 +229,12 @@ impl World {
         {
             self.begin_orbit(id, pos);
             order.status = OrderStatus::Done;
-            // A ship the spaceport just trained goes on to the spaceport's rally point, as a
-            // unit leaving a barracks does (task 142); it was launched before it could.
-            if let Some(port) = order.target_entity {
+            // A satellite or probe of a space centre takes its own path (task 215); a ship the
+            // spaceport just trained goes on to the spaceport's rally point, as a unit leaving a
+            // barracks does (task 142); it was launched before it could.
+            if !self.start_orbiter_path(id, pos)
+                && let Some(port) = order.target_entity
+            {
                 self.send_to_rally(port, id);
             }
         }
@@ -427,9 +430,10 @@ impl World {
 
     /// Whether `player` may launch a ship of `type_id` into its planet's orbit: in the space
     /// age, or before it a ship bound to that orbit (tag `orbit_bound`: the satellite and the
-    /// space probe of the information age never leave it; task 130).
+    /// space probe of the information age never leave it; task 130) or one that explores its
+    /// star system (the deep space probe, task 215).
     pub(crate) fn may_launch(&self, player: PlayerId, type_id: DefId) -> bool {
-        self.space_age(player) || self.is_orbit_bound(type_id)
+        self.space_age(player) || self.is_orbit_bound(type_id) || self.explores_system(type_id)
     }
     pub(crate) fn check_space_placement(
         &self,
@@ -440,7 +444,8 @@ impl World {
         if self.system_space(pos.body).is_some()
             && !(owner == PlayerId(0)
                 && self.rules.entity_types[&type_id].class == EntityClass::Node)
-            && (!self.can_stand(type_id, pos) || !self.space_age(owner))
+            && (!self.can_stand(type_id, pos)
+                || !(self.space_age(owner) || self.explores_system(type_id)))
         {
             return Err(SimError::CannotEnterSpace);
         }

@@ -166,7 +166,12 @@ impl World {
         if executor.build_progress.is_some() || executor.assimilation_until.is_some() {
             return;
         }
-        let parallel = self.rules.entity_types[&executor.type_id]
+        let type_id = executor.type_id;
+        // A producer with an upkeep works only while it is paid (task 215).
+        if !self.power_producer(id) {
+            return;
+        }
+        let parallel = self.rules.entity_types[&type_id]
             .producer
             .as_ref()
             .map_or(0, |p| p.parallel.max(0));
