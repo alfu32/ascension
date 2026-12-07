@@ -345,13 +345,10 @@ impl<'a> View<'a> {
         self.rules.player_stat("city_limit", base, &self.active)
     }
 
-    /// How many trade routes the player may run.
+    /// How many trade routes the player may run: two per own city and one per Commerce level
+    /// (task 223).
     pub fn caravan_limit(&self) -> i64 {
-        let base = self
-            .rules
-            .constant("player.caravan_limit.base")
-            .unwrap_or(0);
-        self.rules.player_stat("caravan_limit", base, &self.active)
+        self.world.caravan_limit(self.me)
     }
 
     /// Distance between two positions in milli-tiles, or a large number when out of reach.

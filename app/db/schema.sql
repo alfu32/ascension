@@ -1671,10 +1671,11 @@ CREATE TABLE entity_rally (
 -- Membership of the simulation's entity sets: 'landed' (ship standing on a
 -- planet), 'neutralised' and 'assimilating' (captured buildings), 'idle' and
 -- 'dirty' (economy), 'awake' (units to check for separation next tick),
--- 'governor_paused' (an automated colony whose governor its owner paused; task 73).
+-- 'governor_paused' (an automated colony whose governor its owner paused; task 73),
+-- 'trade_held' (a trader its player stopped: no automatic route until given one; task 223).
 CREATE TABLE entity_flag (
   entity_id INTEGER NOT NULL,
-  flag      TEXT NOT NULL CHECK (flag IN ('landed','neutralised','assimilating','idle','dirty','awake','governor_paused')),
+  flag      TEXT NOT NULL CHECK (flag IN ('landed','neutralised','assimilating','idle','dirty','awake','governor_paused','trade_held')),
   PRIMARY KEY (entity_id, flag)
 ) STRICT, WITHOUT ROWID;
 

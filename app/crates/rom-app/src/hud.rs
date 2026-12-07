@@ -259,16 +259,22 @@ const RESOURCE_ICONS: &[(&str, &str)] = &[
     ("E", "energy"),
 ];
 
-/// The player's route slots after active modifiers.
+/// The player's route slots: two per own city and one per Commerce level (task 223).
 pub(crate) fn caravan_limit(world: &World, player: PlayerId) -> i64 {
-    let rules = world.rules();
-    world.players().find(|p| p.id == player).map_or(0, |p| {
-        rules.player_stat(
-            "caravan_limit",
-            rules.constant("player.caravan_limit.base").unwrap_or(0),
-            &p.active_sources(),
-        )
-    })
+    world.caravan_limit(player)
+}
+
+/// "Trade routes 6 / 10 (2 per city)": the player's routes running and the limit (task 223).
+pub(crate) fn trade_routes_line(world: &World, player: PlayerId) -> String {
+    let per_city = world
+        .rules()
+        .constant("player.caravan_limit.per_city")
+        .unwrap_or(0);
+    format!(
+        "Trade routes {} / {} ({per_city} per city)",
+        world.trade_routes(player).count(),
+        caravan_limit(world, player)
+    )
 }
 
 /// Keeper income shares or the trader's accepted city names and payment.
@@ -533,7 +539,15 @@ pub(crate) fn wealth_card(world: &World, entity: &rom_sim::Entity) -> Vec<String
             lines.extend(next_leg(world, entity, &route));
             return lines;
         }
-        return vec!["No route".into()];
+        let running = world.trade_routes(entity.owner).count() as i64;
+        let state = if world.trade_held(entity.id) {
+            "No route: stopped (give it a route to start again)".to_owned()
+        } else if running >= caravan_limit(world, entity.owner) {
+            "No route: every trade route is in use".to_owned()
+        } else {
+            "No route: looking for the nearest city".to_owned()
+        };
+        return vec![state];
     }
     Vec::new()
 }

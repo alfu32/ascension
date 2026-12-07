@@ -834,7 +834,7 @@ fn write_entities(tx: &Transaction, s: &Snapshot) -> Result<(), SaveError> {
             )?;
         }
     }
-    let flags: [(&str, &Vec<rom_sim::EntityId>); 7] = [
+    let flags: [(&str, &Vec<rom_sim::EntityId>); 8] = [
         ("landed", &s.space.landed),
         ("neutralised", &s.neutralised),
         ("assimilating", &s.assimilating),
@@ -842,6 +842,7 @@ fn write_entities(tx: &Transaction, s: &Snapshot) -> Result<(), SaveError> {
         ("dirty", &s.dirty),
         ("awake", &s.awake),
         ("governor_paused", &s.governors_paused),
+        ("trade_held", &s.trade_held),
     ];
     for (flag, ids) in flags {
         for id in ids {

@@ -783,8 +783,9 @@ fn unsupported_kinds_fail_when_activated() {
 
 #[test]
 fn every_vocabulary_kind_validates_its_component_and_target() {
-    let rules =
-        rules_with("UPDATE game_constant SET value=1000 WHERE key='player.caravan_limit.base';");
+    let rules = rules_with(
+        "UPDATE game_constant SET value=1000 WHERE key='player.caravan_limit.per_city';",
+    );
     let mut world = world_with(rules.clone(), "ter.plain");
     let farm = world
         .spawn(rules.id_of("bld.farm").unwrap(), OWNER, Pos::default())

@@ -285,6 +285,46 @@ impl World {
 
     pub(crate) fn validate_trade(&self, c: &Command) -> Result<RouteState, SimError> {
         let unit = self.entity(c.executor).expect("executor");
+        let home = self.trade_home(c.player, unit)?;
+        let route = self.route_between(c.player, unit, home, c.target_entity)?;
+        let mut running = self.routes_running(c.player);
+        running.insert(c.executor);
+        if running.len() as i64 > self.caravan_limit(c.player) {
+            return Err(SimError::CaravanLimit);
+        }
+        Ok(route)
+    }
+
+    /// The home city a route of `player`'s `unit` would start from: its own completed city
+    /// nearest where the trader stands (on its planet, or for a freighter the planet it has landed
+    /// on or holds in orbit above), ties to the lower id.
+    fn trade_home(&self, player: PlayerId, unit: &Entity) -> Result<EntityId, SimError> {
+        let trader = self.rules.entity_types[&unit.type_id]
+            .trader
+            .as_ref()
+            .filter(|t| t.runs_routes)
+            .ok_or(SimError::NotATradePartner)?;
+        trader.route_resource_id.ok_or(SimError::NotATradePartner)?;
+        let here = self.trade_point(unit).ok_or(SimError::NoHomeCity)?;
+        self.territory
+            .cities
+            .iter()
+            .filter_map(|id| self.entity(*id))
+            .filter(|e| e.owner == player && e.pos.body == here.body && self.completed_city(e))
+            .min_by_key(|e| (self.geo(here.body).rank_distance(here, e.pos), e.id))
+            .map(|e| e.id)
+            .ok_or(SimError::NoHomeCity)
+    }
+
+    /// The route `player`'s `unit` would run from `home` to the city `target`, without the
+    /// limit on routes.
+    fn route_between(
+        &self,
+        player: PlayerId,
+        unit: &Entity,
+        home: EntityId,
+        target: Option<EntityId>,
+    ) -> Result<RouteState, SimError> {
         let trader = self.rules.entity_types[&unit.type_id]
             .trader
             .as_ref()
@@ -294,13 +334,8 @@ impl World {
         // A space freighter trades between cities of two planets of one star system.
         let space = self.is_spacecraft_type(unit.type_id);
         let here = self.trade_point(unit).ok_or(SimError::NoHomeCity)?;
-        let home = self
-            .entities()
-            .filter(|e| e.owner == c.player && e.pos.body == here.body && self.completed_city(e))
-            .min_by_key(|e| (self.geo(here.body).rank_distance(here, e.pos), e.id))
-            .ok_or(SimError::NoHomeCity)?;
-        let target = c
-            .target_entity
+        let home = self.entity(home).ok_or(SimError::NoHomeCity)?;
+        let target = target
             .and_then(|id| self.entity(id))
             .filter(|e| {
                 let placed = if space {
@@ -310,7 +345,7 @@ impl World {
                 } else {
                     e.pos.body == here.body
                 };
-                placed && self.completed_city(e) && !self.enemies(c.player, e.owner)
+                placed && self.completed_city(e) && !self.enemies(player, e.owner)
             })
             .ok_or(SimError::NotATradePartner)?;
         let systems = self
@@ -321,16 +356,16 @@ impl World {
         // systems it is the whole path, the routes counted at `trade.route_length_mtiles`.
         let length = match systems {
             Some((a, b)) if space && a != b => {
-                if !self.rule_enabled(c.player, crate::RULE_INTERSTELLAR_TRADE) {
+                if !self.rule_enabled(player, crate::RULE_INTERSTELLAR_TRADE) {
                     return Err(SimError::NeedsInterstellarTrade);
                 }
                 // A star cluster still closed to the player's ships closes its trade too.
-                if self.travel_path(c.player, a, b).is_none()
-                    && self.unreachable_reason(c.player, a, b) == SimError::ClusterClosed
+                if self.travel_path(player, a, b).is_none()
+                    && self.unreachable_reason(player, a, b) == SimError::ClusterClosed
                 {
                     return Err(SimError::ClusterClosed);
                 }
-                self.interstellar_length(c.player, home.pos.body, target.pos.body)
+                self.interstellar_length(player, home.pos.body, target.pos.body)
             }
             _ if space => self
                 .body_position(home.pos.body)
@@ -343,22 +378,6 @@ impl World {
             || length < self.rules.constant("trade.min_route").expect("minimum") as u64
         {
             return Err(SimError::RouteTooShort);
-        }
-        let limit = self.rules.player_stat(
-            "caravan_limit",
-            self.rules
-                .constant("player.caravan_limit.base")
-                .expect("limit"),
-            &self.players[&c.player].active_sources(),
-        );
-        let mut running: BTreeSet<_> = self
-            .all_orders()
-            .filter(|o| o.player == c.player && o.route.is_some())
-            .map(|o| o.executor)
-            .collect();
-        running.insert(c.executor);
-        if running.len() as i64 > limit {
-            return Err(SimError::CaravanLimit);
         }
         let income = scaled_route_income(
             trader.route_income,
@@ -377,6 +396,216 @@ impl World {
             to_target: false,
             started: false,
         })
+    }
+
+    /// How many trade routes `player` may run (task 223): `player.caravan_limit.per_city` for
+    /// each own completed city (automated colonies do not count), then the `caravan_limit`
+    /// modifiers (one more per Commerce level).
+    pub fn caravan_limit(&self, player: PlayerId) -> i64 {
+        let per_city = self
+            .rules
+            .constant("player.caravan_limit.per_city")
+            .expect("validated routes per city");
+        let cities = self
+            .territory
+            .cities
+            .iter()
+            .filter_map(|id| self.entity(*id))
+            .filter(|e| e.owner == player && self.counts_as_city(e.type_id))
+            .filter(|e| self.completed_city(e))
+            .count() as i64;
+        self.rules.player_stat(
+            "caravan_limit",
+            per_city.saturating_mul(cities),
+            &self.active_sources(player),
+        )
+    }
+
+    /// The traders of `player` with a route running or submitted, in id order.
+    fn routes_running(&self, player: PlayerId) -> BTreeSet<EntityId> {
+        self.all_orders()
+            .filter(|o| o.player == player && o.route.is_some())
+            .map(|o| o.executor)
+            .collect()
+    }
+
+    /// Whether units of this type run trade routes (the trader component, never a key).
+    pub fn runs_routes(&self, type_id: DefId) -> bool {
+        self.rules.entity_types[&type_id]
+            .trader
+            .as_ref()
+            .is_some_and(|t| t.runs_routes && t.route_resource_id.is_some())
+    }
+
+    /// Whether `trader`'s player stopped it (task 223): it takes no automatic route until it
+    /// is given one.
+    pub fn trade_held(&self, trader: EntityId) -> bool {
+        self.trade_held.contains(&trader)
+    }
+
+    /// The city an idle `trader`'s automatic route runs to (task 223): of the cities a `trade`
+    /// order would accept (completed own or allied cities at least `trade.min_route` from its
+    /// home city, the own city nearest the trader; for a freighter on another planet), the
+    /// nearest to its home by the route's length that a walker can reach over the ground and
+    /// that it has not failed to find a way to within `trade.auto_route_retry_ticks`. Ties go to
+    /// the city with the fewest routes running to it, then to the lower id.
+    pub fn auto_route_target(&self, trader: EntityId) -> Option<EntityId> {
+        let unit = self.entity(trader)?;
+        let player = unit.owner;
+        let home = self.trade_home(player, unit).ok()?;
+        let space = self.is_spacecraft_type(unit.type_id);
+        let retry = self
+            .rules
+            .constant("trade.auto_route_retry_ticks")
+            .expect("validated retry") as u64;
+        let lately: BTreeSet<EntityId> = self
+            .order_failures(player)
+            .filter(|f| f.executor == trader && f.kind == "trade" && f.reason == "no_path")
+            .filter(|f| f.tick.saturating_add(retry) > self.tick)
+            .filter_map(|f| f.target_entity)
+            .collect();
+        let mut running: BTreeMap<EntityId, usize> = BTreeMap::new();
+        for order in self.all_orders() {
+            if let Some(route) = &order.route {
+                *running.entry(route.info.target).or_default() += 1;
+            }
+        }
+        let reachable =
+            |at: Pos| space || self.reachable_for(player, unit.type_id, unit.pos, at) == Some(true);
+        let home_pos = self.entity(home)?.pos;
+        if !reachable(home_pos) {
+            return None;
+        }
+        self.territory
+            .cities
+            .iter()
+            .filter(|city| **city != home && !lately.contains(city))
+            .filter_map(|city| {
+                let route = self.route_between(player, unit, home, Some(*city)).ok()?;
+                reachable(self.entity(*city)?.pos).then(|| {
+                    (
+                        route.info.length,
+                        running.get(city).copied().unwrap_or(0),
+                        *city,
+                    )
+                })
+            })
+            .min()
+            .map(|(_, _, city)| city)
+    }
+
+    /// Whether `trader` would take an automatic route now: a unit that runs routes, idle (no
+    /// order, none submitted), standing free (not aboard or inside), not stopped by its player
+    /// and not told to hold its ground.
+    fn seeks_route(&self, trader: EntityId) -> bool {
+        self.entity(trader).is_some_and(|e| {
+            self.runs_routes(e.type_id)
+                && e.orders.is_empty()
+                && e.container_id.is_none()
+                && e.build_progress.is_none()
+                && e.hp > 0
+                && !self.trade_held.contains(&trader)
+                && self
+                    .rules
+                    .stances
+                    .get(&e.stance)
+                    .is_none_or(|s| s.behavior != "stand_ground")
+                && !self.pending.iter().any(|(o, _)| o.executor == trader)
+        })
+    }
+
+    /// Gives an idle `trader` the nearest available route (task 223), as its player's `trade`
+    /// order; whether it took one.
+    pub(crate) fn take_auto_route(&mut self, trader: EntityId) -> bool {
+        if !self.seeks_route(trader) {
+            return false;
+        }
+        let Some(city) = self.auto_route_target(trader) else {
+            return false;
+        };
+        let owner = self.entity(trader).expect("trader").owner;
+        self.submit(Command {
+            player: owner,
+            executor: trader,
+            kind: "trade".into(),
+            subject: None,
+            target_entity: Some(city),
+            target_pos: None,
+            queue: false,
+            text: None,
+            facing: None,
+        })
+        .is_ok()
+    }
+
+    /// Every `trade.auto_route_ticks`, each player's idle traders with room left under the
+    /// limit take the nearest available route, in id order (task 223): a trader just trained
+    /// whose market or spaceport could not route it at once, one whose route ended (its city
+    /// lost, war, the limit lowered) and one that waited for a free slot.
+    pub(crate) fn find_trade_routes(&mut self) {
+        let period = self
+            .rules
+            .constant("trade.auto_route_ticks")
+            .expect("validated period")
+            .max(1) as u64;
+        if !self.tick.is_multiple_of(period) {
+            return;
+        }
+        let mut traders: BTreeMap<PlayerId, Vec<EntityId>> = BTreeMap::new();
+        for ((player, type_id), ids) in &self.types.by_type {
+            if *player != PlayerId(0) && self.runs_routes(*type_id) {
+                traders
+                    .entry(*player)
+                    .or_default()
+                    .extend(ids.iter().copied());
+            }
+        }
+        for (player, mut ids) in traders {
+            ids.sort_unstable();
+            let limit = self.caravan_limit(player);
+            let mut running = self.routes_running(player).len() as i64;
+            for id in ids {
+                if running >= limit {
+                    break;
+                }
+                if self.take_auto_route(id) {
+                    running += 1;
+                }
+            }
+        }
+    }
+
+    /// Whether a route arriving at a city stops there because its player runs more routes than
+    /// the limit allows (task 223: a city lost): the newest routes stop first, so a route stops
+    /// when at least the limit's count of routes are older.
+    fn route_over_limit(&self, order: &Order) -> bool {
+        let older: BTreeSet<_> = self
+            .all_orders()
+            .filter(|o| o.player == order.player && o.route.is_some() && o.id < order.id)
+            .map(|o| o.executor)
+            .filter(|executor| *executor != order.executor)
+            .collect();
+        older.len() as i64 >= self.caravan_limit(order.player)
+    }
+
+    /// Notes a player's own order to a trader (task 223): `stop` switches its automatic route
+    /// off, a `trade` order on again.
+    pub(crate) fn note_trader_order(&mut self, order: &Order) {
+        let runs = self
+            .entity(order.executor)
+            .is_some_and(|e| self.runs_routes(e.type_id));
+        if !runs {
+            return;
+        }
+        match order.kind.as_str() {
+            "stop" => {
+                self.trade_held.insert(order.executor);
+            }
+            "trade" => {
+                self.trade_held.remove(&order.executor);
+            }
+            _ => {}
+        }
     }
 
     /// The length an interstellar trade route counts between the planets `from` and `to`: the
@@ -566,6 +795,10 @@ impl World {
                 if route.started {
                     self.pay_delivery(order, &route, partner);
                 }
+                if self.route_over_limit(order) {
+                    order.status = OrderStatus::Done;
+                    return;
+                }
                 let route = order.route.as_mut().expect("route");
                 route.started = true;
                 route.to_target = !route.to_target;
@@ -646,10 +879,15 @@ impl World {
         if route.started {
             self.pay_delivery(order, &route, partner);
         }
+        order.movement = None;
+        // Over the limit (a city lost), the newest routes end at the city they reach.
+        if self.route_over_limit(order) {
+            order.status = OrderStatus::Done;
+            return;
+        }
         let route = order.route.as_mut().expect("route");
         route.started = true;
         route.to_target = !route.to_target;
-        order.movement = None;
     }
 }
 

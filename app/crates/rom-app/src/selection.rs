@@ -3251,12 +3251,20 @@ impl Controller {
             Action::Construct(def) | Action::Train(def) | Action::Research(def) => {
                 button.name = rules.display_name(def, faction).to_owned();
                 // What it does or is, in plain words (task 160).
-                button.effects = crate::effects::capped(crate::effects::effect_lines(
-                    rules,
-                    faction,
-                    &player.active_sources(),
-                    def,
-                ));
+                let mut effects =
+                    crate::effects::effect_lines(rules, faction, &player.active_sources(), def);
+                // A trader, and a research that adds routes, show the routes in use (task 223).
+                if rules
+                    .entity_type(def)
+                    .is_some_and(|_| world.runs_routes(def))
+                    || rules
+                        .modifiers_from(def)
+                        .iter()
+                        .any(|m| m.stat_key == "caravan_limit")
+                {
+                    effects.insert(0, crate::hud::trade_routes_line(world, me));
+                }
+                button.effects = crate::effects::capped(effects);
                 let icon = crate::palette_icons::product_icon(
                     rules,
                     self.models.as_deref(),
@@ -4580,6 +4588,19 @@ impl Controller {
                             crate::hud::city_label(world, city)
                         ));
                     }
+                    // The routes in use against the limit (task 223): after the route's last
+                    // line, or on a line of its own when the trader has none.
+                    if !foreign && world.runs_routes(e.type_id) {
+                        let running = world.trade_routes(e.owner).any(|r| r.trader == e.id);
+                        match lines.last_mut() {
+                            Some(last) if running => last.push_str(&format!(
+                                " · trade routes {} / {}",
+                                world.trade_routes(e.owner).count(),
+                                crate::hud::caravan_limit(world, e.owner)
+                            )),
+                            _ => lines.push(crate::hud::trade_routes_line(world, e.owner)),
+                        }
+                    }
                     lines.extend(crate::space_view::holding_line(world, e));
                     if !foreign {
                         lines.extend(crate::hud::colony_lines(world, e));
@@ -5034,8 +5055,8 @@ fn rejection_message(
         ),
         SimError::NotATradePartner => "Not a trade partner".into(),
         SimError::CaravanLimit => format!(
-            "Trade route limit reached ({})",
-            crate::hud::caravan_limit(world, me)
+            "Trade route limit reached: {}",
+            crate::hud::trade_routes_line(world, me)
         ),
         SimError::CitiesTooClose => format!(
             "Too close to another city ({} tiles)",
