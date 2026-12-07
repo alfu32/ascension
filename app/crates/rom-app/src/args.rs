@@ -8,7 +8,7 @@ pub const USAGE: &str = "usage: rise-of-man [--bench <seconds>] [--screenshot <f
 [--size <width>x<height>] [--scale <percent>] [--style <key>] [--seed <n>] [--players <n>] [--factions <key,key,...>] [--ai <profile:difficulty,...|none>] [--watch] [--autopilot <profile:difficulty>] [--event-log <file>] [--record-video <file.mkv>] [--audio-record <file.wav>] [--audio-silent] \
 [--map-size <width>x<height>] [--sphere <n>] [--single-planet] [--orbit <lon_deg>,<lat_deg>,<distance>,<heading_deg>] [--camera <x>,<y>,<distance>,<yaw_deg>,<pitch_deg>] [--boxes <n>] [--demo] \
 [--universe] [--start-placement <separate|together>] [--city-area <on|off>] [--gather-rate <percent>] [--research-speed <percent>] [--curfew \"<roster>\"] [--cooperative-building <on|off>] [--elimination <conquest|capital|sudden_death>] [--teams <team,team,...>] [--team-switching <on|off>] [--zoom-all] [--zoom-out] [--age <ordinal>] [--view <surface|globe|system|cluster|quadrant|galaxy>[,home]] [--speed <percent>] [--stress-units <n>] [--after <seconds>] [--start-markers] [--no-chrome] [--no-hud] [--hud-scale <percent>] [--stats] \
-[--sun <orbit|fixed|low|midnight>] [--graticule <on|off>] [--grass <on|off>] [--detail <min|medium|max|ultra>] [--projectiles <on|off>] [--look-at <terrain>[+<terrain>][,<distance>]] \
+[--sun <orbit|fixed|low|midnight>] [--graticule <on|off>] [--grass <on|off>] [--detail <min|medium|max|ultra>] [--projectiles <on|off>] [--clouds <on|off>] [--seasons <on|off|spring|summer|autumn|winter>] [--winter-lights <on|off>] [--look-at <terrain>[+<terrain>][,<distance>]] \
 [--mute] [--volume <percent>] [--music-volume <percent>] [--units-volume <percent>] [--buildings-volume <percent>] [--environment-volume <percent>] [--announcements-volume <percent>] [--mute-unfocused <on|off>] \
 [--middle-drag <turn|pan>] [--invert-horizontal-turn] [--invert-vertical-turn] \
 [--gallery <all|units|kit|age|entity key|model id>] [--gallery-view <game|front|side|top|close>] [--team <n>] \
@@ -177,6 +177,8 @@ pub struct Options {
     pub detail: rom_render::Detail,
     /// Draw projectiles in flight (task 95).
     pub projectiles: bool,
+    /// The climate's graphics settings: clouds, turning or fixed seasons, winter lights (task 222).
+    pub climate: rom_render::ClimateSettings,
     /// No sound at all (`--mute`): benchmarks and CI (task 125).
     pub mute: bool,
     /// The Sound settings (task 125).
@@ -323,6 +325,7 @@ impl Default for Options {
             grass: true,
             detail: rom_render::Detail::default(),
             projectiles: true,
+            climate: rom_render::ClimateSettings::default(),
             mute: false,
             sound: crate::sound::Settings::default(),
             middle_drag_pans: false,
@@ -667,6 +670,37 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
                     _ => return Err(format!("--projectiles expects on or off, got {text:?}")),
                 };
             }
+            "--clouds" => {
+                let text = value("--clouds")?;
+                options.climate.clouds = match text.to_ascii_lowercase().as_str() {
+                    "on" => true,
+                    "off" => false,
+                    _ => return Err(format!("--clouds expects on or off, got {text:?}")),
+                };
+            }
+            "--seasons" => {
+                let text = value("--seasons")?;
+                let fixed = |season| (false, season);
+                (options.climate.seasons, options.climate.fixed_season) =
+                    match text.to_ascii_lowercase().as_str() {
+                        "on" => (true, options.climate.fixed_season),
+                        "off" => fixed(rom_render::climate::DEFAULT_FIXED_SEASON),
+                        name => fixed(season_named(name).ok_or_else(|| {
+                            format!(
+                                "--seasons expects on, off, spring, summer, autumn or winter, \
+                                 got {text:?}"
+                            )
+                        })?),
+                    };
+            }
+            "--winter-lights" => {
+                let text = value("--winter-lights")?;
+                options.climate.winter_lights = match text.to_ascii_lowercase().as_str() {
+                    "on" => true,
+                    "off" => false,
+                    _ => return Err(format!("--winter-lights expects on or off, got {text:?}")),
+                };
+            }
             "--middle-drag" => {
                 let text = value("--middle-drag")?;
                 options.middle_drag_pans = match text.to_ascii_lowercase().as_str() {
@@ -937,6 +971,17 @@ fn parse_camera(text: &str) -> Result<[f32; 5], String> {
         .collect::<Option<_>>()
         .ok_or_else(invalid)?;
     parts.try_into().map_err(|_| invalid())
+}
+
+/// The share of the year at the middle of a northern season named in `--seasons`.
+pub fn season_named(name: &str) -> Option<f32> {
+    match name {
+        "spring" => Some(0.125),
+        "summer" => Some(0.375),
+        "autumn" => Some(0.625),
+        "winter" => Some(0.875),
+        _ => None,
+    }
 }
 
 fn parse_orbit(text: &str) -> Result<[f32; 4], String> {
@@ -1240,6 +1285,34 @@ mod tests {
         assert!(defaults.projectiles);
         assert!(!parse(args(&["--projectiles", "off"])).unwrap().projectiles);
         assert!(parse(args(&["--projectiles", "maybe"])).is_err());
+        // The climate's settings (task 222): all on by default.
+        assert_eq!(defaults.climate, rom_render::ClimateSettings::default());
+        let off = parse(args(&[
+            "--clouds",
+            "off",
+            "--seasons",
+            "winter",
+            "--winter-lights",
+            "off",
+        ]))
+        .unwrap()
+        .climate;
+        assert!(!off.clouds && !off.seasons && !off.winter_lights);
+        assert_eq!(off.fixed_season, 0.875);
+        let still = parse(args(&["--seasons", "off"])).unwrap().climate;
+        assert!(!still.seasons);
+        assert_eq!(
+            still.fixed_season,
+            rom_render::climate::DEFAULT_FIXED_SEASON
+        );
+        for bad in [
+            ["--clouds", "maybe"],
+            ["--seasons", "monsoon"],
+            ["--winter-lights", "x"],
+        ] {
+            assert!(parse(args(&bad)).is_err(), "{bad:?}");
+        }
+        assert!(USAGE.contains("--seasons <on|off|spring|summer|autumn|winter>"));
     }
 
     #[test]

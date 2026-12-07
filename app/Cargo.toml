@@ -5,6 +5,7 @@ members = [
     "crates/rom-sim",
     "crates/rom-mapgen",
     "crates/rom-geo",
+    "crates/rom-climate",
     "crates/rom-ai",
     "crates/rom-save",
     "crates/rom-match",
@@ -21,7 +22,7 @@ exclude = ["vendor"]
 resolver = "3"
 
 [workspace.package]
-version = "0.188.0"
+version = "0.189.0"
 edition = "2024"
 rust-version = "1.99.1"
 license = "LicenseRef-Ascension-All-Rights-Reserved"  # see ../LICENSE (owner, 2026-11-28)
@@ -34,6 +35,7 @@ rom-render = { path = "crates/rom-render" }
 rom-kit = { path = "crates/rom-kit" }
 rom-models = { path = "crates/rom-models" }
 rom-geo = { path = "crates/rom-geo" }
+rom-climate = { path = "crates/rom-climate" }
 rom-match = { path = "crates/rom-match" }
 gpui = { version = "=0.2.2", default-features = false, features = ["font-kit", "x11"] }
 gpui-component = { version = "=0.5.1", default-features = false }
@@ -60,6 +62,9 @@ opt-level = 3
 [profile.dev.package.rom-rules]
 opt-level = 3
 [profile.dev.package.rom-mapgen]
+opt-level = 3
+# A planet's climate bake (task 222) takes seconds unoptimised.
+[profile.dev.package.rom-climate]
 opt-level = 3
 # Decoding every embedded sound at start-up (and in rom-audio's tests) needs an optimised decoder.
 [profile.dev.package.lewton]

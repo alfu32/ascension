@@ -37,13 +37,14 @@ Crates (create only what your task needs):
 | `rom-rules` | load and validate the rules database into plain structs | sim, graphics |
 | `rom-sim` | deterministic simulation: state, tick, orders | graphics, files, clocks, threads |
 | `rom-geo` | pure geometry; depends on nothing | everything |
+| `rom-climate` | the climate model (presentation only): bake a planet's climate, evaluate it; depends on nothing but `rom-geo` | sim, graphics |
 | `rom-mapgen` | map generation from seed and map style | graphics |
 | `rom-ai` | computer players: read state, emit orders | graphics |
 | `rom-save` | save and load a match | graphics |
 | `rom-match` | one match for app and server: setup, computer players, leader and follower (journal) | graphics |
 | `rom-kit` | the part kit: composed models baked into vertices, plain Rust | everything |
 | `rom-models` | model files, rules → kit parts, Meshcraft export/import, briefs | graphics, sim |
-| `rom-render` | raylib world and HUD drawing from render snapshots; may use `rom-geo`, `rom-kit` | gpui, sim, rules, mapgen |
+| `rom-render` | raylib world and HUD drawing from render snapshots; may use `rom-geo`, `rom-kit`, `rom-climate` | gpui, sim, rules, mapgen |
 | `rom-app` | GPUI shell, screens, input, threads | — |
 | `rom-cli` | headless runner | render, app |
 

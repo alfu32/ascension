@@ -167,6 +167,16 @@ pub(super) fn expand_vertex(template: &str) -> String {
     template
         .replace("/*NOISE*/", noise)
         .replace("/*MATERIALS*/", MATERIALS)
+        .replace("/*CLIMATE*/", &climate_vertex())
+}
+
+/// The climate's reading for a vertex stage without the lighting (task 222): the lighting's
+/// two uniforms it needs, then [`super::climate::glsl_climate`].
+fn climate_vertex() -> String {
+    format!(
+        "uniform int planet;\nuniform vec3 toSun;\n{}",
+        super::climate::glsl_climate()
+    )
 }
 
 /// The land shader's fragment source.

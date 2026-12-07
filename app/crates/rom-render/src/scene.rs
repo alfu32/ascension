@@ -40,6 +40,7 @@ use crate::terrain::{
 use crate::vision::{ChunkSpec, shade_chunk};
 use crate::world_data::{BiomeSample, BodyInView, ControlledUnit, Season, Wind, WorldInfo};
 
+mod climate;
 mod globe_eye;
 mod grass;
 mod icons;
@@ -49,6 +50,7 @@ mod shadow;
 mod sky;
 mod space;
 mod stains;
+pub(crate) use climate::glsl_climate;
 use globe_eye::{GlobeEye, GlobeFrame};
 use globe_eye::{clear_depth, cover_depth, eye_clip_planes};
 pub(crate) use icons::{ICON_OWNER, ModelPictures, PictureKind, STRIP_CELLS};
@@ -71,6 +73,11 @@ const SKY: Color = Color::new(146, 178, 204, 255);
 const SPACE: Color = Color::new(1, 2, 5, 255);
 /// A fragment's footprint (the length of `fwidth` of its position) per pixel width.
 const GRASS_FOOTPRINT: f32 = 1.4;
+/// Tiles from a city's centre within which a building counts as the city's for its winter
+/// lights (task 222).
+const CITY_REACH: f32 = 12.0;
+/// Tiles between the points of a string of winter lights.
+const LIGHT_SPACING: f32 = 0.3;
 /// Height of a player-start pillar, in tiles.
 const PILLAR_HEIGHT: f32 = 8.0;
 const PLAYER_COLORS: [Color; 8] = [
@@ -433,6 +440,21 @@ pub(crate) struct Scene {
     ticks: (f64, u64),
     /// What the frame context says of the match and this frame beyond the picture (task 207).
     pub(crate) edition: EditionFrame,
+    /// The climates of the bodies drawn (task 222), baked off the render thread.
+    climate: crate::climate::ClimateStore,
+    /// Their GPU side: fields, state, the cloud layer and the winter lights.
+    climate_gpu: climate::ClimateGpu,
+    /// The climate's graphics settings.
+    pub(crate) climate_settings: crate::climate::ClimateSettings,
+    /// The climate uniforms last set on the world programs.
+    climate_applied: Option<climate::ClimateUniforms>,
+    /// Habitable bodies with air the star-system view drew last frame: their climate state is
+    /// drawn this frame for their cloud layers.
+    climate_seen: Vec<u32>,
+    /// Scratch for the winter lights' points.
+    light_scratch: (Vec<[f32; 3]>, Vec<[f32; 3]>),
+    /// The season of the point looked at on the planet drawn this frame, for the HUD.
+    pub(crate) season_label: Option<String>,
 }
 
 /// What the render loop tells the scene each frame for the extension's frame context (task
@@ -736,7 +758,7 @@ impl Scene {
             materials::TERRAIN_VS,
             &materials::terrain_fs(),
         );
-        let entity_shader = load(rl, "entity", ENTITY_VS, &entity_fs());
+        let mut entity_shader = load(rl, "entity", ENTITY_VS, &entity_fs());
         let mut star_shader = load(rl, "star", STAR_VS, sky::STAR_FS);
         let location = star_shader.get_shader_location("fade");
         star_shader.set_shader_value(location, 1.0_f32);
@@ -762,6 +784,7 @@ impl Scene {
         let mut sea_globe_shader = sea_globe_shader;
         for shader in [
             &mut terrain_shader,
+            &mut entity_shader,
             &mut sea_globe_shader,
             &mut object_shader,
             &mut object_shader_solid,
@@ -772,13 +795,28 @@ impl Scene {
         object_material.set_shader(&object_shader);
         let mut object_material_solid = rl.load_material_default(thread);
         object_material_solid.set_shader(&object_shader_solid);
-        let model_shader = models::load_model_shader(rl, thread, &mut *ext);
+        let mut model_shader = models::load_model_shader(rl, thread, &mut *ext);
+        let climate_gpu = climate::ClimateGpu::load(rl, thread, &mut *ext);
         let mut model_material = rl.load_material_default(thread);
         model_material.set_shader(&model_shader);
         let mut star_material = rl.load_material_default(thread);
         star_material.set_shader(&star_shader);
-        let stains = stains::StainGpu::load(rl, thread, &mut *ext);
-        let grass = grass::GrassGpu::load(rl, thread, &mut *ext);
+        let mut stains = stains::StainGpu::load(rl, thread, &mut *ext);
+        let mut grass = grass::GrassGpu::load(rl, thread, &mut *ext);
+        // The world programs read the loaded planet's climate state (task 222).
+        for shader in [
+            &mut terrain_shader,
+            &mut sea_globe_shader,
+            &mut object_shader,
+            &mut object_shader_solid,
+            &mut model_shader,
+        ]
+        .into_iter()
+        .chain(stains.as_mut().map(|s| &mut s.shader))
+        .chain(grass.as_mut().map(|g| &mut g.shader))
+        {
+            climate::set_climate_slots(shader);
+        }
         let sky = sky::SkyGpu::load(rl, thread, &mut *ext);
         let (star_positions, star_colors) = star_triangles(&star_field(STAR_COUNT));
         let star_mesh = upload(
@@ -875,6 +913,13 @@ impl Scene {
             frame_drawn: false,
             ticks: (0.0, 0),
             edition: EditionFrame::default(),
+            climate: crate::climate::ClimateStore::default(),
+            climate_gpu,
+            climate_settings: crate::climate::ClimateSettings::default().with_environment(),
+            climate_applied: None,
+            climate_seen: Vec::new(),
+            light_scratch: (Vec::new(), Vec::new()),
+            season_label: None,
         }
     }
 
@@ -1551,6 +1596,171 @@ impl Scene {
         )
     }
 
+    /// The climate's moment (task 222): the render tick, the ticks of the loaded planet's year
+    /// and the share of the year shown (held still when the settings stop the seasons).
+    fn climate_moment(&self) -> (f64, f64, f32) {
+        let day = match self.edition.day_ticks {
+            0 => crate::sun::DEFAULT_DAY_TICKS,
+            day => day,
+        };
+        let year_ticks = (day * crate::world_data::YEAR_DAYS) as f64;
+        let tick = self.ticks.0;
+        (
+            tick,
+            year_ticks,
+            self.climate_settings.year_at(tick, year_ticks),
+        )
+    }
+
+    /// Takes up the climate bakes that finished (task 222), asks for the loaded planet's from
+    /// its surface and for the habitable bodies the star-system view showed, and draws the
+    /// climate state of the planet in view and of those bodies. Call each frame outside any
+    /// texture mode, before the world is drawn.
+    pub(crate) fn update_climate(&mut self, rl: &mut RaylibHandle, thread: &RaylibThread) {
+        self.season_label = None;
+        self.climate.poll();
+        for (body, baked, millis) in self.climate.take_finished() {
+            let bytes = self.climate_gpu.adopt(thread, body, &baked);
+            eprintln!(
+                "climate-bake body={body} grid={}x{} surface={} ms={millis:.0} cpu_mb={:.1} gpu_mb={:.1} sweeps={:?}",
+                baked.width,
+                baked.height,
+                self.climate.baked_from_surface(body),
+                baked.report.bytes as f64 / 1e6,
+                bytes as f64 / 1e6,
+                baked.report.sweeps,
+            );
+            self.ext.climate_baked(body, &baked);
+        }
+        let seed = crate::climate::weather_seed(self.edition.world.seed);
+        let loaded = self.edition.body.0;
+        if let Some(gpu) = &self.globe {
+            self.climate
+                .want_surface(loaded, &gpu.planet, &gpu.globe, seed);
+        }
+        let moment = self.climate_moment();
+        let clock = self.clock_seconds();
+        if self.globe.is_some() {
+            self.climate_gpu
+                .update_state(rl, thread, loaded, moment, clock);
+        }
+        for body in std::mem::take(&mut self.climate_seen) {
+            self.climate.want_uniform(body, seed);
+            self.climate_gpu
+                .update_state(rl, thread, body, moment, clock);
+        }
+    }
+
+    /// Whether the loaded planet's climate is drawn this frame, and its uniforms for the world
+    /// programs on a planet of `radius` tiles.
+    fn climate_uniforms(&self, radius: f32) -> climate::ClimateUniforms {
+        let body = self.edition.body.0;
+        let on = self.globe.is_some() && self.climate_gpu.has(body);
+        let fade = self.climate_gpu.fade(body, self.clock_seconds());
+        climate::ClimateUniforms::of(on, fade, radius, &self.climate_settings)
+    }
+
+    /// Sets the climate uniforms on every world program, when they changed.
+    fn apply_climate(&mut self, uniforms: climate::ClimateUniforms) {
+        if self.climate_applied == Some(uniforms) {
+            return;
+        }
+        self.climate_applied = Some(uniforms);
+        let [_, _, terrain, _, entity] = &mut self._shaders;
+        let shaders = [
+            terrain,
+            entity,
+            &mut self.sea_globe_shader,
+            &mut self.object_shader,
+            &mut self.object_shader_solid,
+            &mut self.model_shader,
+        ];
+        for shader in shaders
+            .into_iter()
+            .chain(self.stains.as_mut().map(|s| &mut s.shader))
+            .chain(self.grass.as_mut().map(|g| &mut g.shader))
+        {
+            uniforms.apply(shader);
+        }
+    }
+
+    /// The climate of the loaded planet for the render extension's frame context.
+    fn climate_frame(&self, radius: f32) -> Option<crate::climate::ClimateFrame> {
+        let body = self.edition.body.0;
+        let baked = self.climate.get(body)?;
+        let (fields, state) = self.climate_gpu.texture_ids(body)?;
+        let (tick, year_ticks, year) = self.climate_moment();
+        Some(crate::climate::ClimateFrame {
+            body,
+            baked: Arc::clone(baked),
+            from_surface: self.climate.baked_from_surface(body),
+            year,
+            tick,
+            year_ticks,
+            fields,
+            state,
+            cloud_radius: radius + climate::cloud_height(radius),
+            settings: self.climate_settings,
+        })
+    }
+
+    /// This frame's winter lights (task 222) for an eye at `eye`: on the finished buildings
+    /// near it that wear them, in their local winter.
+    fn prepare_lights(&mut self, eye: [f32; 3]) {
+        self.climate_gpu.lights.clear();
+        let body = self.edition.body.0;
+        let (Some(models), Some(baked)) = (&self.models, self.climate.get(body)) else {
+            return;
+        };
+        if !self.climate_settings.winter_lights || !self.climate_gpu.has(body) {
+            return;
+        }
+        let fade = self.climate_gpu.fade(body, self.clock_seconds());
+        let (_, _, year) = self.climate_moment();
+        let seed = self.edition.world.seed;
+        let near = |a: [f32; 3], b: [f32; 3], reach: f32| {
+            (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f32>() < reach * reach
+        };
+        let (scratch, points) = &mut self.light_scratch;
+        let mut stats = [models.lit.len(), 0, 0, 0];
+        for candidate in &models.lit {
+            let t = &candidate.transform;
+            let origin = [t.m12, t.m13, t.m14];
+            if !near(origin, eye, climate::LIGHTS_DISTANCE) {
+                continue;
+            }
+            let in_city = self
+                .name_anchors
+                .iter()
+                .any(|a| near(a.mark.at, origin, CITY_REACH));
+            stats[1] += usize::from(in_city);
+            let share = crate::climate::lights_share(in_city, candidate.line_piece);
+            if !crate::climate::wears_lights(seed, candidate.id, share) {
+                continue;
+            }
+            let strength = baked.winter(origin, year) * fade;
+            stats[2] += 1;
+            if strength <= 0.01 {
+                continue;
+            }
+            stats[3] += 1;
+            points.clear();
+            models.light_points(candidate, LIGHT_SPACING, scratch, points);
+            let start = rom_climate::noise::hash(candidate.id, [3, 1, 4]);
+            for (k, p) in points.iter().enumerate() {
+                let colours = crate::climate::LIGHT_COLOURS;
+                self.climate_gpu.lights.push(crate::climate::WinterLight {
+                    position: *p,
+                    colour: colours[(k + candidate.id as usize) % colours.len()],
+                    phase: (start + k as f32 / 16.0).fract(),
+                    strength,
+                    building: candidate.id,
+                });
+            }
+        }
+        self.climate_gpu.light_stats = stats;
+    }
+
     /// Hands the render extension the planet scene just taken up (task 220).
     pub(crate) fn planet_surface(&mut self, body: u32, planet: &Arc<PlanetScene>) {
         crate::extension::offer_planet_surface(&mut *self.ext, body, planet);
@@ -1696,6 +1906,8 @@ impl Scene {
         };
         let toward = sun::unit_or(self.sun.map(|c| -c));
         self.set_lighting(toward, true, shadow);
+        let uniforms = self.climate_uniforms(orbit.radius);
+        self.apply_climate(uniforms);
         let aspect = target.texture.width as f32 / target.texture.height.max(1) as f32;
         let cull = eye.cull(aspect, 45.0, 1.5);
         if let Some(features) = &mut self.features {
@@ -1779,6 +1991,9 @@ impl Scene {
             .shadow
             .and(self.shadow.as_ref())
             .map(|s| s.texture_id());
+        let uniforms = self.climate_uniforms(orbit.radius);
+        self.apply_climate(uniforms);
+        self.prepare_lights(eye.eye);
         let (cull, halo) = (&frame.cull, frame.halo);
         let Some(gpu) = &self.globe else {
             return;
@@ -1802,6 +2017,10 @@ impl Scene {
         context.biome = BiomeSample::of(&gpu.globe, target_point);
         context.air = self.edition.air;
         context.season = Season::at(context.render_tick, self.edition.day_ticks, target_point);
+        context.climate = self.climate_frame(orbit.radius);
+        if let Some(climate) = &context.climate {
+            self.season_label = Some(crate::climate::season_label(climate.year, target_point));
+        }
         self.frame = context;
         self.frame_drawn = true;
         if let Some(grass) = &mut self.grass {
@@ -1823,6 +2042,8 @@ impl Scene {
                 .atmosphere(Atmosphere::BeforeWorld, &mut world, &self.frame);
             shadow::bind_shadow_map(shadow_texture);
             materials::bind_noise(self.noise.as_ref().map(|t| t.id));
+            let loaded = self.edition.body.0;
+            self.climate_gpu.bind_state(uniforms.on.then_some(loaded));
             for (shaded, bounds) in &gpu.land {
                 if bounds.may_be_seen(radius, cull) {
                     world.draw_mesh(
@@ -1881,6 +2102,20 @@ impl Scene {
                 );
             }
             draw_overlay(&mut world, &self.overlay);
+            // The winter lights (task 222), or the extension's in their place.
+            if !self.climate_gpu.lights.is_empty()
+                && !self
+                    .ext
+                    .winter_lights(&mut world, &self.climate_gpu.lights, &self.frame)
+            {
+                self.climate_gpu.draw_lights(
+                    &mut world,
+                    eye,
+                    frame.toward,
+                    self.frame.time,
+                    pixel_angle / GRASS_FOOTPRINT,
+                );
+            }
             let shots = Shots {
                 flights: &self.projectiles,
                 now: self.ticks.0,
@@ -1907,6 +2142,32 @@ impl Scene {
                 globe: true,
             };
             self.ext.body_in_space(&mut world, &body, &self.frame);
+            // The cloud layer (task 222), or the extension's in its place.
+            let opacity = climate::layer_opacity(
+                eye_altitude(eye, radius),
+                climate::cloud_height(radius),
+                radius,
+            );
+            if uniforms.on
+                && self.edition.air
+                && self.climate_settings.clouds
+                && opacity > 0.0
+                && !self.ext.cloud_layer(&mut world, &body, &self.frame)
+            {
+                materials::bind_noise(self.noise.as_ref().map(|t| t.id));
+                self.climate_gpu.draw_shell(
+                    &mut world,
+                    loaded,
+                    [0.0; 3],
+                    uniforms.cloud,
+                    body.rotation,
+                    frame.toward,
+                    opacity * uniforms.fade,
+                    1.0,
+                );
+                materials::bind_noise(None);
+            }
+            self.climate_gpu.bind_state(None);
         }
         set_clip_planes(DEFAULT_NEAR, DEFAULT_FAR);
     }
@@ -2429,6 +2690,11 @@ fn ground_in_view(globe: &Globe, eye: [f32; 3], target: [f32; 3]) -> Option<Grou
 }
 
 /// Draws one triangle, one side only (culling is off where this is used).
+/// The eye's height above sea level on a planet of `radius` tiles, tiles.
+fn eye_altitude(eye: [f32; 3], radius: f32) -> f32 {
+    (eye[0] * eye[0] + eye[1] * eye[1] + eye[2] * eye[2]).sqrt() - radius
+}
+
 fn draw_tri(world: &mut impl RaylibDraw3D, tri: &crate::overlay::Tri3) {
     let colour = Color::new(tri.colour[0], tri.colour[1], tri.colour[2], tri.colour[3]);
     let [a, b, c] = tri.v.map(|p| Vector3::new(p[0], p[1], p[2]));
