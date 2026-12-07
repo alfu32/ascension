@@ -731,7 +731,8 @@ carries the whole site away, and a dropped relic stands as a whole site again.
 `et_trader.route_income` is a delivery amount per `trade.route_unit` of the
 accepted city-centre distance, paid at arrivals rather than per income period.
 `trade.route_unit` is 10000 milli-tiles; `trade.min_route` is 20000 (the value
-of `city.spacing`). `player.caravan_limit.base` is 2; `caravan_limit` modifiers
+of `city.spacing`). `player.caravan_limit.per_city` is 2 (task 223: the limit is 2 per own
+completed city; it replaced `player.caravan_limit.base`, 2); `caravan_limit` modifiers
 add route slots. Pending route orders reserve slots. Orders retain the home,
 target, accepted length, delivery resource/amount and current leg in memory;
 a trade route in progress is saved in the order's `route_*` columns (the old
@@ -4454,3 +4455,38 @@ stat added.
   `tasks/216-galactic-advance-script.txt`): `img/216-galactic-advance.png`, the library's
   Advance to Galactic War in the Age of Abundance, 65 075 food and 65 075 knowledge, +25 %
   gathering of every resource and +25 % commerce cap.
+
+## Trade routes by cities, automatic routes (task 223)
+
+Owner, 2026-12-06: "caravans should be proportional to the number of cities; caravans should
+auto route, find the nearest available route"; the limit is 2 routes per own city plus 1 per
+Commerce level. Rules in `content.md` ("Route limit and automatic routes").
+
+- **Constants** (hand-written part of the seed, deliberate): `player.caravan_limit.per_city` 2
+  replaces `player.caravan_limit.base` 2 (`World::caravan_limit`: per city times the own completed
+  cities, automated colonies not counted, then the `caravan_limit` modifiers);
+  `trade.auto_route_ticks` 40 (how often idle traders look for a route);
+  `trade.auto_route_retry_ticks` 1 200 (how long a city a trader found no way to is passed over,
+  read from the player's order failures). Both lint views stay empty and the seed loads.
+- **State.** `World::trade_held`, the traders their player stopped (a `stop` order to a unit with
+  `et_trader.runs_routes`; a `trade` order clears it). Hashed only when not empty, so worlds
+  without a stopped trader keep their hashes for it. **Save format 35**: flag `trade_held` in
+  `entity_flag` (its CHECK lists the new value); formats 13 to 34 load with no trader stopped.
+- **Behaviour.** `World::find_trade_routes` (each step after the idle workers, every
+  `trade.auto_route_ticks`) gives each player's idle traders, in id order while slots are free,
+  the route of `World::auto_route_target` as a `trade` order of their player; a trained trader
+  takes it at once instead of walking to the rally point (`send_to_rally`). A route arriving at
+  a city while its player runs more routes than the limit ends there when at least the limit's
+  number of that player's routes have lower order ids (the newest end first).
+- **Computer players** give no `trade` orders any more: their traders route themselves
+  (`computer-player.md`, "Traders route themselves"); their route limit, and so the traders they
+  train, follows their cities.
+- **Measured.** The playthrough trains every trader once, and its traders now route themselves:
+  it still reaches the Galactic Federation (hash `cafdd8ecffa18dfa` → `d43b9b0652cc5ab4`), and the
+  ascension scenario still ascends (`e8d67dcd604cf3ba` → `09bad288bb058614`, ascended at tick
+  63 383). The duel table holds: balanced:moderate beats balanced:easiest 20–0 over seeds 1–20,
+  no draws, mean tick 46 701 → 48 602. The fight matrix is unchanged: 319 strengths, none
+  unanswered. Screenshot `img/223-caravan-route.png` (`docs/tasks/223-caravan-route-script.txt`):
+  a caravan trained with no order walks its route from Roma to Ostia, the nearer of two partners;
+  its card reads "Next: walk to Ostia · trade routes 1 / 8".
+

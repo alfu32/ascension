@@ -821,51 +821,6 @@ pub(crate) fn assign(
             }
         }
     }
-
-    trade(plan, unreachable);
-}
-
-/// The other end of a route for a trader: for one that flies through space (task 68's
-/// freighter), an own city on another planet of its star system; for one that walks, the
-/// own city farthest from its home city on its planet, far enough for a route. A city traders
-/// found no way to lately (`unreachable`) is passed over (task 153).
-fn route_for(view: &View<'_>, trader: &Entity, unreachable: &BTreeSet<u32>) -> Option<EntityId> {
-    if view.world.is_spacecraft_type(trader.type_id) {
-        let here = view
-            .world
-            .orbit(trader.id)
-            .map_or(trader.pos.body, |o| o.body);
-        let system = view.world.body(here)?.system;
-        return view
-            .cities
-            .iter()
-            .filter(|c| {
-                c.complete
-                    && c.pos.body != here
-                    && view
-                        .world
-                        .body(c.pos.body)
-                        .is_some_and(|b| b.system == system)
-            })
-            .min_by_key(|c| (c.pos.body, c.id))
-            .map(|c| c.id);
-    }
-    let minimum = view.rules.constant("trade.min_route").unwrap_or(0).max(0) as u64;
-    let cities: Vec<_> = view
-        .cities
-        .iter()
-        .filter(|c| c.complete && c.pos.body == trader.pos.body)
-        .collect();
-    let home = cities
-        .iter()
-        .min_by_key(|c| (view.distance(trader.pos, c.pos), c.id))?;
-    cities
-        .iter()
-        .filter(|c| c.id != home.id && !unreachable.contains(&c.id.0))
-        .map(|c| (view.distance(home.pos, c.pos), c.id))
-        .filter(|(distance, _)| *distance >= minimum && *distance < u64::MAX / 4)
-        .max()
-        .map(|(_, id)| id)
 }
 
 /// Whether two own cities stand far enough apart for a trade route.
@@ -893,37 +848,4 @@ pub(crate) fn can_trade_in_space(view: &View<'_>) -> bool {
     systems
         .iter()
         .any(|(system, body)| systems.iter().any(|(s, b)| s == system && b != body))
-}
-
-/// Own units that run trade routes.
-pub(crate) fn traders<'a>(view: &View<'a>) -> Vec<&'a Entity> {
-    view.own
-        .iter()
-        .copied()
-        .filter(|e| {
-            view.rules.entity_types[&e.type_id]
-                .trader
-                .as_ref()
-                .is_some_and(|t| t.runs_routes && t.route_resource_id.is_some())
-        })
-        .collect()
-}
-
-fn trade(plan: &mut Plan<'_>, unreachable: &BTreeSet<u32>) {
-    let running = plan.view.world.trade_routes(plan.view.me).count() as i64;
-    let mut room = plan.view.caravan_limit() - running;
-    for trader in traders(&plan.view) {
-        if room <= 0 {
-            return;
-        }
-        if !operational(trader) || !plan.view.is_idle(trader) {
-            continue;
-        }
-        if let Some(target) = route_for(&plan.view, trader, unreachable) {
-            if !plan.order(trader.id, "trade", None, Some(target), None) {
-                return;
-            }
-            room -= 1;
-        }
-    }
 }

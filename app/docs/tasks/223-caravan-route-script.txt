@@ -1,0 +1,25 @@
+# Task 223: a newly trained caravan takes the nearest route by itself (universe mode, seed 1,
+# --players 2 --ai none, --sun fixed, 1280 x 800). Player one, in the Classical Age with its
+# research done, has two more cities: one 34 tiles east and one 48 tiles west of its capital. A
+# caravan is trained at a market beside the capital; nobody gives it an order. It is selected
+# on its way: the route to the nearer city is drawn and its card names the route, the next leg
+# and the routes in use against the limit, three cities and two Commerce levels: "trade routes
+# 1 / 8" (img/223-caravan-route.png).
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1280x800
+#     --script docs/tasks/223-caravan-route-script.txt --screenshot docs/img/223-caravan-route.png --after 16
+0 grant-age age.classical
+0 research-all 1
+0 grant res.food 100000
+0 grant res.timber 100000
+0 grant res.metal 100000
+0 grant res.wealth 100000
+0 place 1 bld.city @34,0
+0 place 1 bld.city @-48,0
+0 place 1 bld.market @8,-8
+0 speed 400
+5 click market1
+6 hud tab 2
+7 hud slot 1
+260 click trader1
+261 cam focus
+262 speed 100

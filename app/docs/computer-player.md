@@ -56,7 +56,7 @@ different ticks. One thought:
    time. What could not be paid becomes *demand* per resource.
 4. **Hands.** Unfinished buildings without a builder get one, idle workers go
    to the resource that lacks hands most, at most one worker per five
-   seconds changes resource, idle traders start a route, idle military units
+   seconds changes resource, idle traders take a route by themselves (task 223), idle military units
    walk to the rally point beside the capital.
 
 Scores (higher first):
@@ -2177,3 +2177,18 @@ cities allowed, `docs/tasks/193-assistant-town-script.txt`).
   not neutralised and above three quarters of its hit points, the largest first, then the
   oldest. It orders nothing while a move is under way or the cooldown runs (so at most one move
   per cooldown), nor when it cannot pay.
+
+## Traders route themselves (task 223)
+
+- **No trade orders.** The simulation gives every idle trader the nearest available route (an
+  own city near the trader to the nearest valid partner, `World::auto_route_target`) when it is
+  trained and whenever it stands idle with a route slot free, for every player. The economy
+  manager's own routing (`economy::trade`, `route_for`, the longest route from the home city)
+  and the memory of cities a trader found no way to (the `trade` arm of `heed_failures`) are
+  gone: the simulation passes such a city over by itself (`trade.auto_route_retry_ticks`). The
+  order budget they spent goes to other managers. The assistant's "traders on routes" is the
+  same automatic route.
+- **Route limit.** `View::caravan_limit` reads `World::caravan_limit`: two routes per own city
+  plus one per Commerce level, so a computer player with more cities trains more traders
+  (`trader_wishes`, up to the limit; freighters up to half of it, as before).
+
