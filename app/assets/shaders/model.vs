@@ -32,10 +32,13 @@ flat out float fragScale;
 flat out vec3 fragTeam;
 flat out int fragProgram;
 flat out int fragTeamFace;
+// The instance's origin, on the ground under it: where its climate's snow is read (task 225).
+flat out vec3 fragBase;
 void main() {
     mat4 transform = instanceTransform;
     fragTeam = vec3(transform[0][3], transform[1][3], transform[2][3]);
     float pose = transform[3][3];
+    fragBase = transform[3].xyz;
     transform[0][3] = 0.0;
     transform[1][3] = 0.0;
     transform[2][3] = 0.0;

@@ -97,15 +97,20 @@ void main() {
         discardBlade();
         return;
     }
+    // The climate (tasks 222, 225): across the snow line's band the blades thin out, each giving
+    // way at its own depth of the same snow the ground shows, and those left sink a little.
+    float lying = climateSnow(root);
+    if (lying > 0.15 + 0.8 * random(key + 11u)) {
+        discardBlade();
+        return;
+    }
     vec3 tangent = normalize(domainB - domainA), bitangent = normalize(cross(normal, tangent));
     float angle = random(key + 4u) * 6.28318530718;
     vec3 side = tangent * cos(angle) + bitangent * sin(angle), bend = cross(normal, side);
     // Meshcraft's three segments of two triangles, drawn from the blade's eight corners (two
     // per row, four rows) through an index list, so shared corners are shaded once.
     vec2 uv = vec2(float(gl_VertexID % 2) * 2.0 - 1.0, float(gl_VertexID / 2) / 3.0);
-    // The climate (task 222): blades sink under lying snow.
-    float h = u_height * (0.7 + 0.6 * random(key + 5u)) * fade
-            * (1.0 - smoothstep(0.25, 0.85, climateSnow(root)));
+    float h = u_height * (0.7 + 0.6 * random(key + 5u)) * fade * (1.0 - 0.45 * lying);
     float wind = u_wind * sin(time * 1.7 + root.x * 0.5 + root.z * 0.7 + angle);
     vec3 position = root + normal * (uv.y * h)
         + side * (uv.x * u_width * widen(away) * 0.5 * (1.0 - uv.y))
