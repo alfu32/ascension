@@ -19,11 +19,17 @@ const N: u32 = 64;
 const OPERATOR: &str = "unit.drone_operator";
 
 fn rules() -> Arc<Rules> {
+    rules_with("")
+}
+
+/// The rules with `sql` applied (test-only changes).
+fn rules_with(sql: &str) -> Arc<Rules> {
     let conn = build_rules_db(
         include_str!("../../../db/schema.sql"),
         include_str!("../../../db/seed.sql"),
     )
     .unwrap();
+    conn.execute_batch(sql).unwrap();
     Arc::new(Rules::load(&conn).unwrap())
 }
 
@@ -666,4 +672,130 @@ fn the_drones_strike_thirty_tiles_away_and_not_thirty_four() {
     assert_eq!(far.1, 0, "no drone sent");
     assert!(far.3, "the grid stays full");
     assert_eq!(far, play(34_000));
+}
+
+/// Task 227: unseen, an operator strikes no farther than it sees. Alone (no scout, no other
+/// unit of its side near), it leaves an enemy 20 tiles away alone, and takes on one 12 tiles
+/// away, within its own 14-tile sight. Each scenario runs twice to the same state.
+#[test]
+fn an_operator_alone_strikes_only_what_it_sees() {
+    let rules = rules();
+    let play = |gap: i32| {
+        let mut w = world(&rules);
+        let operator = spawn(&mut w, OPERATOR, P1, at(10_000, 32_000));
+        let sight = w.entity(operator).unwrap().los;
+        let target = spawn(
+            &mut w,
+            "unit.assault_infantry",
+            P2,
+            at(10_000 + gap, 32_000),
+        );
+        stance(&mut w, target, "stance.hold_fire");
+        let mut sent = 0;
+        for _ in 0..600 {
+            if w.entity(target).is_none() {
+                break;
+            }
+            let before = w.drone_cloud(operator).unwrap().ready;
+            w.step();
+            sent += (before & !w.drone_cloud(operator).unwrap().ready).count_ones();
+        }
+        let struck = w.entity(target).is_none_or(|t| t.hp < t.max_hp);
+        (sight, struck, sent, w.hash())
+    };
+    let near = play(12_000);
+    assert_eq!(near.0, 14_000, "the operator sees 14 tiles");
+    assert!(near.1 && near.2 >= 1, "struck within its sight");
+    assert_eq!(near, play(12_000));
+    let far = play(20_000);
+    assert!(!far.1 && far.2 == 0, "unseen 20 tiles away: no drone");
+    assert_eq!(far, play(20_000));
+}
+
+/// A rush at one drone operator (default stance) by `n` units of `key` of player two, in rows
+/// of five two tiles apart, the nearest 32 tiles east of it, attack-moving at it. `spotted`: a
+/// player-one scout behind the operator, its sight widened to 40 tiles for the test, shows the
+/// operator the whole rush (the worst case for the rush); otherwise the operator sees with its
+/// own 14 tiles. Three game minutes at most. What happened: the operator killed, the tick, the
+/// attackers left, the state hash.
+fn rush(rules: &Arc<Rules>, key: &str, n: i32, spotted: bool) -> (bool, u64, usize, u64) {
+    let mut w = world(rules);
+    let home = at(8_000, 32_000);
+    let operator = spawn(&mut w, OPERATOR, P1, home);
+    if spotted {
+        let scout = spawn(&mut w, "unit.recon_drone", P1, at(3_000, 32_000));
+        stance(&mut w, scout, "stance.hold_fire");
+    }
+    let attackers: Vec<EntityId> = (0..n)
+        .map(|i| {
+            spawn(
+                &mut w,
+                key,
+                P2,
+                at(40_000 + i / 5 * 2_000, 28_000 + i % 5 * 2_000),
+            )
+        })
+        .collect();
+    for unit in &attackers {
+        order(&mut w, *unit, "attack_move", None, Some(home));
+    }
+    for _ in 0..3_600 {
+        if w.entity(operator).is_none() || attackers.iter().all(|a| w.entity(*a).is_none()) {
+            break;
+        }
+        w.step();
+    }
+    let left = attackers.iter().filter(|a| w.entity(**a).is_some()).count();
+    (w.entity(operator).is_none(), w.tick(), left, w.hash())
+}
+
+/// The rules of the rush scenarios: the scout sees 40 tiles.
+fn rush_rules() -> Arc<Rules> {
+    rules_with(
+        "UPDATE entity_type SET los=40000 WHERE id=(SELECT id FROM def WHERE key='unit.recon_drone');",
+    )
+}
+
+/// Task 227, the owner's finite counter proportion: the smallest rush of each ground type of the
+/// information age that kills one operator from 32 tiles, seen and unseen. Slow in a debug
+/// build; run with `cargo test --release -p rom-sim --test drone_cloud -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn rush_counter_proportions() {
+    let rules = rush_rules();
+    for key in [
+        "unit.main_battle_tank",
+        "unit.scout_car",
+        "unit.assault_infantry",
+        "unit.missile_team",
+        "unit.gun_drone",
+    ] {
+        for spotted in [false, true] {
+            let found = (1..=40).find_map(|n| {
+                let (won, tick, left, _) = rush(&rules, key, n, spotted);
+                won.then_some((n, tick, left))
+            });
+            println!("rush {key} spotted={spotted} smallest_winning={found:?}");
+        }
+    }
+}
+
+/// Task 227, the finite counter: a rush of two main battle tanks from 32 tiles kills one drone
+/// operator even when its side sees the whole rush, and one tank alone does not; three scout
+/// cars do. (`rush_counter_proportions` measures every ground type.) Each run twice.
+#[test]
+fn two_tanks_rushing_from_thirty_two_tiles_kill_an_operator() {
+    let rules = rush_rules();
+    let two = rush(&rules, "unit.main_battle_tank", 2, true);
+    assert!(two.0, "two tanks kill it: {two:?}");
+    assert_eq!(two, rush(&rules, "unit.main_battle_tank", 2, true));
+    let one = rush(&rules, "unit.main_battle_tank", 1, true);
+    assert!(
+        !one.0 && one.2 == 0,
+        "one tank falls to the drones: {one:?}"
+    );
+    assert_eq!(one, rush(&rules, "unit.main_battle_tank", 1, true));
+    let cars = rush(&rules, "unit.scout_car", 3, true);
+    assert!(cars.0, "three scout cars kill it: {cars:?}");
+    assert_eq!(cars, rush(&rules, "unit.scout_car", 3, true));
 }

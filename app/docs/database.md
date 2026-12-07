@@ -4522,6 +4522,10 @@ Deliberate schema change; both lint views stay empty and the seed loads.
   that nothing sets yet); nothing sets them now.
 - **Save format 36.** `entity.attrition_remainder` is dropped; the loader reads the entity table
   by column name, so formats 13 to 35 (which have the column) still load and ignore it.
+- **Computer players value reach up to 12 tiles** (`rom-ai/src/production.rs`, `value`): the
+  reach term of a unit's staying power is capped at `unit.respond_range` (owner's review: counted
+  in full, the operator's 32 tiles made it a third to half of a computer player's army; see
+  `computer-player.md`).
 - **Computer players** (`rom-ai/src/army.rs`): unchanged behaviour; the supply carts still go
   with the main army (one per eight, a wave waits up to three minutes for up to three), now for
   their repairs. `supply_type` picks the first trainable cart by id (it picked the widest relief

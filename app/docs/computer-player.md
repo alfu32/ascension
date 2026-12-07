@@ -2196,28 +2196,31 @@ cities allowed, `docs/tasks/193-assistant-town-script.txt`).
 ## No attrition; drone operators strike a city across (task 227)
 
 Enemy land wears nobody down any more (`docs/database.md`, "No enemy-territory attrition; drones
-reach a city across"). Nothing in the computer player's code changed but its comments: the main
+reach a city across"). The supply side changed only in its comments: the main
 army still takes one supply cart per eight members and waits up to three minutes for up to
 three, now for the vehicles the carts repair, and `supply_type` picks the first trainable cart
 by id (the relief radius it compared is gone; both carts had 8000, so it is the same cart).
 
 The drone operator's drones reach 32 tiles. The army choice weighs a unit's reach in its staying
-power (`production::value`, `hp + reach / 50`), so an operator now counts 130 + 640 against
-130 + 160 before, and the operator takes on what its weapons reach by itself (`rom-sim`: an
-aggressive unit searches as far as its weapons reach). Two balanced:moderate players from the
-information age with every research done, 60 000 ticks, seeds 1–3:
+power (`production::value`, `hp + reach / 50`); counted in full, an operator rose from 130 + 160
+to 130 + 640, and the computer players made operators a third to half of their armies. On the
+owner's review the reach now counts no farther than `unit.respond_range` (12 tiles, the distance
+a unit takes on enemies by itself; a longer reach strikes only what the army already sees): the
+operator counts 130 + 240. Only units reaching beyond 12 tiles change (rocket artillery 13,
+railgun battery 14, warships of 13 to 16 count 12). Two balanced:moderate players from the
+information age with every research done, 60 000 ticks, seeds 1–3 (a throwaway probe beside
+`ai-match`), operators trained (most alive, of at most this many armed units):
 
-| Seed | Operators trained (most alive) | Before | Drones sent | Grid from its operator when striking |
+| Seed | Before task 227 | Reach counted in full | Reach capped (as built) | Drones sent (as built) |
 | --- | --- | --- | --- | --- |
-| 1 | 110 (91 of at most 279 armed units) | 55 (55 of 349) | 361 | median 31.0 tiles, at most 31.04 |
-| 2 | 138 (48 of 131) | 25 (25 of 201) | 425 | median 31.0, at most 31.06 |
-| 3 | 229 (113 of 231) | 56 (56 of 366) | 1 452 | median 31.0, at most 31.06 |
+| 1 | 55 (55 of 349) | 110 (91 of 279) | 15 (14 of 359) | 61 |
+| 2 | 25 (25 of 201) | 138 (48 of 131) | 59 (59 of 219) | 80 |
+| 3 | 56 (56 of 366) | 229 (113 of 231) | 63 (45 of 273) | 1 438 |
 
-They use operators as intended: from the operator's place behind the army, the grid flies to
-the full leash and strikes. They build about twice as many (a third to a half of the army at its
-largest); the operator beats every ground unit of its age and only aircraft answer it, so the
-choice is sound while the enemy fields no aircraft; `value` divides by the damage the enemies
-seen deal, so seen bombers and gunships should lower it (not measured here). Before this task no operator of these
+Operators are again a modest share, about what they were before (4 %, 27 % and 16 % of the
+largest army against 16 %, 12 % and 15 %). They are used as intended: from the operator's place
+behind the army the grid flies to the full leash and strikes, the grid 31.0 tiles from its
+operator at the median and at most 31.06. Before this task no operator of these
 matches sent a drone in an hour of play. `rom duel` (balanced:moderate against balanced:easiest,
 seeds 1–20) does not reach the information age: 20–0, mean tick 48 602 → 41 379, the shorter
 matches from waves that no longer wear down at the enemy's city. `rom fight-matrix`: 301

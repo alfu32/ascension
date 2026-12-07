@@ -69,6 +69,34 @@ industrial age (age 5). Role tags as generated (`infantry`, `mounted`, `vehicle`
 Single types outside `LINES`: Orbital Fighters and Orbital Bombers (airfield, 10), Carriers,
 Space Freighters and Satellites (spaceport, 10).
 
+**Counters to the drone operator (task 227).** Its drones strike the ground 32 tiles out, so
+nothing on the ground outranges it. What answers it:
+
+- **Aircraft.** The drones strike only the ground: a strategic bomber or a gunship helicopter
+  (information age), a drone bomber after, kills operators and loses nothing (`rom fight-matrix`,
+  1000 ‰ against 0 every seed).
+- **Not being seen.** An operator strikes only what its side sees: alone it sees 14 tiles (the
+  ground units' cap) and leaves an enemy 20 tiles off alone (`rom-sim` test
+  `an_operator_alone_strikes_only_what_it_sees`). Its reach counts only with scouts, recon
+  drones, satellites, buildings or allies spotting for it.
+- **A rush.** The grid holds 16 drones and gets a new one every 6 s; one drone kills a soldier,
+  ten a main battle tank. A rush that starts 32 tiles away and attack-moves at one operator
+  (default stance) kills it with this many units, whether the operator sees only its own 14
+  tiles or its side sees the whole rush (`rush_counter_proportions`, information age):
+
+  | Rush | Smallest that wins (own sight / whole rush seen) | Price against one operator (660) |
+  | --- | --- | --- |
+  | Main Battle Tanks (328 hp, 1.6 tiles/s) | 2 / 2 | 1 480, 2.2 × |
+  | Scout Cars (304 hp, 1.6 tiles/s) | 3 / 3 | 1 635, 2.5 × |
+  | Assault Infantry (205 hp, 1.25 tiles/s) | 20 / 21 | 7 400 to 7 770, 11 to 12 × |
+  | Missile Teams (143 hp, 1.1 tiles/s) | 20 / 21 | 9 800 to 10 290, 15 to 16 × |
+  | Gun Drones (143 hp, 1.2 tiles/s) | 20 / 22 | 7 400 to 8 140, 11 to 12 × |
+
+  The proportion is finite for every ground type: what counts is hit points per drone spent,
+  which favours armour (a tank absorbs ten drones, a soldier one). The test
+  `two_tanks_rushing_from_thirty_two_tiles_kill_an_operator` keeps the tank number: two win,
+  one falls, three scout cars win.
+
 ### What the two chains look like in numbers
 
 Every member of the sea chain is the same ship scaled by age (`scale(n) = n × (100 + 15 × age) /
