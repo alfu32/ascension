@@ -257,6 +257,12 @@ impl Catalog {
                 ("grass", choices(&["on", "off"])),
                 ("detail", choices(&["min", "medium", "max", "ultra"])),
                 ("projectiles", choices(&["on", "off"])),
+                ("clouds", choices(&["on", "off"])),
+                (
+                    "seasons",
+                    choices(&["on", "off", "spring", "summer", "autumn", "winter"]),
+                ),
+                ("winter-lights", choices(&["on", "off"])),
                 ("middle-drag", choices(&["turn", "pan"])),
                 (
                     "on-disconnect",

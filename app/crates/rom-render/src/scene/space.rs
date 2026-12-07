@@ -50,6 +50,10 @@ void main() {
 "#;
 
 // The star sits at the origin of the system frame and lights every body from there.
+/// The cloud layer's radius round a body in the star-system view, as a share of its radius
+/// drawn (task 222).
+const SYSTEM_CLOUD_SHELL: f32 = 1.025;
+
 fn body_fs() -> String {
     format!(
         r#"#version 330
@@ -991,6 +995,31 @@ impl Scene {
             }
             for body in &in_view {
                 self.ext.body_in_space(&mut world, body, &ext_frame);
+            }
+            // The cloud layers of the habitable bodies with air (task 222), from their climate
+            // state; their state is drawn next frame for those seen now.
+            for body in in_view
+                .iter()
+                .filter(|b| b.air && b.kind == BodyViewKind::Habitable)
+            {
+                self.climate_seen.push(body.id);
+                if !self.climate_settings.clouds
+                    || self.ext.cloud_layer(&mut world, body, &ext_frame)
+                {
+                    continue;
+                }
+                materials::bind_noise(self.noise.as_ref().map(|t| t.id));
+                self.climate_gpu.draw_shell(
+                    &mut world,
+                    body.id,
+                    body.centre,
+                    body.radius * SYSTEM_CLOUD_SHELL,
+                    body.rotation,
+                    body.toward_star,
+                    0.85 * body.opacity,
+                    0.0,
+                );
+                materials::bind_noise(None);
             }
             for (at, size, strength) in flashes {
                 for (scale, colour, alpha) in

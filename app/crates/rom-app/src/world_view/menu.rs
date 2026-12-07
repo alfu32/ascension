@@ -308,6 +308,76 @@ impl WorldView {
         row.into_any_element()
     }
 
+    /// The climate's settings (task 222), applied at once: the clouds and the winter lights on or
+    /// off, and the seasons turning or one of them kept.
+    fn climate_rows(&self, cx: &mut Context<Self>) -> AnyElement {
+        let current = self.bridge.climate();
+        let label = |text: &'static str| div().text_color(rgb(MUTED)).child(text);
+        let toggle = |id: &'static str, name: &'static str, on: bool, cx: &mut Context<Self>| {
+            Button::new(id)
+                .label(name)
+                .small()
+                .selected(on)
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    let mut settings = view.bridge.climate();
+                    match id {
+                        "menu-clouds" => settings.clouds = !settings.clouds,
+                        _ => settings.winter_lights = !settings.winter_lights,
+                    }
+                    view.bridge.publish_climate(settings);
+                    cx.notify();
+                }))
+        };
+        let weather = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .child(label("Weather"))
+            .child(toggle("menu-clouds", "Clouds", current.clouds, cx))
+            .child(toggle(
+                "menu-winter-lights",
+                "Winter lights",
+                current.winter_lights,
+                cx,
+            ));
+        let mut seasons = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .child(label("Seasons"));
+        for name in ["turning", "spring", "summer", "autumn", "winter"] {
+            let fixed = crate::args::season_named(name);
+            let selected = match fixed {
+                None => current.seasons,
+                Some(share) => !current.seasons && (current.fixed_season - share).abs() < 0.01,
+            };
+            seasons = seasons.child(
+                Button::new(SharedString::from(format!("menu-season-{name}")))
+                    .label(name)
+                    .small()
+                    .selected(selected)
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        let mut settings = view.bridge.climate();
+                        settings.seasons = fixed.is_none();
+                        if let Some(share) = fixed {
+                            settings.fixed_season = share;
+                        }
+                        view.bridge.publish_climate(settings);
+                        cx.notify();
+                    })),
+            );
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(weather)
+            .child(seasons)
+            .into_any_element()
+    }
+
     /// The mixer's sliders (task 133), one per category, at the settings in use.
     #[allow(clippy::type_complexity)]
     fn mixer_sliders(
@@ -505,6 +575,7 @@ impl WorldView {
                             ),
                     )
                     .child(self.detail_row(cx))
+                    .child(self.climate_rows(cx))
                     .child(self.sound_rows(menu))
                     .child(
                         Button::new("menu-save")
@@ -559,6 +630,7 @@ impl WorldView {
                             ),
                     )
                     .child(self.detail_row(cx))
+                    .child(self.climate_rows(cx))
                     .child(self.sound_rows(menu))
                     .child(
                         Button::new("menu-save")

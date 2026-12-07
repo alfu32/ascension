@@ -4,7 +4,9 @@
 //! (task 207), draws the beam troopers as boxes and the riflemen with a material of its own,
 //! tints the shots green and marks each one in flight, draws one fog quad before the eye, rings
 //! every body with air seen from space, frames the picture in red after the world, prints the
-//! frame's world data once, replaces one interface sound and runs a mixer stage. It is an example, never built into a release or shipped, and holds no content of any
+//! frame's world data once, replaces one interface sound and runs a mixer stage. For the climate
+//! (task 222) it says when each planet's climate is baked, draws the loaded planet's cloud layer
+//! as a cyan wire shell in place of the game's and the winter lights as green balls. It is an example, never built into a release or shipped, and holds no content of any
 //! edition. Run it as the game: `cargo run --release -p rom-app --example hooks_probe -- <args>`.
 
 use std::collections::BTreeSet;
@@ -17,10 +19,11 @@ use rom_app::rom_render::raylib::prelude::{
     Color, RaylibDraw, RaylibDraw3D, RaylibHandle, RaylibMaterial, RaylibTextureModeExt,
     RaylibThread, Rectangle, RenderTexture2D, Shader, Vector3, WeakMaterial,
 };
+use rom_app::rom_render::rom_climate::Baked;
 use rom_app::rom_render::{
     Atmosphere, BodyInView, Cockpit, FrameContext, MaterialLook, ModelLook, ModelOverride,
     ModelSpec, PartShape, PartSpec, Program, ProjectileGeometry, RenderExtension, SamplerTexture,
-    ShaderSource, Shots, WorldPass, bake_model, draw_cockpit,
+    ShaderSource, Shots, WinterLight, WorldPass, bake_model, draw_cockpit,
 };
 
 /// A plain instanced shader for the probe's material: the game's instance layout (owner colour
@@ -115,6 +118,57 @@ impl RenderExtension for Probe {
                 Color::new(255, 255, 255, 200),
             );
         }
+    }
+
+    fn climate_baked(&mut self, body: u32, baked: &Arc<Baked>) {
+        self.say(format!(
+            "climate_baked body {body} ({} x {})",
+            baked.width, baked.height
+        ));
+    }
+
+    fn cloud_layer(
+        &mut self,
+        world: &mut WorldPass<'_, '_, '_>,
+        body: &BodyInView,
+        frame: &FrameContext,
+    ) -> bool {
+        self.say(format!("cloud_layer {:?} globe {}", body.kind, body.globe));
+        if !body.globe {
+            return false;
+        }
+        // The loaded planet's layer, replaced by a cyan wire shell at its height.
+        let radius = frame
+            .climate
+            .as_ref()
+            .map_or(body.radius * 1.05, |c| c.cloud_radius);
+        let [x, y, z] = body.centre;
+        world.draw_sphere_wires(
+            Vector3::new(x, y, z),
+            radius,
+            12,
+            24,
+            Color::new(60, 230, 255, 180),
+        );
+        true
+    }
+
+    fn winter_lights(
+        &mut self,
+        world: &mut WorldPass<'_, '_, '_>,
+        lights: &[WinterLight],
+        _frame: &FrameContext,
+    ) -> bool {
+        if !lights.is_empty() {
+            self.say("winter_lights called with lights in view".into());
+        }
+        // Each light a small green ball, as bright as its building's winter is deep.
+        for light in lights {
+            let [x, y, z] = light.position;
+            let g = (90.0 + 165.0 * light.strength) as u8;
+            world.draw_sphere(Vector3::new(x, y, z), 0.06, Color::new(30, g, 60, 255));
+        }
+        true
     }
 
     fn model(&mut self, look: &ModelLook) -> Option<ModelOverride> {
@@ -239,6 +293,20 @@ impl RenderExtension for Probe {
                     .map(|t| t.key.as_str()),
                 frame.biome.map_or(0.0, |b| b.relief()),
                 frame.controlled.map(|c| (c.entity, c.view)),
+            );
+        }
+        // The climate of the planet drawn (task 222), once it is baked.
+        if let Some(climate) = &frame.climate
+            && self.said.insert("climate frame".into())
+        {
+            eprintln!(
+                "hooks-probe: climate frame body {} from surface {} year {:.3} clouds {} seasons {} winter lights {}",
+                climate.body,
+                climate.from_surface,
+                climate.year,
+                climate.settings.clouds,
+                climate.settings.seasons,
+                climate.settings.winter_lights,
             );
         }
         // The unit under direct control (task 207): once when steered, once when moving and

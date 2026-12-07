@@ -81,6 +81,9 @@ controls! {
     ("grass", 1, "on", "Grass detail: blades on the ground near the camera, on or off.", false),
     ("detail", 1, "medium", "Rendering detail: how far the grass reaches; min, medium (as before), max (about 1.5x as far) or ultra (about 2x). Changeable in the game menu.", false),
     ("projectiles", 1, "on", "Projectiles in flight: arrows, shells, rockets and beams, on or off.", false),
+    ("clouds", 1, "on", "Clouds: the moving cloud layer and its shadows on the ground, on or off. Changeable in the game menu.", false),
+    ("seasons", 1, "on", "Seasons: on, the year turns (snow comes and goes, the vegetation browns and greens); or one season kept all match: off (spring), spring, summer, autumn or winter (of the north; the south has the opposite). Changeable in the game menu.", false),
+    ("winter-lights", 1, "on", "Winter lights: strings of small lights on some buildings in their local winter, on or off. Changeable in the game menu.", false),
     ("hud-scale", 1, "", "HUD scale, 25–200 percent; blank uses automatic scaling.", false),
     ("no-chrome", 1, "false", "Open the game window without the desktop title bar and borders (default: with them).", true),
     ("no-hud", 1, "false", "Hide the match HUD.", true),
@@ -648,6 +651,9 @@ mod tests {
             ("grass", "off"),
             ("detail", "ultra"),
             ("projectiles", "off"),
+            ("clouds", "off"),
+            ("seasons", "winter"),
+            ("winter-lights", "off"),
             ("hud-scale", "85"),
             ("no-chrome", "true"),
             ("no-hud", "true"),
@@ -761,7 +767,7 @@ mod tests {
             );
         }
         assert!(CONTROLS.iter().any(|c| c.flag == "script"));
-        assert_eq!(CONTROLS.len(), 81);
+        assert_eq!(CONTROLS.len(), 84);
     }
 
     #[test]

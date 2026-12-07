@@ -16,6 +16,7 @@ use raylib::prelude::{
     WeakMaterial,
 };
 
+use crate::climate::{ClimateFrame, WinterLight};
 use crate::cockpit::Cockpit;
 use crate::globe::PlanetScene;
 use crate::models::{BakedModel, ModelLook};
@@ -198,6 +199,9 @@ pub struct FrameContext {
     pub season: Season,
     /// The unit under direct control (task 200), while there is one.
     pub controlled: Option<ControlledUnit>,
+    /// The climate of the planet drawn (task 222), once it is baked: its fields, the moment
+    /// shown and the textures the game draws it from.
+    pub climate: Option<ClimateFrame>,
 }
 
 impl FrameContext {
@@ -228,6 +232,7 @@ impl FrameContext {
             wind: Wind::default(),
             season: Season::default(),
             controlled: None,
+            climate: None,
         }
     }
 }
@@ -340,6 +345,44 @@ pub trait RenderExtension {
     /// (a climate bake, say) elsewhere, keeping the `Arc`. The default does nothing.
     fn planet_surface(&mut self, body: u32, scene: &Arc<PlanetScene>) {
         let _ = (body, scene);
+    }
+
+    /// Each time a climate is baked (task 222): for the loaded planet from its surface (again
+    /// after a repaint), for another habitable body as a uniform planet until its surface is
+    /// seen. `baked` holds every fixed field ([`rom_climate::Baked::static_texels`]) and
+    /// evaluates the climate and the weather anywhere ([`rom_climate::Baked::climate`],
+    /// [`rom_climate::Baked::sky`]); keep the `Arc` to draw an edition's effects from the same
+    /// climate. The default does nothing.
+    fn climate_baked(&mut self, body: u32, baked: &Arc<rom_climate::Baked>) {
+        let _ = (body, baked);
+    }
+
+    /// Before the game draws a body's cloud layer (task 222): on a planet each frame for the
+    /// loaded planet (`body.globe`), after `body_in_space`; in the star-system view for each
+    /// habitable body with air. Return `true` when the extension drew its own layer for it in
+    /// place of the game's; the default returns `false` and the game draws its own.
+    fn cloud_layer(
+        &mut self,
+        world: &mut WorldPass<'_, '_, '_>,
+        body: &BodyInView,
+        frame: &FrameContext,
+    ) -> bool {
+        let _ = (world, body, frame);
+        false
+    }
+
+    /// Each frame of a planet with winter lights in view (task 222), inside the world pass
+    /// after the overlays: every light's place, colour, phase and winter strength. Return
+    /// `true` when the extension drew them itself (a glowing version) in place of the game's
+    /// points; the default returns `false`.
+    fn winter_lights(
+        &mut self,
+        world: &mut WorldPass<'_, '_, '_>,
+        lights: &[WinterLight],
+        frame: &FrameContext,
+    ) -> bool {
+        let _ = (world, lights, frame);
+        false
     }
 
     /// Each frame, once the world is drawn into `image` and before the HUD is drawn over it:

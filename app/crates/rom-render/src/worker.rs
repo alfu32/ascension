@@ -203,6 +203,8 @@ struct Shared {
     detail: AtomicU8,
     /// Whether projectiles in flight are drawn (task 95).
     projectiles: AtomicBool,
+    /// The climate's graphics settings (task 222).
+    climate: Mutex<crate::climate::ClimateSettings>,
     /// The player's turning preferences, packed by [`TurnSettings::bits`].
     turn: AtomicU8,
     snapshot_wanted: AtomicBool,
@@ -449,6 +451,18 @@ impl RenderBridge {
     /// Turns the projectiles in flight on or off (on by default; task 95).
     pub fn publish_projectiles(&self, shown: bool) {
         self.shared.projectiles.store(shown, Ordering::Relaxed);
+    }
+
+    /// Sets the climate's graphics settings (task 222): the cloud layer and its shadows, the
+    /// turning seasons (or a fixed one) and the winter lights; every part is on by default. The
+    /// environment's `ROM_SEASON`, `ROM_CLOUDS` and `ROM_WINTER_LIGHTS` still override them.
+    pub fn publish_climate(&self, settings: crate::climate::ClimateSettings) {
+        *lock(&self.shared.climate) = settings.with_environment();
+    }
+
+    /// The climate's graphics settings in use (with the environment's overrides).
+    pub fn climate(&self) -> crate::climate::ClimateSettings {
+        *lock(&self.shared.climate)
     }
 
     /// Sets the player's turning preferences: which middle drag turns and which pans, and
@@ -730,6 +744,7 @@ impl Shared {
             grass: AtomicBool::new(true),
             detail: AtomicU8::new(Detail::Medium.index()),
             projectiles: AtomicBool::new(true),
+            climate: Mutex::new(crate::climate::ClimateSettings::default().with_environment()),
             turn: AtomicU8::new(0),
             snapshot_wanted: AtomicBool::new(false),
             census_seconds: AtomicU32::new(0),
@@ -1960,6 +1975,9 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
         scene.show_graticule = graticule;
         scene.show_grass = shared.grass.load(Ordering::Relaxed);
         scene.set_detail(Detail::from_index(shared.detail.load(Ordering::Relaxed)));
+        scene.climate_settings = *lock(&shared.climate);
+        // The climate (task 222): finished bakes taken up, the state of the planets in view.
+        scene.update_climate(&mut rl, &thread);
         // The extension's textures (task 207); none in the community edition.
         bind_extension_textures();
         match (&orbit, &zoom) {
@@ -2137,6 +2155,7 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
                         world_help,
                         hide_rankings: shared.rankings_hidden.load(Ordering::Relaxed),
                         reticle,
+                        season: scene.season_label.clone(),
                     }
                 };
                 let mut drawing = rl.begin_texture_mode(&thread, texture);

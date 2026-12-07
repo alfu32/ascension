@@ -1,7 +1,8 @@
 #version 330
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
-// Baked feature objects up close: the part's program over its baked colour, snow above the
-// snow line on upward faces, lit and shadowed like the ground. The objects fade in and out
+// Baked feature objects up close: the part's program over its baked colour, snow on upward faces
+// (the climate's on a planet with one, task 222; else above the snow line), lit and shadowed
+// like the ground. The objects fade in and out
 // with the material level of detail by a screen-door pattern, and a tree blending between its
 // close and near meshes draws each on its own part of the same pattern: a fade f >= 0 keeps the
 // pattern values below f, a fade -1 - f those from f up.
@@ -27,7 +28,21 @@ void main() {
     float px = length(fwidth(fragWorld));
     vec4 m = objectMaterial(fragProgram, fragWorld, fragColour, px);
     vec3 albedo = m.rgb;
-    if (hasSnow == 1) {
+    if (climateHere()) {
+        // The climate's snow (task 222) in place of the fixed snow line: on upward faces where
+        // the latitude, height and season lay it; leaves and crops tinted by the season.
+        float leafy = smoothstep(0.015, 0.09, albedo.g - max(albedo.r, albedo.b));
+        vec3 dormant = dot(albedo, vec3(0.3, 0.59, 0.11)) * vec3(1.3, 0.95, 0.5);
+        albedo = mix(albedo, dormant, leafy * (1.0 - climateGreen(fragWorld)) * 0.5);
+        float lying = climateSnow(fragWorld);
+        if (lying > 0.0) {
+            float wobble = valueNoise(fragWorld * 1.7) - 0.5;
+            float cover = smoothstep(0.1, 0.45, lying + wobble * 0.5 * (1.0 - lying))
+                        * smoothstep(0.2, 0.55, dot(normal, up));
+            vec4 snow = snowMaterial(fragWorld, SNOW_WHITE, SNOW_WHITE * vec3(0.84, 0.89, 0.97), 1.5, px);
+            albedo = mix(albedo, snow.rgb * snowUnderTint(fragTint), cover);
+        }
+    } else if (hasSnow == 1) {
         float altitude = planet == 1 ? length(fragWorld) - planetRadius : fragWorld.y;
         float wobble = valueNoise(fragWorld * 1.7) - 0.5;
         float cover = smoothstep(snowLine - 0.15, snowLine + 0.15, altitude + wobble * 0.9)

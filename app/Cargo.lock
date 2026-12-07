@@ -5196,6 +5196,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "rom-climate"
+version = "0.188.0"
+
+[[package]]
 name = "rom-fleet"
 version = "0.188.0"
 dependencies = [
@@ -5285,6 +5289,7 @@ dependencies = [
  "image",
  "raylib",
  "resvg 0.47.0",
+ "rom-climate",
  "rom-geo",
  "rom-kit",
 ]

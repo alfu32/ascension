@@ -4,7 +4,8 @@
 // the water program (after meshcraft's water.fs) — the shallow and deep materials blended by
 // depth, moving ripples, sky reflection by Fresnel, a sun glint and foam along the coast.
 // The vertex colour is the map colour shaded by fog of war; its alpha encodes the depth. On a
-// planet the flow (zero on the sea) carries a river's ripples downstream.
+// planet the flow (zero on the sea) carries a river's ripples downstream. The clouds of the
+// climate (task 222) shade the light that represents the sun.
 in vec4 fragColor;
 in vec3 fragPosition;
 in vec3 fragFlow;
@@ -38,7 +39,7 @@ void main() {
     vec3 normal = patternBump(up, ripple, fragPosition);
 
     float diffuse = max(dot(normal, toSun), 0.0);
-    float lit = diffuse > 0.0 ? visibility(fragPosition, normal) : 1.0;
+    float lit = diffuse > 0.0 ? visibility(fragPosition, normal) * cloudShade(fragPosition) : 1.0;
     vec3 halfVector = toSun + toEye;
     float halfCosine = dot(normal, halfVector / max(length(halfVector), 0.00001));
     float glintPower = mix(64.0, 220.0, near);
