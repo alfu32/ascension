@@ -4053,7 +4053,7 @@ players' site planning.
   Lift-off Engines ten times a third of their building's price.
 - **Free advances.** The advances into Abundance, Galactic War and the Galactic Federation stay
   without a cost: free on purpose (`docs/content.md` section 2, "Abundance (12) and later cost
-  nothing but take time"). Everything researched or built from the Age of Abundance on was free
+  nothing but take time"). Task 216 ended that: see "The last three advances (task 216)". Everything researched or built from the Age of Abundance on was free
   anyway (`cost.all mul 0`; half price since task 214), the Ascension (20 000 → 200 000, still the dearest research)
   included; its rows rise like the rest, and the descent's grant, a share of the library's
   research costs, with them.
@@ -4224,7 +4224,8 @@ renamed, and one rule of the computer player (`rom-ai`, from data); no table or 
 - **Half price in the Age of Abundance** (`ABUNDANCE_COST_PCT`): `tech.age.abundance` now
   multiplies `cost.all` by 50 instead of 0, so nothing becomes free. The Ascension costs
   89 000 knowledge and 89 000 wealth there (178 000 each before the half). The age advances
-  into ages 12–14 keep their free prices (task 209, "Free advances") as they were. What relied on
+  into ages 12–14 keep their free prices (task 209, "Free advances") as they were (until task
+  216). What relied on
   free prices: the rich-start scripts of ages 12–14 (`assets/scripts/rich-start-12…14`,
   `docs/tasks/rich-start-12…14-*-script.txt`) grant 1 000 000 of each resource (was 100 000),
   as those of ages 9–11 do; the computer player's last-age worker test runs longer (the first
@@ -4389,3 +4390,67 @@ succession and moving the capital".
   `0308f54e80f4bc39`). The duel keeps capital hold (named in `rom duel`): 20–0, no draws, mean
   tick 46 701, unchanged. The fight matrix is unchanged (319 strengths, none unanswered: it
   names capital hold too).
+
+## The last three advances (task 216)
+
+Owner, 2026-12-06 (chat, after issue #217 and task 214): "the age advances 12–14 should cost too,
+and what's the motivation to advance?" Generator rows only (`generate.py`); no table, column or
+stat added.
+
+- **Prices** (`LATE_ADVANCE_PRICE_PCT`, a share of the usual advance price before the library
+  factor; the research time is unchanged): the advances into the Age of Abundance, the Age of
+  Galactic War and the Galactic Federation, free since task 209, cost food and knowledge on the
+  curve of the earlier advances (Spacefaring 23 810, Starfaring 48 950 since task 214), about
+  ×1.65 an age. The card's 45 000, 75 000 and 120 000 continued the prices before task 214
+  (16 500 and 27 500); task 214 had already put the Starfaring advance at 48 950, so the curve
+  was continued from there:
+
+  | Advance | Listed (food and knowledge each) | Paid (Abundance halves it) | Research ticks |
+  | --- | --- | --- | --- |
+  | `tech.age.abundance` | 80 100 | 80 100 | 2 800 |
+  | `tech.age.galactic` | 130 150 | 65 075 | 3 000 |
+  | `tech.age.federation` | 218 050 | 109 025 | 3 200 |
+
+- **Bonuses** (modifier rows on the advances, shown in their tooltips by the existing modifier
+  lines):
+  - **Age of Galactic War:** +25 % to all income: `income.<resource>` `mul` 125 for every base
+    resource and `commerce_cap` `mul` 125 with it (an `INCOME_STEP_PCT` step, as the earlier
+    advances have).
+  - **Galactic Federation:** research a quarter faster: `research_time` `mul` 80 (after the
+    science track's `pct` rows); every unit's armour +2: `armor` `add` 2 on the tags `military`
+    and `civilian` (`ADVANCE_ARMOUR_TAGS`; every unit carries exactly one of them except the
+    six orbiters, which ground weapons never reach; buildings unchanged). There is no tag
+    every unit carries; two rows on the two tags was the data-only way.
+  - **Age of Abundance:** keeps its half price and nothing more (the measurements below show
+    it does not lag).
+- **Tests** (`rom-sim/tests/late_advances.rs`): one food short of each of the three prices the
+  research is refused (`InsufficientResources`) and nothing changes; with the price it starts,
+  takes it and reaches the age; the last two are paid at half. An Abundance-age player advances
+  to the Galactic War (a fusion plant's energy income ×1.25) and the Federation (a citizen's and
+  a rifleman's armour +2, a library's unchanged; the Unification project's research ticks ×0.8,
+  as the started order shows), run twice for equal hashes. The descent's grant follows the
+  library's prices (food 522 684 → 908 154, `ascension_tests`).
+- **Measured** (`rom ai-match --players balanced:moderate --ticks 260000`, seeds 1–3, against
+  0.188.0 with the same seeds). Every run still reaches the Galactic Federation; ages 0–11 are
+  reached on the same ticks. Ticks from reaching an age to the next advance:
+
+  | Seed | Starfaring (11) → Abundance | Abundance (12) → Galactic War | Galactic War (13) → Federation | Federation reached |
+  | --- | --- | --- | --- | --- |
+  | 1 | 19 640 → 20 960 | 8 224 → 11 504 | 2 508 → 11 768 | 233 539 → 247 399 |
+  | 2 | 9 660 → 16 440 | 4 784 → 11 564 | 5 528 → 13 328 | 191 839 → 213 199 |
+  | 3 | 9 240 → 17 300 | 5 924 → 9 084 | 4 288 → 12 948 | 202 479 → 222 359 |
+
+  The computer player advances to the Age of Abundance at ticks 224 127, 188 307 and 200 327,
+  to the Galactic War at 235 631, 199 871 and 209 411 and to the Federation at 247 399,
+  213 199 and 222 359 (no new rule: the way to the next age already ranks above every other
+  research, task 214). The
+  Abundance age, which halves the next price, keeps up with the ages before it (the Galactic
+  War follows it sooner than Abundance follows the Starfaring age), so nothing was added there.
+  The playthrough still reaches the Galactic Federation (hash `827ebee524e94bc7` →
+  `cafdd8ecffa18dfa`) and the ascension scenario still ascends (`0308f54e80f4bc39` →
+  `e8d67dcd604cf3ba`); the duel table is unchanged (20–0, no draws, mean tick 46 701: duels end
+  long before these ages) and so is the fight matrix (319 strengths, none unanswered).
+  Screenshot (universe seed 1, `--players 2 --ai none --sun fixed`, script
+  `tasks/216-galactic-advance-script.txt`): `img/216-galactic-advance.png`, the library's
+  Advance to Galactic War in the Age of Abundance, 65 075 food and 65 075 knowledge, +25 %
+  gathering of every resource and +25 % commerce cap.
