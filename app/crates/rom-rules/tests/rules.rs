@@ -781,7 +781,7 @@ fn unknown_enum_value_is_a_load_error() {
 #[test]
 fn sparse_ids_and_optional_values_are_preserved() {
     let rules = tiny(
-        "INSERT INTO et_supply VALUES (10,3000,NULL); INSERT INTO et_node(entity_type_id,resource_id) VALUES (10,40);",
+        "INSERT INTO et_supply VALUES (10,NULL); INSERT INTO et_node(entity_type_id,resource_id) VALUES (10,40);",
     );
     assert!(rules.definitions[0].is_none());
     assert_eq!(rules.definitions.len(), 42);

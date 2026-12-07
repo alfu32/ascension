@@ -56,8 +56,6 @@ const STAT_WORDS: &[(&str, &str, Unit)] = &[
     ("research_time", "research time", Unit::Seconds),
     ("research_cost", "research cost", Unit::Plain),
     ("market_spread", "market spread", Unit::Percent),
-    ("attrition_dealt", "attrition dealt", Unit::Percent),
-    ("attrition_taken", "attrition taken", Unit::Percent),
     ("shield_pool", "shield pool", Unit::Percent),
     ("jump_charge", "jump charge time", Unit::Seconds),
     ("detector", "jump detection", Unit::Flag),

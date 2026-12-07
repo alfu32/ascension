@@ -6,14 +6,16 @@
 //! definitions (the space centre and its satellites) change it again (0x7ce6_bd70_243c_4b5a
 //! before), and in task 221, whose capital succession (conquest the default, the capital's
 //! rows, the computer player's home after its capital) changes it once more
-//! (0x8b1b_68c6_f875_0aec before).
+//! (0x8b1b_68c6_f875_0aec before), and in task 227, which removes enemy-territory attrition (no
+//! longer hashed per unit) and lets every unit take on what its weapons reach
+//! (0xedd3_4b4a_c82c_1a7c before).
 
 use rom_match::{ContentRequest, MapKind, MatchSettings};
 
 /// The state hash this match reaches without a roster (0.163.0's, with rivers since task 205 and
 /// the late economy since task 214, the space centre since task 215 and the capital succession
-/// since task 221).
-const BEFORE_THE_CURFEW: u64 = 0xedd3_4b4a_c82c_1a7c;
+/// since task 221, without attrition since task 227).
+const BEFORE_THE_CURFEW: u64 = 0xeb38_6d2d_6d4d_aa3c;
 
 #[test]
 fn a_computer_match_without_a_roster_keeps_its_hash() {

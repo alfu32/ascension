@@ -267,8 +267,6 @@ impl World {
         }
         for (key, minimum, maximum) in [
             ("combat.min_damage", 1, i64::MAX),
-            ("combat.attrition_per_period", 0, i64::MAX),
-            ("combat.attrition_floor_hp", 0, 1),
             ("city.assimilate_ticks", 0, i64::MAX),
             ("city.capture_hold_ticks", 0, i64::MAX),
             ("victory.capital_hold_ticks", 0, i64::MAX),
@@ -638,7 +636,6 @@ impl World {
                 .map_or_else(|| self.decay_tick(type_id).unwrap_or(0), |e| e.max),
             energy_remainder: 0,
             heal_remainder: 0,
-            attrition_remainder: 0,
             neutralised: false,
             assimilation_until: None,
             killer: None,
@@ -1305,7 +1302,6 @@ impl World {
         self.fire_shots();
         self.land_projectiles();
         self.raise_attack_alerts();
-        self.apply_attrition();
         self.remove_dead();
         self.decay_orbiters();
         self.recharge_shields();

@@ -447,7 +447,8 @@ armies still did not finish a match, one cause after another:
   (`et_supply`, by component row): one per eight members is wished for at 720 (ahead of
   more soldiers), a gathered army waits up to three minutes for three of them at the
   rally point, and while it advances they walk beside members spread along the body of
-  the army (two orders a thought at most).
+  the army (two orders a thought at most). Task 227 removed attrition; the supply units
+  stay with the army as they were, for the vehicles they repair (task 140).
 - **Waves that never left.** A unit sent to a point inside a building has no path; the
   army now aims at the edge of the target's footprint on its own side. A rally point
   in the middle of the town got boxed in by buildings: it now lies just beyond the
@@ -2191,4 +2192,37 @@ cities allowed, `docs/tasks/193-assistant-town-script.txt`).
 - **Route limit.** `View::caravan_limit` reads `World::caravan_limit`: two routes per own city
   plus one per Commerce level, so a computer player with more cities trains more traders
   (`trader_wishes`, up to the limit; freighters up to half of it, as before).
+
+## No attrition; drone operators strike a city across (task 227)
+
+Enemy land wears nobody down any more (`docs/database.md`, "No enemy-territory attrition; drones
+reach a city across"). The supply side changed only in its comments: the main
+army still takes one supply cart per eight members and waits up to three minutes for up to
+three, now for the vehicles the carts repair, and `supply_type` picks the first trainable cart
+by id (the relief radius it compared is gone; both carts had 8000, so it is the same cart).
+
+The drone operator's drones reach 32 tiles. The army choice weighs a unit's reach in its staying
+power (`production::value`, `hp + reach / 50`); counted in full, an operator rose from 130 + 160
+to 130 + 640, and the computer players made operators a third to half of their armies. On the
+owner's review the reach now counts no farther than `unit.respond_range` (12 tiles, the distance
+a unit takes on enemies by itself; a longer reach strikes only what the army already sees): the
+operator counts 130 + 240. Only units reaching beyond 12 tiles change (rocket artillery 13,
+railgun battery 14, warships of 13 to 16 count 12). Two balanced:moderate players from the
+information age with every research done, 60 000 ticks, seeds 1–3 (a throwaway probe beside
+`ai-match`), operators trained (most alive, of at most this many armed units):
+
+| Seed | Before task 227 | Reach counted in full | Reach capped (as built) | Drones sent (as built) |
+| --- | --- | --- | --- | --- |
+| 1 | 55 (55 of 349) | 110 (91 of 279) | 15 (14 of 359) | 61 |
+| 2 | 25 (25 of 201) | 138 (48 of 131) | 59 (59 of 219) | 80 |
+| 3 | 56 (56 of 366) | 229 (113 of 231) | 63 (45 of 273) | 1 438 |
+
+Operators are again a modest share, about what they were before (4 %, 27 % and 16 % of the
+largest army against 16 %, 12 % and 15 %). They are used as intended: from the operator's place
+behind the army the grid flies to the full leash and strikes, the grid 31.0 tiles from its
+operator at the median and at most 31.06. Before this task no operator of these
+matches sent a drone in an hour of play. `rom duel` (balanced:moderate against balanced:easiest,
+seeds 1–20) does not reach the information age: 20–0, mean tick 48 602 → 41 379, the shorter
+matches from waves that no longer wear down at the enemy's city. `rom fight-matrix`: 301
+strengths, none unanswered (18 shore-defence rows against warships fewer).
 

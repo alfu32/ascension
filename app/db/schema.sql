@@ -420,9 +420,12 @@ CREATE TABLE et_energy (               -- ability pool
   regen_per_second INTEGER NOT NULL
 ) STRICT;
 
-CREATE TABLE et_supply (               -- supply wagon / tender / fleet auxiliary
+-- A supply unit (wagon, truck, tender, fleet auxiliary) that keeps an army in the field: the
+-- computer players take one along per few soldiers and the selection keeps it with the army.
+-- Task 227 removed enemy-territory attrition and with it the relief radius (`radius`); what a
+-- cart does for the army now (repairing vehicles) is its `et_healer` row.
+CREATE TABLE et_supply (
   entity_type_id INTEGER PRIMARY KEY REFERENCES entity_type(id),
-  radius         INTEGER NOT NULL,
   stock          INTEGER             -- NULL = unlimited
 ) STRICT;
 
@@ -1593,7 +1596,6 @@ CREATE TABLE entity (
   energy         INTEGER NOT NULL,
   energy_remainder INTEGER NOT NULL,
   heal_remainder INTEGER NOT NULL,
-  attrition_remainder INTEGER NOT NULL,
   neutralised    INTEGER NOT NULL CHECK (neutralised IN (0,1)),
   assimilation_until INTEGER,            -- tick a captured building finishes assimilation
   killer_id      INTEGER,                -- player credited with the kill

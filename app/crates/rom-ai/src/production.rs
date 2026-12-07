@@ -156,7 +156,14 @@ pub(crate) fn dps_against(
 fn value(view: &View<'_>, enemies: &BTreeMap<DefId, i64>, unit: DefId, price: i64) -> i64 {
     let rules = view.rules;
     let et = &rules.entity_types[&unit];
-    let reach = reach_of(rules, unit);
+    // Reach counts no farther than the distance a unit takes on enemies by itself
+    // (`unit.respond_range`, task 227): beyond it a longer reach strikes only what the army
+    // already sees, so a drone operator's 32 tiles weigh no more than a 12-tile gun's.
+    let respond = rules
+        .constant("unit.respond_range")
+        .unwrap_or(i64::MAX)
+        .max(0);
+    let reach = reach_of(rules, unit).min(respond);
     // Staying power and reach count as well as damage; all of it per resource spent.
     let staying = et.hp + reach / 50;
     if enemies.is_empty() {

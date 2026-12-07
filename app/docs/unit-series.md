@@ -51,12 +51,12 @@ industrial age (age 5). Role tags as generated (`infantry`, `mounted`, `vehicle`
 | heavy_mounted | Cataphracts (1), Knights (2), Cuirassiers (3), Lancers (4) · Light Tanks (5), Tanks (6), Main Battle Tanks (7), Robot Tanks (8), Fusion Tanks (9), Grav Tanks (11) | stable · vehicle plant | shock cavalry, armour |
 | siege | Catapults (1), Trebuchets (2), Bombards (3), Cannons (4) · Field Guns (5), Howitzers (6), Rocket Artillery (7), Railgun Batteries (9) | siege workshop · factory | artillery, 3-tile dead zone |
 | anti_air | Flak Guns (6), Missile Launchers (7), Laser Batteries (9) | factory | ground against air (the laser battery also at orbit, 40 %) |
-| supply | Supply Wagons (2) · Supply Trucks (5) | siege workshop · factory | negates attrition |
+| supply | Supply Wagons (2) · Supply Trucks (5) | siege workshop · factory | repairs vehicles (task 140; negated attrition until task 227) |
 | repair | Repair Drones (7) | factory | heals machines |
 | **warship** | Triremes (1), War Galleys (2), Carracks (3), Frigates (4), Ironclads (5), Destroyers (6), Missile Cruisers (7), Drone Cruisers (8), Hover Frigates (9) | dock | **every** sea role in one chain |
 | fighter | Biplanes (5), Fighters (6), Jet Fighters (7), Drone Fighters (8), Interceptors (9) | airfield | air superiority; land and take off (task 123: 60, 70, 80, 70, 80 ticks) |
 | bomber | Bombers (6), Strategic Bombers (7), Drone Bombers (8) | airfield | strikes the ground; land and take off (task 123: 90, 100, 90 ticks) |
-| drone_operator | Drone Operators (7) | barracks | task 120: one unit, the operator (130 hp, foot) and a cloud of 16 kamikaze drones (`et_drone_cloud`) that flies ahead on a 7-tile leash and strikes within a tile of its target; the operator stops 8 tiles off. One drone kills an infantry unit of its age, ten a main battle tank (fragmentation damage); a new drone every 6 s; task 128: the drones fly in a 4 × 4 grid over the operator and deploy on the target, one drone per enemy, each drone a target that one anti-air hit brings down; artillery and bombers reach the operator |
+| drone_operator | Drone Operators (7) | barracks | task 120: one unit, the operator (130 hp, foot) and a cloud of 16 kamikaze drones (`et_drone_cloud`) that flies ahead on a 31-tile leash (task 227; 7 before) at 10 tiles a second and strikes within a tile of its target; the operator stops 32 tiles off, about a city across, sees 14 tiles itself and strikes farther on what its side sees. One drone kills an infantry unit of its age, ten a main battle tank (fragmentation damage); a new drone every 6 s; task 128: the drones fly in a 4 × 4 grid over the operator and deploy on the target, one drone per enemy, each drone a target that one anti-air hit brings down; artillery and bombers reach the operator |
 | rotorcraft | Attack Helicopters (6), Gunship Helicopters (7), Hover Gunships (8) | airfield | task 119: one class, each replaces the one before; anti-ground only, reach 4 tiles, slow (2.4 tiles/s), hold a point in the air (tag `hover`; the hover gunship also `low_flight` and a drone); lift off in 30, 36, 24 ticks; the gunships' missiles are explosive and hurt tanks; answered by flak guns, missile launchers and fighters |
 | survey | Survey Ship (10) | spaceport | a line of its own since task 73 |
 | **starship** | Corvettes (10), Space Frigates (11), Space Cruisers (12), Battleships (13) | spaceport | **every** warship role in space in one chain |
@@ -68,6 +68,34 @@ industrial age (age 5). Role tags as generated (`infantry`, `mounted`, `vehicle`
 
 Single types outside `LINES`: Orbital Fighters and Orbital Bombers (airfield, 10), Carriers,
 Space Freighters and Satellites (spaceport, 10).
+
+**Counters to the drone operator (task 227).** Its drones strike the ground 32 tiles out, so
+nothing on the ground outranges it. What answers it:
+
+- **Aircraft.** The drones strike only the ground: a strategic bomber or a gunship helicopter
+  (information age), a drone bomber after, kills operators and loses nothing (`rom fight-matrix`,
+  1000 ‰ against 0 every seed).
+- **Not being seen.** An operator strikes only what its side sees: alone it sees 14 tiles (the
+  ground units' cap) and leaves an enemy 20 tiles off alone (`rom-sim` test
+  `an_operator_alone_strikes_only_what_it_sees`). Its reach counts only with scouts, recon
+  drones, satellites, buildings or allies spotting for it.
+- **A rush.** The grid holds 16 drones and gets a new one every 6 s; one drone kills a soldier,
+  ten a main battle tank. A rush that starts 32 tiles away and attack-moves at one operator
+  (default stance) kills it with this many units, whether the operator sees only its own 14
+  tiles or its side sees the whole rush (`rush_counter_proportions`, information age):
+
+  | Rush | Smallest that wins (own sight / whole rush seen) | Price against one operator (660) |
+  | --- | --- | --- |
+  | Main Battle Tanks (328 hp, 1.6 tiles/s) | 2 / 2 | 1 480, 2.2 × |
+  | Scout Cars (304 hp, 1.6 tiles/s) | 3 / 3 | 1 635, 2.5 × |
+  | Assault Infantry (205 hp, 1.25 tiles/s) | 20 / 21 | 7 400 to 7 770, 11 to 12 × |
+  | Missile Teams (143 hp, 1.1 tiles/s) | 20 / 21 | 9 800 to 10 290, 15 to 16 × |
+  | Gun Drones (143 hp, 1.2 tiles/s) | 20 / 22 | 7 400 to 8 140, 11 to 12 × |
+
+  The proportion is finite for every ground type: what counts is hit points per drone spent,
+  which favours armour (a tank absorbs ten drones, a soldier one). The test
+  `two_tanks_rushing_from_thirty_two_tiles_kill_an_operator` keeps the tank number: two win,
+  one falls, three scout cars win.
 
 ### What the two chains look like in numbers
 

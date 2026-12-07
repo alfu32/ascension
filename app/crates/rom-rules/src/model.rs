@@ -1587,8 +1587,6 @@ pub struct Energy {
 pub struct Supply {
     /// The `entity_type_id` column.
     pub entity_type_id: DefId,
-    /// The `radius` column.
-    pub radius: i64,
     /// The `stock` column.
     pub stock: Option<i64>,
 }
