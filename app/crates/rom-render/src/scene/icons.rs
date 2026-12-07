@@ -196,6 +196,10 @@ impl Scene {
             }
         }
         let (target, _) = slot.as_mut()?;
+        // The pictures set the model program's light for themselves; the world's light is set
+        // again before the next frame instead of being taken as still there (task 224: a
+        // cached light left `planet` off, and with it the climate's snow, on every night frame).
+        self.lighting_applied = None;
         let shader = &mut self.model_shader;
         let location = shader.get_shader_location("toSun");
         shader.set_shader_value(location, sun::unit_or(ICON_LIGHT.map(|c| -c)));
