@@ -55,10 +55,22 @@ and the age advances.
 - The Library palette is a grid: one row per age, the age advance in the first
   column and Military, Civic, Commerce, Science in the next four; three ages
   per page. Projects (Continental Union, Unification) are on their own page.
-- Age techs cost food and knowledge (from Classical), growing with the age;
-  Abundance (12) and later cost nothing but take time. That rule stays (task
-  214); the Abundance modifier itself halves every other price since task 214
-  (`cost.all` × 50 %; it made every cost zero before).
+- Age techs cost food and knowledge (from Classical), growing with the age. The
+  advances into Abundance (12) and later cost nothing until task 216 (owner,
+  2026-12-06: "the age advances 12–14 should cost too"); now they continue the
+  curve at about ×1.65 an age (`LATE_ADVANCE_PRICE_PCT`, a share of the usual price, not
+  of the time): Abundance 80 100, Galactic War 130 150, Galactic Federation 218 050 food
+  and as much knowledge. The Abundance modifier halves every price since task 214
+  (`cost.all` × 50 %; it made every cost zero before), so the last two are paid at
+  65 075 and 109 025.
+- The last two advances give a strong lasting bonus (task 216, owner: "what's the
+  motivation to advance?"), modifier rows on the advances, shown in their tooltips:
+  **Age of Galactic War** +25 % to all income (`income.<resource>` × 125 for every base
+  resource and the `commerce_cap` with it, one more `INCOME_STEP_PCT` step);
+  **Galactic Federation** research a quarter faster (`research_time` × 80, over every
+  other research bonus) and every unit's armour +2 (`armor` add 2 on the tags `military`
+  and `civilian`, which every unit but the orbiters carries; buildings unchanged).
+  The Age of Abundance keeps its half price and nothing more.
 
 | Track | Effect per level (modifier rows on the track tech) | Also unlocks |
 | --- | --- | --- |
