@@ -19,6 +19,11 @@ use crate::climate::{ClimateSettings, WinterLight};
 pub(super) const STATE_SLOT: i32 = 8;
 /// Texture unit of its second state target (green, storm, aridity, rain).
 pub(super) const TONE_SLOT: i32 = 9;
+/// Texture unit of its snow field (task 225: blurred margin, its slopes, the smoothed ground
+/// height) while the world is drawn.
+pub(super) const SNOW_FIELD_SLOT: i32 = 10;
+/// Texture unit of its snow line's border noise while the world is drawn (task 225).
+pub(super) const SNOW_NOISE_SLOT: i32 = 11;
 /// Texture units of the fixed fields while the state pass draws.
 const FIELD_SLOTS: [i32; 3] = [5, 6, 7];
 
@@ -69,25 +74,65 @@ fn smooth(lo: f32, hi: f32, x: f32) -> f32 {
     rom_climate::smoothstep(lo, hi, x)
 }
 
+/// The snow line's border (task 225): half-width of its blurred margin, tiles from the line. Snow
+/// thins from full to none over twice this.
+pub(crate) const SNOW_BLUR: f32 = 2.5;
+/// How far the border noise moves the snow line, tiles per unit of noise (its standard deviation
+/// is about a half): the lobes' depth where the climate alone sets the line; on a mountainside,
+/// where the height sets it, the line moves that much less as the height changes faster.
+pub(crate) const SNOW_SWAY: f32 = 8.0;
+/// The largest the border noise gets (it stays under this, test below).
+pub(crate) const SNOW_NOISE_MOST: f32 = 2.4;
+/// Beyond this many tiles from the line (before the noise) a point is plainly snowy or bare and
+/// the noise is not read.
+pub(crate) const SNOW_REACH: f32 = SNOW_BLUR + SNOW_SWAY * SNOW_NOISE_MOST;
+/// The shortest distance between two taps of the snow field, tiles (the columns of the climate
+/// grid close up towards the poles).
+pub(crate) const SNOW_TAP_LEAST: f32 = 0.25;
+/// Texels of the border noise's texture per texel of the climate grid, each way.
+pub(crate) const SNOW_NOISE_TEXELS: usize = 2;
+/// The least slope of the margin taken, kelvin a tile: where the climate barely changes over the
+/// land, the line is placed in kelvin, not in tiles, and wanders more.
+pub(crate) const SNOW_SLOPE: f32 = 0.5;
+/// Tiles of height a point may stand above the smoothed ground before the rest counts at the lapse
+/// rate, as a peak's own height: the peaks of a range whiten before the range's smoothed height
+/// does, while the stepped heights of plains and hills stay below it and never show in the line.
+pub(crate) const SNOW_PEAK_FROM: f32 = 0.35;
+/// Lattice spacing of the border noise's largest lobes, tiles on the sea-level sphere.
+pub(crate) const SNOW_LOBE: f32 = 36.0;
+/// How far the domain warp moves the border noise's input, in lattice spacings: the lobes'
+/// flowing, folded shapes.
+pub(crate) const SNOW_WARP: f32 = 0.9;
+/// Ratio of the border noise's successive octaves' frequencies (not a whole number, so their
+/// lattices never line up).
+pub(crate) const SNOW_LACUNARITY: f32 = 2.17;
+
 /// The world programs' climate reading (inserted with the lighting): the loaded planet's state
 /// textures, whether they hold anything (`climateOn`, only on a planet), the planet's sea-level
-/// radius and its cloud layer's, and the clouds' shadow. `climateSnow` is the snow lying on the
-/// ground at a point by its latitude, height and the season (`T_pixel = T_grid − Γ·Δh`, never by
-/// its light); `climateGreen` the vegetation's green there; `cloudShade` the share of the direct
-/// light the clouds leave a point.
+/// radius and its cloud layer's, and the clouds' shadow. `climateSnow` is the snow lying at a
+/// point by its latitude, the smoothed height of the ground there and the season, its border
+/// broken into flowing lobes by domain-warped gradient noise and blurred (never by its light);
+/// `climateGreen` the vegetation's green there; `cloudShade` the share of the direct light the
+/// clouds leave a point.
 pub(crate) fn glsl_climate() -> String {
     format!(
         r#"
 uniform sampler2D climateState;
 uniform sampler2D climateTone;
+uniform sampler2D climateSnowField;
+uniform sampler2D climateSnowNoise;
 uniform int climateOn;
 uniform float climateFade;
 uniform float climateRadius;
 uniform float climateCloud;
 uniform float climateShadow;
 const float CLIMATE_LAPSE = {lapse:.4};
-const float CLIMATE_SNOW_SOFT = {snow:.4};
 const float CLIMATE_CLOUD_SOFT = {cloud:.4};
+const float CLIMATE_SNOW_BLUR = {blur:.4};
+const float CLIMATE_SNOW_SWAY = {sway:.4};
+const float CLIMATE_SNOW_REACH = {reach:.4};
+const float CLIMATE_SNOW_SLOPE = {slope:.4};
+const float CLIMATE_SNOW_PEAK_FROM = {peak_from:.4};
 const vec3 SNOW_WHITE = vec3(0.93, 0.95, 0.99);
 vec2 climateUv(vec3 d) {{
     d = normalize(d);
@@ -103,11 +148,23 @@ vec3 snowUnderTint(vec3 tint) {{
 bool climateHere() {{
     return climateOn == 1 && planet == 1;
 }}
+// The snow lying on the ground at a point (0 to 1); give a tree, a crop or a building the point
+// on the ground under it, so they agree with the ground. The snow field (climate pass, stage 2)
+// holds per texel the margin at the smoothed ground height blurred over the neighbouring texels,
+// its slopes and that height: the margin over the slope is about the tiles from the line. What a
+// peak stands above the smoothed ground adds at the lapse rate. The border noise (baked once a
+// planet) moves the line into lobes, less where the height sets it, and the edge is blurred.
 float climateSnow(vec3 world) {{
     if (!climateHere()) return 0.0;
-    float margin = texture(climateState, climateUv(world)).a;
-    float h = max(length(world) - climateRadius, 0.0);
-    return climateFade * smoothstep(-CLIMATE_SNOW_SOFT, CLIMATE_SNOW_SOFT, margin + CLIMATE_LAPSE * h);
+    vec2 uv = climateUv(world);
+    vec4 field = texture(climateSnowField, uv);
+    float slope = max(field.g, CLIMATE_SNOW_SLOPE) + field.b;
+    float above = length(world) - climateRadius - field.a;
+    float tiles = (field.r + CLIMATE_LAPSE * max(above - CLIMATE_SNOW_PEAK_FROM, 0.0)) / slope;
+    if (abs(tiles) > CLIMATE_SNOW_REACH) return tiles > 0.0 ? climateFade : 0.0;
+    float sway = CLIMATE_SNOW_SWAY * max(field.g, CLIMATE_SNOW_SLOPE) / slope;
+    float noise = texture(climateSnowNoise, uv).r;
+    return climateFade * smoothstep(-CLIMATE_SNOW_BLUR, CLIMATE_SNOW_BLUR, tiles + sway * noise);
 }}
 float climateGreen(vec3 world) {{
     if (!climateHere()) return 1.0;
@@ -125,12 +182,65 @@ float cloudShade(vec3 world) {{
 }}
 "#,
         lapse = rom_climate::LAPSE,
-        snow = rom_climate::SNOW_SOFT,
         cloud = rom_climate::CLOUD_SOFT,
+        blur = SNOW_BLUR,
+        sway = SNOW_SWAY,
+        reach = SNOW_REACH,
+        slope = SNOW_SLOPE,
+        peak_from = SNOW_PEAK_FROM,
     )
 }
 
-/// The constants of the climate pass (`climate.fs`), from `rom-climate`.
+/// The border noise of the snow line (task 225) for the climate pass: gradient noise and its
+/// domain-warped fBm, drawn once a planet into the noise texture.
+const BORDER_NOISE: &str = r#"
+// A 3D integer hash (Jarzynski and Olano 2020, pcg3d).
+uvec3 climateHash(uvec3 v) {
+    v = v * 1664525u + 1013904223u;
+    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    v ^= v >> 16u;
+    v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+    return v;
+}
+vec3 climateGradient(uint h) {
+    return vec3(uvec3(h, h >> 10u, h >> 20u) & 1023u) * (2.0 / 1023.0) - 1.0;
+}
+// Three independent gradient (Perlin-style) noises at `p` on one lattice, each with a standard
+// deviation of about a half: one hash a corner, its three words three gradients.
+vec3 climateNoise(vec3 p) {
+    vec3 i = floor(p);
+    vec3 f = p - i;
+    vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    uvec3 c = uvec3(ivec3(i) + 32768);
+    vec3 sum = vec3(0.0);
+    for (int k = 0; k < 8; ++k) {
+        uvec3 o = uvec3(k & 1, (k >> 1) & 1, k >> 2);
+        uvec3 h = climateHash(c + o);
+        vec3 d = f - vec3(o);
+        vec3 w = mix(1.0 - u, u, vec3(o));
+        sum += w.x * w.y * w.z
+             * vec3(dot(climateGradient(h.x), d), dot(climateGradient(h.y), d), dot(climateGradient(h.z), d));
+    }
+    return sum * 2.6;
+}
+// The border noise at the unit direction `dir`, fixed on the planet: four octaves of gradient
+// noise whose input is warped by two more (a lava lamp's lobes); standard deviation a half.
+float climateBorder(vec3 dir) {
+    vec3 p = dir * (radius / SNOW_LOBE);
+    vec3 warp = (climateNoise(p * 0.7) + 0.5 * climateNoise(p * 1.9 + vec3(3.1, 7.7, 1.3))) * 0.894;
+    vec3 q = p + SNOW_WARP * warp;
+    float sum = 0.0, amplitude = 1.0;
+    for (int octave = 0; octave < 4; ++octave) {
+        sum += amplitude * climateNoise(q).x;
+        q = q * SNOW_LACUNARITY + vec3(5.3, 1.7, 9.1);
+        amplitude *= 0.5;
+    }
+    return sum * 0.868;
+}
+"#;
+
+/// The constants of the climate pass (`climate.fs`), from `rom-climate` and the snow line's
+/// border, and the border noise.
 fn pass_constants() -> String {
     use rom_climate as c;
     let floats = [
@@ -152,11 +262,16 @@ fn pass_constants() -> String {
         ("CLOUD_MOST", c::CLOUD_MOST),
         ("STORM_SHARE", c::STORM_SHARE),
         ("NOISE_ROWS_DEG", c::NOISE_ROWS_DEG),
+        ("SNOW_LOBE", SNOW_LOBE),
+        ("SNOW_WARP", SNOW_WARP),
+        ("SNOW_LACUNARITY", SNOW_LACUNARITY),
+        ("SNOW_TAP_LEAST", SNOW_TAP_LEAST),
     ];
     let mut out = String::new();
     for (name, value) in floats {
         out.push_str(&format!("const float {name} = {value:?};\n"));
     }
+    out.push_str(BORDER_NOISE);
     out
 }
 
@@ -182,7 +297,11 @@ pub(super) fn pass_fs() -> String {
 struct BodyGpu {
     baked: Arc<Baked>,
     fields: [raylib::prelude::Texture2D; 3],
-    state: [RenderTexture2D; 2],
+    /// The climate state, the tone and the snow field (stages 0 to 2 of the pass).
+    state: [RenderTexture2D; 3],
+    /// The snow line's border noise (stage 3), and whether it is drawn.
+    noise: RenderTexture2D,
+    noise_drawn: bool,
     /// When its state was last drawn: the render tick, and the year shown.
     drawn: Option<(f64, f32)>,
     /// Seconds of the render clock when its first state was drawn.
@@ -441,7 +560,12 @@ pub(super) fn bind_slot(slot: i32, texture: Option<u32>) {
 
 /// Points a world program's climate samplers at their units.
 pub(super) fn set_climate_slots(shader: &mut Shader) {
-    for (name, slot) in [("climateState", STATE_SLOT), ("climateTone", TONE_SLOT)] {
+    for (name, slot) in [
+        ("climateState", STATE_SLOT),
+        ("climateTone", TONE_SLOT),
+        ("climateSnowField", SNOW_FIELD_SLOT),
+        ("climateSnowNoise", SNOW_NOISE_SLOT),
+    ] {
         let location = shader.get_shader_location(name);
         if location >= 0 {
             shader.set_shader_value(location, slot);
@@ -511,7 +635,13 @@ impl ClimateGpu {
             eprintln!("rom-render: could not upload the climate of body {body}");
             return 0;
         };
-        let (Some(sa), Some(sb)) = (state_target(w, h), state_target(w, h)) else {
+        let (nw, nh) = (w * SNOW_NOISE_TEXELS, h * SNOW_NOISE_TEXELS);
+        let (Some(sa), Some(sb), Some(sc), Some(noise)) = (
+            state_target(w, h),
+            state_target(w, h),
+            state_target(w, h),
+            state_target(nw, nh),
+        ) else {
             eprintln!("rom-render: could not make the climate targets of body {body}");
             return 0;
         };
@@ -532,13 +662,15 @@ impl ClimateGpu {
             BodyGpu {
                 baked: Arc::clone(baked),
                 fields: [fa, fb, fc],
-                state: [sa, sb],
+                state: [sa, sb, sc],
+                noise,
+                noise_drawn: false,
                 drawn: None,
                 first,
                 mean_rain,
             },
         );
-        w * h * (3 * 16 + 2 * 8)
+        w * h * (3 * 16 + 3 * 8) + nw * nh * 8
     }
 
     /// Whether `body` has a climate on the GPU.
@@ -551,7 +683,7 @@ impl ClimateGpu {
         let b = self.bodies.get(&body)?;
         Some((
             b.fields.each_ref().map(|t| t.id),
-            b.state.each_ref().map(|t| t.texture.id),
+            [b.state[0].texture.id, b.state[1].texture.id],
         ))
     }
 
@@ -594,6 +726,8 @@ impl ClimateGpu {
         pass.set_shader_value(location, [w as f32, h as f32]);
         let location = at(pass, "year");
         pass.set_shader_value(location, year);
+        let location = at(pass, "radius");
+        pass.set_shader_value(location, gpu.baked.radius);
         for (name, layer) in ["layer0", "layer1"].iter().zip(layers) {
             let location = at(pass, name);
             pass.set_shader_value(
@@ -618,8 +752,17 @@ impl ClimateGpu {
                 self.lights.len()
             );
         }
-        for (k, target) in gpu.state.iter_mut().enumerate() {
+        let grid = at(pass, "gridSize");
+        let (nw, nh) = (w * SNOW_NOISE_TEXELS, h * SNOW_NOISE_TEXELS);
+        let noise = (!gpu.noise_drawn).then_some(&mut gpu.noise);
+        let targets = gpu
+            .state
+            .iter_mut()
+            .map(|t| (t, w, h))
+            .chain(noise.map(|t| (t, nw, nh)));
+        for (k, (target, w, h)) in targets.enumerate() {
             pass.set_shader_value(stage, k as i32);
+            pass.set_shader_value(grid, [w as f32, h as f32]);
             let mut drawing = rl.begin_texture_mode(thread, target);
             // SAFETY: render thread with an active GL context; blending is restored below,
             // after the batch drew with it off (ending the shader mode flushes the batch).
@@ -643,18 +786,20 @@ impl ClimateGpu {
             bind_slot(slot, None);
         }
         gpu.drawn = Some((tick, year));
+        gpu.noise_drawn = true;
         gpu.first.get_or_insert(clock);
         true
     }
 
-    /// Binds the loaded planet `body`'s state targets to [`STATE_SLOT`] and [`TONE_SLOT`]
-    /// (`None` unbinds them).
+    /// Binds the loaded planet `body`'s state targets to [`STATE_SLOT`], [`TONE_SLOT`] and
+    /// [`SNOW_FIELD_SLOT`] and its border noise to [`SNOW_NOISE_SLOT`] (`None` unbinds them).
     pub(super) fn bind_state(&self, body: Option<u32>) {
-        let ids = body
-            .and_then(|b| self.bodies.get(&b))
-            .map(|b| b.state.each_ref().map(|t| t.texture.id));
+        let gpu = body.and_then(|b| self.bodies.get(&b));
+        let ids = gpu.map(|b| b.state.each_ref().map(|t| t.texture.id));
         bind_slot(STATE_SLOT, ids.map(|i| i[0]));
         bind_slot(TONE_SLOT, ids.map(|i| i[1]));
+        bind_slot(SNOW_FIELD_SLOT, ids.map(|i| i[2]));
+        bind_slot(SNOW_NOISE_SLOT, gpu.map(|b| b.noise.texture.id));
     }
 
     /// Draws `body`'s cloud layer as a shell of radius `radius` round `centre` with the body's
@@ -859,5 +1004,85 @@ mod tests {
         let world = glsl_climate();
         assert!(world.contains("float climateSnow(vec3 world)"));
         assert!(world.contains("float cloudShade(vec3 world)"));
+        assert!(world.contains("uniform sampler2D climateSnowField;"));
+        assert!(fs.contains("float climateBorder(vec3 dir)"));
+        assert!(fs.contains(&format!("const float SNOW_LOBE = {SNOW_LOBE:?};")));
+        assert!(world.contains(&format!("const float CLIMATE_SNOW_BLUR = {SNOW_BLUR:.4};")));
+    }
+
+    /// `climateHash` in Rust.
+    fn hash(v: [u32; 3]) -> [u32; 3] {
+        let [mut x, mut y, mut z] =
+            v.map(|c| c.wrapping_mul(1_664_525).wrapping_add(1_013_904_223));
+        x = x.wrapping_add(y.wrapping_mul(z));
+        y = y.wrapping_add(z.wrapping_mul(x));
+        z = z.wrapping_add(x.wrapping_mul(y));
+        [x, y, z] = [x ^ (x >> 16), y ^ (y >> 16), z ^ (z >> 16)];
+        x = x.wrapping_add(y.wrapping_mul(z));
+        y = y.wrapping_add(z.wrapping_mul(x));
+        z = z.wrapping_add(x.wrapping_mul(y));
+        [x, y, z]
+    }
+
+    /// `climateNoise(p).x` in Rust.
+    fn noise(p: [f32; 3]) -> f32 {
+        let i = p.map(f32::floor);
+        let f = [p[0] - i[0], p[1] - i[1], p[2] - i[2]];
+        let u = f.map(|f| f * f * f * (f * (f * 6.0 - 15.0) + 10.0));
+        let c = i.map(|i| (i as i32 + 32768) as u32);
+        let mut sum = 0.0;
+        for k in 0..8_u32 {
+            let o = [k & 1, (k >> 1) & 1, k >> 2];
+            let h = hash([c[0] + o[0], c[1] + o[1], c[2] + o[2]])[0];
+            let g = [h, h >> 10, h >> 20].map(|b| (b & 1023) as f32 * (2.0 / 1023.0) - 1.0);
+            let mut w = 1.0;
+            let mut dot = 0.0;
+            for a in 0..3 {
+                let d = f[a] - o[a] as f32;
+                dot += g[a] * d;
+                w *= if o[a] == 1 { u[a] } else { 1.0 - u[a] };
+            }
+            sum += w * dot;
+        }
+        sum * 2.6
+    }
+
+    #[test]
+    fn the_border_noise_has_its_spread_and_stays_within_its_reach() {
+        let mut state = 0x9E37_79B9_u32;
+        let mut next = || {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            state as f32 / u32::MAX as f32 * 400.0 - 200.0
+        };
+        let (mut sum, mut squares, mut most) = (0.0_f64, 0.0_f64, 0.0_f32);
+        let samples = 20_000;
+        for _ in 0..samples {
+            let mut q = [next(), next(), next()];
+            let (mut border, mut amplitude) = (0.0, 1.0);
+            for _ in 0..4 {
+                border += amplitude * noise(q);
+                q = [
+                    q[0] * SNOW_LACUNARITY + 5.3,
+                    q[1] * SNOW_LACUNARITY + 1.7,
+                    q[2] * SNOW_LACUNARITY + 9.1,
+                ];
+                amplitude *= 0.5;
+            }
+            border *= 0.868;
+            sum += f64::from(border);
+            squares += f64::from(border * border);
+            most = most.max(border.abs());
+        }
+        let mean = sum / f64::from(samples);
+        let spread = (squares / f64::from(samples) - mean * mean).sqrt();
+        assert!(mean.abs() < 0.03, "mean {mean}");
+        assert!(
+            (0.42..0.58).contains(&spread),
+            "standard deviation {spread}"
+        );
+        // The early way out never cuts a lobe: the noise stays within the reach.
+        assert!(most < SNOW_NOISE_MOST, "largest {most}");
     }
 }

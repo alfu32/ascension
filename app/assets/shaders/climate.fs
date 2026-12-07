@@ -12,6 +12,12 @@
 //            margin + LAPSE * h > 0).
 //   stage 1 (climateTone):  the vegetation's green before snow (0 bare, dormant or dried, 1 in
 //            full leaf), the storm margin, aridity (1 desert, 0 humid), the chance of rain.
+//   stage 2 (climateSnowField, task 225): the snow margin at the smoothed ground height (K)
+//            averaged over the four neighbouring texels, its slope from the climate (K a tile),
+//            its slope from the ground's height (K a tile), and the smoothed ground height
+//            (tiles). The margin over the slope is about the tiles from the snow line.
+//   stage 3 (climateSnowNoise, task 225): the snow line's border noise at each texel's
+//            direction, on a grid SNOW_NOISE_TEXELS times finer; drawn once a planet.
 // The static fields (Baked::static_texels): fieldsA = (annual mean, yearly harmonic re and im,
 // ground height), fieldsB = (half-yearly harmonic re and im, moisture x lift, wetness),
 // fieldsC = (snow lag, snow limit, weather noise, land share).
@@ -27,6 +33,8 @@ uniform vec4 layer1;
 // The rain belt: its swing (degrees) and lag (share of the year).
 uniform vec2 zonal;
 uniform int stage;
+// The planet's sea-level radius, tiles.
+uniform float radius;
 // The rain belt's mean chance over the year, by row of the grid (Zonal::mean_rain at each
 // row's latitude): a function of latitude only, so taken from the CPU.
 uniform float meanRainRows[256];
@@ -76,10 +84,40 @@ float layerNoise(vec4 layer, float lat, float lon) {
     return texture(fieldsC, uv).b;
 }
 
+// The snow margin at sea level (snow lies where it plus LAPSE times the height is above 0) and
+// the lapse over the smoothed ground height there, at `uv`.
+vec2 snowParts(vec2 uv) {
+    vec4 a = texture(fieldsA, uv);
+    vec4 c = texture(fieldsC, uv);
+    float lagged = TAU * (year - c.r);
+    return vec2(c.g - (a.r + a.g * cos(lagged) - a.b * sin(lagged)), LAPSE * a.a);
+}
+
 void main() {
     vec2 uv = gl_FragCoord.xy / gridSize;
     float lat = 90.0 - uv.y * 180.0;
     float lon = (uv.x - 0.5) * TAU;
+    if (stage == 3) {
+        float colat = radians(90.0 - lat);
+        vec3 dir = vec3(sin(colat) * cos(lon), cos(colat), sin(colat) * sin(lon));
+        finalColor = vec4(climateBorder(dir), 0.0, 0.0, 1.0);
+        return;
+    }
+    if (stage == 2) {
+        vec2 step = 1.0 / gridSize;
+        vec2 e = snowParts(uv + vec2(step.x, 0.0));
+        vec2 w = snowParts(uv - vec2(step.x, 0.0));
+        vec2 n = snowParts(uv - vec2(0.0, step.y));
+        vec2 s = snowParts(uv + vec2(0.0, step.y));
+        vec2 sum = e + w + n + s;
+        float across = max(2.0 * TAU * radius * cos(radians(lat)) * step.x, SNOW_TAP_LEAST);
+        float along = max(2.0 * PI * radius * step.y, SNOW_TAP_LEAST);
+        vec2 east = (e - w) / across;
+        vec2 north = (n - s) / along;
+        finalColor = vec4(0.25 * (sum.x + sum.y), length(vec2(east.x, north.x)),
+                          length(vec2(east.y, north.y)), 0.25 * sum.y / LAPSE);
+        return;
+    }
     vec4 a = texture(fieldsA, uv);
     vec4 b = texture(fieldsB, uv);
     vec4 c = texture(fieldsC, uv);

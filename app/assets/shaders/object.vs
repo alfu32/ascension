@@ -16,6 +16,8 @@ out vec3 fragColour;
 flat out vec3 fragTint;
 flat out int fragProgram;
 flat out float fragFade;
+// The instance's origin, on the ground under it: where its climate's snow is read (task 225).
+flat out vec3 fragBase;
 void main() {
     mat4 transform = instanceTransform;
     fragTint = vec3(transform[0][3], transform[1][3], transform[2][3]);
@@ -23,6 +25,7 @@ void main() {
     transform[1][3] = 0.0;
     transform[2][3] = 0.0;
     fragFade = transform[3][3];
+    fragBase = transform[3].xyz;
     transform[3][3] = 1.0;
     int program = int(vertexColor.a * 255.0 + 0.5);
     vec3 local = vertexPosition;

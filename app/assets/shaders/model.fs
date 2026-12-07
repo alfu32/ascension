@@ -18,6 +18,7 @@ flat in float fragScale;
 flat in vec3 fragTeam;
 flat in int fragProgram;
 flat in int fragTeamFace;
+flat in vec3 fragBase;
 out vec4 finalColor;
 uniform float reveal;
 uniform int starLight;
@@ -59,7 +60,7 @@ void main() {
         // The climate's snow (task 222): a few patches on roofs and ledges of a building (a
         // pattern of its own where it stands), a light dusting on a unit; never on the owner's
         // colour; by the latitude, height and season and the face's slope, never by its light.
-        float lying = climateSnow(fragWorld);
+        float lying = climateSnow(fragBase);
         if (lying > 0.0) {
             float facing = smoothstep(0.45, 0.85, dot(normal, normalize(fragWorld)));
             // Mostly the finer pattern, so every roof gets its own few patches: about a seventh
