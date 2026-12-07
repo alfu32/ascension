@@ -171,7 +171,7 @@ per-city limits). Page = command-palette page.
 | Nuclear Reactor | economic | 7 | Science 8 | energy (fixed income, 32 a period); becomes the Fusion Plant when its owner reaches age 9 (task 146; from age 7 since task 214) |
 | Fusion Plant | economic | 9 | Science 9 | energy (fixed income, 40 a period) |
 | Barracks | military | 0 | Military 1 | foot units |
-| Tower | military | 1 | Military 1 | defends; attrition upgrades (classical since task 71: no siege answers it in the first age) |
+| Tower | military | 1 | Military 1 | defends; attack upgrades (task 227; attrition upgrades before) (classical since task 71: no siege answers it in the first age) |
 | Dock | military | 0 | Commerce 1, next to sea | ships |
 | Stable | military | 1 | Military 1 | mounted units |
 | Siege Workshop | military | 1 | Military 2 | siege, supply wagons |
@@ -241,12 +241,12 @@ hit-point percentage. The first step of each line needs only its age and buildin
 | Anti-armour | Barracks | Anti-Tank Riflemen (5), Bazooka Teams (6), Missile Teams (7), Railgun Teams (9) |
 | Scout | Barracks | Scouts (0), Rangers (4), Recon Drones (7) |
 | Medic | Barracks | Medics (5) |
-| Drone operator | Barracks | Drone Operators (7): one soldier and a grid of 16 kamikaze drones (tasks 120, 128) |
+| Drone operator | Barracks | Drone Operators (7): one soldier and a grid of 16 kamikaze drones (tasks 120, 128) that strike up to 32 tiles away, about a city across (task 227) |
 | Light mounted | Stable → Vehicle Plant | Horsemen (1), Light Cavalry (2), Hussars (3), Dragoons (4), Armoured Cars (5), Scout Cars (6), Hovercraft (8), Grav Skimmers (10) |
 | Heavy mounted | Stable → Vehicle Plant | Cataphracts (1), Knights (2), Cuirassiers (3), Lancers (4), Light Tanks (5), Tanks (6), Main Battle Tanks (7), Robot Tanks (8), Fusion Tanks (9), Grav Tanks (11) |
 | Siege | Siege Workshop → Factory | Catapults (1), Trebuchets (2), Bombards (3), Cannons (4), Field Guns (5), Howitzers (6), Rocket Artillery (7), Railgun Batteries (9) |
 | Anti-air | Factory | Flak Guns (6), Missile Launchers (7), Laser Batteries (9) |
-| Supply | Siege Workshop → Factory | Supply Wagons (2), Supply Trucks (5): cancel attrition for their own side within 8 tiles; repair vehicles (`mechanical`) within 3 tiles, 4 hp a second (wagons) and 8 (trucks), task 140 |
+| Supply | Siege Workshop → Factory | Supply Wagons (2), Supply Trucks (5): repair vehicles (`mechanical`) within 3 tiles, 4 hp a second (wagons) and 8 (trucks), task 140 |
 | Repair | Factory | Repair Drones (7) |
 | Warships | Dock | Triremes (1), War Galleys (2), Carracks (3), Frigates (4), Ironclads (5), Destroyers (6), Missile Cruisers (7), Drone Cruisers (8), Hover Frigates (9) |
 | Sea transport | Dock | Cogs (2), Fluyts (3), Troopships (5), Landing Ships (6): unarmed, carry 10, 15, 20 and 25 population of land units (tag `sea_passenger`) across water; each replaces the one before by an upgrade at the dock (task 167) |
@@ -319,7 +319,7 @@ units ride starships; workers landed on a planet found its colony).
 | Refinery | Cracking (5), Petrochemistry (7) | `income.oil` +15/+25 % |
 | University | Literacy (2), Printing (3), Scientific Method (4), Research Institutes (6), Supercomputers (8) | scholar knowledge +20 % each |
 | Temple | Religion (1), Theology (3), Philosophy (5) | temple `border_radius` +2000; city `hp` +25 % |
-| Tower | Militia Training (1), Allegiance (2), Patriotism (5), Nationalism (7) | `attrition_dealt` +25 % each |
+| Tower | Militia Training (1), Allegiance (2), Patriotism (5), Nationalism (7) | `attack` +10 % each for every `tower`-tagged building (tower, bastion, bunker, defence turret); task 227, was `attrition_dealt` +25 % each |
 | Fort | Fortification (2), Bombardment (4), Strategic Reserves (6) | fort `border_radius` +3000; fort `range` +1 tile |
 | Spaceport | Orbital Survey (7, needs a Satellite), Deep Space Survey (10), Long-range Imaging (11) | task 130: every building of the home planet; the planet, then the city, of each capital whose system is known (`database.md`, "Capitals revealed by research") |
 | Deep Space Tracking Station | Total Network (13) | task 130: every capital, city, planet and system |

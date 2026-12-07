@@ -255,9 +255,7 @@ fn kind_art(kind: TechKind) -> &'static str {
 const STAT_ICONS: &[(&str, &str)] = &[
     ("hp", "icons/stat_hp"),
     ("attack", "icons/stat_attack"),
-    ("attrition_dealt", "icons/stat_attack"),
     ("armor", "icons/stat_armour"),
-    ("attrition_taken", "icons/stat_armour"),
     ("range", "icons/stat_range"),
     ("los", "icons/tech_reveal"),
     ("garrison_capacity", "icons/stat_garrison"),

@@ -5,7 +5,6 @@ mod aircraft;
 mod airlift;
 mod alerts;
 mod ascension;
-mod attrition;
 mod avoidance;
 mod capture;
 mod city_names;

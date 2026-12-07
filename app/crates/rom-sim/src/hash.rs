@@ -787,7 +787,6 @@ impl StateHash {
         self.bytes(&entity.energy.to_le_bytes());
         self.bytes(&entity.energy_remainder.to_le_bytes());
         self.bytes(&entity.heal_remainder.to_le_bytes());
-        self.bytes(&entity.attrition_remainder.to_le_bytes());
         self.bytes(&[u8::from(entity.neutralised)]);
         self.optional(entity.assimilation_until, Self::u64);
         self.optional(entity.killer, |h, id| h.u32(id.0));

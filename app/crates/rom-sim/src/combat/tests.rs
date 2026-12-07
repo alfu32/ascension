@@ -138,7 +138,7 @@ fn minimum_damage_is_one() {
 
 #[test]
 fn ranged_building_attacks_enemy_in_range_only() {
-    let mut w = world("UPDATE game_constant SET value=0 WHERE key='combat.attrition_per_period';");
+    let mut w = world("");
     let city = spawn(&mut w, "bld.city", 1, at(20000, 20000));
     let near = spawn(&mut w, "unit.citizen", 2, at(30000, 20000));
     // Out of range but still inside the city's line of sight.
@@ -792,5 +792,7 @@ fn an_attack_move_ends_when_its_target_changes_hands() {
     assert_eq!(w.hash(), PINNED_ATTACK_MOVE_HASH);
 }
 
-/// The state hash 0.163.0 reaches in `an_attack_move_ends_when_its_target_changes_hands`.
-const PINNED_ATTACK_MOVE_HASH: u64 = 0xcf9e_5d1c_f50b_5231;
+/// The state hash 0.163.0 reaches in `an_attack_move_ends_when_its_target_changes_hands`,
+/// re-pinned in task 227: units no longer hash an attrition remainder (0xcf9e_5d1c_f50b_5231
+/// before).
+const PINNED_ATTACK_MOVE_HASH: u64 = 0xf74d_71eb_ca89_2e91;

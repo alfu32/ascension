@@ -612,3 +612,58 @@ fn an_operator_is_seen_where_its_grid_is() {
         "seen by its grid alone"
     );
 }
+
+/// Task 227: the drones reach about a city across. An operator left to itself (default stance)
+/// takes on an enemy 30 tiles away from where it stands, its grid flying out to strike, and
+/// leaves alone one 34 tiles away; a scout that does not fight shows it both. The operator never
+/// walks. Each scenario runs twice to the same state.
+#[test]
+fn the_drones_strike_thirty_tiles_away_and_not_thirty_four() {
+    let rules = rules();
+    let play = |gap: i32| {
+        let mut w = world(&rules);
+        let start = at(10_000, 32_000);
+        let operator = spawn(&mut w, OPERATOR, P1, start);
+        let target_at = at(10_000 + gap, 32_000);
+        let target = spawn(&mut w, "unit.assault_infantry", P2, target_at);
+        stance(&mut w, target, "stance.hold_fire");
+        let scout = spawn(&mut w, "unit.recon_drone", P1, at(6_000 + gap, 34_000));
+        stance(&mut w, scout, "stance.hold_fire");
+        let capacity = w.cloud_rules(id(&w, OPERATOR)).unwrap().capacity as u32;
+        let mut sent = 0;
+        let mut farthest = 0;
+        for _ in 0..600 {
+            if w.entity(target).is_none() {
+                break;
+            }
+            let before = w.drone_cloud(operator).unwrap().ready;
+            w.step();
+            let cloud = *w.drone_cloud(operator).unwrap();
+            sent += (before & !cloud.ready).count_ones();
+            farthest = farthest.max(distance(start, cloud.pos));
+        }
+        let me = w.entity(operator).unwrap();
+        assert!(
+            distance(start, me.pos) < 500,
+            "the operator stays where it is"
+        );
+        let struck = w.entity(target).is_none_or(|t| t.hp < t.max_hp);
+        (
+            struck,
+            sent,
+            farthest,
+            drones(&w, operator) == capacity,
+            w.hash(),
+        )
+    };
+    let near = play(30_000);
+    assert!(near.0, "struck 30 tiles away");
+    assert!(near.1 >= 1, "a drone was sent");
+    assert!(near.2 >= 28_000, "the grid flew out to the target");
+    assert_eq!(near, play(30_000));
+    let far = play(34_000);
+    assert!(!far.0, "untouched 34 tiles away");
+    assert_eq!(far.1, 0, "no drone sent");
+    assert!(far.3, "the grid stays full");
+    assert_eq!(far, play(34_000));
+}

@@ -18,8 +18,6 @@ INSERT INTO game_constant(key,value,unit,note) VALUES
  ('combat.flank_bonus_pct',50,'%','per flank level, max 2 levels'),
  ('combat.high_ground_bonus_pct',10,'%',''),
  ('combat.min_damage',1,'hp',''),
- ('combat.attrition_per_period',30,'hp','enemy territory damage per income period'),
- ('combat.attrition_floor_hp',1,'hp','attrition cannot reduce hp below this'),
  ('victory.capital_hold_ticks',2400,'ticks','continuous enemy capital occupation before defeat'),
  ('unit.respond_range',12000,'milli-tiles','aggressive stance acquisition'),
  ('citizen.auto_work_delay_ticks',200,'ticks','idle workers look for work after this'),
@@ -96,12 +94,12 @@ INSERT INTO stat(key,scope,note) VALUES
  ('speed','entity',''), ('los','entity',''), ('heal_rate','entity',''), ('build_time','entity','train/construct ticks'),
  ('cost.all','entity','every resource of the cost'), ('cost.food','entity',''), ('cost.timber','entity',''),
  ('cost.metal','entity',''), ('cost.wealth','entity',''), ('cost.knowledge','entity',''),
- ('border_radius','entity',''), ('economic_radius','entity','city only: radius where civil buildings may stand'), ('garrison_capacity','entity',''), ('attrition_taken','entity',''),
+ ('border_radius','entity',''), ('economic_radius','entity','city only: radius where civil buildings may stand'), ('garrison_capacity','entity',''),
  ('pop_cap','player',''), ('city_limit','player',''), ('commerce_cap','player','max income per resource'),
  ('caravan_limit','player',''), ('income.food','player',''), ('income.timber','player',''),
  ('income.metal','player',''), ('income.wealth','player',''), ('income.knowledge','player',''),
  ('income.oil','player',''), ('income.energy','player',''), ('research_time','player',''),
- ('research_cost','player',''), ('attrition_dealt','player','damage to enemies inside own borders');
+ ('research_cost','player','');
 
 INSERT INTO damage_class(key) VALUES ('melee'),('pierce'),('bullet'),('explosive'),('energy'),('bio');
 INSERT INTO armor_class(key)  VALUES ('flesh'),('plate'),('vehicle'),('structure'),('hull'),('shield');
@@ -1938,7 +1936,7 @@ INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='unit.s
 INSERT INTO et_movement(entity_type_id,movement_class_id,speed) VALUES ((SELECT id FROM def WHERE key='unit.supply_wagon'),(SELECT id FROM movement_class WHERE key='wheeled'),1300);
 INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='unit.supply_wagon'),(SELECT id FROM tag WHERE key='healer'));
 INSERT INTO et_healer(entity_type_id,target_tag_id,hp_per_second,range,energy_per_hp,can_convert) VALUES ((SELECT id FROM def WHERE key='unit.supply_wagon'),(SELECT id FROM tag WHERE key='mechanical'),4,3000,0,0);
-INSERT INTO et_supply(entity_type_id,radius) VALUES ((SELECT id FROM def WHERE key='unit.supply_wagon'),8000);
+INSERT INTO et_supply(entity_type_id) VALUES ((SELECT id FROM def WHERE key='unit.supply_wagon'));
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.siege_workshop'),(SELECT id FROM def WHERE key='unit.supply_wagon'),'train','units',4,0);
 INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='unit.supply_wagon'),(SELECT id FROM def WHERE key='res.wealth'),60,1);
 INSERT INTO entity_type(id,class,ui_group,hp,armor,armor_class_id,los,pop_cost,build_ticks,ramp_mode,upgrades_from_id,first_age_id) VALUES ((SELECT id FROM def WHERE key='unit.supply_truck'),'unit','supply',120,2,(SELECT id FROM armor_class WHERE key='flesh'),5000,1,275,'per_type',(SELECT id FROM def WHERE key='unit.supply_wagon'),(SELECT id FROM def WHERE key='age.industrial'));
@@ -1948,7 +1946,7 @@ INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='unit.s
 INSERT INTO et_movement(entity_type_id,movement_class_id,speed) VALUES ((SELECT id FROM def WHERE key='unit.supply_truck'),(SELECT id FROM movement_class WHERE key='wheeled'),1300);
 INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='unit.supply_truck'),(SELECT id FROM tag WHERE key='healer'));
 INSERT INTO et_healer(entity_type_id,target_tag_id,hp_per_second,range,energy_per_hp,can_convert) VALUES ((SELECT id FROM def WHERE key='unit.supply_truck'),(SELECT id FROM tag WHERE key='mechanical'),8,3000,0,0);
-INSERT INTO et_supply(entity_type_id,radius) VALUES ((SELECT id FROM def WHERE key='unit.supply_truck'),8000);
+INSERT INTO et_supply(entity_type_id) VALUES ((SELECT id FROM def WHERE key='unit.supply_truck'));
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.factory'),(SELECT id FROM def WHERE key='unit.supply_truck'),'train','units',2,1);
 INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='unit.supply_truck'),(SELECT id FROM def WHERE key='res.wealth'),140,2);
 INSERT INTO def(kind,key,name) VALUES ('tech','tech.up.supply_truck','Upgrade to Supply Trucks');
@@ -3008,22 +3006,22 @@ INSERT INTO def(kind,key,name) VALUES ('tech','tech.militia_training','Militia T
 INSERT INTO tech(id,kind,track,level,research_ticks) VALUES ((SELECT id FROM def WHERE key='tech.militia_training'),'upgrade','',0,350);
 INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='tech.militia_training'),(SELECT id FROM def WHERE key='res.wealth'),200,0);
 INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='tech.militia_training'),(SELECT id FROM def WHERE key='res.knowledge'),100,0);
-INSERT INTO modifier(source_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='tech.militia_training'),'attrition_dealt','pct',25);
+INSERT INTO modifier(source_def_id,stat_key,op,value,target_tag_id) VALUES ((SELECT id FROM def WHERE key='tech.militia_training'),'attack','pct',10,(SELECT id FROM tag WHERE key='tower'));
 INSERT INTO def(kind,key,name) VALUES ('tech','tech.allegiance','Allegiance');
 INSERT INTO tech(id,kind,track,level,research_ticks) VALUES ((SELECT id FROM def WHERE key='tech.allegiance'),'upgrade','',0,400);
 INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='tech.allegiance'),(SELECT id FROM def WHERE key='res.wealth'),360,0);
 INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='tech.allegiance'),(SELECT id FROM def WHERE key='res.knowledge'),180,0);
-INSERT INTO modifier(source_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='tech.allegiance'),'attrition_dealt','pct',25);
+INSERT INTO modifier(source_def_id,stat_key,op,value,target_tag_id) VALUES ((SELECT id FROM def WHERE key='tech.allegiance'),'attack','pct',10,(SELECT id FROM tag WHERE key='tower'));
 INSERT INTO def(kind,key,name) VALUES ('tech','tech.patriotism','Patriotism');
 INSERT INTO tech(id,kind,track,level,research_ticks) VALUES ((SELECT id FROM def WHERE key='tech.patriotism'),'upgrade','',0,550);
 INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='tech.patriotism'),(SELECT id FROM def WHERE key='res.wealth'),1200,0);
 INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='tech.patriotism'),(SELECT id FROM def WHERE key='res.knowledge'),600,0);
-INSERT INTO modifier(source_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='tech.patriotism'),'attrition_dealt','pct',25);
+INSERT INTO modifier(source_def_id,stat_key,op,value,target_tag_id) VALUES ((SELECT id FROM def WHERE key='tech.patriotism'),'attack','pct',10,(SELECT id FROM tag WHERE key='tower'));
 INSERT INTO def(kind,key,name) VALUES ('tech','tech.nationalism','Nationalism');
 INSERT INTO tech(id,kind,track,level,research_ticks) VALUES ((SELECT id FROM def WHERE key='tech.nationalism'),'upgrade','',0,650);
 INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='tech.nationalism'),(SELECT id FROM def WHERE key='res.wealth'),2400,0);
 INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='tech.nationalism'),(SELECT id FROM def WHERE key='res.knowledge'),1200,0);
-INSERT INTO modifier(source_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='tech.nationalism'),'attrition_dealt','pct',25);
+INSERT INTO modifier(source_def_id,stat_key,op,value,target_tag_id) VALUES ((SELECT id FROM def WHERE key='tech.nationalism'),'attack','pct',10,(SELECT id FROM tag WHERE key='tower'));
 INSERT INTO def(kind,key,name) VALUES ('tech','tech.fortification','Fortification');
 INSERT INTO tech(id,kind,track,level,research_ticks) VALUES ((SELECT id FROM def WHERE key='tech.fortification'),'upgrade','',0,400);
 INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='tech.fortification'),(SELECT id FROM def WHERE key='res.wealth'),360,0);
@@ -3531,15 +3529,15 @@ INSERT INTO damage_matrix(damage_class_id,armor_class_id,pct) VALUES ((SELECT id
 INSERT INTO damage_matrix(damage_class_id,armor_class_id,pct) VALUES ((SELECT id FROM damage_class WHERE key='fragmentation'),(SELECT id FROM armor_class WHERE key='structure'),10);
 INSERT INTO damage_matrix(damage_class_id,armor_class_id,pct) VALUES ((SELECT id FROM damage_class WHERE key='fragmentation'),(SELECT id FROM armor_class WHERE key='shield'),10);
 INSERT INTO def(kind,key,name) VALUES ('entity_type','unit.drone_operator','Drone Operators');
-INSERT INTO entity_type(id,class,ui_group,hp,armor,armor_class_id,los,pop_cost,build_ticks,ramp_mode,first_age_id) VALUES ((SELECT id FROM def WHERE key='unit.drone_operator'),'unit','drone_operator',130,2,(SELECT id FROM armor_class WHERE key='flesh'),9000,2,400,'per_type',(SELECT id FROM def WHERE key='age.information'));
+INSERT INTO entity_type(id,class,ui_group,hp,armor,armor_class_id,los,pop_cost,build_ticks,ramp_mode,first_age_id) VALUES ((SELECT id FROM def WHERE key='unit.drone_operator'),'unit','drone_operator',130,2,(SELECT id FROM armor_class WHERE key='flesh'),14000,2,400,'per_type',(SELECT id FROM def WHERE key='age.information'));
 INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='unit.drone_operator'),(SELECT id FROM tag WHERE key='biological'));
 INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='unit.drone_operator'),(SELECT id FROM tag WHERE key='military'));
 INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='unit.drone_operator'),(SELECT id FROM tag WHERE key='infantry'));
 INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='unit.drone_operator'),(SELECT id FROM tag WHERE key='passenger'));
 INSERT INTO et_movement(entity_type_id,movement_class_id,speed) VALUES ((SELECT id FROM def WHERE key='unit.drone_operator'),(SELECT id FROM movement_class WHERE key='foot'),1200);
-INSERT INTO et_weapon(entity_type_id,damage,damage_class_id,range_max,cooldown_ticks,projectile,projectile_speed) VALUES ((SELECT id FROM def WHERE key='unit.drone_operator'),210,(SELECT id FROM damage_class WHERE key='fragmentation'),8000,5,'drone',4000);
+INSERT INTO et_weapon(entity_type_id,damage,damage_class_id,range_max,cooldown_ticks,projectile,projectile_speed) VALUES ((SELECT id FROM def WHERE key='unit.drone_operator'),210,(SELECT id FROM damage_class WHERE key='fragmentation'),32000,5,'drone',4000);
 INSERT INTO et_weapon_target(weapon_id,layer) VALUES ((SELECT id FROM et_weapon WHERE entity_type_id=(SELECT id FROM def WHERE key='unit.drone_operator')),'ground');
-INSERT INTO et_drone_cloud(entity_type_id,capacity,leash,strike_range,rebuild_ticks,drone_speed,spacing,hover) VALUES ((SELECT id FROM def WHERE key='unit.drone_operator'),16,7000,1000,120,5000,600,1500);
+INSERT INTO et_drone_cloud(entity_type_id,capacity,leash,strike_range,rebuild_ticks,drone_speed,spacing,hover) VALUES ((SELECT id FROM def WHERE key='unit.drone_operator'),16,31000,1000,120,10000,600,1500);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.barracks'),(SELECT id FROM def WHERE key='unit.drone_operator'),'train','units_3',0,0);
 INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='unit.drone_operator'),(SELECT id FROM def WHERE key='res.food'),300,6);
 INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='unit.drone_operator'),(SELECT id FROM def WHERE key='res.metal'),240,3);

@@ -762,7 +762,7 @@ fn write_entity(
     location: &str,
 ) -> Result<(), SaveError> {
     let p = pos(e.pos);
-    tx.prepare_cached(&format!("INSERT INTO entity VALUES ({})", marks(28)))?
+    tx.prepare_cached(&format!("INSERT INTO entity VALUES ({})", marks(27)))?
         .execute(params![
             e.id.0,
             location,
@@ -780,7 +780,6 @@ fn write_entity(
             e.energy,
             e.energy_remainder,
             e.heal_remainder,
-            e.attrition_remainder,
             e.neutralised,
             e.assimilation_until.map(w),
             e.killer.map(|k| k.0),

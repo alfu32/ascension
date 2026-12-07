@@ -592,7 +592,7 @@ their stature, which dissipates after a few rotations of the planet; only destro
 not demolished ones, leave a stain and debris.
 
 - **What leaves one.** A building or unit on a planet that lost its last hit points: in combat,
-  under bombardment, to attrition, or spent by its own attack. A building its owner pulls down,
+  under bombardment, or spent by its own attack. A building its owner pulls down,
   an upgrade, boarding, a ship in orbit or in space, and the passengers of a carrier leave none;
   a city is struck down and captured, never destroyed, so it leaves none either.
 - **How large.** A building's stain reaches 0.6 × its footprint diagonal (3.4 tiles for a farm or

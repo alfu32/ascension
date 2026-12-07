@@ -315,6 +315,19 @@ impl World {
         self.victory.statuses.get(&player).copied()
     }
 
+    /// Refuses orders from a defeated or ascended player.
+    pub(crate) fn check_orders_open(&self, player: PlayerId) -> Result<(), SimError> {
+        // A victory is a notice, not an end: the match goes on (task 76). The defeated give no
+        // orders, nor do the ascended to anything material.
+        if matches!(
+            self.player_status(player),
+            Some(PlayerStatus::Defeated | PlayerStatus::Ascended)
+        ) {
+            return Err(SimError::OrdersClosed);
+        }
+        Ok(())
+    }
+
     /// The first victory, or Playing while the match is undecided.
     pub fn outcome(&self) -> &Outcome {
         &self.victory.outcome

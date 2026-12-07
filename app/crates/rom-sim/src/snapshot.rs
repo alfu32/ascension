@@ -172,8 +172,6 @@ pub struct EntitySnapshot {
     pub energy_remainder: i64,
     /// Heal remainder.
     pub heal_remainder: i64,
-    /// Attrition remainder.
-    pub attrition_remainder: i64,
     /// Neutralised building.
     pub neutralised: bool,
     /// Assimilation end tick.
@@ -782,7 +780,6 @@ fn entity_snapshot(e: &Entity) -> EntitySnapshot {
         energy: e.energy,
         energy_remainder: e.energy_remainder,
         heal_remainder: e.heal_remainder,
-        attrition_remainder: e.attrition_remainder,
         neutralised: e.neutralised,
         assimilation_until: e.assimilation_until,
         killer: e.killer,
@@ -813,7 +810,6 @@ fn entity_from(e: EntitySnapshot) -> Entity {
         energy: e.energy,
         energy_remainder: e.energy_remainder,
         heal_remainder: e.heal_remainder,
-        attrition_remainder: e.attrition_remainder,
         neutralised: e.neutralised,
         assimilation_until: e.assimilation_until,
         killer: e.killer,

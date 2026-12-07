@@ -645,7 +645,6 @@ fn load_et_supply(conn: &Connection) -> Result<Vec<Supply>, RulesError> {
         |row| {
             Ok(Supply {
                 entity_type_id: DefId(row.get("entity_type_id")?),
-                radius: row.get("radius")?,
                 stock: row.get("stock")?,
             })
         },
