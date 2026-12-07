@@ -563,8 +563,10 @@ differing pixels; the simulation figures unchanged.
 The example `rom-app/examples/hooks_probe.rs` is a test-only edition that uses every hook. It
 tints the sea and patterns it with a texture of its own (`samplers`), replaces two models,
 colours the shots, draws a fog quad, rings the bodies with air seen from space (`body_in_space`),
-frames the picture, marks the cockpit's top edge over the community cockpit (`cockpit`) and runs
-a pass-through mixer stage. It prints the new frame data once (seed,
-air, wind, season, ground terrain, biome, the unit under control) and the built-up
-surroundings. Run it like the game (`cargo run --release -p rom-app --example
+frames the picture, marks the cockpit's top edge over the community cockpit (`cockpit`), says
+when each planet's climate is baked (`climate_baked`), draws the loaded planet's cloud layer as a
+cyan wire shell in place of the game's (`cloud_layer`) and the winter lights as green balls
+(`winter_lights`), and runs a pass-through mixer stage. It prints the new frame data once (seed,
+air, wind, season, ground terrain, biome, the unit under control, the climate's body, year and
+settings) and the built-up surroundings. Run it like the game (`cargo run --release -p rom-app --example
 hooks_probe -- <arguments>`) to see where each hook acts. It is never packaged.

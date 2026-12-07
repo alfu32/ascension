@@ -5197,7 +5197,7 @@ dependencies = [
 
 [[package]]
 name = "rom-climate"
-version = "0.187.0"
+version = "0.188.0"
 
 [[package]]
 name = "rom-fleet"

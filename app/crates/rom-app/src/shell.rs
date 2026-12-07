@@ -104,6 +104,7 @@ pub fn run(options: &Options, arguments: &[String]) -> ExitCode {
     bridge.publish_grass(options.grass);
     bridge.publish_detail(options.detail);
     bridge.publish_projectiles(options.projectiles);
+    bridge.publish_climate(options.climate);
     bridge.publish_turn(rom_render::TurnSettings {
         middle_pans: options.middle_drag_pans,
         invert_horizontal: options.invert_horizontal_turn,

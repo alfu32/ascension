@@ -460,6 +460,11 @@ impl RenderBridge {
         *lock(&self.shared.climate) = settings.with_environment();
     }
 
+    /// The climate's graphics settings in use (with the environment's overrides).
+    pub fn climate(&self) -> crate::climate::ClimateSettings {
+        *lock(&self.shared.climate)
+    }
+
     /// Sets the player's turning preferences: which middle drag turns and which pans, and
     /// inverted turning drags.
     pub fn publish_turn(&self, turn: TurnSettings) {

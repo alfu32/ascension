@@ -335,7 +335,12 @@ compare it within a tolerance.
   an edition's rain and snow particles, sound and lightning. It never reads the textures back.
 - **Settings** (`ClimateSettings`, `RenderBridge::publish_climate`): clouds on or off, seasons
   on or off (off holds the year at `fixed_season`, a northern spring), winter lights on or off.
-  `ROM_CLOUDS=0`, `ROM_WINTER_LIGHTS=0` and `ROM_SEASON=<share of the year>` override them.
+  The player sets them like the other graphics settings: in the launcher's settings and on the
+  command line (`--clouds on|off`, `--seasons on|off|spring|summer|autumn|winter`, a named
+  season being the north's and kept all match, `--winter-lights on|off`; a loaded game keeps
+  them), and during a match in the game menu (Weather: Clouds, Winter lights; Seasons: turning
+  or one of the four), applied at once. `ROM_CLOUDS=0`, `ROM_WINTER_LIGHTS=0` and
+  `ROM_SEASON=<share of the year>` override them.
 
 ## 10. For the editions
 
