@@ -137,7 +137,7 @@ For every per-frame hook below, these rules apply:
 | `shadow_depth` | the shadow map: plain meshes | `rom-render/src/scene/shadow.rs` |
 | `shadow_depth_instanced` | the shadow map: instanced meshes | `rom-render/src/scene/shadow.rs` |
 | `body` | planets, moons and stars in the star-system view | `rom-render/src/scene/space.rs` |
-| `climate` | the climate state pass (task 222): one fragment a texel of the climate grid | `assets/shaders/climate.fs` |
+| `climate` | the climate state pass (task 222): one fragment a texel of the climate grid, `stage` 0 to 2 (state, tone, snow field), and 3 for the snow line's border noise once a planet (task 225) | `assets/shaders/climate.fs` |
 | `clouds` | the cloud layer round a planet, at every zoom (task 222) | `assets/shaders/clouds.*` |
 | `winter_lights` | the winter lights: instanced soft points (task 222) | `assets/shaders/lights.*` |
 
@@ -449,11 +449,20 @@ temperature °C, snow margin at sea level; `climateTone` = green, storm margin, 
 chance; RGBA16F on the climate's latitude-longitude grid, rows from the north pole, columns from
 −180°, wrapped east to west), `cloud_radius` (tiles) and the `settings`. `frame.climate()` and
 `frame.sky()` evaluate it at a direction on the CPU. A replaced world program may read the state
-as the game's do: declare `uniform sampler2D climateState, climateTone;` (bound to texture units
-8 and 9 while the planet's world is drawn) and the uniforms `climateOn`, `climateFade`,
-`climateRadius`, `climateCloud` and `climateShadow` (`rom-render/src/scene/climate.rs`,
-`glsl_climate`, is inserted into the sources you receive with the lighting). Snow lies at a
-point where `margin + LAPSE·h > 0`, `h` the point's height above sea level in tiles. The cloud
+as the game's do: declare `uniform sampler2D climateState, climateTone, climateSnowField,
+climateSnowNoise;` (bound to texture units 8 to 11 while the planet's world is drawn; the snow
+field is the climate pass's third stage on the same grid: the snow margin at the smoothed ground
+height blurred over the neighbouring texels, its slopes from the climate and from the ground in
+K a tile, and the smoothed ground height in tiles; the noise is the snow line's border noise,
+drawn once a planet on a grid twice as fine) and the uniforms `climateOn`,
+`climateFade`, `climateRadius`, `climateCloud` and `climateShadow`
+(`rom-render/src/scene/climate.rs`, `glsl_climate`, is inserted into the sources you receive
+with the lighting). Snow lies at a point where `margin + LAPSE·h > 0`, `h` the smoothed ground
+height there in tiles; call `climateSnow(point)` for the game's snow, its border broken into
+fixed, flowing lobes and blurred (`docs/climate-model.md` §6.4), the same for every program: give
+it the fragment's own point for ground and rock, and the point on the ground under a tree, crop
+or building (the instance's origin, `fragBase` in the game's object and model programs) so it
+agrees with the ground at its foot. The cloud
 margin is cloud where it passes 0 (`smoothstep(−0.25, 0.25, margin)`). Texture units 5 to 7 are
 the climate pass's while it draws, before the world.
 

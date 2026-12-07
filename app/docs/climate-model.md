@@ -246,9 +246,15 @@ The season is stored as a lag and a limit on the yearly harmonic, lagged: snow l
 
 (the interval below a limit is symmetric about the coldest moment; the lag moves its centre to
 the integrated season's, the limit sets its length: `limit = T̄_texel − |T̂₁|·cos(π·length)`).
-None and all year are limits 5 K beyond the texel's range. Because the height is the pixel's
-own, `T_pixel = T_grid − Γ·(h_pixel − h_grid)`: ridges higher than their texel whiten first, and
-a coarse grid does not blur mountain snow. Snow lying is a 1.5 K smooth step about the limit.
+None and all year are limits 5 K beyond the texel's range. The height is the bake's ground
+height (the grid's, bilinear: the tiles' heights averaged over about a texel and a half), not
+the pixel's own: the pixel's follows the tiles' stepped heights and the triangles between them,
+so a line taken from it ran along the tile grid (task 225). Only what a point stands more than
+0.35 tiles above the smoothed ground counts as its own height, at the lapse rate: a mountain's
+peaks whiten before its slopes and the plain, while the steps of plains and hills stay under
+that and never show. Trees, crops and buildings take the snow of the ground under them (their
+instance's origin), so a tree and the ground at its foot agree; rock features take their own
+point's, so the peaks of a mountain object whiten first.
 
 ### 6.3 Vegetation
 
@@ -261,6 +267,40 @@ The Köppen–Geiger dryness limit for B climates (Kottek et al. 2006): annual p
 
 Bare deserts, short-seasoned tundra (warmest month under about 10 °C), dormant in the cold,
 browning in a dry season.
+
+### 6.4 The snow line's border (task 225)
+
+The line between snow and bare ground is a soft, flowing border, fixed on the planet. With
+`m = limit − T_lag + Γ·h_ground` the margin above (kelvin) and `p` the peak's own height term:
+
+1. **Blur of the grid.** The climate pass (stage 2, the snow field, on the climate grid) reads
+   `m` at the four neighbouring texels of each texel; their mean is `m̄`, their differences the
+   slopes `|∇m_climate|` and `|∇(Γ·h_ground)|` (kelvin a tile), and it stores those with the
+   mean smoothed height. The mean hides the texels of the climate grid, where the first snow of
+   a season meets land that never has any (the limit jumps by 5 K or more from one texel to the
+   next). A pixel reads the field bilinearly: one fetch.
+2. **Distance from the line.** `d = (m̄ + p) / g` with `g = max(|∇m_climate|, 0.5 K/tile) +
+   |∇(Γ·h_ground)|`: roughly the tiles from the line. Where the climate's jump sets the line it
+   is measured in tiles however steep the jump; where the climate barely changes, in kelvin
+   (0.5 K a tile), so the line wanders further.
+3. **Lava-lamp lobes.** `n` is four octaves of gradient (Perlin-style) noise on the sea-level
+   sphere (3D position, so no seam at the poles or the date line), lattice 36 tiles for the
+   largest lobes, each octave 2.17 times finer and half as strong (down to about 3.5 tiles), its
+   standard deviation a half; its input is warped by two more octaves (`x + 0.9·w`, in lattice
+   spacings: domain warping, the rounded, folded lobes and islands of a lava lamp). It is drawn
+   once a planet (stage 3) into a texture twice as fine as the climate grid, so a pixel reads it
+   with one fetch (computing it per pixel halved the frame rate). The line moves
+   by `8·n` tiles where the climate sets it, less where the height does
+   (`8 · max(|∇m_climate|, 0.5) / g`), so mountain snow stays on the mountains.
+4. **Blurred margin.** Snow lying is `smoothstep(−2.5, 2.5, d + sway·n)`: it thins from full to
+   none over 5 tiles. The ground's cover is that times its flatness; grass blades give way one by
+   one across the same band (each at its own depth of snow, the rest a little shorter), so the
+   grass thins into the snow instead of standing in a wall along a sheet's edge.
+
+The noise depends on the position only: the shape never crawls, and the border moves only as the
+season moves the margin, the lobes advancing and retreating through the same fixed landscape.
+Further than `2.5 + 8 · 2.4` tiles from the line (the noise stays under 2.4) the noise is not
+read. One function, `climateSnow`, serves the ground, grass, features, buildings and units.
 
 ## 7. Determinism
 
@@ -298,18 +338,22 @@ compare it within a tolerance.
 - **Static textures** (`scene/climate.rs`): three RGBA32F images per body, filtered, repeating
   east to west and clamped at the poles: (T̄, Re T̂₁, Im T̂₁, h), (Re T̂₂, Im T̂₂, M·E, W), (snow lag,
   limit, weather noise, land): 48 bytes a texel, 6.3 MB for 512 × 256.
-- **Climate state** (`assets/shaders/climate.fs`): one fragment pass a texel, twice, into two
-  RGBA16F targets on the same grid, for the loaded planet and for the bodies the star-system view
+- **Climate state** (`assets/shaders/climate.fs`): one fragment pass a texel, three times, into
+  three RGBA16F targets on the same grid (the third the snow field of §6.4, task 225), for the loaded planet and for the bodies the star-system view
   showed the frame before, drawn again once half a game second (10 ticks) has passed or the year
   shown moved (the weather moves about a third of a texel a game second, so the steps are not
   seen; a paused game draws none). The yearly mean of the rain belt comes from the CPU per row
   (a function of latitude only). `climateState` = cloud margin, precipitation margin,
   sea-level temperature, snow margin at sea level `limit − T₁,lag`; `climateTone` = green (before
-  snow), storm margin, aridity, rain chance. Its cost does not depend on the window or the zoom.
+  snow), storm margin, aridity, rain chance; the snow field = margin at the smoothed ground height
+  blurred over the neighbouring texels, its slope from the climate and from the ground (K a
+  tile), the smoothed ground height (tiles). A fourth stage draws the snow line's border noise
+  once a planet, into an RGBA16F target twice as fine each way. Its cost does not depend on the
+  window or the zoom.
 - **The ground, sea, feature, model, stain and grass programs** read the loaded planet's state
-  (texture units 8 and 9; `glsl_climate`): snow lies where `margin + Γ·h_pixel > 0`, on the
-  flatter ground, its edge broken by noise, and never by the light (it is the albedo, lit like
-  the ground); the vegetation browns toward its dormant tone as `green` falls; the clouds shade
+  (texture units 8 and 9, the snow field on 10 and the border noise on 11; `glsl_climate`): snow
+  lies where `margin + Γ·h_ground > 0` (§6.2), its border as §6.4 says, on the flatter ground,
+  and never by the light (it is the albedo, lit like the ground); the vegetation browns toward its dormant tone as `green` falls; the clouds shade
   the direct light where the ray toward the light that represents the sun crosses the cloud
   layer (by up to 55 %). On snow the territory's tint is kept faint (the fog of war's darkening
   stays whole). The climate's snow replaces the fixed snow line of the feature objects. Buildings carry
@@ -356,8 +400,8 @@ Task 222, on a shared machine (load average about 10), so the figures are rough:
 - **Bake** of a planet of face 192 (grid 512 × 256, solved on 128 × 64) on its own thread: 2.2–2.3 s
   in `bake_at_full_size` (release, one core; checksum `cd3a89b50cdd496a` for the Earth-like
   planet, as the model's first version), 2.8–4.0 s in a running game beside the render and
-  simulation threads; 8.9 MB of CPU memory; on the GPU 8.4 MB (three RGBA32F field images, two
-  RGBA16F state targets). A uniform planet (128 × 64) is a small part of that.
+  simulation threads; 8.9 MB of CPU memory; on the GPU 13.6 MB (three RGBA32F field images, three
+  RGBA16F state targets, the border noise at 1024 × 512 RGBA16F; task 225 added the last two). A uniform planet (128 × 64) is a small part of that.
 - **The state pass** (`ROM_CLIMATE_TIMING=1` prints its GPU time from GL timer queries): 1.1–1.3 ms
   of GPU time for both stages on 512 × 256, drawn at most twice a game second, so about 0.05 ms a
   frame on average.
@@ -373,6 +417,22 @@ Task 222, on a shared machine (load average about 10), so the figures are rough:
 
   The cloud layer is not drawn at the zooms of play (from 60 tiles up only); a first version that
   showed a faint veil at the home view cost about 3 ms a frame at 1920 × 1080.
+- **The snow line's border** (task 225), `--bench 20` at 1920 × 1080, the same options, the parent
+  build (0.190.1) and this one alternately, two runs each, average fps; home view at
+  `ROM_SEASON=0.3` (the home city's winter, its snow line in view), street view
+  (`--look-at ter.forest,8`), and the edge (`--orbit 100,34,12,0`, `ROM_SEASON=0.13`, the line
+  across the open plain):
+
+  | View | Before | After |
+  | --- | --- | --- |
+  | home | 50.8 | 49.9 |
+  | street | 45.1 | 48.0 |
+  | edge | 47.7 | 48.8 |
+
+  Within the machine's noise (it was shared with another build). The street view gains a little:
+  fewer grass blades stand in the snow band. A first version that evaluated the noise and four
+  taps of the climate per pixel and per grass vertex fell to 21 fps at the home view; hence the
+  snow field in the climate pass and the noise drawn once.
 
 ## 12. Results on the Earth-like test planet
 

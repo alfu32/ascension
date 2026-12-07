@@ -55,16 +55,14 @@ void main() {
     if (climateHere()) {
         // The climate (task 222): the vegetation browns as it dries or sleeps, and snow lies
         // as the latitude, the height and the season say (never by the light), on the flatter
-        // ground, its edge broken by the noise.
+        // ground; its border's lobes and blur are climateSnow's own (task 225).
         vec3 up = normalize(fragWorld);
         float leafy = smoothstep(0.015, 0.09, albedo.g - max(albedo.r, albedo.b));
         vec3 dormant = dot(albedo, vec3(0.3, 0.59, 0.11)) * vec3(1.22, 1.0, 0.6);
         albedo = mix(albedo, dormant, leafy * (1.0 - climateGreen(fragWorld)) * 0.55);
         float lying = climateSnow(fragWorld);
         if (lying > 0.0) {
-            float level = smoothstep(0.2, 0.6, dot(normal, up));
-            float edge = valueNoise(fragWorld * 0.8) * 0.6 + valueNoise(fragWorld * 3.1) * 0.4;
-            float cover = smoothstep(0.05, 0.4, lying * level - (edge - 0.5) * 0.6 * (1.0 - lying));
+            float cover = lying * smoothstep(0.2, 0.6, dot(normal, up));
             vec3 shade = min(fragShade, vec3(1.0));
             albedo = mix(albedo, SNOW_WHITE * shade * snowUnderTint(shade), cover);
             height *= 1.0 - cover;
