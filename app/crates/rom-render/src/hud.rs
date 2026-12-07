@@ -404,6 +404,17 @@ pub(crate) const SELECTION_HEADING: Rect = Rect::new(998.0, 681.0, 320.0, 21.0);
 /// The direct-control button of the selection panel (task 200), under the portrait's health
 /// bar, in design pixels of the bottom-right group.
 pub(crate) const CONTROL_BUTTON: Rect = Rect::new(1003.0, 864.0, 114.0, 24.0);
+/// A wealth line of the selection card, in design pixels of the bottom-right group: below the
+/// control button, tighter, when the unit has one (task 226), so three lines still end inside
+/// the panel.
+pub(crate) fn wealth_line(controllable: bool, index: usize) -> Rect {
+    let (top, pitch, height) = if controllable {
+        (CONTROL_BUTTON.bottom() + 2.0, 17.0, 16.0)
+    } else {
+        (CONTROL_BUTTON.y, 19.0, 17.0)
+    };
+    Rect::new(998.0, top + index as f32 * pitch, 322.0, height)
+}
 /// Rows of the open chat history.
 pub const CHAT_HISTORY_ROWS: usize = 14;
 
@@ -1766,13 +1777,7 @@ impl HudPainter {
                     );
                 }
                 for (i, line) in card.wealth.iter().enumerate() {
-                    self.caption(
-                        l,
-                        R,
-                        line,
-                        Rect::new(998.0, 864.0 + i as f32 * 19.0, 322.0, 17.0),
-                        GOLD,
-                    );
+                    self.caption(l, R, line, wealth_line(card.controllable, i), GOLD);
                 }
                 if !card.inside.is_empty() {
                     // A gather building's workers, or the units aboard a carrier (task 167).
@@ -3699,5 +3704,33 @@ mod ranking_tests {
             .compose(&l, &snapshot(vec!["+10 % gathering: Food".to_owned()]))
             .len();
         assert_eq!(still, p.compose(&l, &snapshot(Vec::new())).len());
+    }
+}
+
+#[cfg(test)]
+mod control_button_tests {
+    use super::*;
+
+    #[test]
+    fn wealth_lines_never_cover_the_control_button() {
+        let panel_bottom = 672.0 + 269.0;
+        for controllable in [false, true] {
+            for n in 1..=3 {
+                for i in 0..n {
+                    let line = wealth_line(controllable, i);
+                    assert!(
+                        line.bottom() <= panel_bottom,
+                        "line {i} of {n} leaves the card"
+                    );
+                    if controllable {
+                        assert!(
+                            line.y >= CONTROL_BUTTON.bottom(),
+                            "line {i} covers the button"
+                        );
+                    }
+                }
+            }
+        }
+        assert_eq!(wealth_line(false, 0).y, 864.0);
     }
 }
