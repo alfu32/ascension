@@ -1,0 +1,16 @@
+# Task 216: the advance into the Age of Galactic War now has a price and a bonus (universe mode,
+# seed 1, --players 2 --ai none, --sun fixed, 1280 x 800). Player one starts in the Age of
+# Abundance with its research done and a library; the library is selected, its Research tab
+# opened and the pointer put on Advance to Galactic War: the help names its price (food and
+# knowledge, half of the listed price in the Age of Abundance) and its bonus, +25 % to all
+# income (img/216-galactic-advance.png).
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1280x800
+#     --script docs/tasks/216-galactic-advance-script.txt --screenshot img/216-galactic-advance.png --after 8
+0 grant-age age.abundance
+0 research-all 1
+0 grant res.food 200000
+0 grant res.knowledge 200000
+0 place 1 bld.library @9,0
+5 researchers
+6 hud tab 3
+8 cam point 43,668

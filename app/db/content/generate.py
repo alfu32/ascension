@@ -26,6 +26,18 @@ AGE_NAMES = {'gunpowder': 'Discovery', 'information': 'Freedom', 'starfaring': '
 # time. The owner found the spacefaring age (key `starfaring`) came too soon; the fusion age
 # before it now opens the own star system.
 AGE_ADVANCE_PCT = {'starfaring': 150}
+# Task 216 (owner, 2026-12-06: "the age advances 12–14 should cost too"): the advances into the
+# last three ages, free before, pay this percent of the usual price (not of the time), so they
+# continue the curve of the earlier advances at about x1.65 an age: 80 100, 130 150 and 218 050
+# of food and knowledge after the library factor. The Age of Abundance halves the last two.
+LATE_ADVANCE_PRICE_PCT = {'abundance': 150, 'galactic': 225, 'federation': 350}
+# Task 216 (owner: "what's the motivation to advance?"): a strong lasting bonus on each of the
+# last two advances. The Age of Galactic War raises all income (an INCOME_STEP_PCT step); the
+# Galactic Federation speeds research by a quarter (`research_time` x0.8) and adds armour to every
+# unit (its tags in ADVANCE_ARMOUR_TAGS: every unit carries one of them, the orbiters excepted).
+ADVANCE_RESEARCH_TIME_PCT = {'federation': 80}
+ADVANCE_ARMOUR = {'federation': 2}
+ADVANCE_ARMOUR_TAGS = ('military', 'civilian')
 # Ages the generator adds after the seed's own (task 164, owner 2026-11-26: "add age 14 the
 # galactic federation"), each like the age it names in era, map scale, view and colonisation.
 # Defined just before the track levels, so the ids of the seed and of earlier content stay.
@@ -51,7 +63,7 @@ STEEP_RESEARCH = {'tech.auto_colonies'}
 # prices rose. The Age of Abundance halves every price (ABUNDANCE_COST_PCT).
 INCOME_STEP_PCT = {'medieval': 105, 'gunpowder': 115, 'enlightenment': 120, 'industrial': 115,
                    'modern': 120, 'information': 125, 'automation': 125, 'fusion': 130,
-                   'starfaring': 220, 'expansion': 110}
+                   'starfaring': 220, 'expansion': 110, 'galactic': 125}
 # The advance into the Age of Abundance multiplies every price by this percent (`cost.all`). It was
 # 0, nothing cost anything; task 214 (owner, 2026-12-06: zero cost "takes away the incentive to
 # build"): half price.
@@ -724,11 +736,10 @@ def generate():
     for age in range(1, len(AGES)):
         key = 'tech.age.' + AGES[age]
         pct = AGE_ADVANCE_PCT.get(AGES[age], 100)
-        prices = {'food': 250 * age * pct // 100}
+        amount = 250 * age * pct // 100 * LATE_ADVANCE_PRICE_PCT.get(AGES[age], 100) // 100
+        prices = {'food': amount}
         if age >= 2:
-            prices['knowledge'] = 250 * age * pct // 100
-        if age >= 12:
-            prices = {}
+            prices['knowledge'] = amount
         tech(key, 'Advance to ' + age_name(age), age - 1, 'library', (600 + 200 * (age - 1)) * pct // 100, prices,
              'age', level=age)
         # An age advance needs all four track levels of its row, one prerequisite group each.
@@ -739,6 +750,11 @@ def generate():
             for resource in BASE_RESOURCES:
                 modifier(key, 'income.' + resource, INCOME_STEP_PCT[AGES[age]], 'mul')
             modifier(key, 'commerce_cap', INCOME_STEP_PCT[AGES[age]], 'mul')
+        if AGES[age] in ADVANCE_RESEARCH_TIME_PCT:
+            modifier(key, 'research_time', ADVANCE_RESEARCH_TIME_PCT[AGES[age]], 'mul')
+        if AGES[age] in ADVANCE_ARMOUR:
+            for target in ADVANCE_ARMOUR_TAGS:
+                modifier(key, 'armor', ADVANCE_ARMOUR[AGES[age]], 'add', target)
     modifier('tech.age.abundance', 'cost.all', ABUNDANCE_COST_PCT, 'mul')
     for building, stat, entries in RESEARCH:
         previous = None
