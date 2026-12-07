@@ -115,8 +115,29 @@ Merchants and caravans travel between completed own or allied cities at least
 (per 10 tiles: merchants 3, caravans 6/9/12/15). Deliveries use income modifiers
 and bypass the commerce cap; allied partners receive the same delivery.
 Caravans unlock with Coinage and the Classical Age; their Market upgrades are
-Freight Wagons (age 4), Lorries (age 6) and Cargo Drones (age 8). Two traders may
-run routes initially, with one extra slot per Commerce level.
+Freight Wagons (age 4), Lorries (age 6) and Cargo Drones (age 8).
+
+**Route limit and automatic routes (task 223, owner 2026-12-06).** A player may run two trade
+routes per own completed city (`player.caravan_limit.per_city`; automated colonies and cities
+being built, struck down or assimilated do not count) plus one per Commerce level (the
+`caravan_limit` modifiers). Losing a city lowers the limit: the routes above it end at the next
+city they reach, the newest first (a route ends when at least the limit's number of the
+player's routes were ordered before it). A trader (by `et_trader.runs_routes`: merchants,
+caravans and their upgrades, space freighters) with no route takes one by itself: when it is
+trained, and, every `trade.auto_route_ticks` (40, two seconds), whenever it stands idle with a
+slot free (its route ended because the partner city was lost, war was declared or the limit
+fell; or it waited for a slot). It runs from its home city (the own completed city nearest
+the trader) to the nearest city a `trade` order would accept by the route's length: a
+completed own or allied city at least `trade.min_route` away that a walker can reach over the
+ground, for a freighter one on another planet (another star system with Interstellar Trade);
+a city it found no way to (`no_path`) is passed over for `trade.auto_route_retry_ticks` (1 200).
+Ties go to the city with the fewest routes running to it, then the lower id. A player's own
+`trade` order overrides the choice; **Stop** switches the automatic route off for that trader
+until it is given a route again, and a trader told to hold its ground (`stand_ground`) takes
+none either. The HUD shows the routes in use against the limit: "Trade routes 6 / 10 (2 per
+city)" on the train button of a trader, on the Commerce research and on the card of a trader
+without a route (with why it has none: stopped, every route in use, or looking for the nearest
+city), and "trade routes 6 / 10" after the route on the card of a trader running one.
 
 
 From the Automation age, research at each gather site converts it into an

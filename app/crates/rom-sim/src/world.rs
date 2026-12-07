@@ -107,6 +107,8 @@ pub struct World {
     pub(crate) rallies: BTreeMap<EntityId, crate::rally::Rally>,
     /// Automated colonies whose owner paused the governor (`pause_governor`).
     pub(crate) governors_paused: BTreeSet<EntityId>,
+    /// Traders their player stopped (task 223): they take no automatic route until given one.
+    pub(crate) trade_held: BTreeSet<EntityId>,
     /// Aircraft on or near the ground (task 123): ticks climbed toward their flight height,
     /// 0 when landed. Airborne aircraft have no entry.
     pub(crate) flight: BTreeMap<EntityId, u64>,
@@ -280,7 +282,9 @@ impl World {
             ("citizen.auto_work_delay_ticks", 0, i64::MAX),
             ("citizen.auto_build_delay_ticks", 1, i64::MAX),
             ("citizen.auto_build_radius", 0, i64::MAX),
-            ("player.caravan_limit.base", 0, i64::MAX),
+            ("player.caravan_limit.per_city", 0, i64::MAX),
+            ("trade.auto_route_ticks", 1, i64::MAX),
+            ("trade.auto_route_retry_ticks", 0, i64::MAX),
             ("trade.route_unit", 1, i64::MAX),
             ("trade.min_route", 1, i64::MAX),
             ("city.spacing", 0, i64::MAX),
@@ -395,6 +399,7 @@ impl World {
             vision: Vision::default(),
             rallies: BTreeMap::new(),
             governors_paused: BTreeSet::new(),
+            trade_held: BTreeSet::new(),
             flight: BTreeMap::new(),
             retype_waiting: BTreeMap::new(),
             clouds: BTreeMap::new(),
@@ -787,6 +792,7 @@ impl World {
         self.types.producers.remove(&id);
         self.rallies.remove(&id);
         self.governors_paused.remove(&id);
+        self.trade_held.remove(&id);
         self.flight.remove(&id);
         self.retype_waiting.remove(&id);
         self.leap.flights.remove(&id);
@@ -1134,6 +1140,7 @@ impl World {
         }
         self.settle_teams();
         self.find_idle_work();
+        self.find_trade_routes();
         self.acquire_idle();
         self.regenerate_energy();
         // Prices drift before this tick's trades, which then meet the drifted prices.
@@ -1223,6 +1230,8 @@ impl World {
                 self.stats.orders_cancelled += 1;
                 continue;
             }
+            // A trader's Stop switches its automatic route off, a route on again (task 223).
+            self.note_trader_order(&order);
             if !append {
                 self.cancel_orders(order.executor);
             } else {

@@ -228,9 +228,12 @@ fn route_too_short_rejected() {
 fn caravan_limit_rejected() {
     let mut w = setup("");
     let (_, _, b) = route(&mut w);
-    let unit = spawn(&mut w, "unit.caravan", 11500, 34500);
-    w.submit(command(unit, "trade", b)).unwrap();
-    let extra = spawn(&mut w, "unit.merchant", 11500, 36500);
+    // Two cities: four routes (task 223).
+    for n in 0..3 {
+        let unit = spawn(&mut w, "unit.caravan", 11500, 34500 + n * 1000);
+        w.submit(command(unit, "trade", b)).unwrap();
+    }
+    let extra = spawn(&mut w, "unit.merchant", 11500, 38500);
     let hash = w.hash();
     assert_eq!(
         w.submit(command(extra, "trade", b)),
@@ -466,4 +469,174 @@ fn a_partner_shares_the_trade_rate_and_a_stopped_trader_earns_none() {
     .unwrap();
     ticks(&mut w, 1);
     assert_eq!(w.income(P, wealth).trade, 0);
+}
+
+/// Runs `scenario` twice and compares the state hashes it returns (task 223).
+fn twice(scenario: impl Fn() -> u64) {
+    assert_eq!(scenario(), scenario());
+}
+
+fn route_of(w: &World, trader: EntityId) -> Option<TradeRoute> {
+    w.trade_routes(P).find(|r| r.trader == trader)
+}
+
+/// Task 223: two routes per own completed city and one per Commerce level; a city struck down
+/// or lost lowers the limit, and the newest routes end at the next city they reach.
+#[test]
+fn the_route_limit_follows_the_cities_and_commerce() {
+    twice(|| {
+        let mut w = setup("");
+        assert_eq!(w.caravan_limit(P), 0);
+        let cities: Vec<_> = [16500, 46500, 76500]
+            .into_iter()
+            .map(|x| spawn(&mut w, "bld.city", x, 32500))
+            .collect();
+        assert_eq!(w.caravan_limit(P), 6);
+        // A city still being built does not count.
+        let site = spawn(&mut w, "bld.city", 46500, 72500);
+        w.entities[site.0 as usize].as_mut().unwrap().build_progress = Some(0);
+        assert_eq!(w.caravan_limit(P), 6);
+        w.despawn(site).unwrap();
+        let tech = w.rules.id_of("tech.commerce.1").unwrap();
+        w.players.get_mut(&P).unwrap().techs.insert(tech, 1);
+        assert_eq!(w.caravan_limit(P), 7);
+        w.players.get_mut(&P).unwrap().techs.remove(&tech);
+        // Eight merchants wait at the first city: six take routes by themselves.
+        let merchants: Vec<_> = (0..8)
+            .map(|n| spawn(&mut w, "unit.merchant", 11500, 26500 + n * 1500))
+            .collect();
+        ticks(&mut w, 41);
+        assert_eq!(w.trade_routes(P).count(), 6);
+        let idle: Vec<_> = merchants
+            .iter()
+            .filter(|m| route_of(&w, **m).is_none())
+            .copied()
+            .collect();
+        assert_eq!(idle, merchants[6..]);
+        // Commerce frees a slot: the next one in id order takes it.
+        w.players.get_mut(&P).unwrap().techs.insert(tech, 1);
+        ticks(&mut w, 40);
+        assert_eq!(w.trade_routes(P).count(), 7);
+        assert!(route_of(&w, merchants[6]).is_some());
+        assert!(route_of(&w, merchants[7]).is_none());
+        // Losing the third city: five routes; the two newest end at the next city they reach.
+        w.despawn(cities[2]).unwrap();
+        assert_eq!(w.caravan_limit(P), 5);
+        assert_eq!(w.trade_routes(P).count(), 7);
+        ticks(&mut w, 3000);
+        let running: Vec<_> = w.trade_routes(P).map(|r| r.trader).collect();
+        assert_eq!(running, merchants[..5]);
+        assert!(
+            w.trade_routes(P)
+                .all(|r| [r.home, r.target].iter().all(|c| cities[..2].contains(c)))
+        );
+        w.hash()
+    });
+}
+
+/// Task 223: a merchant trained at a market starts the nearest valid route by itself: not the
+/// city too close for a route, not the farther one.
+#[test]
+fn a_new_trader_starts_the_nearest_route_by_itself() {
+    twice(|| {
+        let mut w = setup("");
+        let home = spawn(&mut w, "bld.city", 16500, 32500);
+        spawn(&mut w, "bld.city", 30500, 32500); // 14 tiles: too short
+        spawn(&mut w, "bld.city", 50500, 32500); // 34 tiles
+        let near = spawn(&mut w, "bld.city", 16500, 60500); // 28 tiles
+        // West of the capital: the merchant comes out nearer the capital than any other city.
+        let market = spawn(&mut w, "bld.market", 11500, 38500);
+        let tech = w.rules.id_of("tech.commerce.1").unwrap();
+        let player = w.players.get_mut(&P).unwrap();
+        player.techs.insert(tech, 1);
+        for resource in w.rules.resources.keys() {
+            player.resources.insert(*resource, 10_000);
+        }
+        let merchant = w.rules.id_of("unit.merchant").unwrap();
+        w.submit(Command {
+            subject: Some(merchant),
+            target_entity: None,
+            ..command(market, "train", market)
+        })
+        .unwrap();
+        let mut trained = None;
+        for _ in 0..3000 {
+            w.step();
+            trained = w.entities().find(|e| e.type_id == merchant).map(|e| e.id);
+            if trained.is_some() {
+                break;
+            }
+        }
+        let unit = trained.expect("the merchant is trained");
+        // Its route is submitted the tick it appears and runs from the next.
+        w.step();
+        let route = route_of(&w, unit).expect("a route at once");
+        assert_eq!((route.home, route.target), (home, near));
+        assert_eq!(route.length, 28000);
+        assert_eq!(w.entity(unit).unwrap().orders()[0].kind, "trade");
+        w.hash()
+    });
+}
+
+/// Task 223: a route whose partner city is lost ends, and its trader takes the next nearest.
+#[test]
+fn a_route_whose_partner_is_lost_is_replaced() {
+    twice(|| {
+        let mut w = setup("");
+        spawn(&mut w, "bld.city", 16500, 32500);
+        let near = spawn(&mut w, "bld.city", 46500, 32500);
+        let far = spawn(&mut w, "bld.city", 16500, 72500);
+        let unit = spawn(&mut w, "unit.merchant", 11500, 32500);
+        ticks(&mut w, 2);
+        assert_eq!(route_of(&w, unit).unwrap().target, near);
+        ticks(&mut w, 200);
+        w.change_owner(near, PlayerId(3));
+        ticks(&mut w, 41);
+        assert_eq!(route_of(&w, unit).unwrap().target, far);
+        assert!(!w.trade_held(unit));
+        w.hash()
+    });
+}
+
+/// Task 223: a player's own route stands over the automatic choice; Stop switches the
+/// automatic route off until the trader is given a route again; so does holding its ground.
+#[test]
+fn a_players_order_overrides_the_automatic_route_and_stop_holds_it() {
+    twice(|| {
+        let mut w = setup("");
+        spawn(&mut w, "bld.city", 16500, 32500);
+        let near = spawn(&mut w, "bld.city", 46500, 32500);
+        let far = spawn(&mut w, "bld.city", 16500, 72500);
+        let unit = spawn(&mut w, "unit.merchant", 11500, 32500);
+        w.submit(command(unit, "trade", far)).unwrap();
+        ticks(&mut w, 1200);
+        assert_eq!(route_of(&w, unit).unwrap().target, far);
+        let stop = Command {
+            target_entity: None,
+            ..command(unit, "stop", unit)
+        };
+        w.submit(stop.clone()).unwrap();
+        ticks(&mut w, 1200);
+        assert!(w.trade_held(unit));
+        assert!(route_of(&w, unit).is_none());
+        assert!(w.entity(unit).unwrap().orders().is_empty());
+        // Given a route again, it runs it and is free to take the next one by itself.
+        w.submit(command(unit, "trade", near)).unwrap();
+        ticks(&mut w, 1);
+        assert!(!w.trade_held(unit));
+        assert_eq!(route_of(&w, unit).unwrap().target, near);
+        // Holding its ground keeps a trader without a route idle too.
+        let other = spawn(&mut w, "unit.merchant", 11500, 34500);
+        let hold = w
+            .rules
+            .stances
+            .values()
+            .find(|s| s.behavior == "stand_ground")
+            .unwrap()
+            .id;
+        w.entities[other.0 as usize].as_mut().unwrap().stance = hold;
+        ticks(&mut w, 200);
+        assert!(route_of(&w, other).is_none());
+        w.hash()
+    });
 }

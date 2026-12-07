@@ -2073,9 +2073,15 @@ fn right_click_city_with_trader_issues_trade() {
     let (_, _, trader) = wealth_units(&mut fx);
     let (home, target) = wealth_cities(&mut fx);
     fx.click(trader, false);
+    // Task 223: no route yet, it looks for one; the routes in use against the limit.
     assert_eq!(
         crate::hud::wealth_card(&fx.world, fx.world.entity(trader).unwrap()),
-        ["No route"]
+        ["No route: looking for the nearest city"]
+    );
+    assert!(
+        crate::hud::trade_routes_line(&fx.world, PLAYER).starts_with("Trade routes 0 / "),
+        "{}",
+        crate::hud::trade_routes_line(&fx.world, PLAYER)
     );
     fx.ctl.hovered = Some(target);
     let offer = fx.world.trade_offer(PLAYER, trader, target).unwrap();
@@ -2114,7 +2120,11 @@ fn right_click_city_with_trader_issues_trade() {
             route.per_trip_income
         )
     );
-    assert_eq!(card.wealth[1], format!("Next: walk to {there}"));
+    // With the routes in use against the limit (task 223).
+    assert_eq!(
+        card.wealth[1],
+        format!("Next: walk to {there} · trade routes 1 / 4")
+    );
     // The direction changes on arrival, with no dependency on path detours.
     for _ in 0..1200 {
         fx.step(1);
@@ -2218,10 +2228,17 @@ fn wealth_rejections_name_the_rule() {
             "Too close for a trade route (20 tiles)",
         ),
         (SimError::NotATradePartner, "Not a trade partner"),
-        (SimError::CaravanLimit, "Trade route limit reached (3)"),
     ] {
         assert_eq!(rejection_message(&fx.world, PLAYER, &error, None), text);
     }
+    // Task 223: the routes in use against the limit, two per city and one per Commerce level.
+    assert_eq!(
+        rejection_message(&fx.world, PLAYER, &SimError::CaravanLimit, None),
+        format!(
+            "Trade route limit reached: Trade routes 0 / {} (2 per city)",
+            fx.world.caravan_limit(PLAYER)
+        )
+    );
 }
 
 /// Task 163: a jump refused because the other star cluster is still closed says when it opens,
@@ -2297,7 +2314,8 @@ fn economy_tab_sums_routes() {
     fx.ctl.fill(&fx.world, &mut hud);
     assert_eq!(hud.data_tab, 2);
     assert_eq!(hud.wealth.routes, 2);
-    assert_eq!(hud.wealth.limit, 3);
+    // Two cities and Commerce 1 (task 223): 2 + 2 + 1.
+    assert_eq!(hud.wealth.limit, 5);
     assert_eq!(hud.wealth.per_trip, 18);
 }
 

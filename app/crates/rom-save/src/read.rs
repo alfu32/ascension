@@ -1609,6 +1609,7 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
         dirty: flags(conn, "dirty")?,
         awake: flags(conn, "awake")?,
         governors_paused: flags(conn, "governor_paused")?,
+        trade_held: flags(conn, "trade_held")?,
         flight,
         leaps,
         jump_ready,

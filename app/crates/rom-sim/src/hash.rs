@@ -325,6 +325,14 @@ impl World {
                 hash.u32(colony.0);
             }
         }
+        // Hashed only once a trader is stopped (task 223), so other worlds keep their hashes.
+        if !self.trade_held.is_empty() {
+            hash.bytes(b"trade_held");
+            hash.u64(self.trade_held.len() as u64);
+            for trader in &self.trade_held {
+                hash.u32(trader.0);
+            }
+        }
         // Hashed only once an aircraft is on the ground, so other worlds keep their hashes.
         if !self.flight.is_empty() {
             hash.bytes(b"flight");

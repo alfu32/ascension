@@ -464,3 +464,34 @@ fn a_satellite_sees_far_and_stays_in_its_orbit() {
     };
     assert_eq!(play(), play());
 }
+
+/// Task 223: a freighter trained at the spaceport takes the nearest route by itself, to the
+/// city on the other planet of its star system, once it is launched into orbit.
+#[test]
+fn a_new_freighter_takes_an_interplanetary_route_by_itself() {
+    let rules = rules();
+    let play = || {
+        let mut w = world(&rules);
+        let kind = id(&w, "unit.space_freighter");
+        let port = w
+            .entities()
+            .find(|e| e.type_id == id(&w, "bld.spaceport"))
+            .unwrap()
+            .id;
+        w.submit(Command {
+            subject: Some(kind),
+            ..command(&w, port, "train")
+        })
+        .unwrap();
+        run_until(&mut w, 4000, |w| w.trade_routes(P1).next().is_some());
+        let route = w.trade_routes(P1).next().unwrap();
+        let freighter = w.entity(route.trader).unwrap();
+        assert_eq!(freighter.type_id, kind);
+        assert_eq!(w.entity(route.home).unwrap().pos.body, HOME);
+        assert_eq!(w.entity(route.target).unwrap().pos.body, NEIGHBOUR);
+        // And it runs it: down at home, across, down at the colony.
+        run_until(&mut w, 20_000, |w| w.stats().trade_trips >= 1);
+        checked(&w, &rules, 100)
+    };
+    assert_eq!(play(), play());
+}

@@ -554,6 +554,8 @@ pub struct Snapshot {
     pub failures: Vec<(PlayerId, Vec<crate::OrderFailure>)>,
     /// Automated colonies whose governor is paused, in id order.
     pub governors_paused: Vec<EntityId>,
+    /// Traders their player stopped, which take no automatic route, in id order (task 223).
+    pub trade_held: Vec<EntityId>,
     /// Aircraft on or near the ground and the ticks they have climbed, in id order (task 123).
     pub flight: Vec<(EntityId, u64)>,
     /// Units in the air after a jump or a drop, in id order (task 169).
@@ -1103,6 +1105,7 @@ impl World {
                 .map(|(player, list)| (*player, list.iter().cloned().collect()))
                 .collect(),
             governors_paused: self.governors_paused.iter().copied().collect(),
+            trade_held: self.trade_held.iter().copied().collect(),
             flight: self.flight.iter().map(|(id, c)| (*id, *c)).collect(),
             leaps: self.leaps().map(|(id, l)| (id, *l)).collect(),
             jump_ready: self.leap.ready.iter().map(|(id, t)| (*id, *t)).collect(),
@@ -1168,6 +1171,7 @@ impl World {
             rallies,
             failures,
             governors_paused,
+            trade_held,
             flight,
             leaps,
             jump_ready,
@@ -1600,6 +1604,7 @@ impl World {
             .collect();
         world.rallies = rallies.into_iter().collect();
         world.governors_paused = governors_paused.into_iter().collect();
+        world.trade_held = trade_held.into_iter().collect();
         for (id, climbed) in flight {
             let ticks = world
                 .entity(id)

@@ -112,11 +112,16 @@ impl World {
         self.stats.orders_done += 1;
     }
 
-    /// Sends a unit a producer just trained to the producer's rally point: a harvester to a
-    /// gather site it can work harvests there, anything else walks; a ship a spaceport launched
-    /// moves within its orbit to above the point. Nothing happens without a rally point, for a
+    /// Sends a unit a producer just trained to the producer's rally point (a trader with a route
+    /// available takes it instead, task 223): a harvester to a gather site it can work harvests
+    /// there, anything else walks; a ship a spaceport launched moves within its orbit to above
+    /// the point. Nothing happens without a rally point, for a
     /// unit that cannot move, or when the point is on another body.
     pub(crate) fn send_to_rally(&mut self, producer: EntityId, unit: EntityId) {
+        // A trader takes the nearest available route instead, if there is one (task 223).
+        if self.take_auto_route(unit) {
+            return;
+        }
         let Some(rally) = self.rally(producer) else {
             return;
         };

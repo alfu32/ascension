@@ -289,6 +289,11 @@ fn borders_and_wealth() {
     ticks(&mut w, 2500);
     assert!(w.owned_tile_counts().values().any(|n| *n > 0));
     assert!(w.trade_routes(P1).count() > 0);
+    // A trader its player stopped takes no automatic route, after a load too (task 223).
+    let trader = w.trade_routes(P1).next().unwrap().trader;
+    w.submit(command(&w, trader, "stop")).unwrap();
+    w.step();
+    assert!(w.trade_held(trader));
     check("borders_and_wealth", &rules, w, 700, |_| {});
 }
 
