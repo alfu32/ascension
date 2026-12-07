@@ -1,0 +1,8 @@
+# Task 226: a selected own rifleman (no wealth lines): the Control button under the portrait,
+# the card unchanged (img/226-rifleman-card.png).
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1280x800
+#     --script docs/tasks/226-rifleman-script.txt --screenshot docs/img/226-rifleman-card.png --after 6
+0 grant-age age.industrial
+0 place 1 unit.rifleman @6,6
+5 click army1
+6 cam focus
