@@ -1,7 +1,9 @@
 #version 330
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 // Baked feature objects and crop rows, instanced. The vertex alpha is the program id of the
-// part; foliage and crops sway with the wind, more towards their tops. The instance
+// part in its low five bits; on a tree's leaves (task 228) the two bits above carry the tree's
+// key (its autumn colour and timing) and the top bit says the leaves are evergreen. Foliage and
+// crops sway with the wind, more towards their tops. The instance
 // transform's spare cells (m3, m7, m11) carry its tint: fog of war times a variation; m15
 // carries the fade of a tree blending between its close and near meshes (1 = none).
 in vec3 vertexPosition;
@@ -18,6 +20,14 @@ flat out int fragProgram;
 flat out float fragFade;
 // The instance's origin, on the ground under it: where its climate's snow is read (task 225).
 flat out vec3 fragBase;
+// The leaf bits of the vertex alpha (task 228): the tree's key in bits 0 and 1, evergreen in 2.
+flat out int fragLeaf;
+// The tree's autumn key (0 to 1): its two bits, shifted by a hash of its tile and a slow wave
+// across the land, so a wood is mottled in stands.
+flat out float fragKey;
+// The leaves' state and the vegetation's green at the instance's origin (task 228).
+flat out vec4 fragSeason;
+/*CLIMATE*/
 void main() {
     mat4 transform = instanceTransform;
     fragTint = vec3(transform[0][3], transform[1][3], transform[2][3]);
@@ -26,8 +36,15 @@ void main() {
     transform[2][3] = 0.0;
     fragFade = transform[3][3];
     fragBase = transform[3].xyz;
+    fragSeason = climateLeafState(fragBase);
     transform[3][3] = 1.0;
-    int program = int(vertexColor.a * 255.0 + 0.5);
+    int tag = int(vertexColor.a * 255.0 + 0.5);
+    int program = tag & 31;
+    fragLeaf = tag >> 5;
+    vec3 base = transform[3].xyz;
+    float tile = fract(sin(dot(base, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    float stand = sin(dot(base, vec3(0.11, 0.083, 0.097))) * sin(dot(base, vec3(-0.067, 0.12, 0.074)));
+    fragKey = fract(float(fragLeaf & 3) * 0.25 + 0.25 * tile + 0.45 * stand);
     vec3 local = vertexPosition;
     if (program == 7 || program == 9) {
         float phase = dot(transform[3].xyz, vec3(0.37, 0.71, 0.53));

@@ -4,7 +4,7 @@
 // grid per fragment (gl_FragCoord over gridSize; rows from the north pole, columns from -180
 // degrees), evaluated from the baked fields as rom-climate's Baked::climate and Baked::sky do
 // on the CPU (app/docs/climate-model.md, sections 3 to 6). Drawn twice a frame for the planet in
-// view, `stage` 0 and 1, into two float targets:
+// view, `stage` 0, 1, 2 and 4, into four float targets:
 //   stage 0 (climateState): cloud margin, precipitation margin (the weather noise above the
 //            thresholds of cloud and of rain or snow, in standard deviations: cloud is
 //            smoothstep(-CLOUD_SOFT, CLOUD_SOFT, margin)), sea-level temperature (C), and the
@@ -18,6 +18,11 @@
 //            (tiles). The margin over the slope is about the tiles from the snow line.
 //   stage 3 (climateSnowNoise, task 225): the snow line's border noise at each texel's
 //            direction, on a grid SNOW_NOISE_TEXELS times finer; drawn once a planet.
+//   stage 4 (climateLeaf, task 228): the leaves of the broadleaf trees: how much of a crown is
+//            in leaf (1 full, 0 bare), the leaves' turn (below 0 fresh spring green, 0 summer
+//            green, about 0.5 yellow, orange and red, 1 brown), the leaves lying on the ground
+//            (0 to 1), and the vegetation's green (stage 1's, so a program reads both in one
+//            fetch).
 // The static fields (Baked::static_texels): fieldsA = (annual mean, yearly harmonic re and im,
 // ground height), fieldsB = (half-yearly harmonic re and im, moisture x lift, wetness),
 // fieldsC = (snow lag, snow limit, weather noise, land share).
@@ -93,6 +98,40 @@ vec2 snowParts(vec2 uv) {
     return vec2(c.g - (a.r + a.g * cos(lagged) - a.b * sin(lagged)), LAPSE * a.a);
 }
 
+// The leaves in autumn at its progress `x` (0 summer, 1 bare): cover, turn, litter.
+vec3 leafAutumn(float x) {
+    return vec3(1.0 - smoothstep(0.6, 1.0, x), x, smoothstep(0.45, 0.95, x));
+}
+
+// The leaves' state (climate-model.md section 6.5) at a texel whose first field is `a`: from
+// the yearly cycle of the temperature at the smoothed ground height, by its phase (0 the warmest
+// moment, pi the coldest), so the year turns smoothly and the hemispheres are opposite. Cooling,
+// the leaves turn from LEAF_TURN_FROM and are gone by LEAF_TURN_BARE (sooner where the summer is
+// cooler); warming, new leaves come out between LEAF_BUD_FROM and LEAF_BUD_FULL, fresh green,
+// and are in full leaf by the warmest moment whatever the climate. The leaves on the ground lie
+// from the fall until late spring.
+vec3 leafState(vec4 a) {
+    float mean = a.r - LAPSE * a.a;
+    float swing = length(a.gb);
+    float warm = mean + swing, cold = mean - swing;
+    float phase = mod(TAU * year + atan(a.b, a.g), TAU);
+    float t = mean + swing * cos(phase);
+    float from = min(LEAF_TURN_FROM, warm - 1.0);
+    float bare = min(LEAF_TURN_BARE, from - 6.0);
+    if (phase <= PI) return leafAutumn(1.0 - smoothstep(bare, from, t));
+    vec3 c = leafAutumn(1.0 - smoothstep(bare, from, cold));
+    float s = (phase - PI) / PI;
+    float lo = max(LEAF_BUD_FROM, cold);
+    float p = max(smoothstep(lo, max(LEAF_BUD_FULL, lo + 2.0), t), smoothstep(0.75, 1.0, s));
+    float cover = mix(c.r, 1.0, p);
+    // The share of the leaves that are new (fresh green); while the crowns are nearly bare the
+    // last old leaves and the first new ones blend.
+    float young = p * (1.0 - c.r) / max(cover, 0.25);
+    float turn = mix(mix(c.g, 0.0, p), -LEAF_FRESH * (1.0 - p), young);
+    float litter = c.b * (1.0 - smoothstep(0.0, 0.8, max(p, 0.7 * s)));
+    return vec3(cover, turn, litter);
+}
+
 void main() {
     vec2 uv = gl_FragCoord.xy / gridSize;
     float lat = 90.0 - uv.y * 180.0;
@@ -141,6 +180,7 @@ void main() {
                     * smoothstep(2.0, 10.0, ground)
                     * (0.6 + 0.4 * smoothstep(0.25, 0.8, rain / wetMean));
         float arid = 1.0 - smoothstep(0.5, 1.0, b.a);
-        finalColor = vec4(green, z - probit(1.0 - stormChance), arid, rain);
+        if (stage == 4) finalColor = vec4(leafState(a), green);
+        else finalColor = vec4(green, z - probit(1.0 - stormChance), arid, rain);
     }
 }

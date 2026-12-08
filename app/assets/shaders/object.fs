@@ -13,6 +13,9 @@ flat in vec3 fragTint;
 flat in int fragProgram;
 flat in float fragFade;
 flat in vec3 fragBase;
+flat in int fragLeaf;
+flat in float fragKey;
+flat in vec4 fragSeason;
 out vec4 finalColor;
 uniform float detail;
 uniform float planetRadius;
@@ -32,13 +35,30 @@ void main() {
     if (climateHere()) {
         // The climate's snow (task 222) in place of the fixed snow line: on upward faces where
         // the latitude, height and season lay it, as on the ground below (task 225); leaves and
-        // crops tinted by the season.
-        float leafy = smoothstep(0.015, 0.09, albedo.g - max(albedo.r, albedo.b));
-        vec3 dormant = dot(albedo, vec3(0.3, 0.59, 0.11)) * vec3(1.3, 0.95, 0.5);
-        albedo = mix(albedo, dormant, leafy * (1.0 - climateGreen(fragWorld)) * 0.5);
-        // Leaves, bark and crops take the snow of the ground under them; rock and the rest
-        // their own point's, so a mountain's peaks whiten first (task 225).
+        // crops tinted by the season, read at the ground under them. A broadleaf crown turns
+        // yellow, orange, red and brown in autumn, each tree as its key and its tile pick, and
+        // thins to bare twigs; conifers stay green (task 228).
         bool grows = fragProgram == 7 || fragProgram == 8 || fragProgram == 9;
+        if (fragProgram == 7 && fragLeaf < 4) {
+            float key = fragKey;
+            float lum = dot(albedo, vec3(0.3, 0.59, 0.11));
+            albedo = climateFoliageTone(albedo, fragSeason, key, 1.0);
+            if (fragSeason.r < 1.0) {
+                // Bare twigs where the leaves have gone, the last leaves in clusters: a warm umber
+                // a little lighter than the leaves, only slightly darker between the twigs, so
+                // a bare crown reads as wood and not as charred.
+                float cover = fragSeason.r * (0.75 + 0.5 * fract(key * 3.7));
+                float n = valueNoise(fragWorld * 6.0);
+                float kept = smoothstep(-0.1, 0.1, cover * 1.25 - 0.12 - n);
+                float lines = abs(valueNoise(fragWorld * 13.0) - 0.5) * 2.0;
+                vec3 twigs = lum * vec3(1.55, 1.08, 0.72) * (0.8 + 0.35 * smoothstep(0.04, 0.4, lines));
+                albedo = mix(twigs, albedo, kept);
+            }
+        } else if (grows && fragProgram != 7) {
+            albedo = climateFoliageTone(albedo, fragSeason, 0.5, 0.0);
+        } else if (!grows) {
+            albedo = climateFoliage(albedo, fragWorld, 0.5, 0.0);
+        }
         float lying = climateSnow(grows ? fragBase : fragWorld);
         if (lying > 0.0) {
             float cover = lying * smoothstep(0.2, 0.55, dot(normal, up));

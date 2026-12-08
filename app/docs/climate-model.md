@@ -302,6 +302,70 @@ season moves the margin, the lobes advancing and retreating through the same fix
 Further than `2.5 + 8 · 2.4` tiles from the line (the noise stays under 2.4) the noise is not
 read. One function, `climateSnow`, serves the ground, grass, features, buildings and units.
 
+### 6.5 Autumn: the leaves turn, fall and lie (task 228)
+
+The leaves follow the yearly cycle of the temperature at the smoothed ground height,
+`T = T̄ − Γ·h + |T̂₁|·cos ψ`, by its phase `ψ = 2πτ + arg T̂₁` (0 at the place's warmest moment, π
+at its coldest): a function of the place and the year only, so it is gradual, repeats every year,
+and the two hemispheres are half a year apart (`T̂₁` changes sign). The climate pass (stage 4)
+writes per texel the leaves' state: `cover` (how much of a broadleaf crown is in leaf), `turn`
+(below 0 the fresh green of spring, 0 summer green, about 0.5 yellow, orange and red, 1 brown),
+`litter` (the leaves lying on the ground), and in its fourth channel the vegetation's `green`
+(stage 1's, §6.3), so that a program reads the season in one texture fetch.
+
+- **Cooling** (ψ from 0 to π): the autumn's progress `x = 1 − smoothstep(T_bare, T_from, T)`
+  with `T_from = min(14 °C, T_warmest − 1)` and `T_bare = min(2 °C, T_from − 6)` (the leaves of
+  woods with cooler summers turn sooner, and every place is in full leaf at its warmest).
+  `turn = x`, `cover = 1 − smoothstep(0.6, 1, x)`, `litter = smoothstep(0.45, 0.95, x)`.
+  Temperate broadleaf woods colour as the daily mean falls
+  through about 10 °C and are bare near freezing, as Earth's do; where the winter stays mild the
+  leaves turn only part of the way and stay on.
+- **Warming** (ψ from π to 2π): from the state at the coldest moment, new leaves come out as the
+  temperature rises from 5 °C (or the coldest, if warmer) to 11 °C (at least 2 K more), and the
+  last quarter of the half-year brings them to full leaf whatever the climate:
+  `p = max(smoothstep(lo, hi, T), smoothstep(0.75, 1, s))`, `s` the share of this half gone.
+  `cover` grows from its winter value to 1; the new leaves start a fresh, light green (turn −0.6)
+  and darken to summer green as `p` reaches 1, the last old leaves greening with them. The litter
+  fades over the winter and spring (`× 1 − smoothstep(0, 0.8, max(p, 0.7·s))`) and is gone by
+  late spring.
+- **The tropics** never cool to `T_from`: their woods stay green all year (the dry season still
+  browns them through `green`, §6.3).
+
+The world programs read the state with `climateLeafState(point)` (unit 4) and colour with one
+function, `climateFoliage(albedo, point, key, crown)`, shared by trees, grass and the ground
+(`climateFoliageTone(albedo, leaf, key, crown)` is the same from a state already read). Trees read
+the state once per tree, in the vertex stage, at the tree's point on the ground; the ground reads
+it per pixel (in place of the green it read before; see §11 for why not per vertex); grass
+blades per blade:
+
+- **Broadleaf crowns** (`crown` 1, read at the tree's point on the ground): summer green →
+  yellow-green → an autumn colour picked by the tree's `key` (golden yellow, orange, red or
+  russet, each shading into the next) → brown; each tree also turns a little earlier or later
+  (±0.17 of the turn). The key comes from the tree itself: two bits of the leaves' vertex alpha
+  drawn from the tree's seed (four per tile), shifted by a hash of the tile and a slow noise
+  across the land, so a wood is mottled in stands, not tinted. Where `cover` falls the crown turns
+  to bare twigs (a warm umber a little lighter than the leaves, only slightly darker between the
+  twigs, so a bare crown reads as wood and not as charred), the last leaves in clusters.
+  The crowns are solid meshes, so a bare tree is drawn as a twiggy crown, not see-through, and
+  still casts its full shadow.
+- **Conifers** (spruces, pines, and the undergrowth of a mostly coniferous wood) carry an
+  evergreen bit in the same alpha and keep their colour all year; snow lies on them as before.
+- **Grass blades and ground plants** (`crown` 0): straw in autumn, tan when dormant, fresh green
+  in spring; the dry season and the cold brown them as `green` says (§6.3), as before. A slow
+  noise of the place (about a tile across; the ground and the blades read the same one) mottles
+  them in patches, so open ground is not one even olive-brown: some patches turn sooner or stay
+  greener, some dry a little more, and in autumn some take a russet-red tint (the reddish
+  accents the owner asked to keep).
+- **Fallen leaves** lie on the floor of a broadleaf wood (the ground's forest-floor share times
+  the share of broadleaf trees there, the forests' own `conifer_share` mirrored in GLSL) and a
+  little beyond its edge, broken by noise, in warm patches of the same colours (one noise lays out
+  the patches and picks their colour, the same that varies the wood floor's tone; a finer one
+  draws single leaves), browning as the crowns go bare (`climateLitter(key, turn)`: brown from
+  turn 1 and all winter and spring). Snow lies over them (it is
+  laid after). They never show on the sea, rivers or lakes (drawn by the sea program), nor on
+  ground that is not a wood's floor: plains, roads and city ground (buildings and roads are
+  models) stay as they are.
+
 ## 7. Determinism
 
 The bake runs on the CPU in `f64` in one fixed order (rows north to south, ranks sorted with the
@@ -338,8 +402,9 @@ compare it within a tolerance.
 - **Static textures** (`scene/climate.rs`): three RGBA32F images per body, filtered, repeating
   east to west and clamped at the poles: (T̄, Re T̂₁, Im T̂₁, h), (Re T̂₂, Im T̂₂, M·E, W), (snow lag,
   limit, weather noise, land): 48 bytes a texel, 6.3 MB for 512 × 256.
-- **Climate state** (`assets/shaders/climate.fs`): one fragment pass a texel, three times, into
-  three RGBA16F targets on the same grid (the third the snow field of §6.4, task 225), for the loaded planet and for the bodies the star-system view
+- **Climate state** (`assets/shaders/climate.fs`): one fragment pass a texel, four times, into
+  four RGBA16F targets on the same grid (the third the snow field of §6.4, task 225; the fourth,
+  stage 4, the leaves of §6.5, task 228), for the loaded planet and for the bodies the star-system view
   showed the frame before, drawn again once half a game second (10 ticks) has passed or the year
   shown moved (the weather moves about a third of a texel a game second, so the steps are not
   seen; a paused game draws none). The yearly mean of the rain belt comes from the CPU per row
@@ -351,9 +416,11 @@ compare it within a tolerance.
   once a planet, into an RGBA16F target twice as fine each way. Its cost does not depend on the
   window or the zoom.
 - **The ground, sea, feature, model, stain and grass programs** read the loaded planet's state
-  (texture units 8 and 9, the snow field on 10 and the border noise on 11; `glsl_climate`): snow
+  (texture units 8 and 9, the snow field on 10, the border noise on 11 and the leaves on 4;
+  `glsl_climate`): snow
   lies where `margin + Γ·h_ground > 0` (§6.2), its border as §6.4 says, on the flatter ground,
-  and never by the light (it is the albedo, lit like the ground); the vegetation browns toward its dormant tone as `green` falls; the clouds shade
+  and never by the light (it is the albedo, lit like the ground); the vegetation browns toward its dormant tone as `green` falls, and turns, falls and lies in
+  autumn as §6.5 says; the clouds shade
   the direct light where the ray toward the light that represents the sun crosses the cloud
   layer (by up to 55 %). On snow the territory's tint is kept faint (the fog of war's darkening
   stays whole). The climate's snow replaces the fixed snow line of the feature objects. Buildings carry
@@ -389,7 +456,7 @@ compare it within a tolerance.
 ## 10. For the editions
 
 `docs/hd-seams.md`: the `climate_baked` hook, `FrameContext::climate` (`ClimateFrame`: the bake,
-the moment shown and the GL ids of the fields and the state), `cloud_layer` and `winter_lights`
+the moment shown and the GL ids of the fields, the state and the leaves), `cloud_layer` and `winter_lights`
 to replace the game's drawing, and the programs `climate`, `clouds` and `winter_lights` through
 the `shader` hook. The climate reveals no more of unexplored land than the globe already does.
 
@@ -401,7 +468,8 @@ Task 222, on a shared machine (load average about 10), so the figures are rough:
   in `bake_at_full_size` (release, one core; checksum `cd3a89b50cdd496a` for the Earth-like
   planet, as the model's first version), 2.8–4.0 s in a running game beside the render and
   simulation threads; 8.9 MB of CPU memory; on the GPU 13.6 MB (three RGBA32F field images, three
-  RGBA16F state targets, the border noise at 1024 × 512 RGBA16F; task 225 added the last two). A uniform planet (128 × 64) is a small part of that.
+  RGBA16F state targets, the border noise at 1024 × 512 RGBA16F; task 225 added the last two;
+  task 228 adds a fourth state target, 1 MB more). A uniform planet (128 × 64) is a small part of that.
 - **The state pass** (`ROM_CLIMATE_TIMING=1` prints its GPU time from GL timer queries): 1.1–1.3 ms
   of GPU time for both stages on 512 × 256, drawn at most twice a game second, so about 0.05 ms a
   frame on average.
@@ -433,6 +501,25 @@ Task 222, on a shared machine (load average about 10), so the figures are rough:
   fewer grass blades stand in the snow band. A first version that evaluated the noise and four
   taps of the climate per pixel and per grass vertex fell to 21 fps at the home view; hence the
   snow field in the climate pass and the noise drawn once.
+
+- **Autumn** (task 228): one more RGBA16F target on the climate grid (the leaves, 1 MB at
+  512 × 256), drawn with the others every 10 ticks; the world programs read it once per tree
+  (vertex stage), per grass blade and per land pixel, where the land's read replaces the green's
+  read it had. On graphics chips that run a program 8 or 16 pixels at once (Intel's) the land
+  program sits at the edge of its register budget: a first version that passed the season from
+  the vertex stage in one more varying made it fall back to 8 pixels at once, about 12 % slower
+  in the street view; reading the season in the fragment stage instead keeps 16. `--bench 20` at
+  1920 × 1080 with `ROM_SEASON=0.15` (autumn at the home city), the parent build (0.192.1) and
+  this one alternately, two runs each, average fps, on a shared machine (load average about 15):
+
+  | View | Before | After |
+  | --- | --- | --- |
+  | home | 35.5 | 34.0 |
+  | street (`--look-at ter.forest,8`) | 31.6 | 30.7 |
+
+  Within the machine's noise. Without grass (`--grass off`, `--bench 10`, street view), where
+  the land program counts most: the first version 43.0 fps against the parent's 48.7; this one
+  41.5 against 42.3 in a later, busier session.
 
 ## 12. Results on the Earth-like test planet
 
