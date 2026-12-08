@@ -4243,7 +4243,9 @@ renamed, and one rule of the computer player (`rom-ai`, from data); no table or 
   price is not free. The first reactor earns energy in the Freedom age (ticks 129 600, 118 200 and
   117 600; age 8 or 9 before). The computer player researches Automated Colonies early in the
   Spacefaring age (tick 162 000 in seed 2, 1 700 ticks after reaching it) but founded no colony in
-  these matches (its colony wish scores below the crowded town's other buildings); a brain started
+  these matches (task 219 found why: on this one-island map the island is built over by then, and
+  no spot is left for a colony; `docs/computer-player.md`, "Computer players found automated
+  colonies"); a brain started
   in the Spacefaring age researches it and founds one (`rom-ai`,
   `a_brain_researches_the_colony_in_its_age_and_founds_one`). Mean income a period, food / metal /
   energy:

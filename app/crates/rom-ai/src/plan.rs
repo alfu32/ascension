@@ -4,7 +4,10 @@
 
 use crate::{
     memory::Memory,
-    sites::{Ground, Hold, Site, at_spot, find_city_site, find_site, free_spot, node_spot},
+    sites::{
+        Ground, Hold, Site, at_spot, find_city_site, find_colony_site, find_site, free_spot,
+        node_spot,
+    },
     view::View,
 };
 use rom_rules::{DefId, LimitScope, ProductionMode, ResourceKind};
@@ -568,7 +571,10 @@ impl<'a> Plan<'a> {
         if !self.decided(building, &price, memory, rng) {
             return Outcome::Deciding;
         }
-        if self.searched || self.orders_left <= 0 {
+        // An automated colony's search has allowances of its own (task 219): the failed
+        // searches of a crowded town before it in the thought do not hold it up.
+        let colony = self.view.is_colony(building);
+        if (self.searched && !colony) || self.orders_left <= 0 {
             return Outcome::Impossible;
         }
         let ground = self.ground.get_or_insert_with(|| {
@@ -615,6 +621,7 @@ impl<'a> Plan<'a> {
         }
         let site = match again {
             Site::At(_) => again,
+            _ if colony => find_colony_site(&self.view, ground, building),
             _ if is_city => find_city_site(&self.view, ground, building, &self.city_terrains),
             _ => find_site(&self.view, ground, building),
         };
@@ -623,7 +630,7 @@ impl<'a> Plan<'a> {
             // Either way the type is left alone until the situation changes, so one
             // hopeless search cannot hold up the wishes behind it thought after thought.
             Site::Nowhere | Site::Later => {
-                self.searched = true;
+                self.searched |= !colony;
                 memory.no_site.insert(building.0, situation);
                 return Outcome::Impossible;
             }

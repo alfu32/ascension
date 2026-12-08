@@ -3,7 +3,7 @@
 //! in data, inside the colony's area, through ordinary orders; it rebuilds what is lost,
 //! stops while paused, says what it waits for, and runs the same twice. A brain in the
 //! abundance age builds a colony and keeps its governor on; a brain in the colony's own age
-//! researches it and founds one (task 214).
+//! researches it and founds one (task 214), also in a town crowded to its edges (task 219).
 
 mod common;
 
@@ -368,6 +368,122 @@ fn a_brain_researches_the_colony_in_its_age_and_founds_one() {
         assert!(player.techs.contains_key(&research), "the research is done");
         let founded = founded.expect("the brain founded a colony");
         (founded, world.hash())
+    };
+    assert_eq!(run_once(), run_once());
+}
+
+/// Task 219: a brain in a crowded town founds a colony on open ground beyond it. The player is
+/// in the colony's age with its research done; towers fill the town out past the ring where a
+/// city would be sited (34 tiles), with a tile between them and none left for a colony, so
+/// only the land beyond them has room. The brain founds a colony there, at the city spacing
+/// from its town, and the colony's governor builds. The same start twice gives the same state.
+#[test]
+fn a_brain_in_a_crowded_town_founds_a_colony_beyond_it() {
+    let rules = rules();
+    let colony = colony_type(&rules);
+    let research = rules
+        .prerequisites
+        .get(&colony)
+        .into_iter()
+        .flatten()
+        .map(|p| p.requires_def_id)
+        .find(|d| rules.techs.contains_key(d))
+        .expect("the colony's research");
+    let age = rules
+        .prerequisites
+        .get(&research)
+        .into_iter()
+        .flatten()
+        .map(|p| p.requires_def_id)
+        .find(|d| rules.ages.contains_key(d))
+        .expect("the research's age");
+    let filler = id(&rules, "bld.tower");
+    let (fw, fh) = {
+        let t = &rules.entity_types[&filler];
+        (t.footprint_w as i32, t.footprint_h as i32)
+    };
+    let spacing = rules.constant("city.spacing").expect("city spacing");
+    let run_once = || {
+        let (w, _) = common::plain(&rules, 11, &[("balanced", "moderate")]);
+        let mut players: Vec<Player> = w.players().cloned().collect();
+        for p in players.iter_mut().filter(|p| p.id == P1) {
+            p.age = age;
+            p.techs.insert(research, 1);
+            p.resources = rules.resources.keys().map(|r| (*r, 60_000)).collect();
+        }
+        let mut world = World::new(rules.clone(), w.map().clone(), 11, players)
+            .unwrap()
+            .with_match_options(MatchOptions {
+                victories: Default::default(),
+                ..MatchOptions::default()
+            })
+            .unwrap();
+        for e in w.entities() {
+            world.place_for_setup(e.type_id, e.owner, e.pos).unwrap();
+        }
+        world.reveal_terrain(P1, rom_sim::BodyId(0));
+        let city = world
+            .entities()
+            .find(|e| e.owner == P1 && world.is_city_type(e.type_id))
+            .map(|e| e.pos)
+            .unwrap();
+        let (cx, cy) = (city.x / 1000, city.y / 1000);
+        let units: Vec<Pos> = world
+            .entities()
+            .filter(|e| e.owner == P1 && !world.is_city_type(e.type_id))
+            .map(|e| e.pos)
+            .collect();
+        // Towers from beside the centre out to 35 tiles, a free tile between them.
+        let mut towers = 0;
+        for y in (cy - 36..=cy + 36).step_by((fh + 1) as usize) {
+            for x in (cx - 36..=cx + 36).step_by((fw + 1) as usize) {
+                let (dx, dy) = (x - cx, y - cy);
+                if dx.abs() <= 6 && dy.abs() <= 6 || dx * dx + dy * dy > 35 * 35 {
+                    continue;
+                }
+                let at = Pos::flat(x * 1000 + fw * 500, y * 1000 + fh * 500);
+                if units
+                    .iter()
+                    .any(|u| (u.x - at.x).abs() < 2500 && (u.y - at.y).abs() < 2500)
+                {
+                    continue;
+                }
+                // Node terrain refuses a building; it stays as it is.
+                towers += i32::from(world.place_for_setup(filler, P1, at).is_ok());
+            }
+        }
+        assert!(towers > 300, "the town is crowded: {towers} towers");
+        let mut brain = Brain::new(rules.clone(), P1, "balanced", "moderate", 11).unwrap();
+        let mut founded = None;
+        for _ in 0..16_000 {
+            brain.step(&mut world);
+            run_governors(&mut world);
+            world.step();
+            if founded.is_none()
+                && let Some(found) = rom_ai::governor::colonies(&world, P1)
+                    .into_iter()
+                    .find(|c| world.entity(*c).is_some_and(|e| e.build_progress.is_none()))
+            {
+                founded = Some((world.tick(), found));
+            }
+            if let Some((_, found)) = founded
+                && !world.colony_buildings(found).is_empty()
+            {
+                break;
+            }
+        }
+        let (tick, found) = founded.expect("the brain founded a colony");
+        let at = world.entity(found).unwrap().pos;
+        let apart = world.distance(city, at).unwrap();
+        assert!(
+            apart >= spacing as u64 && apart > 34_000,
+            "the colony stands beyond the crowded ring: {apart}"
+        );
+        assert!(
+            !world.colony_buildings(found).is_empty(),
+            "its governor built"
+        );
+        (tick, world.hash())
     };
     assert_eq!(run_once(), run_once());
 }

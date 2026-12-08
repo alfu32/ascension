@@ -138,10 +138,10 @@ pub(crate) fn wishes(
             continue;
         }
         if view.is_colony(building) {
-            // An automated colony outside the city limit, one per town, while it pays: its
-            // governor then keeps its sites standing.
-            let towns = view.cities.iter().filter(|c| c.complete).count() as i64;
-            if have < towns {
+            // Automated colonies outside the city limit, while they pay: their governors then
+            // keep their sites standing. As many as the difficulty's share of the towns (task
+            // 219), at least one.
+            if have < (cities * weights.colonies_pct / 100).max(1) {
                 wishes.push(Wish {
                     score: COLONY_SCORE,
                     act: Act::Construct(building),

@@ -123,6 +123,9 @@ pub(crate) struct Weights {
     pub market_sell_min: i64,
     /// `market.lots_per_thought`: most lots traded in one thought.
     pub market_lots: i64,
+    /// Automated colonies wanted per hundred own towns (task 219): the difficulty's
+    /// `economy_pct`, so a lesser mind keeps fewer, and at least one.
+    pub colonies_pct: i64,
 }
 
 /// A player's state in a few numbers, for match reports.
