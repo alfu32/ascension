@@ -984,9 +984,11 @@ type lists in `et_colony_site` standing in its area. The keeping is done by **th
   4/5", "Governor on: building Camp" or "needs 200 Metal") and its Order tab has **Pause
   governor** / **Resume governor** (orders `pause_governor`, `resume_governor`).
 
-**Brains.** A brain treats a colony type (an `et_colony` row) apart from cities: it wishes one
-colony per town of its own (score 520, not reserved, so only when it pays) at a site found like
-a city's (`find_city_site`: inside its borders, a spacing from every city); colonies are not
+**Brains.** A brain treats a colony type (an `et_colony` row) apart from cities: it wishes
+colonies (score 520, not reserved, so only when it pays) up to its difficulty's share of its
+towns, at a site of their own (`find_colony_site`: beyond its towns, with room in the colony's
+area for the sites it keeps, else among the towns; task 219, "Computer players found automated
+colonies"); colonies are not
 among the brain's towns (`View::cities`), so its own farms and workers stay out of their areas;
 builders without movement are never sent to build; and in every thought it resumes any of its
 colonies whose governor is paused. Nothing names a definition: colonies are found by the
@@ -1591,7 +1593,9 @@ fighters stood near the stand-in's capital then.
 - `crates/rom-cli/src/duel_cmd.rs` — a short duel twice with equal hashes.
 - `crates/rom-ai/tests/governor.rs` — a governor keeps fifteen sites in its colony's area and
   rebuilds them, twice alike; paused it waits, without means it names the price; a brain in the
-  abundance age founds a colony and turns a paused governor back on (task 73).
+  abundance age founds a colony and turns a paused governor back on (task 73); a brain in the
+  colony's age researches it and founds one (task 214), also from a town built over to 35 tiles
+  round its centre (task 219).
 - `crates/rom-ai/tests/navy.rs` — on a strait both sides train warships and keep them out of
   the armies on land; against enemy line ships the class chosen sinks them at equal cost; the
   same sea match twice gives equal hashes; `sea_duel_report` (ignored) plays the 10-seed sea
@@ -2226,3 +2230,82 @@ seeds 1–20) does not reach the information age: 20–0, mean tick 48 602 → 4
 matches from waves that no longer wear down at the enemy's city. `rom fight-matrix`: 301
 strengths, none unanswered (18 shore-defence rows against warships fewer).
 
+
+## Computer players found automated colonies (task 219)
+
+Task 214 found that no computer player founded an automated colony in 260 000 ticks of
+`rom ai-match --players balanced:moderate` (seeds 1–3), though it researched them early in the
+Spacefaring age; the colony wish (520) seemed to lose to the crowded town's other wishes.
+
+**Cause.** Not the score: in those matches the stores held 37 000–67 000 metal and 4 900–13 000
+energy against the colony's 400 and 200. A trace of seed 1 through the Spacefaring age showed:
+
+- **No site.** The brain looked for a colony's site as for a city's (`find_city_site`): on a
+  lattice from the city spacing (20 tiles) to the search reach (34 tiles) round each town. Those
+  matches run on the one-planet test map of 128 tiles without `--universe`, a single island,
+  and six towns had built it over by then: of the 1 608 lattice spots none had room for the
+  colony's 5 × 5 footprint and its lane (398 under a building, 510 on sea or coast, 344 off the
+  map, 29 unexplored, 318 on plain with a building or water inside the footprint), and no such
+  room was left anywhere on the island.
+- **The thought's allowances.** The colony wish is served after the crowded town's other
+  buildings (oil wells, automated sites, the space centre, the fusion plant, the spaceport, at
+  580–880), whose searches fail in a full town: by the colony's turn the thought's 60 000 tile
+  lookups were spent (71 000–75 000), so its search stopped at once; and a failed search earlier
+  in the thought ends every later one (`searched`).
+- **On a planet** (`--universe`, the game's map) the ring still had spots, and colonies were
+  founded at 0.193.0 too (table below): up to one per town, in bursts (eight or nine within
+  6 000 ticks), among the towns, their areas inside the towns' borders.
+
+**Change** (`rom-ai` only; from data: the colony component, its `et_colony_site` rows, its
+territory row and the city spacing).
+
+- **A site of its own** (`sites::find_colony_site`). Spots on a lattice of every fourth tile
+  out to the edge of each own town's (and colony's) borders and a colony's area beyond; a spot
+  must stand clear of every own town's and colony's economic area by half a colony's area (and
+  the city spacing), fit with a lane, be no other player's land and out of known danger. Its
+  room is the free ground in the colony's area on a lattice of every second tile (explored,
+  buildable, no known building, no other player's land, no own town's area); the first spot,
+  nearest a town first, with room for every site the colony keeps (15 automated sites of 4 × 4
+  with a lane: 93 lattice points) is asked of the simulation, else the roomiest with half of it
+  (at most 64 spots weighed). Where no such ground is left, a city's place among the towns will
+  do (`find_city_site`, as before).
+- **Own allowances.** The colony's search has its own allowance of tile lookups (120 000) and
+  previews (four), so the failed searches of a crowded town before it in the thought no longer
+  stop it, and its own failure does not end the later searches of the thought. A search that
+  finds nothing is left for 1 200 ticks, as every other (`memory.no_site`).
+- **How many by difficulty** (`Weights::colonies_pct`, from `ai_difficulty.economy_pct`): as
+  many colonies as that share of the complete towns, at least one: easiest 50 %, easy 80 %,
+  moderate to toughest 100 %. With 15 towns (the most a computer player held in the matches
+  below) that is 7, 12 and 15; with 6 towns 3, 4 and 6.
+- **Unchanged:** the wish's score (520) and that it is not saved for: a colony is bought from
+  what the age path, the army and the economy leave, so it starves none of them.
+
+**Measured.** `rom ai-match --universe --players balanced:moderate,balanced:moderate --ticks
+220000`, seeds 1–3 (each race on its home planet; every player reaches the Spacefaring age),
+at 0.193.0 and with this change; the colonies were counted by a throwaway probe beside
+`ai-match` (not committed). First colony: tick (age, counted from 0) and ticks after reaching
+the Spacefaring age; colonies held at tick 220 000; the tick of the last age (14) where reached.
+
+| Seed, player | Spacefaring | First colony, 0.193.0 | First colony, task 219 | Held, 0.193.0 → 219 | Age 14, 0.193.0 → 219 |
+| --- | --- | --- | --- | --- | --- |
+| 1, P1 | 153 487 | 154 521 (10), +1 034 | 155 541 (10), +2 054 | 15 → 15 | 212 351 → 196 471 |
+| 1, P2 | 159 336 | 183 461 (10), +24 125 | 167 641 (10), +8 305 | 8 → 14 | – → – (13 at 201 582 → 201 642) |
+| 2, P1 | 153 307 | 161 681 (10), +8 374 | 162 141 (10), +8 834 | 15 → 15 | 196 031 → 196 131 |
+| 2, P2 | 149 568 | 151 941 (10), +2 373 | 152 381 (10), +2 813 | 13 → 15 | 191 912 → 191 692 |
+| 3, P1 | 145 847 | 148 101 (10), +2 254 | 148 181 (10), +2 334 | 11 → 15 | 188 151 → 188 391 |
+| 3, P2 | 145 488 | 146 761 (10), +1 273 | 147 041 (10), +1 553 | 12 → 15 | 183 392 → 183 472 |
+
+Every player founds its first colony in the Spacefaring age and holds one per town by the end
+(15, or 14 for the player of seed 1 with 14 towns; 8 to 15 before); a colony keeps its fifteen
+sites (15 to 16 buildings in its area on average). The slow player of seed 1 founds its first
+15 800 ticks sooner; in the other runs the first comes 80 to 1 020 ticks later than before (the
+search now looks for room of its own first). The last ages are reached
+within 240 ticks of before or sooner (seed 1, P1: the last age 15 900 ticks sooner), and the armies at
+the end are as large (142–257 soldiers against 137–251). On the one-island test map (`rom
+ai-match --players balanced:moderate --ticks 260000`, seeds 1–3) no colony is founded, before
+or after: the island is built over (above); flat maps are a test harness only.
+
+The duel table (`balanced:moderate` against `balanced:easiest`, seeds 1–20) stays 20–0, mean
+tick 41 379, and the fight matrix 301 strengths, none unanswered: neither reaches the
+Spacefaring age. `rom playthrough --seed 1` (no computer player) is unchanged:
+`e41549c617306c5c`, ascension `6fd4f254055bd794`.

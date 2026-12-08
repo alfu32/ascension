@@ -129,6 +129,7 @@ pub(crate) fn weights_for(
         market_buy_max: weight(rules, profile_key, "market.buy_max_pct")?.max(0),
         market_sell_min: weight(rules, profile_key, "market.sell_min_pct")?.max(0),
         market_lots: weight(rules, profile_key, "market.lots_per_thought")?.clamp(0, 10),
+        colonies_pct: difficulty.economy_pct.clamp(0, 100),
     })
 }
 

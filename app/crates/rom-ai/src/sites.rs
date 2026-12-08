@@ -26,6 +26,14 @@ const SPOT_LOOKUPS: usize = LOOKUPS;
 /// footprint beside the deposit.
 const MARGIN_TILES: i32 = 4;
 
+/// Tiles between the spots a search for an automated colony's site tries (task 219).
+const COLONY_STEP: i32 = 4;
+/// Tile lookups one search for an automated colony's site may spend, apart from the thought's
+/// allowance: in a grown town the wishes before it spent that every thought (task 219).
+const COLONY_LOOKUPS: usize = 2 * LOOKUPS;
+/// Spots whose room is weighed in one search for an automated colony's site.
+const COLONY_WEIGHED: usize = 64;
+
 /// Slots a node site hard by another building must gain over the best spot with a lane
 /// around it (or half as many again, if more) before it is preferred.
 const TIGHT_GAIN: i64 = 3;
@@ -896,6 +904,206 @@ fn spot_farthest_out(
         }
     }
     None
+}
+
+/// A site for an automated colony (task 219): ground of its own first, where its governor has
+/// room for the sites its type keeps beside the towns' own. Spots are tried out to the edge of
+/// the borders and a colony's area beyond, around every own town and colony, nearest first; a
+/// spot must stand clear of every own town's and colony's area by half a colony's reach (and
+/// the city spacing), fit with a lane, be no other player's land and be out of known danger.
+/// The first whose area (`colony_room`) has room for every site the colony keeps is asked of
+/// the simulation, failing that the roomiest spot with half of it. Where no such ground is
+/// left, a city's place among the towns will do (`find_city_site`). The searches have
+/// allowances of lookups and previews of their own and leave the thought's as they were: the
+/// colony comes after a crowded town's other buildings, whose failed searches spent them.
+pub(crate) fn find_colony_site(view: &View<'_>, ground: &Ground, colony_type: DefId) -> Site {
+    let (lookups, previews) = (ground.lookups.get(), ground.previews.get());
+    ground.lookups.set(0);
+    ground.previews.set(0);
+    let mut site = colony_site(view, ground, colony_type);
+    if site == Site::Nowhere {
+        ground.lookups.set(0);
+        ground.previews.set(0);
+        site = find_city_site(view, ground, colony_type, &BTreeSet::new());
+    }
+    ground.lookups.set(lookups);
+    ground.previews.set(previews);
+    site
+}
+
+/// The search of `find_colony_site`, within `COLONY_LOOKUPS` lookups and `PREVIEWS` previews.
+fn colony_site(view: &View<'_>, ground: &Ground, colony_type: DefId) -> Site {
+    let rules = view.rules;
+    let Some(needs) = Needs::of(view, colony_type) else {
+        return Site::Nowhere;
+    };
+    let Some(colony) = needs.et.colony.as_ref() else {
+        return Site::Nowhere;
+    };
+    let reach = needs
+        .et
+        .territory
+        .as_ref()
+        .map_or(0, |t| t.economic_radius.max(0));
+    // Room its sites take with a lane each, counted on a lattice of every second tile.
+    let need: i64 = colony
+        .sites
+        .iter()
+        .filter_map(|s| {
+            let et = rules.entity_types.get(&s.site_type_id)?;
+            Some(s.cap.max(0) * (et.footprint_w.max(1) + 1) * (et.footprint_h.max(1) + 1) / 4)
+        })
+        .sum();
+    let spacing = rules.constant("city.spacing").unwrap_or(0).max(0);
+    let free = rules
+        .ages
+        .get(&view.age)
+        .is_some_and(|a| a.free_colonisation);
+    // Every own town and colony, finished or not, with its area.
+    let towns: Vec<(Pos, i64, i64, bool)> = view
+        .world
+        .cities(view.me)
+        .into_iter()
+        .filter_map(|id| view.world.entity(id))
+        .map(|e| {
+            let border = rules.entity_types[&e.type_id]
+                .territory
+                .as_ref()
+                .map_or(0, |t| t.border_radius);
+            (
+                e.pos,
+                view.world.city_economic_radius(e.id),
+                border,
+                crate::view::operational(e),
+            )
+        })
+        .collect();
+    // A colony's own ground lies beyond every town's area by half its own reach at least, and
+    // the city spacing.
+    let clear = |pos: Pos| {
+        towns.iter().all(|(town, radius, ..)| {
+            town.body != pos.body
+                || view.distance(*town, pos) >= spacing.max(radius + reach / 2) as u64
+        })
+    };
+    let mut candidates: Vec<(i32, usize, Pos)> = Vec::new();
+    for (i, (centre, _, border, complete)) in towns.iter().enumerate() {
+        if !complete {
+            continue;
+        }
+        let far = ((border + reach) / 1000) as i32;
+        for dy in (-far..=far).step_by(COLONY_STEP as usize) {
+            for dx in (-far..=far).step_by(COLONY_STEP as usize) {
+                let d2 = dx * dx + dy * dy;
+                if d2 > far * far {
+                    continue;
+                }
+                let at = view
+                    .world
+                    .offset(*centre, i64::from(dx) * 1000, i64::from(dy) * 1000);
+                if clear(at) {
+                    candidates.push((d2, i, at));
+                }
+            }
+        }
+    }
+    // Nearest to a town first; ties in the towns' order, then by place.
+    candidates.sort_unstable_by_key(|(d2, i, at)| (*d2, *i, at.body.0, at.face, at.y, at.x));
+    let mut seen = BTreeSet::new();
+    let mut best: Option<(i64, Pos)> = None;
+    let mut weighed = 0;
+    for (_, _, at) in candidates {
+        if ground.lookups.get() > COLONY_LOOKUPS || weighed >= COLONY_WEIGHED {
+            break;
+        }
+        let Some(pos) = fits(
+            view,
+            ground,
+            &needs,
+            at,
+            true,
+            needs.own_territory && !free,
+            Keep::All,
+        ) else {
+            continue;
+        };
+        if !seen.insert((pos.body.0, pos.face, pos.x, pos.y))
+            || view
+                .world
+                .territory_owner_on_body(
+                    pos.body,
+                    pos.face,
+                    pos.x.div_euclid(1000),
+                    pos.y.div_euclid(1000),
+                )
+                .is_some_and(|owner| owner != view.me)
+            || !clear(pos)
+            || ground.danger(pos) > 0
+        {
+            continue;
+        }
+        weighed += 1;
+        let room = colony_room(view, ground, &towns, pos, reach);
+        if room >= need {
+            match ground.preview(view, colony_type, pos) {
+                Site::Nowhere => continue,
+                found => return found,
+            }
+        }
+        if room * 2 >= need && best.is_none_or(|(most, _)| room > most) {
+            best = Some((room, pos));
+        }
+    }
+    match best {
+        Some((_, pos)) => ground.preview(view, colony_type, pos),
+        None => Site::Nowhere,
+    }
+}
+
+/// Free ground in a colony's area at `pos` (`reach` milli-tiles round it), counted on a lattice
+/// of every second tile: explored, buildable, no known building on it, no other player's land
+/// and no other own town's or colony's area.
+fn colony_room(
+    view: &View<'_>,
+    ground: &Ground,
+    towns: &[(Pos, i64, i64, bool)],
+    pos: Pos,
+    reach: i64,
+) -> i64 {
+    let r = (reach / 1000) as i32;
+    let mut room = 0;
+    for dy in (-r..=r).step_by(2) {
+        for dx in (-r..=r).step_by(2) {
+            if dx * dx + dy * dy > r * r {
+                continue;
+            }
+            ground.spend(1);
+            let at = view
+                .world
+                .offset(pos, i64::from(dx) * 1000, i64::from(dy) * 1000);
+            let (x, y) = (at.x.div_euclid(1000), at.y.div_euclid(1000));
+            let free = !ground.taken.contains(&(at.body.0, at.face, x, y))
+                && view
+                    .world
+                    .is_explored_on_body(view.me, at.body, at.face, x, y)
+                && view
+                    .world
+                    .terrain_at(at)
+                    .and_then(|t| view.rules.terrains.get(&t))
+                    .is_some_and(|t| t.buildable)
+                && view
+                    .world
+                    .territory_owner_on_body(at.body, at.face, x, y)
+                    .is_none_or(|owner| owner == view.me)
+                && !towns.iter().any(|(town, radius, ..)| {
+                    town.body == at.body && view.distance(*town, at) <= (*radius).max(0) as u64
+                });
+            if free {
+                room += 1;
+            }
+        }
+    }
+    room
 }
 
 /// A site for another city: inside the player's borders (or anywhere not foreign once
