@@ -412,6 +412,10 @@ pub struct ClimateFrame {
     /// GL ids of this frame's climate state (`climateState`, `climateTone`; bound to texture
     /// units 8 and 9 while the world is drawn). See `assets/shaders/climate.fs`.
     pub state: [u32; 2],
+    /// GL id of this frame's leaf state (task 228; `climateLeaf`, bound to texture unit 4 while
+    /// the world is drawn): broadleaf crowns in leaf, the leaves' turn, the leaves on the ground
+    /// and their age.
+    pub leaf: u32,
     /// The cloud layer's radius, tiles (the planet's sea-level radius plus its height).
     pub cloud_radius: f32,
     /// The climate's graphics settings.
@@ -440,6 +444,7 @@ impl PartialEq for ClimateFrame {
             && self.tick == other.tick
             && self.fields == other.fields
             && self.state == other.state
+            && self.leaf == other.leaf
             && self.settings == other.settings
     }
 }

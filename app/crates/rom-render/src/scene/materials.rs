@@ -195,7 +195,14 @@ pub(super) fn load_object_shader(
     thread: &RaylibThread,
     ext: &mut dyn RenderExtension,
 ) -> Shader {
-    load_shader(rl, thread, ext, "object", OBJECT_VS, &expand(OBJECT_FS))
+    load_shader(
+        rl,
+        thread,
+        ext,
+        "object",
+        &expand_vertex(OBJECT_VS),
+        &expand(OBJECT_FS),
+    )
 }
 
 /// The screen-door fade of the object shader, the one statement that may discard a fragment:
@@ -235,7 +242,7 @@ pub(super) fn load_object_shader_solid(
         thread,
         ext,
         "object_solid",
-        OBJECT_VS,
+        &expand_vertex(OBJECT_VS),
         &object_fs_solid(),
     )
 }

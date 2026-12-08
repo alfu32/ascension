@@ -1688,7 +1688,7 @@ impl Scene {
     fn climate_frame(&self, radius: f32) -> Option<crate::climate::ClimateFrame> {
         let body = self.edition.body.0;
         let baked = self.climate.get(body)?;
-        let (fields, state) = self.climate_gpu.texture_ids(body)?;
+        let (fields, state, leaf) = self.climate_gpu.texture_ids(body)?;
         let (tick, year_ticks, year) = self.climate_moment();
         Some(crate::climate::ClimateFrame {
             body,
@@ -1699,6 +1699,7 @@ impl Scene {
             year_ticks,
             fields,
             state,
+            leaf,
             cloud_radius: radius + climate::cloud_height(radius),
             settings: self.climate_settings,
         })

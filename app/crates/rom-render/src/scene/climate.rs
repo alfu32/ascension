@@ -4,7 +4,8 @@
 //! two float targets on the same grid; the cloud layer (a sphere shell read from the state) at
 //! every zoom; the winter lights as soft points, one instanced draw. The world's own programs
 //! (ground, sea, features, models, grass, stains) read the loaded planet's state through the
-//! GLSL of [`glsl_climate`]: seasonal snow, the vegetation's tone and the clouds' shadows.
+//! GLSL of [`glsl_climate`]: seasonal snow, the vegetation's tone, the autumn's leaves and the
+//! clouds' shadows.
 
 use std::collections::BTreeMap;
 
@@ -13,6 +14,7 @@ use rom_climate::Baked;
 
 use super::*;
 use crate::climate::{ClimateSettings, WinterLight};
+use crate::features::trees;
 
 /// Texture unit of the loaded planet's climate state (cloud, precipitation, temperature, snow)
 /// while the world is drawn.
@@ -24,6 +26,9 @@ pub(super) const TONE_SLOT: i32 = 9;
 pub(super) const SNOW_FIELD_SLOT: i32 = 10;
 /// Texture unit of its snow line's border noise while the world is drawn (task 225).
 pub(super) const SNOW_NOISE_SLOT: i32 = 11;
+/// Texture unit of its leaf state (task 228: crowns in leaf, the leaves' turn, the leaves on the
+/// ground and their age) while the world is drawn. Units 12 to 15 are the extension's.
+pub(super) const LEAF_SLOT: i32 = 4;
 /// Texture units of the fixed fields while the state pass draws.
 const FIELD_SLOTS: [i32; 3] = [5, 6, 7];
 
@@ -107,13 +112,30 @@ pub(crate) const SNOW_WARP: f32 = 0.9;
 /// lattices never line up).
 pub(crate) const SNOW_LACUNARITY: f32 = 2.17;
 
+/// Temperature (°C at the ground) below which a broadleaf tree's leaves start to turn as the year
+/// cools (task 228), at most a kelvin under the place's warmest.
+pub(crate) const LEAF_TURN_FROM: f32 = 14.0;
+/// Temperature by which they have fallen, at most 6 K under [`LEAF_TURN_FROM`].
+pub(crate) const LEAF_TURN_BARE: f32 = 2.0;
+/// Temperature from which new leaves come out as the year warms (or the coldest, if warmer).
+pub(crate) const LEAF_BUD_FROM: f32 = 5.0;
+/// Temperature by which the trees are in full leaf (at least 2 K above where they started).
+pub(crate) const LEAF_BUD_FULL: f32 = 11.0;
+/// How far below summer green the turn of new leaves starts: their fresh, light green.
+pub(crate) const LEAF_FRESH: f32 = 0.6;
+/// How much earlier or later than its neighbours a tree turns, as a share of the turn.
+pub(crate) const LEAF_SPREAD: f32 = 0.35;
+
 /// The world programs' climate reading (inserted with the lighting): the loaded planet's state
 /// textures, whether they hold anything (`climateOn`, only on a planet), the planet's sea-level
 /// radius and its cloud layer's, and the clouds' shadow. `climateSnow` is the snow lying at a
 /// point by its latitude, the smoothed height of the ground there and the season, its border
 /// broken into flowing lobes by domain-warped gradient noise and blurred (never by its light);
 /// `climateGreen` the vegetation's green there; `cloudShade` the share of the direct light the
-/// clouds leave a point.
+/// clouds leave a point. The leaves (task 228): `climateLeafState` the state of the leaves at a
+/// point, `climateBroadleaf` the share of broadleaf trees in a wood there, `climateAutumn` the
+/// autumn colour a key picks, `climateFoliage` the season's tone of leaves, grass and ground
+/// plants (one function for trees, grass and ground) and `climateLitter` fallen leaves.
 pub(crate) fn glsl_climate() -> String {
     format!(
         r#"
@@ -121,6 +143,7 @@ uniform sampler2D climateState;
 uniform sampler2D climateTone;
 uniform sampler2D climateSnowField;
 uniform sampler2D climateSnowNoise;
+uniform sampler2D climateLeaf;
 uniform int climateOn;
 uniform float climateFade;
 uniform float climateRadius;
@@ -133,6 +156,9 @@ const float CLIMATE_SNOW_SWAY = {sway:.4};
 const float CLIMATE_SNOW_REACH = {reach:.4};
 const float CLIMATE_SNOW_SLOPE = {slope:.4};
 const float CLIMATE_SNOW_PEAK_FROM = {peak_from:.4};
+const float CLIMATE_LEAF_FRESH = {fresh:.4};
+const float CLIMATE_LEAF_SPREAD = {spread:.4};
+const float CLIMATE_RELIEF = {relief:.4};
 const vec3 SNOW_WHITE = vec3(0.93, 0.95, 0.99);
 vec2 climateUv(vec3 d) {{
     d = normalize(d);
@@ -170,6 +196,74 @@ float climateGreen(vec3 world) {{
     if (!climateHere()) return 1.0;
     return mix(1.0, texture(climateTone, climateUv(world)).r, climateFade);
 }}
+// The leaves at a point (task 228; the climate pass's stage 4): how much of a broadleaf crown is
+// in leaf, their turn (below 0 fresh green, 0 summer, about 0.5 yellow, orange and red, 1
+// brown), the leaves lying on the ground, and the vegetation's green (as `climateGreen`).
+vec4 climateLeafState(vec3 world) {{
+    const vec4 SUMMER = vec4(1.0, 0.0, 0.0, 1.0);
+    if (!climateHere()) return SUMMER;
+    return mix(SUMMER, texture(climateLeaf, climateUv(world)), climateFade);
+}}
+// The share of broadleaf trees in a wood at a point: none near the poles or high up, all in the
+// lowlands of the tropics (the forests' own share of conifers, task 204).
+float climateBroadleaf(vec3 world) {{
+    float latitude = degrees(asin(min(abs(normalize(world).y), 1.0)));
+    float byLatitude = {conifer_low:.4} * smoothstep({conifer_lat0:.4}, {conifer_lat1:.4}, latitude)
+                     + {conifer_high:.4} * smoothstep({conifer_lat1:.4}, {conifer_lat2:.4}, latitude);
+    float above = length(world) - climateRadius;
+    float byHeight = smoothstep({conifer_h0:.4} * CLIMATE_RELIEF, {conifer_h1:.4} * CLIMATE_RELIEF, above);
+    return (1.0 - byLatitude) * (1.0 - byHeight);
+}}
+// The autumn colour `key` (0 to 1) picks, relative to a summer leaf's brightness: golden yellow,
+// orange, red or russet, each shading into the next.
+vec3 climateAutumn(float key) {{
+    float k = fract(key) * 4.0;
+    float f = smoothstep(0.55, 1.0, fract(k));
+    vec3 a, b;
+    if (k < 1.0) {{ a = vec3(2.45, 1.85, 0.32); b = vec3(2.55, 1.2, 0.22); }}
+    else if (k < 2.0) {{ a = vec3(2.55, 1.2, 0.22); b = vec3(2.1, 0.42, 0.2); }}
+    else if (k < 3.0) {{ a = vec3(2.1, 0.42, 0.2); b = vec3(1.9, 1.0, 0.34); }}
+    else {{ a = vec3(1.9, 1.0, 0.34); b = vec3(2.45, 1.85, 0.32); }}
+    return mix(a, b, f);
+}}
+// The season's tone of leaves, grass and ground plants of summer colour `albedo` whose climate is
+// read at `place` (a tree's or crop's point on the ground): fresh green in spring, yellowing,
+// then (a broadleaf crown, `crown` 1) yellow, orange and red as `key` picks and brown, or (grass
+// and ground plants, `crown` 0) straw and brown; dried or dormant as `climateGreen` says. A
+// crown's `key` also turns it a little earlier or later than its neighbours; on grass and the
+// ground (`key` a slow noise of the place) it mottles them in patches: some turn sooner, some
+// stay greener, some dry more, and some take a russet-red tint in autumn. Only the green share of
+// the colour changes. `climateFoliageTone` is the same from the leaves' state already
+// read (`climateLeafState`).
+vec3 climateFoliageTone(vec3 albedo, vec4 leaf, float key, float crown) {{
+    float leafy = smoothstep(0.015, 0.09, albedo.g - max(albedo.r, albedo.b));
+    if (leafy <= 0.0) return albedo;
+    float lum = dot(albedo, vec3(0.3, 0.59, 0.11));
+    float jitter = mix(key - 0.5, fract(key * 7.31) - 0.5, crown);
+    float turn = leaf.g + CLIMATE_LEAF_SPREAD * jitter * min(abs(leaf.g) * 4.0, 1.0);
+    vec3 fresh = albedo * vec3(1.1, 1.18, 0.72) + vec3(0.02, 0.035, 0.0);
+    vec3 tone = mix(albedo, fresh, clamp(-turn / CLIMATE_LEAF_FRESH, 0.0, 1.0));
+    tone = mix(tone, lum * vec3(1.35, 1.3, 0.45), 0.8 * smoothstep(0.0, 0.3, turn));
+    float red = max(crown, 0.4 * smoothstep(0.55, 0.85, key));
+    vec3 ripe = mix(lum * vec3(1.32, 1.2, 0.72), lum * climateAutumn(key), red);
+    tone = mix(tone, ripe, smoothstep(0.2, 0.5, turn));
+    vec3 brown = mix(lum * vec3(1.22, 1.02, 0.76), lum * vec3(1.4, 0.95, 0.6), crown);
+    tone = mix(tone, brown, smoothstep(0.7, 1.0, turn) * mix(0.6, 0.9, crown));
+    // The dry season and the cold (task 222); on a crown only what the autumn does not show.
+    vec3 dormant = lum * mix(mix(vec3(1.08, 1.02, 0.66), vec3(1.36, 0.97, 0.54), key), vec3(1.22, 1.0, 0.6), crown);
+    float dry = (1.0 - leaf.a) * 0.55 * (1.0 - crown * clamp(turn, 0.0, 1.0)) * (1.0 + 0.8 * (1.0 - crown) * (key - 0.5));
+    return mix(albedo, mix(tone, dormant, dry), leafy);
+}}
+vec3 climateFoliage(vec3 albedo, vec3 place, float key, float crown) {{
+    if (!climateHere() || albedo.g - max(albedo.r, albedo.b) <= 0.015) return albedo;
+    return climateFoliageTone(albedo, climateLeafState(place), key, crown);
+}}
+// Fallen leaves of autumn colour `key` while the leaves' turn is `turn`: their colours in
+// autumn, browning as the trees go bare and brown through the winter and spring.
+vec3 climateLitter(float key, float turn) {{
+    float age = turn < 0.0 ? 1.0 : smoothstep(0.7, 1.0, turn);
+    return mix(mix(0.2 * climateAutumn(key), vec3(0.3, 0.2, 0.11), 0.3), vec3(0.27, 0.19, 0.12), 0.85 * age);
+}}
 float cloudShade(vec3 world) {{
     if (!climateHere() || climateShadow <= 0.0) return 1.0;
     float b = dot(world, toSun);
@@ -188,6 +282,16 @@ float cloudShade(vec3 world) {{
         reach = SNOW_REACH,
         slope = SNOW_SLOPE,
         peak_from = SNOW_PEAK_FROM,
+        fresh = LEAF_FRESH,
+        spread = LEAF_SPREAD,
+        relief = crate::terrain::RELIEF,
+        conifer_low = trees::CONIFER_LOW,
+        conifer_high = 1.0 - trees::CONIFER_LOW,
+        conifer_lat0 = trees::CONIFER_LATITUDES[0],
+        conifer_lat1 = trees::CONIFER_LATITUDES[1],
+        conifer_lat2 = trees::CONIFER_LATITUDES[2],
+        conifer_h0 = trees::CONIFER_HEIGHTS[0],
+        conifer_h1 = trees::CONIFER_HEIGHTS[1],
     )
 }
 
@@ -266,6 +370,11 @@ fn pass_constants() -> String {
         ("SNOW_WARP", SNOW_WARP),
         ("SNOW_LACUNARITY", SNOW_LACUNARITY),
         ("SNOW_TAP_LEAST", SNOW_TAP_LEAST),
+        ("LEAF_TURN_FROM", LEAF_TURN_FROM),
+        ("LEAF_TURN_BARE", LEAF_TURN_BARE),
+        ("LEAF_BUD_FROM", LEAF_BUD_FROM),
+        ("LEAF_BUD_FULL", LEAF_BUD_FULL),
+        ("LEAF_FRESH", LEAF_FRESH),
     ];
     let mut out = String::new();
     for (name, value) in floats {
@@ -297,8 +406,9 @@ pub(super) fn pass_fs() -> String {
 struct BodyGpu {
     baked: Arc<Baked>,
     fields: [raylib::prelude::Texture2D; 3],
-    /// The climate state, the tone and the snow field (stages 0 to 2 of the pass).
-    state: [RenderTexture2D; 3],
+    /// The climate state, the tone, the snow field and the leaves (stages 0, 1, 2 and 4 of the
+    /// pass).
+    state: [RenderTexture2D; 4],
     /// The snow line's border noise (stage 3), and whether it is drawn.
     noise: RenderTexture2D,
     noise_drawn: bool,
@@ -309,6 +419,11 @@ struct BodyGpu {
     /// The rain belt's mean chance over the year at each row's latitude.
     mean_rain: Vec<f32>,
 }
+
+/// The pass's stage drawing each state target: the state, the tone, the snow field, the leaves.
+const STATE_STAGES: [i32; 4] = [0, 1, 2, 4];
+/// The pass's stage drawing the snow line's border noise, once a planet.
+const NOISE_STAGE: i32 = 3;
 
 /// The most rows of a climate grid the pass takes (`meanRainRows` in `climate.fs`).
 const MOST_ROWS: usize = 256;
@@ -565,6 +680,7 @@ pub(super) fn set_climate_slots(shader: &mut Shader) {
         ("climateTone", TONE_SLOT),
         ("climateSnowField", SNOW_FIELD_SLOT),
         ("climateSnowNoise", SNOW_NOISE_SLOT),
+        ("climateLeaf", LEAF_SLOT),
     ] {
         let location = shader.get_shader_location(name);
         if location >= 0 {
@@ -636,7 +752,8 @@ impl ClimateGpu {
             return 0;
         };
         let (nw, nh) = (w * SNOW_NOISE_TEXELS, h * SNOW_NOISE_TEXELS);
-        let (Some(sa), Some(sb), Some(sc), Some(noise)) = (
+        let (Some(sa), Some(sb), Some(sc), Some(sd), Some(noise)) = (
+            state_target(w, h),
             state_target(w, h),
             state_target(w, h),
             state_target(w, h),
@@ -662,7 +779,7 @@ impl ClimateGpu {
             BodyGpu {
                 baked: Arc::clone(baked),
                 fields: [fa, fb, fc],
-                state: [sa, sb, sc],
+                state: [sa, sb, sc, sd],
                 noise,
                 noise_drawn: false,
                 drawn: None,
@@ -670,7 +787,7 @@ impl ClimateGpu {
                 mean_rain,
             },
         );
-        w * h * (3 * 16 + 3 * 8) + nw * nh * 8
+        w * h * (3 * 16 + 4 * 8) + nw * nh * 8
     }
 
     /// Whether `body` has a climate on the GPU.
@@ -678,12 +795,13 @@ impl ClimateGpu {
         self.bodies.contains_key(&body)
     }
 
-    /// The GL ids of `body`'s fixed fields and its two state targets.
-    pub(super) fn texture_ids(&self, body: u32) -> Option<([u32; 3], [u32; 2])> {
+    /// The GL ids of `body`'s fixed fields, its first two state targets and its leaf state.
+    pub(super) fn texture_ids(&self, body: u32) -> Option<([u32; 3], [u32; 2], u32)> {
         let b = self.bodies.get(&body)?;
         Some((
             b.fields.each_ref().map(|t| t.id),
             [b.state[0].texture.id, b.state[1].texture.id],
+            b.state[3].texture.id,
         ))
     }
 
@@ -758,10 +876,11 @@ impl ClimateGpu {
         let targets = gpu
             .state
             .iter_mut()
-            .map(|t| (t, w, h))
-            .chain(noise.map(|t| (t, nw, nh)));
-        for (k, (target, w, h)) in targets.enumerate() {
-            pass.set_shader_value(stage, k as i32);
+            .zip(STATE_STAGES)
+            .map(|(t, k)| (t, k, w, h))
+            .chain(noise.map(|t| (t, NOISE_STAGE, nw, nh)));
+        for (target, k, w, h) in targets {
+            pass.set_shader_value(stage, k);
             pass.set_shader_value(grid, [w as f32, h as f32]);
             let mut drawing = rl.begin_texture_mode(thread, target);
             // SAFETY: render thread with an active GL context; blending is restored below,
@@ -791,14 +910,16 @@ impl ClimateGpu {
         true
     }
 
-    /// Binds the loaded planet `body`'s state targets to [`STATE_SLOT`], [`TONE_SLOT`] and
-    /// [`SNOW_FIELD_SLOT`] and its border noise to [`SNOW_NOISE_SLOT`] (`None` unbinds them).
+    /// Binds the loaded planet `body`'s state targets to [`STATE_SLOT`], [`TONE_SLOT`],
+    /// [`SNOW_FIELD_SLOT`] and [`LEAF_SLOT`] and its border noise to [`SNOW_NOISE_SLOT`] (`None`
+    /// unbinds them).
     pub(super) fn bind_state(&self, body: Option<u32>) {
         let gpu = body.and_then(|b| self.bodies.get(&b));
         let ids = gpu.map(|b| b.state.each_ref().map(|t| t.texture.id));
         bind_slot(STATE_SLOT, ids.map(|i| i[0]));
         bind_slot(TONE_SLOT, ids.map(|i| i[1]));
         bind_slot(SNOW_FIELD_SLOT, ids.map(|i| i[2]));
+        bind_slot(LEAF_SLOT, ids.map(|i| i[3]));
         bind_slot(SNOW_NOISE_SLOT, gpu.map(|b| b.noise.texture.id));
     }
 
@@ -1008,6 +1129,135 @@ mod tests {
         assert!(fs.contains("float climateBorder(vec3 dir)"));
         assert!(fs.contains(&format!("const float SNOW_LOBE = {SNOW_LOBE:?};")));
         assert!(world.contains(&format!("const float CLIMATE_SNOW_BLUR = {SNOW_BLUR:.4};")));
+    }
+
+    #[test]
+    fn the_world_programs_and_the_pass_carry_the_leaves() {
+        let world = glsl_climate();
+        for function in [
+            "vec4 climateLeafState(vec3 world)",
+            "float climateBroadleaf(vec3 world)",
+            "vec3 climateAutumn(float key)",
+            "vec3 climateFoliage(vec3 albedo, vec3 place, float key, float crown)",
+            "vec3 climateFoliageTone(vec3 albedo, vec4 leaf, float key, float crown)",
+            "vec3 climateLitter(float key, float turn)",
+            "uniform sampler2D climateLeaf;",
+        ] {
+            assert!(world.contains(function), "{function}");
+        }
+        assert!(world.contains(&format!(
+            "smoothstep({:.4}, {:.4}, latitude)",
+            trees::CONIFER_LATITUDES[0],
+            trees::CONIFER_LATITUDES[1]
+        )));
+        let fs = pass_fs();
+        assert!(fs.contains("vec3 leafState(vec4 a)"));
+        assert!(fs.contains(&format!("const float LEAF_TURN_FROM = {LEAF_TURN_FROM:?};")));
+        assert_eq!(STATE_STAGES, [0, 1, 2, 4]);
+        assert_eq!(NOISE_STAGE, 3);
+        // The leaves' unit is free of every other texture the world programs bind.
+        for other in [
+            STATE_SLOT,
+            TONE_SLOT,
+            SNOW_FIELD_SLOT,
+            SNOW_NOISE_SLOT,
+            super::super::shadow::SHADOW_SLOT,
+            super::super::materials::NOISE_SLOT,
+        ] {
+            assert_ne!(LEAF_SLOT, other);
+        }
+    }
+
+    /// GLSL's `smoothstep`, including its use with the edges the wrong way round avoided.
+    fn step(lo: f32, hi: f32, x: f32) -> f32 {
+        let t = ((x - lo) / (hi - lo)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    }
+
+    /// `leafAutumn` in Rust.
+    fn autumn(x: f32) -> [f32; 3] {
+        [1.0 - step(0.6, 1.0, x), x, step(0.45, 0.95, x)]
+    }
+
+    /// `leafState` of `climate.fs` in Rust: the mean and the yearly harmonic (°C at the ground)
+    /// at the share of the year `year`.
+    fn leaf_state(mean: f32, re: f32, im: f32, year: f32) -> [f32; 3] {
+        use std::f32::consts::{PI, TAU};
+        let swing = (re * re + im * im).sqrt();
+        let (warm, cold) = (mean + swing, mean - swing);
+        let phase = (TAU * year + im.atan2(re)).rem_euclid(TAU);
+        let t = mean + swing * phase.cos();
+        let from = LEAF_TURN_FROM.min(warm - 1.0);
+        let bare = LEAF_TURN_BARE.min(from - 6.0);
+        if phase <= PI {
+            return autumn(1.0 - step(bare, from, t));
+        }
+        let c = autumn(1.0 - step(bare, from, cold));
+        let s = (phase - PI) / PI;
+        let lo = LEAF_BUD_FROM.max(cold);
+        let p = step(lo, LEAF_BUD_FULL.max(lo + 2.0), t).max(step(0.75, 1.0, s));
+        let cover = c[0] + (1.0 - c[0]) * p;
+        let young = p * (1.0 - c[0]) / cover.max(0.25);
+        let old = c[1] * (1.0 - p);
+        let turn = old + (-LEAF_FRESH * (1.0 - p) - old) * young;
+        let litter = c[2] * (1.0 - step(0.0, 0.8, p.max(0.7 * s)));
+        [cover, turn, litter]
+    }
+
+    #[test]
+    fn the_leaves_turn_fall_and_come_back_smoothly_each_year() {
+        // A temperate place (8 °C mean, ±12 K, warmest a little after midsummer), a mild one
+        // and a tropical one.
+        let places = [(8.0, 0.0, 12.0), (14.0, 2.0, 6.0), (26.0, 0.5, 1.0)];
+        for (mean, re, im) in places {
+            let steps = 2000;
+            let states: Vec<[f32; 3]> = (0..=steps)
+                .map(|k| leaf_state(mean, re, im, k as f32 / steps as f32))
+                .collect();
+            for pair in states.windows(2) {
+                // Gradual: no jump between two moments a 2000th of a year apart, except the
+                // turn of the leaves where few are left.
+                for channel in [0, 2] {
+                    let jump = (pair[1][channel] - pair[0][channel]).abs();
+                    assert!(jump < 0.03, "{mean} {channel}: {pair:?}");
+                }
+                if pair[0][0] > 0.25 {
+                    assert!((pair[1][1] - pair[0][1]).abs() < 0.03, "{mean}: {pair:?}");
+                }
+            }
+            // The year closes on itself.
+            let (first, last) = (states[0], states[steps]);
+            for channel in 0..3 {
+                assert!((first[channel] - last[channel]).abs() < 1e-3, "{mean}");
+            }
+        }
+        // The temperate place: in full leaf at its warmest, bare with leaves on the ground
+        // after its coldest, in leaf again with nothing on the ground by summer.
+        let at = |year: f32| leaf_state(8.0, 0.0, 12.0, year);
+        let warmest = 0.75;
+        assert_eq!(at(warmest)[0], 1.0);
+        assert!(at(warmest)[1].abs() < 1e-3 && at(warmest)[2] == 0.0);
+        let early = at((warmest + 0.25_f32).fract());
+        assert!(early[0] > 0.9 && early[1] > 0.15, "turning: {early:?}");
+        let coldest = at(warmest + 0.5 - 1.0);
+        assert!(coldest[0] < 0.05 && coldest[2] > 0.9, "bare: {coldest:?}");
+        let spring = at(warmest - 0.25);
+        assert!(spring[0] > 0.3 && spring[1] < 0.0, "fresh: {spring:?}");
+        assert!(at(warmest - 0.05)[2] < 0.05, "the ground clear by summer");
+        // The tropics stay green all year.
+        for k in 0..100 {
+            let state = leaf_state(26.0, 0.5, 1.0, k as f32 / 100.0);
+            assert!(state[0] > 0.999 && state[1].abs() < 0.01 && state[2] < 0.01);
+        }
+        // The two hemispheres are half a year apart: the yearly harmonic changes sign.
+        for k in 0..100 {
+            let year = k as f32 / 100.0;
+            let north = leaf_state(8.0, 3.0, 11.0, year);
+            let south = leaf_state(8.0, -3.0, -11.0, (year + 0.5).fract());
+            for channel in 0..3 {
+                assert!((north[channel] - south[channel]).abs() < 1e-3);
+            }
+        }
     }
 
     /// `climateHash` in Rust.
