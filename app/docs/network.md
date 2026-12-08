@@ -659,7 +659,7 @@ excepted):
   `attack_ground` are refused (`SimError::Curfew`, "no attacks between players during the
   curfew"); an attack under way ends, an attack move or patrol walks on without a target;
 - units, towers, ships and drones choose no target of another player and do not answer a blow;
-- a hit, a splash, a mine, attrition or a jump inhibitor's blow on a ship jumping in does another
+- a hit, a splash, a mine or a jump inhibitor's blow on a ship jumping in does another
   player no harm, projectiles already in the air included (an inhibitor still holds ships);
 - no city changes hands, a siege's and a taken capital's hold wait (their start moves on with
   every tick of the curfew);
@@ -742,7 +742,7 @@ after it).
 | --- | --- |
 | Targets | no target acquisition, no shot, no splash or mine damage; an `attack` order on a teammate's unit or building is refused (`InvalidAttackTarget`) |
 | Vision | shared: every tile a teammate sees, and the units and buildings on it |
-| Borders | no attrition in a teammate's territory; borders never blocked movement; a teammate's gates open |
+| Borders | borders never blocked movement and wear nobody down (no attrition since task 227); a teammate's gates open |
 | Building | only in one's own territory, unless the setup's cooperative building is on (task 192) |
 | Victory | conquest and territory count teams: the team wins together, every member `won` |
 | Chat | the allies channel reaches the sender's team |

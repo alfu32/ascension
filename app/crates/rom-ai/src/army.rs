@@ -1022,7 +1022,7 @@ pub(crate) fn command(plan: &mut Plan<'_>, memory: &mut Memory, cmd: &Command<'_
         }
     }
 
-    // The supply units first: a few orders, and without them a wave melts in enemy land.
+    // The supply units first: a few orders; they mend the army's vehicles on the march.
     supply(plan, memory, rally);
     for role in [Role::Defend, Role::Attack, Role::Raid, Role::Scout] {
         let Some(mut army) = memory.armies.remove(&role) else {
@@ -1106,7 +1106,7 @@ fn supplies<'a>(view: &View<'a>) -> Vec<&'a Entity> {
         .collect()
 }
 
-/// The supply unit the player can train now and that walks at home, the widest first.
+/// The supply unit the player can train now and that walks at home, the first by id.
 pub(crate) fn supply_type(view: &View<'_>, memory: &Memory) -> Option<DefId> {
     let rules = view.rules;
     view.owned
@@ -1125,15 +1125,7 @@ pub(crate) fn supply_type(view: &View<'_>, memory: &Memory) -> Option<DefId> {
                     .get(&unit.0)
                     .is_none_or(|until| *until <= view.tick)
         })
-        .max_by_key(|unit| {
-            (
-                rules.entity_types[unit]
-                    .supply
-                    .as_ref()
-                    .map_or(0, |s| s.radius),
-                std::cmp::Reverse(*unit),
-            )
-        })
+        .min()
 }
 
 /// Supply units a wave of `units` takes along: one for every `SUPPLY_PER`.
@@ -1431,9 +1423,9 @@ fn lead(
             if units.len() < wave {
                 return;
             }
-            // Enemy land wears an army down (attrition) except beside its own supply: a
-            // main army that can have supply waits for its wagons at the rally point.
-            // It waits a few minutes at most: supply it cannot get does not hold it back.
+            // Supply carts mend the army's vehicles in the field: a main army that can have
+            // supply waits for its carts at the rally point. It waits a few minutes at most:
+            // supply it cannot get does not hold it back.
             if !raid
                 && tick < army.since + SUPPLY_WAIT_TICKS
                 && supply_type(&plan.view, memory).is_some()
@@ -2126,7 +2118,7 @@ pub(crate) fn wishes(view: &View<'_>, weights: &Weights, memory: &Memory, wishes
             .map(|(_, n)| *n)
             .sum();
         if have < supply_wanted(main.members.len()) as i64 {
-            // Cheap, and without them a wave melts in enemy land: before more soldiers.
+            // Cheap, and they keep the wave's vehicles going: before more soldiers.
             wishes.push(Wish {
                 score: SUPPLY_SCORE,
                 act: Act::Train(wagon),

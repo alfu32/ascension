@@ -134,7 +134,7 @@ is deterministic.
 
 - 7.1 Borders from territory emitters; placement rules.
 - 7.2 Fog of war and explored state per player; per-player tier limit.
-- 7.3 Attrition and supply.
+- 7.3 Attrition and supply (attrition removed by the owner, task 227; supply carts repair vehicles).
 - 7.4 City capture, assimilation timer, capital elimination.
 - 7.5 Victory conditions and timers; diplomacy relations.
 

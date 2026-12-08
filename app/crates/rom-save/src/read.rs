@@ -349,12 +349,19 @@ fn entities(conn: &Connection, location: &str) -> Result<Vec<EntitySnapshot>, Sa
     for (_, _, order) in orders(conn, "queue")? {
         queues.entry(order.executor.0).or_default().push(order);
     }
-    let mut stmt = conn.prepare("SELECT * FROM entity WHERE location = ? ORDER BY id")?;
+    // Named columns: saves before format 36 (task 227) also hold `attrition_remainder`.
+    let mut stmt = conn.prepare(
+        "SELECT id, location, entity_type_id, owner_id, body_id, face, x, y, facing, hp, max_hp, \
+         los, stance_id, energy, energy_remainder, heal_remainder, neutralised, \
+         assimilation_until, killer_id, build_progress, move_remainder, gather_slots, \
+         work_site_id, container_id, city_id, idle_ticks, aim_id \
+         FROM entity WHERE location = ? ORDER BY id",
+    )?;
     let mut rows = stmt.query(params![location])?;
     let mut out = Vec::new();
     while let Some(row) = rows.next()? {
         let id: u32 = uint(row, 0, "entity id")?;
-        let progress = int(row, 20)?;
+        let progress = int(row, 19)?;
         out.push(EntitySnapshot {
             id: EntityId(id),
             type_id: DefId(uint(row, 2, "entity type")?),
@@ -373,24 +380,23 @@ fn entities(conn: &Connection, location: &str) -> Result<Vec<EntitySnapshot>, Sa
             energy: int(row, 13)?,
             energy_remainder: int(row, 14)?,
             heal_remainder: int(row, 15)?,
-            attrition_remainder: int(row, 16)?,
-            neutralised: int(row, 17)? != 0,
-            assimilation_until: oint(row, 18)?.map(u),
-            killer: ouint(row, 19, "killer")?.map(PlayerId),
+            neutralised: int(row, 16)? != 0,
+            assimilation_until: oint(row, 17)?.map(u),
+            killer: ouint(row, 18, "killer")?.map(PlayerId),
             build_progress: if progress < 0 {
                 None
             } else {
                 Some(n(progress, "build progress")?)
             },
-            move_remainder: text(row, 21)?
+            move_remainder: text(row, 20)?
                 .parse()
                 .map_err(|_| bad("movement remainder"))?,
-            gather_slots: int(row, 22)?,
-            work_site: ouint(row, 23, "work site")?.map(EntityId),
-            container_id: ouint(row, 24, "container")?.map(EntityId),
-            city_id: ouint(row, 25, "city")?.map(EntityId),
-            idle_ticks: u(int(row, 26)?),
-            aim: ouint(row, 27, "aim")?.map(EntityId),
+            gather_slots: int(row, 21)?,
+            work_site: ouint(row, 22, "work site")?.map(EntityId),
+            container_id: ouint(row, 23, "container")?.map(EntityId),
+            city_id: ouint(row, 24, "city")?.map(EntityId),
+            idle_ticks: u(int(row, 25)?),
+            aim: ouint(row, 26, "aim")?.map(EntityId),
             cooldowns: cooldowns.remove(&id).unwrap_or_default(),
             orders: queues.remove(&id).unwrap_or_default(),
         });

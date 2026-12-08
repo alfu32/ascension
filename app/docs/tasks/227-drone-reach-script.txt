@@ -1,0 +1,16 @@
+# Task 227: a drone operator's grid strikes about a city across (universe mode, seed 1,
+# --players 2 --ai none, --sun fixed, 1600 x 900). Player one in the Information Age has one
+# drone operator 16 tiles west of its capital; player two has two assault infantry and a main
+# battle tank 14 tiles east of it, 30 tiles from the operator, inside what the capital sees. Nobody
+# gives an attack order: the operator, selected (its card reads range 32), takes them on from where
+# it stands; four seconds in, its grid has flown the 30 tiles east and strikes the tank while the
+# operator stays put on the far side of the capital (img/227-drone-reach.png).
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1600x900
+#     --script docs/tasks/227-drone-reach-script.txt --screenshot docs/img/227-drone-reach.png --after 4
+0 grant-age age.information
+0 place 1 unit.drone_operator @-16,0
+0 place 2 unit.assault_infantry @14,-2
+0 place 2 unit.assault_infantry @15,1
+0 place 2 unit.main_battle_tank @14,3
+1 speed 100
+2 click army1

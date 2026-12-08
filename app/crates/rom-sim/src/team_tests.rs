@@ -123,8 +123,8 @@ fn setup_teams_make_allies_and_change_nothing_else() {
 }
 
 /// Aggressive soldiers of two teammates stand side by side, and a teammate's unit stands in
-/// the other's borders: nobody is hurt. With the players on their own teams they fight and the
-/// borders wear the visitor down.
+/// the other's borders: nobody is hurt. With the players on their own teams they fight; the
+/// borders wear nobody down (no attrition since task 227).
 #[test]
 fn teammates_never_damage_each_other() {
     let run = |teams: &[(PlayerId, u32)]| {
@@ -169,10 +169,7 @@ fn teammates_never_damage_each_other() {
         after[0] < before[0] || after[1] < before[1],
         "enemies fight: {before:?} → {after:?}"
     );
-    assert!(
-        after[2] < before[2],
-        "an enemy's borders wear a visitor down"
-    );
+    assert_eq!(after[2], before[2], "an enemy's borders wear nobody down");
 }
 
 #[test]

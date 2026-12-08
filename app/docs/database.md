@@ -61,7 +61,7 @@ def ─┬─ age            ordinal, era, map scale
      │                 ├─ et_producer      takes train + research orders
      │                 ├─ et_territory     city, borders
      │                 ├─ et_energy        ability pool
-     │                 ├─ et_supply        supply radius
+     │                 ├─ et_supply        supply unit (goes with the army; task 227: no radius)
      │                 ├─ et_call_up       a worker called up as militia (task 141)
      │                 ├─ et_gather_site   farm, mine, camp, university
      │                 ├─ et_view_scale    drawn size in the space views (presentation)
@@ -790,8 +790,8 @@ No table or column was added: carrying uses the existing component and state.
   that does not move is not a carrier, and building garrisons are not built yet.
 - **Passengers** have `entity.container_id` = the carrier, as carried nodes do:
   off the map (no spatial index, no avoidance, no sight, not visible or
-  targetable), skipped by the tick, by idle work, automatic targeting and
-  attrition, still counted in population and for conquest. They ride along
+  targetable), skipped by the tick, by idle work and automatic targeting,
+  still counted in population and for conquest. They ride along
   between systems. When a carrier dies, its passengers die with it (counted
   as losses, credited to the same killer).
 - **Order kinds.** `enter` (existing, `needs = movement`, entity): board an own
@@ -1446,7 +1446,7 @@ cap of 0 keeps no stains.
 **What leaves one** (`rom-sim`, `World::remove_dead`, the destruction point task 75 found for
 wrecks): a building or unit on a planet surface (a habitable body, or the only map of a world
 without a universe) that lost its last hit points: combat, splash, orbital bombardment,
-attrition, an attacker spent by its own attack. A building its owner pulls down (`raze`) is
+an attacker spent by its own attack. A building its owner pulls down (`raze`) is
 recorded at the order and leaves none; neither do boarding, garrisoning, upgrades (the entity
 is retyped, not removed), disbanding, ships in orbit or in space (they stand on the
 system's plane), or units that go down with their carrier (they are aboard). A complete city
@@ -2053,7 +2053,7 @@ answer"). What the data needed to pass it, all ordinary rows and no schema chang
 | Siege armour class (generator, siege line) | `structure` | `vehicle` | Arrows did a fifth of their damage to siege, so nothing of the first ages could hurt it; engines and gun carriages are vehicles. |
 | Siege `et_weapon.range_min` (generator `SIEGE_DEAD_ZONE`) | 0 | 3000 | Siege outranged and beat every unit of its age. Units that close in now stand under its aim, so fast melee (scouts, cavalry) sallying out beats it. |
 | `damage_matrix` melee → structure | 50 % | 150 % | In the first age no siege exists; spearmen must be able to break a city of their age. |
-| `combat.attrition_per_period` | 60 hp | 30 hp | Attrition left any wave in enemy land at 1 hp within a minute, before supply exists (second age on); no first-age army could take a city. |
+| `combat.attrition_per_period` | 60 hp | 30 hp | Attrition left any wave in enemy land at 1 hp within a minute, before supply exists (second age on); no first-age army could take a city. (Task 227 removed attrition and the constant.) |
 | `et_gather_site.node_radius` of node sites (generator `NODE_REACH`) | 6000 | 7000 | A town whose rock lay at the edge of its economic radius found no place for a mine and had no metal for the whole match (traced duel draws). |
 | Tower first age (generator `BUILDINGS`) | ancient | classical | Nothing of the first age answers a tower at equal cost; from the classical age the catapult does. The `turtle` opening builds a barracks and six spearmen instead of two towers. |
 
@@ -2424,7 +2424,8 @@ back. No SQL runs in `rom-sim`.
   `market_price`, `unit_group`, `entity_effect`, `trade_route`;
   `match_setting` is free-form text. `entity` lost rally and node columns and
   gained `max_hp`, `los`, `killer_id`, `gather_slots`, `idle_ticks`,
-  `heal/attrition_remainder`, `location`; `entity_cooldown` is keyed by weapon.
+  `heal_remainder`, `location` (and `attrition_remainder` up to save format 35; task 227 removed it);
+  `entity_cooldown` is keyed by weapon.
   Added: `surface`, `surface_touched`, `path_request/waiter/search/open/node`,
   `player_vision`, `vision_memory`, `vision_building`, `vision_viewer`,
   `entity_transit`, `entity_flag`, `income_term`, `income_remainder`,
@@ -2734,6 +2735,7 @@ No new table or column. Rules data:
 - **Attrition relief.** `et_supply.radius` of both carts is 8000 (was 6000). The attrition code
   (`rom-sim/src/attrition.rs`) already let an own supply unit cancel enemy-territory damage
   within that radius; it stays own-only: an ally's cart does not shield (as before, tested).
+  Task 227 removed attrition, the radius and this relief; the carts keep their repairs.
 - **Two constants.** `citizen.auto_build_delay_ticks` (40, two seconds) and
   `citizen.auto_build_radius` (40000 milli-tiles, a city's border radius), both validated by
   `World::new`.
@@ -4490,3 +4492,89 @@ Commerce level. Rules in `content.md` ("Route limit and automatic routes").
   a caravan trained with no order walks its route from Roma to Ostia, the nearer of two partners;
   its card reads "Next: walk to Ostia · trade routes 1 / 8".
 
+
+## No enemy-territory attrition; drones reach a city across (task 227)
+
+Owner, issue #229 (2026-12-07): "Eliminate enemy territory attrition." and "Drones of the drone
+operators have a larger range, around one city diameter range" (about 32 tiles, chat).
+Deliberate schema change; both lint views stay empty and the seed loads.
+
+**Attrition removed** (not set to zero):
+
+- **Code.** `rom-sim/src/attrition.rs` is gone (its unrelated `check_orders_open` moved to
+  `victory.rs`), with its step in the tick, `Entity::attrition_remainder`, its snapshot field and
+  its bytes in the state hash. The supply circles it read went with it.
+- **Constants** (hand-written seed): `combat.attrition_per_period` (30 hp a period) and
+  `combat.attrition_floor_hp` (1), no longer validated by `World::new`.
+- **Stats** (hand-written seed): `attrition_taken` (entity) and `attrition_dealt` (player), and
+  their labels and icons in `rom-app` (`effects.rs`, `palette_icons.rs`).
+- **Modifiers.** The tower's research line (Militia Training, Allegiance, Patriotism,
+  Nationalism) gave `attrition_dealt` +25 % each: enemies in the player's land wore down faster.
+  The four technologies stay (ids unchanged) and each now gives every `tower`-tagged building
+  (tower, bastion, bunker, defence turret) `attack` +10 % (generator `TOWER_ATTACK_PCT`), so the
+  line still strengthens the defence of the player's land; the towers' other upgrades
+  (Mathematics' range and sight) are unchanged. No other modifier used the two stats.
+- **Schema.** `et_supply.radius` (8000 for both carts, the relief radius) is dropped; the table
+  stays as the mark of a supply unit, which the computer players take along and the selection
+  keeps with the army, and `Supply::radius` left `rom-rules`. The carts keep their `et_healer`
+  row: they repair vehicles as before (task 140). The modifier conditions `in_enemy_territory`
+  and `near_supply` stay in the vocabulary of `modifier.condition` (like the other conditions
+  that nothing sets yet); nothing sets them now.
+- **Save format 36.** `entity.attrition_remainder` is dropped; the loader reads the entity table
+  by column name, so formats 13 to 35 (which have the column) still load and ignore it.
+- **Computer players value reach up to 12 tiles** (`rom-ai/src/production.rs`, `value`): the
+  reach term of a unit's staying power is capped at `unit.respond_range` (owner's review: counted
+  in full, the operator's 32 tiles made it a third to half of a computer player's army; see
+  `computer-player.md`).
+- **Computer players** (`rom-ai/src/army.rs`): unchanged behaviour; the supply carts still go
+  with the main army (one per eight, a wave waits up to three minutes for up to three), now for
+  their repairs. `supply_type` picks the first trainable cart by id (it picked the widest relief
+  radius, both 8000, so the same cart).
+
+**Drones reach a city across:**
+
+- `et_drone_cloud` of `unit.drone_operator`: `leash` 31000 (was 7000), `strike_range` 1000, so
+  the weapon's `range_max` is 32000 (was 8000): the operator strikes up to 32 tiles away, about a
+  city's building area across. `drone_speed` 10000 (was 5000): the grid crosses the full reach in
+  about 3.1 s, and a new drone (one every 120 ticks, 6 s) reaches its slot 31 tiles out in about
+  3.1 s, before the next is issued. The strike (210 fragmentation, a drone every 5 ticks, the dive
+  at 4 tiles a second from 1.5 tiles up), capacity 16, spacing and hover are unchanged.
+- **Sight.** The operator sees 14 tiles (was 9, a tile beyond its old reach): the scout's sight
+  of its age, the farthest any ground unit sees (generator `ground_sight_cap`). Beyond that its
+  drones strike what its side sees (scouts, recon drones, satellites, buildings, allies), as
+  artillery does; an operator is still seen where its grid is seen.
+- **Taking on what the weapons reach** (`rom-sim/src/stance.rs`): an aggressive unit's automatic
+  search reaches `max(unit.respond_range, its weapons' reach)` on every body, as it already did in
+  space (task 154). Without it an operator would let an enemy it sees 20 tiles off alone (the
+  respond range is 12 tiles). It changes nothing for units whose reach is at most 12 tiles; the
+  longer-reaching ones (rocket artillery 13, railgun battery 14, warships of 13 to 16) now open
+  fire on what they can hit from where they stand.
+- **Vulnerable as before.** Every drone in the grid, now up to 31 tiles out, is a target of its
+  own for anti-air (one hit brings it down), and the operator (130 hp, foot) for everything that
+  hits the ground; `World::max_leash` (anti-air search) grows to 33.4 tiles with the leash.
+
+**Measured** (`rom` release build, rules from this branch):
+
+- Playthrough seed 1 still reaches the Galactic Federation: hash `d43b9b0652cc5ab4` →
+  `e41549c617306c5c`. The ascension scenario still ascends at tick 63 383: `09bad288bb058614` →
+  `6fd4f254055bd794`.
+- Duel, balanced:moderate against balanced:easiest, seeds 1–20: 20–0, no draws, mean tick
+  48 602 → 41 379 (waves no longer wear down at the enemy's city, so matches end sooner).
+- Fight matrix: 319 → 301 strengths, none unanswered. The land rows are the same strengths as
+  before (163 rows, the same attacker in every age); the 18 rows fewer are all at sea: cities,
+  forts, star forts and fortresses that beat the warships of their age only because the ships
+  wore down inside their borders (sea rows 176 → 158).
+- The operator against its age (`rom fight-matrix --ages 7 --fight unit.drone_operator,<b>`,
+  3 seeds, value left in ‰): assault infantry, main battle tank, missile launcher and now rocket
+  artillery 1000 / 0 every seed (rocket artillery, 13 tiles, no longer outranges it and is no
+  longer an answer); strategic bomber and gunship helicopter 0 / 1000 every seed (the drones
+  strike only the ground: aircraft reach the operator untouched; the matrix names the strategic
+  bomber in the information age and the drone bomber after); jet fighter 1000 / 1000 (neither
+  hurts the other). From the automation age the drone bomber answers it in every age.
+- Computer players, two balanced:moderate players from the information age with every research
+  done, 60 000 ticks, seeds 1–3 (a throwaway probe beside `ai-match`, not committed): they train
+  operators (110, 138 and 229; at most 91, 48 and 113 alive, against 55, 25 and 56 before) and
+  their grids strike at the full reach (1 452 drones sent on seed 3, the grid 31.0 tiles from its
+  operator at the median and at most 31.06). Before, no operator sent a drone in those matches.
+- Screenshot `img/227-drone-reach.png` (`docs/tasks/227-drone-reach-script.txt`): an operator 16
+  tiles west of its capital, selected (range 32), its grid over a tank 30 tiles east, striking.

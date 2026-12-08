@@ -92,7 +92,9 @@ fn city_training_fires() -> (u64, i64, bool) {
     let rules = rules();
     let mut w = world(&rules, "age.ancient", &[]);
     let city = spawn(&mut w, "bld.city", OWNER, at(16_500, 32_500));
-    let intruder = spawn(&mut w, "unit.spearman", ENEMY, at(50_500, 32_500));
+    // Twenty tiles off, so it walks into the city's reach while the city trains (from 34 tiles
+    // it never got there in time: until task 227 attrition was what hurt it).
+    let intruder = spawn(&mut w, "unit.spearman", ENEMY, at(36_500, 32_500));
     let citizen = id(&w, "unit.citizen");
     for _ in 0..3 {
         w.submit(Command {

@@ -99,89 +99,36 @@ fn capture(w: &mut World) -> EntityId {
     city
 }
 
+/// Task 227: enemy territory wears nobody down. Units of another player standing a minute
+/// inside a city's borders (buildings do not fire here, every unit holds its fire) keep every
+/// hit point; the scenario runs twice to the same state.
 #[test]
-fn attrition_hurts_units_in_enemy_territory_only() {
-    let mut w = world("");
-    city(&mut w, P2);
-    let enemy = spawn(&mut w, "unit.citizen", P1, Pos::flat(44_500, 50_500));
-    let own = spawn(&mut w, "unit.citizen", P2, Pos::flat(44_500, 51_500));
-    let outside = spawn(&mut w, "unit.citizen", P1, Pos::flat(10_500, 10_500));
-    let building = spawn(&mut w, "bld.farm", P1, Pos::flat(56_000, 50_000));
-    let before: Vec<_> = [enemy, own, outside, building]
-        .map(|id| w.entity(id).unwrap().hp)
-        .into();
-    ticks(&mut w, 20);
-    // Task 71: attrition is 30 hp a period (was 60), 1 hp in 20 ticks.
-    assert_eq!(w.entity(enemy).unwrap().hp, before[0] - 1);
-    for (n, id) in [own, outside, building].iter().enumerate() {
-        assert_eq!(w.entity(*id).unwrap().hp, before[n + 1]);
-    }
-}
-
-#[test]
-fn supply_prevents_attrition() {
-    let mut w = world(
-        "INSERT INTO et_supply(entity_type_id,radius) SELECT id,3000 FROM def WHERE key='unit.merchant';",
-    );
-    city(&mut w, P2);
-    let unit = spawn(&mut w, "unit.citizen", P1, Pos::flat(44_500, 50_500));
-    let supply = spawn(&mut w, "unit.merchant", P3, Pos::flat(44_500, 51_500));
-    ticks(&mut w, 20);
-    assert_eq!(
-        w.entity(unit).unwrap().hp,
-        // Task 71: attrition is 30 hp a period (was 60): 40 - 1.
-        39,
-        "allied supply is not own supply"
-    );
-    w.change_owner(supply, P1);
-    ticks(&mut w, 40);
-    // Task 71: attrition is 30 hp a period (was 60), 1 hp in 20 ticks.
-    assert_eq!(w.entity(unit).unwrap().hp, 39);
-    w.despawn(supply).unwrap();
-    ticks(&mut w, 20);
-    assert_eq!(w.entity(unit).unwrap().hp, 38);
-}
-
-#[test]
-fn attrition_never_kills_with_floor() {
-    let mut w =
-        world("UPDATE game_constant SET value=100000 WHERE key='combat.attrition_per_period';");
-    city(&mut w, P2);
-    let unit = spawn(&mut w, "unit.citizen", P1, Pos::flat(44_500, 50_500));
-    ticks(&mut w, 100);
-    assert_eq!(w.entity(unit).unwrap().hp, 1);
-}
-
-#[test]
-fn attrition_modifiers_apply() {
-    let mut w = world("UPDATE game_constant SET value=120 WHERE key='combat.attrition_per_period';
-        INSERT INTO modifier(source_def_id,stat_key,op,value,condition)
-            SELECT id,'attrition_taken','pct',-50,'in_enemy_territory' FROM def WHERE key='age.ancient';
-        INSERT INTO modifier(source_def_id,stat_key,op,value,condition)
-            SELECT id,'attrition_dealt','pct',50,'in_enemy_territory' FROM def WHERE key='age.classical';
-        INSERT INTO modifier(source_def_id,stat_key,op,value,condition)
-            SELECT id,'attrition_taken','pct',1000,'near_supply' FROM def WHERE key='age.ancient';");
-    w.players.get_mut(&P2).unwrap().age = id(&w, "age.classical");
-    city(&mut w, P2);
-    let unit = spawn(&mut w, "unit.citizen", P1, Pos::flat(44_500, 50_500));
-    ticks(&mut w, 20);
-    assert_eq!(w.entity(unit).unwrap().hp, 37); // 120 × 50% × 150% × 20/600.
-}
-
-#[test]
-fn attrition_retains_fractional_damage_and_can_kill_when_floor_is_zero() {
-    let mut w = world(
-        "UPDATE game_constant SET value=1 WHERE key='combat.attrition_per_period';
-        UPDATE game_constant SET value=0 WHERE key='combat.attrition_floor_hp';",
-    );
-    city(&mut w, P2);
-    let unit = spawn(&mut w, "unit.citizen", P1, Pos::flat(44_500, 50_500));
-    w.entities[unit.0 as usize].as_mut().unwrap().hp = 1;
-    ticks(&mut w, 580);
-    assert_eq!(w.entity(unit).unwrap().hp, 1);
-    assert!(w.entity(unit).unwrap().attrition_remainder > 0);
-    ticks(&mut w, 20);
-    assert!(w.entity(unit).is_none());
+fn units_in_enemy_territory_lose_no_hit_points() {
+    let play = || {
+        let mut w = world("");
+        city(&mut w, P2);
+        let units = [
+            spawn(&mut w, "unit.citizen", P1, Pos::flat(44_500, 50_500)),
+            spawn(&mut w, "unit.spearman", P1, Pos::flat(46_500, 52_500)),
+            spawn(&mut w, "unit.citizen", P3, Pos::flat(45_500, 48_500)),
+        ];
+        for unit in units {
+            let e = w.entity(unit).unwrap();
+            assert_eq!(
+                w.territory_owner_on_body(e.pos.body, e.pos.face, e.pos.x / 1000, e.pos.y / 1000),
+                Some(P2),
+                "inside the enemy's borders"
+            );
+        }
+        // One game minute: 60 seconds of 20 ticks.
+        ticks(&mut w, 1200);
+        for unit in units {
+            let e = w.entity(unit).unwrap();
+            assert_eq!(e.hp, e.max_hp, "no attrition");
+        }
+        w.hash()
+    };
+    assert_eq!(play(), play());
 }
 
 #[test]
@@ -745,21 +692,15 @@ fn capital_defeat_transfers_ships_in_transit_and_cancels_their_orders() {
 }
 
 #[test]
-fn hash_covers_capture_attrition_options_statuses_and_victory() {
+fn hash_covers_capture_options_statuses_and_victory() {
     let mut w = world("");
     let city = city(&mut w, P2);
-    let unit = soldier(&mut w, P1);
+    soldier(&mut w, P1);
     fn changes(w: &mut World, f: impl FnOnce(&mut World)) {
         let before = w.hash();
         f(w);
         assert_ne!(w.hash(), before);
     }
-    changes(&mut w, |w| {
-        w.entities[unit.0 as usize]
-            .as_mut()
-            .unwrap()
-            .attrition_remainder = 5
-    });
     changes(&mut w, |w| {
         w.entities[city.0 as usize].as_mut().unwrap().neutralised = true
     });

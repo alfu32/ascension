@@ -8,7 +8,7 @@
 //!
 //! While a curfew is in force, between two players (the neutral player's animals excepted):
 //! attack, ground-attack and ability orders on another player are refused; nothing chooses a
-//! target of another player, and an attack under way ends; hits, splashes, mines, attrition and
+//! target of another player, and an attack under way ends; hits, splashes, mines and
 //! a jump inhibitor's blow do another player no harm, projectiles already in flight included; no
 //! city is taken and a siege or the hold of a taken capital waits. Everything else goes on.
 

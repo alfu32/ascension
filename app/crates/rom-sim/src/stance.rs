@@ -116,13 +116,10 @@ impl World {
                     .constant("unit.respond_range")
                     .expect("respond range")
                     .max(0) as u64;
-                // In a system's space (and from its orbits) no less than the weapons reach: a
-                // ship never ignores what it could hit where it is (task 154).
-                if self.system_space(e.pos.body).is_some() {
-                    respond.max(weapon_range)
-                } else {
-                    respond
-                }
+                // No less than the weapons reach: a unit never ignores what it could hit from
+                // where it is, a ship in space (task 154) nor a drone operator whose drones
+                // strike a city across (task 227).
+                respond.max(weapon_range)
             }
         };
         // Include target extents in the broad phase, then test exact edge distance.

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
-//! Task 140: support units heal and repair, supply cancels attrition, and builders mend
+//! Task 140: support units heal and repair (supply carts mend vehicles), and builders mend
 //! buildings for free and never stand idle while own building work is left nearby.
 
 use crate::{Command, EntityId, MapGrid, Player, PlayerId, Pos, World};
@@ -155,28 +155,6 @@ fn medics_and_priests_heal_soldiers_and_citizens() {
     set_hp(&mut w, pilgrim, 10);
     ticks(&mut w, 20);
     assert_eq!(hp(&w, pilgrim), 14, "a priest heals a citizen too");
-}
-
-#[test]
-fn own_supply_cancels_attrition_within_eight_tiles() {
-    let mut w = world("");
-    spawn(&mut w, "bld.city", P2, 50, 50);
-    let near = spawn(&mut w, "unit.spearman", P1, 44, 50);
-    let far = spawn(&mut w, "unit.spearman", P1, 44, 33);
-    // Eight tiles from `near` (radius 8000), nine from `far`; both in the enemy's land.
-    spawn(&mut w, "unit.supply_wagon", P1, 44, 42);
-    let start = (hp(&w, near), hp(&w, far));
-    assert_eq!(
-        w.rules.entity_types[&id(&w, "unit.supply_wagon")]
-            .supply
-            .as_ref()
-            .unwrap()
-            .radius,
-        8000
-    );
-    ticks(&mut w, 40);
-    assert_eq!(hp(&w, near), start.0);
-    assert!(hp(&w, far) < start.1);
 }
 
 #[test]

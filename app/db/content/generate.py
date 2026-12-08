@@ -266,9 +266,14 @@ RESEARCH = [
     ('fusion_plant', 'income.energy', 'plasma_containment:9:15|superconducting_grid:10:15|stellar_collectors:11:20'),
     ('university', 'income.knowledge', 'literacy:2:20|printing:3:20|scientific_method:4:20|research_institutes:6:20|supercomputers:8:20'),
     ('temple', '', 'religion:1:0|theology:3:0|philosophy:5:0'),
-    ('tower', 'attrition_dealt', 'militia_training:1:25|allegiance:2:25|patriotism:5:25|nationalism:7:25'),
+    # Task 227: the tower line gave `attrition_dealt` +25 % each; attrition is gone and each step
+    # now sharpens the towers' own fire instead (`attack` +10 % for the `tower` tag, below).
+    ('tower', '', 'militia_training:1:0|allegiance:2:0|patriotism:5:0|nationalism:7:0'),
     ('fort', '', 'fortification:2:0|bombardment:4:0|strategic_reserves:6:0'),
 ]
+# Task 227: each step of the tower research line adds this share to the attack of every building
+# tagged `tower` (tower, bastion, bunker, defence turret).
+TOWER_ATTACK_PCT = 10
 # Sight (docs/database.md "Sight"). Tiles; the generator writes milli-tiles.
 ORBIT_ALTITUDE = 8      # tiles above the ground at which ships hold orbit (as drawn)
 ARMED_SIGHT_PCT = 150   # an armed building sees this share of its weapon's maximum range
@@ -687,11 +692,11 @@ def generate():
             if line == 'supply':
                 # Task 140: supply carts repair vehicles (mechanical) as the repair drone does, at
                 # the priest's rate in the medieval age and the drone's rate from the industrial
-                # age, and cancel attrition for their own side within eight tiles.
+                # age. (Their attrition relief went with attrition, task 227.)
                 tag(full, 'healer')
                 row('et_healer', entity_type_id=Ref(full), target_tag_id=Ref('mechanical', 'tag'),
                     hp_per_second=4 if age < 5 else 8, range=3000, energy_per_hp=0, can_convert=0)
-                row('et_supply', entity_type_id=Ref(full), radius=8000)
+                row('et_supply', entity_type_id=Ref(full))
             if spacecraft:
                 # Carriers: a transport takes a company, every other starship one or two squads
                 # (population, one unit each).
@@ -773,6 +778,8 @@ def generate():
             elif building == 'temple':
                 modifier(full, 'border_radius', 2000, 'add', 'temple')
                 modifier(full, 'hp', 25, target='city')
+            elif building == 'tower':
+                modifier(full, 'attack', TOWER_ATTACK_PCT, target='tower')
             elif building == 'fort':
                 modifier(full, 'border_radius', 3000, 'add', 'fort')
                 modifier(full, 'range', 1000, 'add', 'fort')
@@ -1516,7 +1523,10 @@ DRONE_MATRIX = {'vehicle': 18, 'hull': 18, 'structure': 10, 'shield': 10}
 # drone, grid speed in milli-tiles per second; the strike (damage, ticks between drones sent) and
 # the operator's reach (leash + strike range) are its weapon. A drone leaves every 5 ticks (four a
 # second) and dives at 4 tiles a second (`PROJECTILE_SPEED`), so one or two are in the air at once.
-DRONE_CLOUD = dict(capacity=16, leash=7000, strike_range=1000, rebuild_ticks=120, drone_speed=5000,
+# Task 227 (owner, issue #229): the drones reach about a city across, 32 tiles (leash 31 + strike
+# range 1; was 7 + 1), and fly at 10 tiles a second (was 5), so the grid is over a target at the
+# full reach in about three seconds and a new drone reaches its slot before the next is issued.
+DRONE_CLOUD = dict(capacity=16, leash=31000, strike_range=1000, rebuild_ticks=120, drone_speed=10000,
                    spacing=600, hover=1500)
 DRONE_STRIKE = (210, 5)
 
@@ -1531,10 +1541,12 @@ def drone_operator(definition, row, tag, need, produce, cost, weapon):
     full, age = 'unit.drone_operator', AGES.index('information')
     reach = DRONE_CLOUD['leash'] + DRONE_CLOUD['strike_range']
     definition('entity_type', full, 'Drone Operators')
-    # The operator is one soldier with a controller: few hit points, light armour; he sees a tile
-    # beyond where his drones strike.
+    # The operator is one soldier with a controller: few hit points, light armour. He sees as far
+    # as the scout of his age, the farthest any ground unit sees (task 227); beyond that his drones
+    # strike what his side sees, as artillery does.
     row('entity_type', id=Ref(full), **{'class': 'unit'}, ui_group='drone_operator', hp=130, armor=2,
-        armor_class_id=Ref('flesh', 'armor_class'), los=reach + 1000, pop_cost=2, build_ticks=400,
+        armor_class_id=Ref('flesh', 'armor_class'), los=min(reach + 1000, ground_sight_cap(age) * 1000),
+        pop_cost=2, build_ticks=400,
         ramp_mode='per_type', first_age_id=Ref('age.' + AGES[age]))
     tag(full, 'biological', 'military', 'infantry', 'passenger')
     row('et_movement', entity_type_id=Ref(full), movement_class_id=Ref('foot', 'movement_class'), speed=1200)
