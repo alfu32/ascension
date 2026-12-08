@@ -112,6 +112,24 @@ pub(crate) const SNOW_WARP: f32 = 0.9;
 /// lattices never line up).
 pub(crate) const SNOW_LACUNARITY: f32 = 2.17;
 
+/// The snow's light (task 229), as factors on its colour: the sky's light alone by day (a cool
+/// blue-white in shade), what a high light adds on top facing it, and what a low one adds (warmer).
+pub(crate) const SNOW_SKY: [f32; 3] = [0.57, 0.66, 0.83];
+/// See [`SNOW_SKY`].
+pub(crate) const SNOW_SUN: [f32; 3] = [0.52, 0.45, 0.28];
+/// See [`SNOW_SKY`].
+pub(crate) const SNOW_SUN_LOW: [f32; 3] = [0.62, 0.42, 0.28];
+/// The most the snow's light reaches: lit snow stays short of white.
+pub(crate) const SNOW_MOST: f32 = 0.99;
+/// How far past the terminator the light wraps round snow (as a cosine): its soft, a little
+/// translucent surface.
+pub(crate) const SNOW_WRAP: f32 = 0.4;
+/// What a glint adds to the snow's colour (before its light).
+pub(crate) const SNOW_GLINT: f32 = 0.4;
+/// How much of the sky's light on snow is left as the light reaches the horizon: the sky dims at
+/// dusk.
+pub(crate) const SNOW_DUSK: f32 = 0.65;
+
 /// Temperature (°C at the ground) below which a broadleaf tree's leaves start to turn as the year
 /// cools (task 228), at most a kelvin under the place's warmest.
 pub(crate) const LEAF_TURN_FROM: f32 = 14.0;
@@ -135,7 +153,9 @@ pub(crate) const LEAF_SPREAD: f32 = 0.35;
 /// clouds leave a point. The leaves (task 228): `climateLeafState` the state of the leaves at a
 /// point, `climateBroadleaf` the share of broadleaf trees in a wood there, `climateAutumn` the
 /// autumn colour a key picks, `climateFoliage` the season's tone of leaves, grass and ground
-/// plants (one function for trees, grass and ground) and `climateLitter` fallen leaves.
+/// plants (one function for trees, grass and ground) and `climateLitter` fallen leaves. Snow's
+/// look (task 229): `climateSnowLight` the light snow takes, with the material library's
+/// `snowLying` and `snowGlint`.
 pub(crate) fn glsl_climate() -> String {
     format!(
         r#"
@@ -160,6 +180,17 @@ const float CLIMATE_LEAF_FRESH = {fresh:.4};
 const float CLIMATE_LEAF_SPREAD = {spread:.4};
 const float CLIMATE_RELIEF = {relief:.4};
 const vec3 SNOW_WHITE = vec3(0.93, 0.95, 0.99);
+const vec3 CLIMATE_SNOW_SKY = vec3({sky0:.4}, {sky1:.4}, {sky2:.4});
+const vec3 CLIMATE_SNOW_SUN = vec3({sun0:.4}, {sun1:.4}, {sun2:.4});
+const vec3 CLIMATE_SNOW_SUN_LOW = vec3({low0:.4}, {low1:.4}, {low2:.4});
+const float CLIMATE_SNOW_MOST = {most:.4};
+const float CLIMATE_SNOW_WRAP = {wrap:.4};
+const float CLIMATE_SNOW_GLINT = {glint:.4};
+const float CLIMATE_SNOW_DUSK = {dusk:.4};
+const vec3 CLIMATE_NIGHT = vec3({night0:.4}, {night1:.4}, {night2:.4});
+const float CLIMATE_DAY_AMBIENT = {day_ambient:.4};
+const float CLIMATE_DIRECT = {direct:.4};
+const float CLIMATE_TERMINATOR = {terminator:.4};
 vec2 climateUv(vec3 d) {{
     d = normalize(d);
     return vec2(atan(d.z, d.x) * 0.159154943 + 0.5, acos(clamp(d.y, -1.0, 1.0)) * 0.318309886);
@@ -191,6 +222,26 @@ float climateSnow(vec3 world) {{
     float sway = CLIMATE_SNOW_SWAY * max(field.g, CLIMATE_SNOW_SLOPE) / slope;
     float noise = texture(climateSnowNoise, uv).r;
     return climateFade * smoothstep(-CLIMATE_SNOW_BLUR, CLIMATE_SNOW_BLUR, tiles + sway * noise);
+}}
+// The snow's light (task 229): how snow takes the light, given `light`, the program's
+// terrainLight for the snow's own normal, whose cosine with the light is `sunCos`. The direct
+// light it carries (after shadow and cloud) is taken back out of `light`; snow takes it as a soft
+// surface does, wrapping a little past the terminator, warm from a high light and warmer from a
+// low one, while the sky alone leaves it a cool blue-white in shade (dimmer at dusk); at night it
+// is the ground's night light. Never quite white. Multiply the snow's colour (SNOW_WHITE times
+// snowLying's tone, plus CLIMATE_SNOW_GLINT times snowGlint) by the result in place of `light`;
+// where snow covers part of a pixel, mix the two lights by the cover.
+vec3 climateSnowLight(vec3 world, vec3 light, float sunCos) {{
+    float high = planet == 1 ? dot(normalize(world), toSun) : 1.0;
+    float day = smoothstep(-CLIMATE_TERMINATOR, CLIMATE_TERMINATOR, high);
+    float direct = day > 0.01
+        ? clamp(((light.g - CLIMATE_NIGHT.g * (1.0 - day)) / day - CLIMATE_DAY_AMBIENT) / CLIMATE_DIRECT, 0.0, 1.0)
+        : 0.0;
+    float reach = mix(1.0, clamp(direct / max(sunCos, 1e-3), 0.0, 1.0), smoothstep(0.0, 0.12, sunCos));
+    float soft = clamp((sunCos + CLIMATE_SNOW_WRAP) / (1.0 + CLIMATE_SNOW_WRAP), 0.0, 1.0) * reach;
+    vec3 sun = mix(CLIMATE_SNOW_SUN_LOW, CLIMATE_SNOW_SUN, smoothstep(0.05, 0.4, high));
+    vec3 sky = CLIMATE_SNOW_SKY * mix(CLIMATE_SNOW_DUSK, 1.0, smoothstep(0.0, 0.35, high));
+    return mix(CLIMATE_NIGHT, min(sky + sun * soft, vec3(CLIMATE_SNOW_MOST)), day);
 }}
 float climateGreen(vec3 world) {{
     if (!climateHere()) return 1.0;
@@ -285,6 +336,25 @@ float cloudShade(vec3 world) {{
         fresh = LEAF_FRESH,
         spread = LEAF_SPREAD,
         relief = crate::terrain::RELIEF,
+        sky0 = SNOW_SKY[0],
+        sky1 = SNOW_SKY[1],
+        sky2 = SNOW_SKY[2],
+        sun0 = SNOW_SUN[0],
+        sun1 = SNOW_SUN[1],
+        sun2 = SNOW_SUN[2],
+        low0 = SNOW_SUN_LOW[0],
+        low1 = SNOW_SUN_LOW[1],
+        low2 = SNOW_SUN_LOW[2],
+        most = SNOW_MOST,
+        wrap = SNOW_WRAP,
+        glint = SNOW_GLINT,
+        dusk = SNOW_DUSK,
+        night0 = crate::sun::NIGHT_AMBIENT[0],
+        night1 = crate::sun::NIGHT_AMBIENT[1],
+        night2 = crate::sun::NIGHT_AMBIENT[2],
+        day_ambient = crate::sun::DAY_AMBIENT,
+        direct = crate::sun::DIRECT,
+        terminator = crate::sun::TERMINATOR,
         conifer_low = trees::CONIFER_LOW,
         conifer_high = 1.0 - trees::CONIFER_LOW,
         conifer_lat0 = trees::CONIFER_LATITUDES[0],
@@ -1129,6 +1199,29 @@ mod tests {
         assert!(fs.contains("float climateBorder(vec3 dir)"));
         assert!(fs.contains(&format!("const float SNOW_LOBE = {SNOW_LOBE:?};")));
         assert!(world.contains(&format!("const float CLIMATE_SNOW_BLUR = {SNOW_BLUR:.4};")));
+    }
+
+    #[test]
+    fn snow_takes_the_light_blue_in_shade_and_never_white() {
+        let world = glsl_climate();
+        assert!(world.contains("vec3 climateSnowLight(vec3 world, vec3 light, float sunCos)"));
+        assert!(world.contains(&format!("const float CLIMATE_SNOW_MOST = {SNOW_MOST:.4};")));
+        let white = [0.93_f32, 0.95, 0.99];
+        assert!(world.contains("const vec3 SNOW_WHITE = vec3(0.93, 0.95, 0.99);"));
+        for i in 0..3 {
+            // Full light on a flat top, capped as the shader caps it: short of white.
+            let lit = (SNOW_SKY[i] + SNOW_SUN[i].max(SNOW_SUN_LOW[i])).min(SNOW_MOST);
+            assert!(lit * white[i] < 0.99, "channel {i}: {}", lit * white[i]);
+            // In shade snow is lit by the sky alone, brighter than the ground's ambient.
+            assert!(SNOW_SKY[i] > crate::sun::DAY_AMBIENT);
+        }
+        // Blue in shade, warm in the light, warmer from a low light.
+        const {
+            assert!(SNOW_SKY[2] > SNOW_SKY[1] && SNOW_SKY[1] > SNOW_SKY[0]);
+            assert!(SNOW_SUN[0] > SNOW_SUN[1] && SNOW_SUN[1] > SNOW_SUN[2]);
+            assert!(SNOW_SUN_LOW[0] - SNOW_SUN_LOW[2] > SNOW_SUN[0] - SNOW_SUN[2]);
+        }
+        assert!((0.0..1.0).contains(&SNOW_DUSK) && SNOW_WRAP > 0.0 && SNOW_GLINT > 0.0);
     }
 
     #[test]

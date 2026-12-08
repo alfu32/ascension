@@ -480,6 +480,17 @@ alpha of a tree's leaves carries more than the program id: `tag & 31` is the pro
 & 3` the tree's key and `tag >> 7` set marks evergreen leaves (conifers), which keep their colour
 all year. Units 12 to 15 stay the extension's.
 
+The snow material (task 229, `docs/climate-model.md` §6.6): the game draws snow wherever it lies
+with two shared functions, and a replaced program may do the same so its snow matches the
+game's. `snowLying(p, cover, depth, grain, lumps, px)` (the material library, inserted with the noise
+helpers) returns the snow's tone (multiply `SNOW_WHITE` by it) and its relief height in tiles
+(tilt the normal with `patternBump`); `snowGlint(p, eye, sun, n, px)` its sparkle (add
+`CLIMATE_SNOW_GLINT` times it to the colour); `climateSnowLight(world, light, sunCos)` (the
+climate block) turns the program's `terrainLight` for the snow's normal into the light snow
+takes (soft, wrapping past the terminator, blue in shade, warm from a low light, never quite
+white): mix it into the program's light by the snow's cover. None of them changes where snow lies
+(`climateSnow`). Rain, falling snow and wet or melting snow are the edition's.
+
 **Winter lights.** In its local winter a building may wear strings of small lights (red, green,
 gold, blue and white) along its eaves and ridge: chosen from the match's seed and the building's
 id (about a third of the buildings in a city, a seventh elsewhere, a few wall and field pieces),
