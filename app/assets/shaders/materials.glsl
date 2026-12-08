@@ -70,6 +70,44 @@ vec4 snowMaterial(vec3 p, vec3 a, vec3 b, float s, float px) {
     return vec4(colour, (drift - 0.5) * 0.08 * s);
 }
 
+// Snow lying on a surface (task 229): the one snow material of the ground, roofs, ledges and
+// trees, lit as a soft surface by `climateSnowLight`. `p` is the point (tiles), `cover` the share
+// of the surface the snow covers there (0 to 1: the climate's snow, the face's slope, the
+// patches), `depth` the height of its relief on a flat top (tiles; less on a slope), `grain` the
+// size of its lumps (tiles), `lumps` how much of the relief they make (0 to 1; 0 saves their
+// texture fetch) and `px` a pixel's width. Broad drifts about three grains across and soft lumps
+// on the snow's own scale; where a patch ends it rounds off over its edge, a little raised just
+// inside it. Returns the snow's tone (multiply its colour: about 0.93, a little bluer, in the
+// hollows to 1 on the lumps) and in .a its height (tiles). Needs no screen derivatives.
+vec4 snowLying(vec3 p, float cover, float depth, float grain, float lumps, float px) {
+    float broad = keep(0.31 / grain, px);
+    float drift = broad > 0.0 ? mix(0.5, valueNoise(p * (0.31 / grain) + vec3(7.3, 1.9, 4.6)), broad) : 0.5;
+    float fine = lumps * keep(1.0 / grain, px);
+    float body = fine > 0.0 ? mix(drift, valueNoise(p / grain), fine) : drift;
+    float c = clamp(cover, 0.0, 1.0);
+    float shoulder = c * (2.0 - c) + 0.6 * c * (1.0 - c);
+    float tone = 0.93 + 0.07 * smoothstep(0.2, 0.8, body);
+    return vec4(tone * mix(vec3(0.97, 0.985, 1.0), vec3(1.0), body), depth * shoulder * (0.35 + 0.65 * body));
+}
+
+// The snow's sparkle (task 229): rare grains of ice that catch the light, each from its own
+// narrow range of directions halfway between the eye and the light, so they twinkle as the view
+// (or the light) moves and hold still while it does not; only on faces towards the light and only
+// close up, where a grain is a few pixels wide. `eye` and `sun` are the unit directions from `p`
+// to the eye and to the light, `n` the face's normal. 0, or up to 1 at a glint's core.
+float snowGlint(vec3 p, vec3 eye, vec3 sun, vec3 n, float px) {
+    const float GRAINS = 48.0;
+    float seen = clamp(1.6 - GRAINS * px * 3.0, 0.0, 1.0) * smoothstep(0.0, 0.25, dot(n, sun));
+    if (seen <= 0.0) return 0.0;
+    vec3 q = p * GRAINS;
+    float h = hash13(floor(q));
+    if (h < 0.965) return 0.0;
+    float facing = fract(h * 113.0 + dot(normalize(eye + sun), vec3(3.1, 4.3, 2.7)));
+    float flash = smoothstep(0.8, 1.0, 1.0 - abs(facing * 2.0 - 1.0));
+    float core = 1.0 - smoothstep(0.06, 0.28, length(fract(q) - 0.5));
+    return seen * flash * core;
+}
+
 // Forest floor: moss and leaf litter.
 vec4 forestFloorMaterial(vec3 p, vec3 a, vec3 b, float s, float px) {
     float moss = fbm(p / s * 0.8, 3, px / s * 0.8);

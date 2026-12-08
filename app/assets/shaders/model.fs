@@ -27,6 +27,7 @@ uniform float starFill;
 // Snow a model may carry (task 222): 1 for a building's patches, less for a unit's dusting, 0
 // for none.
 uniform float snowShare;
+uniform vec3 viewPosition;
 /*LIGHTING*/
 /*NOISE*/
 /*MATERIALS*/
@@ -56,20 +57,32 @@ void main() {
         b = mix(fragTeam * 0.62, fragAlt, 0.12);
     }
     vec4 m = modelMaterial(fragProgram, fragLocal, normalize(fragLocalNormal), a, b, fragScale, px);
+    float snow = 0.0;
     if (starLight == 0 && snowShare > 0.0 && fragTeamFace == 0 && fragProgram != 18) {
         // The climate's snow (task 222): a few patches on roofs and ledges of a building (a
         // pattern of its own where it stands), a light dusting on a unit; never on the owner's
         // colour; by the latitude, height and season and the face's slope, never by its light.
         float lying = climateSnow(fragBase);
         if (lying > 0.0) {
-            float facing = smoothstep(0.45, 0.85, dot(normal, normalize(fragWorld)));
+            float upward = dot(normal, normalize(fragWorld));
+            float facing = smoothstep(0.45, 0.85, upward);
             // Mostly the finer pattern, so every roof gets its own few patches: about a seventh
             // of a roof on average and under a third on all but the rarest roof.
             float patches = valueNoise(fragWorld * 2.1) * 0.35 + valueNoise(fragWorld * 6.3) * 0.65;
-            float cover = snowShare >= 1.0
-                ? smoothstep(0.62, 0.68, patches)
-                : snowShare * smoothstep(0.35, 0.75, valueNoise(fragLocal * 9.0));
-            m.rgb = mix(m.rgb, SNOW_WHITE, lying * facing * cover);
+            float dust = smoothstep(0.35, 0.75, valueNoise(fragLocal * 9.0));
+            float cover = snowShare >= 1.0 ? smoothstep(0.62, 0.68, patches) : snowShare * dust;
+            snow = lying * facing * cover;
+            // The snow material (task 229): a patch's edge is crisp, its body rounds up over a
+            // wider band inside it (a little raised just inside the edge), thicker on flat tops
+            // than on a roof's slope; a unit's dusting is barely raised.
+            if (snow > 0.0) {
+                float body = snowShare >= 1.0 ? smoothstep(0.62, 0.75, patches) : dust;
+                float depth = (snowShare >= 1.0 ? 0.05 : 0.008)
+                            * (0.4 + 0.6 * smoothstep(0.55, 0.95, upward));
+                vec4 layer = snowLying(fragWorld, body, depth, 0.08, 0.45, px);
+                float glint = snowGlint(fragWorld, normalize(viewPosition - fragWorld), toSun, normal, px);
+                m = mix(m, vec4(SNOW_WHITE * layer.rgb + CLIMATE_SNOW_GLINT * glint, layer.a), snow);
+            }
         }
     }
     if (fragProgram == 18) {
@@ -78,5 +91,6 @@ void main() {
     }
     vec3 bumped = patternBump(normal, m.a, fragWorld);
     vec3 light = starLight == 1 ? starLighting(fragWorld, bumped) : terrainLight(fragWorld, bumped);
+    if (snow > 0.0) light = mix(light, climateSnowLight(fragWorld, light, dot(bumped, toSun)), snow);
     finalColor = vec4(m.rgb * fragShade * light, 1.0);
 }

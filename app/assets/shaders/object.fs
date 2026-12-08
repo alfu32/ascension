@@ -22,6 +22,7 @@ uniform float planetRadius;
 uniform int hasSnow;
 uniform float snowLine;
 uniform vec3 snowColour;
+uniform vec3 viewPosition;
 /*LIGHTING*/
 /*NOISE*/
 /*MATERIALS*/
@@ -32,6 +33,8 @@ void main() {
     float px = length(fwidth(fragWorld));
     vec4 m = objectMaterial(fragProgram, fragWorld, fragColour, px);
     vec3 albedo = m.rgb;
+    float height = m.a;
+    float snow = 0.0;
     if (climateHere()) {
         // The climate's snow (task 222) in place of the fixed snow line: on upward faces where
         // the latitude, height and season lay it, as on the ground below (task 225); leaves and
@@ -59,11 +62,18 @@ void main() {
         } else if (!grows) {
             albedo = climateFoliage(albedo, fragWorld, 0.5, 0.0);
         }
+        // The snow material (task 229): soft lumps on the tops of crowns, crops and rocks.
         float lying = climateSnow(grows ? fragBase : fragWorld);
         if (lying > 0.0) {
-            float cover = lying * smoothstep(0.2, 0.55, dot(normal, up));
-            vec4 snow = snowMaterial(fragWorld, SNOW_WHITE, SNOW_WHITE * vec3(0.84, 0.89, 0.97), 1.5, px);
-            albedo = mix(albedo, snow.rgb * snowUnderTint(fragTint), cover);
+            float upward = dot(normal, up);
+            snow = lying * smoothstep(0.2, 0.55, upward);
+            if (snow > 0.0) {
+                vec4 layer = snowLying(fragWorld, snow, 0.03 * smoothstep(0.2, 0.9, upward), 0.1, 0.45, px);
+                float glint = snowGlint(fragWorld, normalize(viewPosition - fragWorld), toSun, normal, px);
+                vec3 white = SNOW_WHITE * layer.rgb + CLIMATE_SNOW_GLINT * glint;
+                albedo = mix(albedo, white * snowUnderTint(fragTint), snow);
+                height = mix(height, layer.a, snow);
+            }
         }
     } else if (hasSnow == 1) {
         float altitude = planet == 1 ? length(fragWorld) - planetRadius : fragWorld.y;
@@ -71,13 +81,17 @@ void main() {
         float cover = smoothstep(snowLine - 0.15, snowLine + 0.15, altitude + wobble * 0.9)
                     * smoothstep(0.2, 0.55, dot(normal, up));
         if (cover > 0.0) {
-            vec4 snow = snowMaterial(fragWorld, snowColour, snowColour * vec3(0.84, 0.89, 0.97), 1.5, px);
-            albedo = mix(albedo, snow.rgb, cover);
+            vec4 fixedSnow = snowMaterial(fragWorld, snowColour, snowColour * vec3(0.84, 0.89, 0.97), 1.5, px);
+            albedo = mix(albedo, fixedSnow.rgb, cover);
         }
     }
-    vec3 bumped = patternBump(normal, m.a, fragWorld);
+    vec3 bumped = patternBump(normal, height, fragWorld);
     if (fragProgram == 18) finalColor = vec4(albedo * fragTint, 1.0);
-    else finalColor = vec4(albedo * fragTint * terrainLight(fragWorld, bumped), 1.0);
+    else {
+        vec3 light = terrainLight(fragWorld, bumped);
+        if (snow > 0.0) light = mix(light, climateSnowLight(fragWorld, light, dot(bumped, toSun)), snow);
+        finalColor = vec4(albedo * fragTint * light, 1.0);
+    }
     // Decided last, so the derivatives above see the whole pixel quad.
     float screen = hash13(vec3(floor(gl_FragCoord.xy), 3.0));
     if (screen > detail || (fragFade < 0.0 ? screen < -1.0 - fragFade : screen >= fragFade)) discard;

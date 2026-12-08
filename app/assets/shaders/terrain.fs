@@ -3,8 +3,8 @@
 // Land: map colours far out, the material programs up close (the host of the material
 // library, after meshcraft's procedural.fs). `detail` follows the camera distance; each
 // fragment also loses detail with its own distance from the eye. On a planet with a climate
-// (task 222) the season tints the vegetation and lays snow; in autumn leaves fall on the forest
-// floor (task 228).
+// (task 222) the season tints the vegetation and lays snow (task 229: the snow material); in
+// autumn leaves fall on the forest floor (task 228).
 in vec3 fragNormal;
 in vec4 fragColor;
 in vec3 fragWorld;
@@ -40,6 +40,7 @@ void main() {
     float total = dot(fragWeightsA, vec4(1.0)) + dot(fragWeightsB, vec3(1.0));
     vec3 albedo = fragColor.rgb;
     float height = 0.0;
+    float snow = 0.0;
     if (near > 0.002 && total > 0.002) {
         vec3 sum = vec3(0.0);
         addSlot(0, fragWeightsA.x, px, sum, height);
@@ -87,15 +88,43 @@ void main() {
             albedo = mix(albedo, litter, fallen);
             height = mix(height, 0.01 * leaves, fallen);
         }
+        // Snow (task 229): where it thins it lies in patches with rounded edges; it has soft
+        // drifts and lumps, thinner on slopes, and takes the light as snow does (below).
         float lying = climateSnow(fragWorld);
         if (lying > 0.0) {
-            float cover = lying * smoothstep(0.2, 0.6, dot(normal, up));
-            vec3 shade = min(fragShade, vec3(1.0));
-            albedo = mix(albedo, SNOW_WHITE * shade * snowUnderTint(shade), cover);
-            height *= 1.0 - cover;
+            float flatness = dot(normal, up);
+            float seen = keep(1.3, px);
+            snow = lying;
+            if (seen > 0.0 && lying < 0.999) {
+                float patches = 0.1 + 0.8 * valueNoise(fragWorld * 1.3);
+                snow = mix(lying, smoothstep(patches - 0.12, patches + 0.12, lying), seen);
+            }
+            snow *= smoothstep(0.2, 0.6, flatness);
+            if (snow > 0.0) {
+                // Drifts close up only (pixels under a fiftieth of a tile): from the home view
+                // they would read as a mottled texture, and they cost a texture fetch.
+                float close = clamp(1.6 - px * 32.0, 0.0, 1.0);
+                vec4 layer = vec4(1.0, 1.0, 1.0, 0.0);
+                if (close > 0.0) {
+                    float depth = 0.18 * close * smoothstep(0.4, 0.95, flatness);
+                    layer = snowLying(fragWorld, snow, depth, 0.3, 0.0, px);
+                    layer.rgb = mix(vec3(1.0), layer.rgb, close);
+                }
+                // The eye's direction from the planet's centre, not from the pixel: the pixel's
+                // would keep its distance's vector live from the top of this program to here, and
+                // this large program would shade half the pixels at once on some graphics chips.
+                float glint = snowGlint(fragWorld, normalize(viewPosition), toSun, up, px);
+                vec3 shade = min(fragShade, vec3(1.0));
+                vec3 white = SNOW_WHITE * layer.rgb + CLIMATE_SNOW_GLINT * glint;
+                albedo = mix(albedo, white * shade * snowUnderTint(shade), snow);
+                height = mix(height, layer.a, snow);
+            }
         }
     }
     vec3 lit = normal;
     if (detail > 0.002) lit = patternBump(normal, height, fragWorld);
-    finalColor = vec4(albedo * terrainLight(fragWorld, lit), 1.0);
+    float sunCos = dot(lit, toSun);
+    vec3 light = terrainLight(fragWorld, lit);
+    if (snow > 0.0) light = mix(light, climateSnowLight(fragWorld, light, sunCos), snow);
+    finalColor = vec4(albedo * light, 1.0);
 }

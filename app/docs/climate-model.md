@@ -366,6 +366,58 @@ blades per blade:
   ground that is not a wood's floor: plains, roads and city ground (buildings and roads are
   models) stay as they are.
 
+### 6.6 The snow material (task 229)
+
+Wherever snow lies (the ground, roofs and ledges, the dusting on units, the tops of crowns, crops
+and rocks) it is drawn with one material, not a flat white: two shared GLSL functions, the same in
+every program.
+
+- **`snowLying(p, cover, depth, grain, lumps, px)`** (`assets/shaders/materials.glsl`) gives the
+  snow's tone and its relief, from `cover` (the share of the surface it covers: the climate's
+  snow, the face's slope and the patches). The relief is broad drifts (a value noise of about
+  three times `grain`) and, as `lumps` says, soft lumps (one of `grain`; 0 saves their texture
+  fetch), each fading out where it would be finer than a pixel, times a rounded shoulder of the
+  cover, `c·(2 − c) + 0.6·c·(1 − c)`: where a patch ends the snow
+  rounds off over its edge, a little raised just inside it. `depth` is the relief on a flat top,
+  less on slopes. The tone is 0.93 in the hollows (a little bluer) to 1 on the lumps. The programs
+  tilt the normal by the relief (the derivative bump of the other materials) and light it:
+  - the ground: drifts about a tile across and no lumps (their fetch cost 2 % of the frame in a
+    snowy street view), relief up to 0.18 tiles on flat ground (none on slopes steeper than about
+    66°), close up only: it fades out as a pixel grows from 0.02 to 0.05 tiles (the home view
+    keeps the smooth snow it had; there the drifts read as a mottled texture), and its texture
+    fetch is skipped beyond. Where the snow thins (the band of §6.4), it lies in patches with
+    rounded edges instead of a uniform veil: `smoothstep(n − 0.12, n + 0.12, snow)` with `n` a
+    noise of about 0.75 tiles between 0.1 and 0.9 (faded to the plain cover from afar), so the
+    patches cover the share the climate says;
+  - roofs and ledges: the patches of §9, their colour edge as before (`smoothstep(0.62, 0.68)`,
+    so they keep their share of a roof), their relief rising over a wider band inside it
+    (`smoothstep(0.62, 0.75)`), lumps of 0.08 tiles, relief 0.05 tiles on flat tops and 0.02 on a
+    roof's slope; a unit's dusting barely raised (0.008);
+  - crowns, crops and rocks: lumps of 0.1 tiles, relief up to 0.03 tiles.
+- **`snowGlint(p, eye, sun, n, px)`** (`materials.glsl`): rare grains of ice (3.5 % of cells of
+  1/48 of a tile) that catch the light, each from its own narrow range of directions halfway
+  between the eye and the light (the half vector), so they twinkle as the view or the light moves
+  and hold still while neither does; only on faces towards the light and only close up, where a
+  grain is a few pixels wide (none from the home view). The programs add
+  `CLIMATE_SNOW_GLINT` (0.4) times it to the snow's colour. The land program passes the eye's
+  direction from the planet's centre rather than from the pixel (see §11).
+- **`climateSnowLight(world, light, sunCos)`** (the climate block, `scene/climate.rs`): how snow
+  takes the light, from the program's own light for the snow's normal (`terrainLight`) and that
+  normal's cosine with the light. It takes the direct light (after shadows and the clouds' shade)
+  back out of `light`, `direct = ((light.g − N.g·(1 − day))/day − A)/D`, and the shadow's share
+  from `direct / sunCos`. Snow then takes it as a soft, slightly translucent surface: the light
+  wraps 0.4 past the terminator, `soft = clamp((sunCos + 0.4)/1.4) · reach`; the sky alone leaves
+  it a cool blue-white (`SNOW_SKY` = 0.57, 0.66, 0.83, dimmed to 65 % as the light reaches the
+  horizon); the light adds a warm white (`SNOW_SUN` = 0.52, 0.45, 0.28), warmer when low
+  (`SNOW_SUN_LOW` = 0.62, 0.42, 0.28, from 0.4 down to 0.05 of the light's height); the sum is
+  capped at 0.99. At night it is the ground's night light, as before. The programs mix it with
+  their light by the snow's cover. Times `SNOW_WHITE` (0.93, 0.95, 0.99) and the tone, lit snow
+  stays short of white (at most about 234, 240, 250 in 8-bit colour, before a glint) and shade on
+  snow is blue, not grey.
+
+The rules of task 222 stand: never on the owner's colour, about a seventh of a roof (under a
+third on all but the rarest roof), and where snow lies never depends on the light (task 224).
+
 ## 7. Determinism
 
 The bake runs on the CPU in `f64` in one fixed order (rows north to south, ranks sorted with the
@@ -419,7 +471,8 @@ compare it within a tolerance.
   (texture units 8 and 9, the snow field on 10, the border noise on 11 and the leaves on 4;
   `glsl_climate`): snow
   lies where `margin + Γ·h_ground > 0` (§6.2), its border as §6.4 says, on the flatter ground,
-  and never by the light (it is the albedo, lit like the ground); the vegetation browns toward its dormant tone as `green` falls, and turns, falls and lies in
+  and never by the light (where it lies does not depend on the light; how it looks does: the snow
+  material of §6.6); the vegetation browns toward its dormant tone as `green` falls, and turns, falls and lies in
   autumn as §6.5 says; the clouds shade
   the direct light where the ray toward the light that represents the sun crosses the cloud
   layer (by up to 55 %). On snow the territory's tint is kept faint (the fog of war's darkening
@@ -520,6 +573,25 @@ Task 222, on a shared machine (load average about 10), so the figures are rough:
   Within the machine's noise. Without grass (`--grass off`, `--bench 10`, street view), where
   the land program counts most: the first version 43.0 fps against the parent's 48.7; this one
   41.5 against 42.3 in a later, busier session.
+
+- **The snow material** (task 229): on a snow pixel one texture fetch (drifts) on the ground close
+  up and none from afar, two on roofs, ledges and crowns (drifts and lumps), the glint's hash and
+  the snow light's few dozen operations. The land program stays at 16 pixels at once on Intel's
+  chips (checked with `INTEL_DEBUG=fs`): computing the glint from the pixel's own eye direction,
+  in either place, kept the vector to the eye (shared with the material's distance at the top of
+  the program) live through it and pushed it to 8; the land program takes the eye's direction
+  from the planet's centre instead (the glints still move with the view). `--bench 20` at
+  1920 × 1080, `ROM_SEASON=0.3` (the home city's winter, every view in snow), the parent build
+  (0.194.0) and this one alternately, two runs each, average fps, on a shared machine (load
+  average 7 to 10):
+
+  | View | Before | After |
+  | --- | --- | --- |
+  | home | 48.4 | 46.7 |
+  | street (`--look-at ter.plain,6`) | 39.9 | 37.7 |
+
+  About 4 to 5 % where the whole picture is snow; a first version that also drew lumps on the
+  ground (a second fetch there) cost about 2 % more in the street view.
 
 ## 12. Results on the Earth-like test planet
 
