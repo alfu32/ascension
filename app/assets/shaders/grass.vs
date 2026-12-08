@@ -121,9 +121,9 @@ void main() {
     vec3 ground = landMaterial(1, root, slotColour[slot], slotAlt[slot], slotScale[slot], px).rgb;
     vec3 shade = unpackShade(mapShade.x) * weights.x + unpackShade(mapShade.y) * weights.y
         + unpackShade(mapShade.z) * weights.z;
-    float leafy = smoothstep(0.015, 0.09, ground.g - max(ground.r, ground.b));
-    vec3 dormant = dot(ground, vec3(0.3, 0.59, 0.11)) * vec3(1.22, 1.0, 0.6);
-    ground = mix(ground, dormant, leafy * (1.0 - climateGreen(root)) * 0.55);
+    // The season's tone (tasks 222, 228): straw in autumn, brown when dry or dormant, fresh
+    // green in spring, mottled in the same patches as the ground under the blades.
+    ground = climateFoliage(ground, root, valueNoise(root * 0.9), 0.0);
     color = vec4(ground * shade, 1.0);
     // Meshcraft's seeded variation and darker base; fading blades take the ground's own tone.
     float tone = (1.0 - u_variation * random(key + 6u)) * (0.65 + 0.35 * uv.y) * toneGain;

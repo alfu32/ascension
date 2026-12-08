@@ -14,7 +14,7 @@ use crate::looks::{Generator, ObjectLook, Program, SceneLooks};
 use crate::terrain::{ChunkMesh, TileKind};
 use crate::vision::ChunkSpec;
 
-mod trees;
+pub(crate) mod trees;
 
 use trees::Detail;
 

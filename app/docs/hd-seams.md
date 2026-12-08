@@ -137,7 +137,7 @@ For every per-frame hook below, these rules apply:
 | `shadow_depth` | the shadow map: plain meshes | `rom-render/src/scene/shadow.rs` |
 | `shadow_depth_instanced` | the shadow map: instanced meshes | `rom-render/src/scene/shadow.rs` |
 | `body` | planets, moons and stars in the star-system view | `rom-render/src/scene/space.rs` |
-| `climate` | the climate state pass (task 222): one fragment a texel of the climate grid, `stage` 0 to 2 (state, tone, snow field), and 3 for the snow line's border noise once a planet (task 225) | `assets/shaders/climate.fs` |
+| `climate` | the climate state pass (task 222): one fragment a texel of the climate grid, `stage` 0 to 2 (state, tone, snow field) and 4 (the leaves, task 228), and 3 for the snow line's border noise once a planet (task 225) | `assets/shaders/climate.fs` |
 | `clouds` | the cloud layer round a planet, at every zoom (task 222) | `assets/shaders/clouds.*` |
 | `winter_lights` | the winter lights: instanced soft points (task 222) | `assets/shaders/lights.*` |
 
@@ -465,6 +465,20 @@ or building (the instance's origin, `fragBase` in the game's object and model pr
 agrees with the ground at its foot. The cloud
 margin is cloud where it passes 0 (`smoothstep(−0.25, 0.25, margin)`). Texture units 5 to 7 are
 the climate pass's while it draws, before the world.
+
+The leaves (task 228): declare `uniform sampler2D climateLeaf;` (bound to texture unit 4 while
+the world is drawn; `ClimateFrame::leaf` is its GL id; the pass's stage 4 on the climate grid):
+how much of a broadleaf crown is in leaf (1 full, 0 bare), the leaves' turn (below 0 the fresh
+green of spring, 0 summer green, about 0.5 yellow, orange and red, 1 brown), the leaves lying on
+the ground (0 to 1) and the vegetation's green (as `climateGreen`). The game's programs read it
+through `climateLeafState(point)` and colour with `climateFoliage(albedo, point, key, crown)`
+(trees with `crown` 1 and their tree's key, grass and ground plants with 0) or
+`climateFoliageTone(albedo, leaf, key, crown)` from a state already read, `climateAutumn(key)`,
+`climateLitter(key, turn)` and `climateBroadleaf(point)` (the share of broadleaf trees in a wood
+there); an edition's falling leaves can follow the same state. In the `object` program the vertex
+alpha of a tree's leaves carries more than the program id: `tag & 31` is the program, `(tag >> 5)
+& 3` the tree's key and `tag >> 7` set marks evergreen leaves (conifers), which keep their colour
+all year. Units 12 to 15 stay the extension's.
 
 **Winter lights.** In its local winter a building may wear strings of small lights (red, green,
 gold, blue and white) along its eaves and ridge: chosen from the match's seed and the building's

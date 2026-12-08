@@ -47,15 +47,38 @@ fn smoothstep(low: f32, high: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
+/// The latitudes (degrees) over which conifers take most of a forest (the first two) and the
+/// rest of it (the last two); the climate's GLSL mirrors [`conifer_share`] with them.
+pub(crate) const CONIFER_LATITUDES: [f32; 3] = [18.0, 52.0, 70.0];
+/// Share of the conifers that comes with the first band of [`CONIFER_LATITUDES`].
+pub(crate) const CONIFER_LOW: f32 = 0.85;
+/// The heights, as shares of the relief, over which high ground turns to conifers.
+pub(crate) const CONIFER_HEIGHTS: [f32; 2] = [0.2, 0.5];
+
 /// Share of conifers among the trees of a forest tile at `latitude_deg` (either hemisphere) and
 /// `height` tiles above sea level: none in the lowlands at the equator, most beyond about 50°,
 /// all near the poles; mountain slopes and high plateaus raise it at any latitude.
 pub(crate) fn conifer_share(latitude_deg: f32, height: f32) -> f32 {
     let latitude = latitude_deg.abs();
-    let by_latitude =
-        0.85 * smoothstep(18.0, 52.0, latitude) + 0.15 * smoothstep(52.0, 70.0, latitude);
-    let by_height = smoothstep(0.2 * RELIEF, 0.5 * RELIEF, height);
+    let [l0, l1, l2] = CONIFER_LATITUDES;
+    let by_latitude = CONIFER_LOW * smoothstep(l0, l1, latitude)
+        + (1.0 - CONIFER_LOW) * smoothstep(l1, l2, latitude);
+    let [h0, h1] = CONIFER_HEIGHTS;
+    let by_height = smoothstep(h0 * RELIEF, h1 * RELIEF, height);
     1.0 - (1.0 - by_latitude) * (1.0 - by_height)
+}
+
+/// Bits of a foliage vertex's alpha above its program id (task 228): the tree's key (two bits,
+/// [`LEAF_KEY_SHIFT`]), which picks its autumn colour and timing, and whether it is evergreen
+/// ([`EVERGREEN_BIT`]): the object program keeps such leaves green all year.
+pub(crate) const LEAF_KEY_SHIFT: u32 = 5;
+/// See [`LEAF_KEY_SHIFT`].
+pub(crate) const EVERGREEN_BIT: u8 = 0x80;
+
+/// The bits [`LEAF_KEY_SHIFT`] describes for `tree`'s leaves.
+fn leaf_bits(tree: &Tree) -> u8 {
+    let key = ((tree.seed >> 29) & 3) as u8;
+    (key << LEAF_KEY_SHIFT) | if tree.evergreen { EVERGREEN_BIT } else { 0 }
 }
 
 /// How many of the `count` trees of forest tile `tile` are conifers at conifer share `share`:
@@ -108,6 +131,9 @@ struct Tree {
     trunk: Option<(f32, f32, [f32; 3])>,
     /// Leaf colour and the lighter colour of the outer leaves or shoot tips.
     tone: [f32; 3],
+    /// Whether its leaves stay green all year (conifers, and the undergrowth of a forest of
+    /// mostly conifers).
+    evergreen: bool,
     tip: [f32; 3],
     /// Shear per tile of height along x and z.
     lean: [f32; 2],
@@ -151,6 +177,12 @@ fn build_tree(mesh: &mut MeshBuilder, tree: &Tree, detail: Detail) {
     match tree.species {
         Species::Broadleaf => broadleaf(mesh, tree, detail),
         Species::Spruce | Species::Pine => conifer(mesh, tree, detail),
+    }
+    let bits = leaf_bits(tree);
+    for c in &mut mesh.colors[first..] {
+        if c[3] == Program::Foliage.id() as u8 {
+            c[3] |= bits;
+        }
     }
     for p in &mut mesh.positions[first..] {
         let height = p[1].max(0.0);
@@ -612,6 +644,7 @@ pub(super) fn forest_centre(
         half: fill_height * 0.42,
         trunk: None,
         tone: fill_tone,
+        evergreen: share > 0.5,
         tip: mix3(fill_tone, colours[1], 0.3),
         lean: [0.0; 2],
         seed: rng.next(),
@@ -638,6 +671,7 @@ pub(super) fn forest_centre(
                 half: 0.0,
                 trunk: None,
                 tone: hued(mix3(needle[0], needle[1], tone_mix * 0.5), hue * 0.6),
+                evergreen: true,
                 tip: hued(needle[1], hue * 0.6),
                 lean: [0.0; 2],
                 seed,
@@ -656,6 +690,7 @@ pub(super) fn forest_centre(
                 half: r * 0.82,
                 trunk: None,
                 tone: hued(mix3(colours[0], colours[1], tone_mix), hue),
+                evergreen: false,
                 tip: hued(colours[1], hue),
                 lean: [0.0; 2],
                 seed,
@@ -704,6 +739,7 @@ pub(super) fn forest_edge(
                 half: crown * 0.55,
                 trunk: Some((trunk + r * 0.5, 0.06 * size, bark)),
                 tone: hued(mix3(colours[0], colours[1], tone_mix), hue),
+                evergreen: false,
                 tip: hued(colours[1], hue),
                 lean,
                 seed,
@@ -722,6 +758,7 @@ pub(super) fn forest_edge(
                 half: 0.0,
                 trunk: Some((base + (top - base) * 0.5, 0.05 * size, bark)),
                 tone: hued(mix3(needle[0], colours[0], 0.3), hue),
+                evergreen: true,
                 tip: hued(mix3(needle[1], colours[1], 0.2), hue),
                 lean,
                 seed,
@@ -740,6 +777,7 @@ pub(super) fn forest_edge(
                 half: 0.0,
                 trunk: Some((base + (top - base) * 0.3, 0.045 * size, bark)),
                 tone: hued(mix3(needle[0], needle[1], tone_mix * 0.5), hue * 0.6),
+                evergreen: true,
                 tip: hued(needle[1], hue * 0.6),
                 lean,
                 seed,
@@ -890,6 +928,32 @@ mod tests {
     }
 
     #[test]
+    fn leaves_carry_their_trees_key_and_conifers_are_evergreen() {
+        let look = look(Generator::ForestEdge);
+        let leaves = |conifers: u32| {
+            let mut rng = Rng::new(3, 9);
+            let mesh = forest_edge(&look, &mut rng, Detail::Close, conifers);
+            mesh.colors
+                .iter()
+                .filter(|c| c[3] & 31 == Program::Foliage.id() as u8)
+                .map(|c| c[3])
+                .collect::<Vec<u8>>()
+        };
+        let (broad, needle) = (leaves(0), leaves(3));
+        assert!(!broad.is_empty() && !needle.is_empty());
+        assert!(broad.iter().all(|a| a & EVERGREEN_BIT == 0));
+        assert!(needle.iter().all(|a| a & EVERGREEN_BIT != 0));
+        // The trees of a tile do not all share one key.
+        let keys: std::collections::BTreeSet<u8> =
+            broad.iter().map(|a| (a >> LEAF_KEY_SHIFT) & 3).collect();
+        assert!(keys.len() > 1, "{keys:?}");
+        // Bark keeps its plain program id.
+        let mut rng = Rng::new(3, 9);
+        let mesh = forest_edge(&look, &mut rng, Detail::Close, 0);
+        assert!(mesh.colors.iter().any(|c| c[3] == Program::Bark.id() as u8));
+    }
+
+    #[test]
     fn conifers_are_darker_bluer_and_narrower() {
         let look = look(Generator::ForestEdge);
         let tile = |conifers: u32| {
@@ -900,7 +964,7 @@ mod tests {
             let leaves: Vec<[f32; 3]> = m
                 .colors
                 .iter()
-                .filter(|c| c[3] == Program::Foliage.id() as u8)
+                .filter(|c| c[3] & 31 == Program::Foliage.id() as u8)
                 .map(|c| [c[0], c[1], c[2]].map(f32::from))
                 .collect();
             let n = leaves.len() as f32;
@@ -927,6 +991,7 @@ mod tests {
             half: 0.0,
             trunk: None,
             tone: [0.1, 0.3, 0.2],
+            evergreen: true,
             tip: [0.15, 0.35, 0.22],
             lean: [0.0; 2],
             seed: 1,
