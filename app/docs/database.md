@@ -4646,3 +4646,7 @@ lint views stay empty and the seed loads.
 - **State hash.** The counters are hashed with the path, which only exists once a side is
   chosen; the created bodies, stars and template are hashed only once something was created.
   Matches without a chosen path or a creation keep their hashes.
+- **Measured** (`rom` release build, rules from this branch): playthrough seed 1 unchanged, hash
+  `e41549c617306c5c`; the ascension scenario unchanged, `6fd4f254055bd794`. The playthrough
+  has no universe and descends before any side is chosen, so no path, counter or creation is
+  hashed.
