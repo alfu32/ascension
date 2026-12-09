@@ -1,0 +1,17 @@
+# Task 231: the same units as 231-inside-script.txt, the camera two wheel steps further out, its
+# eye among the canopy: the trees round the eye are thinned (seed 1, single planet, summer). Other
+# shots: 231-conifers-* take --look-at ter.forest+ter.ice,8 (low) and ,20 (high) with --after 10;
+# 231-city-* the start view with --after 10.
+#   ROM_STILL_CLOCK=30 rise-of-man --single-planet --sphere 192 --seed 1 --players 2 --ai none \
+#     --sun fixed --seasons summer --size 1600x900 --no-hud \
+#     --script app/docs/tasks/231-mid-script.txt --after 16 \
+#     --screenshot app/docs/img/231-mid12-after.png
+0 grant-age age.industrial
+0 place 1 unit.hoplite @-50,-47
+0 place 1 unit.citizen @-49,-45
+0 place 1 unit.pikeman @-51,-46
+0 place 1 unit.rifleman @-48,-47
+20 click army1
+40 cam focus
+60 escape
+80 cam wheel 12 800,450

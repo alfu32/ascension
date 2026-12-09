@@ -6689,8 +6689,8 @@ WITH v(t,m) AS (VALUES ('ter.plain','mat.grass'), ('ter.coast','mat.shallows'),
 UPDATE terrain SET material_id=(SELECT m.id FROM v JOIN def m ON m.key=v.m JOIN def t ON t.key=v.t WHERE t.id=terrain.id)
  WHERE id IN (SELECT t.id FROM v JOIN def t ON t.key=v.t);
 WITH v(k,gen,params) AS (VALUES
-  ('mesh.forest_centre','forest_centre','{"variants":4,"count":3,"height":1.35,"radius":0.5}'),
-  ('mesh.forest_edge','forest_edge','{"variants":4,"count":3,"height":1.45,"radius":0.32,"trunk_height":0.62,"trunk_colour":"#5b4331"}'),
+  ('mesh.forest_centre','forest_centre','{"variants":4,"count":1,"height":5.4,"radius":0.85,"trunk_height":3.6,"trunk_colour":"#5b4331"}'),
+  ('mesh.forest_edge','forest_edge','{"variants":4,"count":3,"height":4.0,"radius":0.75,"trunk_height":0.6,"trunk_colour":"#5b4331"}'),
   ('mesh.rock_massif','rock_massif','{"variants":4,"count":6,"height":4.6,"radius":2.6,"snow_line":6.4}'),
   ('mesh.crop_rows','crop_rows','{"variants":3,"count":2,"height":0.6,"radius":0.5,"blade_width":0.16,"blades":7}'))
 INSERT INTO mesh(id,generator,params,baked) SELECT d.id, v.gen, v.params, 1 FROM v JOIN def d ON d.key=v.k;

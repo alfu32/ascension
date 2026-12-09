@@ -435,6 +435,72 @@ high-latitude forest, conifers with a few broadleaf trees), `204-slope.png` (a f
 higher ground at 24° south: broadleaf in front, conifers up the slope), `204-far.png` (the usual
 playing distance).
 
+## Tall inner trees, low edge mantles (task 231)
+
+Owner: inside a forest the trees carry their leaves high, on tall bare trunks, and the canopy's
+underside stands clearly above the tallest foot unit; at the edge the crowns stay low and full,
+fullest towards the open ground. Presentation only (`rom-render` and the two seed rows); the
+playthrough hash is unchanged.
+
+- **Inner tiles** (`mesh.forest_centre`: count 3 → 1, height 1.35 → 5.4, radius 0.5 → 0.85, a
+  3.6-tile bare trunk). One tall tree a tile: its crown starts at 55–66 % of its height, never
+  below the bare trunk (3.6 to about 4.3 tiles); an inner spruce has a bare lower trunk; a roof
+  tree's crown fills the gaps above 4 tiles; a dark shrub or sapling below 0.4 tiles stands on
+  about every other tile (not at the far level). The lowest crown leaf over every variant, level
+  and conifer class is 3.62 tiles (instances are only ever scaled up, by 1.00–1.13). Drawn heights of
+  the foot units (`entities::unit_height`, the model's `size[1]`): bazooka team 2.22, medieval
+  militia 2.09, hoplite 2.06, beam trooper 2.0, spearman 1.91, rifleman 1.25, citizen 0.99; the
+  pikeman measures 3.15 to the tip of its upright 3-tile pike. The canopy's underside is 1.63
+  times the tallest of them without a pike (bazooka team) and above the pike's tip; 1.5 times the
+  pikeman's 3.15 would need about 4.73 tiles (`trunk_height` about 4.75 and `height` about 7.5),
+  a forest about seven tiles tall at the usual playing distance.
+- **Edge tiles** (`mesh.forest_edge`: height 1.45 → 4.0, radius 0.32 → 0.75, `trunk_height` 0.62
+  → 0.6, now the lowest leaves). Three trees whose crowns start at about half their height, a
+  little higher on the forest's side; on the open side a bough hangs down to 0.6 tiles, lowest
+  on the trees nearest the open ground, and the crowns stand out towards it. Each edge tile turns
+  its open side (local +x) towards its missing or non-forest neighbours (`open_side`, ±0.5 rad of
+  the old random turn kept). Edge spruces keep their tiers to the ground; pines keep their high
+  crowns. The edge, at 4 tiles, closes the forest's side up to the inner canopy.
+- **Wind.** Bark now sways with the foliage and the bend stops growing at 1.6 tiles, so a tall
+  tree's trunk and crown move as one (`object.vs`).
+- **The eye among the canopy.** Between the street view and the usual playing distance the
+  camera's eye passes through the canopy (about 9–12 tiles of zoom). A tree whose mesh contains
+  the eye (below its top, within 2.5 tiles of its axis, within the close range) is drawn with the
+  fading object shader at a quarter of the screen-door pattern, so the player sees through to
+  the units below (`eye_among` in `scene/materials.rs`). Just above the canopy the view is the
+  canopy's top, as with any closed forest.
+
+Triangles a tile, the mean of the seed's four variants (far level: beyond 36 tiles and the shadow
+map; near: 17–36; close: within 12):
+
+| Tile | Before far / near / close | After far / near / close |
+| --- | --- | --- |
+| centre, no conifer | 80 / 320 / 1640 | 48 / 182 / 843 |
+| centre, one conifer | 96 / 304 / 1682 | 64 / 166 / 744 |
+| centre, two / three conifers | 112 / 288 / 1740, 128 / 272 / 1838 | (one tree a tile: as one conifer) |
+| edge, no conifer | 96 / 276 / 2594 | 144 / 336 / 2834 |
+| edge, one conifer | 103 / 236 / 2114 | 131 / 276 / 2274 |
+| edge, two conifers | 119 / 220 / 1893 | 127 / 240 / 1973 |
+| edge, three conifers | 135 / 204 / 1691 | 123 / 204 / 1691 |
+
+Inner tiles outnumber edge tiles, so the far meshes (and the shadow map) cost less overall.
+
+Benches (`--bench 20 --size 1920x1080 --single-planet --sphere 192 --seed 1 --players 2 --ai none
+--sun fixed`; street adds `--look-at ter.forest,8`), the parent's release binary and this one
+alternated, two runs each, load average 1.2–1.8:
+
+| View | Before | After |
+| --- | --- | --- |
+| home | 4.24, 4.13 ms; 46.6, 46.7 fps | 4.19, 4.27 ms; 43.8, 43.4 fps |
+| street over a forest | 4.39, 4.39 ms; 36.7, 36.6 fps | 5.31, 4.34 ms; 38.6, 38.0 fps |
+
+Screenshots (game window, 1600×900, `--seasons summer`, before and after at the same spots; the
+commands are in `docs/tasks/231-*-script.txt`): `docs/img/231-inside-*.png` (street level inside
+the broadleaf forest north-west of the city, foot units under the canopy), `231-edge-*` (a low
+view of that forest's south edge), `231-conifers-low-*` and `231-conifers-high-*` (a conifer
+forest at 8 and 20 tiles), `231-home-*` (the home distance over the forest), `231-city-*` (the
+start view), `231-orbit-*` (91 tiles out), `231-mid12-*` (the eye among the canopy).
+
 ## Asynchronous read-back (task 36)
 
 The render thread no longer waits for the GPU. After drawing a frame it sets the

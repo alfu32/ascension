@@ -139,17 +139,40 @@ struct Tree {
     lean: [f32; 2],
     /// Seed of the decoration only the close level shows.
     seed: u64,
-    /// Whether the close level adds leaf masses or branches (not to the low fill of a canopy,
-    /// hidden under the crowns).
-    detailed: bool,
+    /// What it is in its forest, which decides what the close level adds.
+    role: Role,
+    /// How far a broadleaf crown's middle stands out from the trunk towards local +x (the open
+    /// ground beside a forest's edge), in tiles.
+    shift: f32,
+    /// Height of the lowest leaves of an edge tree's bough on the open side (0 for none).
+    bough: f32,
+}
+
+/// What a tree is in its forest (task 231).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Role {
+    /// A tree at a forest's edge: a crown from about half its height that stands out towards the
+    /// open ground (local +x), where a bough carries its leaves down nearly to the ground.
+    Edge,
+    /// A tall tree inside a forest: a bare trunk under a crown high in the closed canopy.
+    Inner,
+    /// The roof that closes a canopy between its crowns: no branches or leaf masses.
+    Roof,
+    /// A shrub or sapling of the understorey: one low clump, coarse but up close.
+    Shrub,
 }
 
 impl Tree {
+    /// Middle of a broadleaf crown.
+    fn crown_centre(&self) -> [f32; 3] {
+        [self.x + self.shift, (self.base + self.top) * 0.5, self.z]
+    }
+
     /// Outward normal of the crown's envelope at `p`, for lighting the crown as one body.
     fn crown_normal(&self, p: [f32; 3]) -> [f32; 3] {
         match self.species {
             Species::Broadleaf => {
-                let centre = [self.x, (self.base + self.top) * 0.5, self.z];
+                let centre = self.crown_centre();
                 let radii = [self.radius, self.half, self.radius];
                 normalize([0, 1, 2].map(|k| (p[k] - centre[k]) / (radii[k] * radii[k])))
             }
@@ -275,16 +298,45 @@ fn add_mass(
     }
 }
 
+/// Sides of a plain trunk at `detail`: fewer far away, where a trunk is a few pixels wide.
+fn trunk_sides(detail: Detail) -> usize {
+    if detail == Detail::Far { 4 } else { 6 }
+}
+
+/// The bough of an edge tree on its open side (local +x), from its lowest leaves up into its
+/// crown: a forest's mantle is full down low where it meets open ground (task 231).
+fn bough(mesh: &mut MeshBuilder, rng: &mut Rng, tree: &Tree, detail: Detail) {
+    if tree.bough <= 0.0 {
+        return;
+    }
+    let r = tree.radius;
+    let (low, high) = (tree.bough, tree.base + tree.half * 0.5);
+    let centre = [tree.x + tree.shift + r * 0.6, (low + high) * 0.5, tree.z];
+    // The clump's lumps reach about a tenth beyond its radii.
+    let radii = [r * 0.65, (high - low) * 0.5 / 1.1, r * 0.85];
+    let tone = scale(tree.tone, 0.94);
+    // Fine up close only: further away it is one lump among the crowns of the edge.
+    let fine = detail == Detail::Close;
+    add_clump(mesh, rng, centre, radii, tone, Program::Foliage, fine);
+}
+
 /// A broadleaf tree: a trunk and one lumpy crown; up close a tapered, slightly bent trunk with
 /// a few branches and a crown of leaf masses round a core.
 fn broadleaf(mesh: &mut MeshBuilder, tree: &Tree, detail: Detail) {
-    let centre = [tree.x, (tree.base + tree.top) * 0.5, tree.z];
+    let centre = tree.crown_centre();
     let radii = [tree.radius, tree.half, tree.radius];
     let mut own = Rng::new(tree.seed, 1);
-    if detail != Detail::Close || !tree.detailed {
+    let decorated = detail == Detail::Close && matches!(tree.role, Role::Edge | Role::Inner);
+    if !decorated {
         if let Some((height, radius, bark)) = tree.trunk {
-            add_trunk(mesh, [tree.x, -0.25, tree.z], height, radius, bark);
+            let sides = trunk_sides(detail);
+            add_trunk(mesh, [tree.x, -0.25, tree.z], height, radius, bark, sides);
         }
+        let fine = if tree.role == Role::Shrub {
+            detail == Detail::Close
+        } else {
+            detail.fine()
+        };
         add_clump(
             mesh,
             &mut own,
@@ -292,8 +344,9 @@ fn broadleaf(mesh: &mut MeshBuilder, tree: &Tree, detail: Detail) {
             radii,
             tree.tone,
             Program::Foliage,
-            detail.fine(),
+            fine,
         );
+        bough(mesh, &mut own, tree, detail);
         return;
     }
     let mut deco = Rng::new(tree.seed, 2);
@@ -348,11 +401,13 @@ fn broadleaf(mesh: &mut MeshBuilder, tree: &Tree, detail: Detail) {
         Program::Foliage,
         true,
     );
-    // A crown in a closed canopy shows only its top: fewer masses, none below its middle.
-    let (masses, reach) = if tree.trunk.is_some() {
+    bough(mesh, &mut own, tree, detail);
+    // A crown in a closed canopy shows its top and, from under it, its underside: a few masses
+    // fewer than a crown in the open, fewer below its middle.
+    let (masses, reach) = if tree.role == Role::Edge {
         (7 + deco.below(3), 1.45)
     } else {
-        (5 + deco.below(2), 1.1)
+        (6 + deco.below(2), 1.3)
     };
     let phase = deco.range(0.0, TAU);
     for m in 0..masses {
@@ -580,7 +635,15 @@ fn conifer(mesh: &mut MeshBuilder, tree: &Tree, detail: Detail) {
                 }
             }
         } else {
-            add_trunk(mesh, [tree.x, -0.25, tree.z], trunk_top, radius, bark);
+            let sides = trunk_sides(detail);
+            add_trunk(
+                mesh,
+                [tree.x, -0.25, tree.z],
+                trunk_top,
+                radius,
+                bark,
+                sides,
+            );
         }
     }
     let count = match (detail, pine) {
@@ -613,8 +676,19 @@ fn finish(trees: &[Tree], detail: Detail) -> crate::terrain::ChunkMesh {
     mesh.finish()
 }
 
-/// A closed canopy for a tile inside a forest: a low fill and `count` crowns reaching beyond
-/// the tile so neighbouring canopies merge; the first `conifers` crowns are spruces.
+/// Shares of an inner tree's height at which its crown starts, the lowest and the highest draw
+/// (task 231); never below the look's bare trunk, raised by the same draw.
+const INNER_CROWN_BASE: [f32; 2] = [0.55, 0.66];
+/// Trunk radius at the foot of a forest tree, as a share of its look's height.
+const TRUNK_SHARE: f32 = 0.011;
+/// Height in tiles under which the understorey of a closed canopy stays: its shrubs and
+/// saplings, the only leaves between the forest floor and the canopy.
+pub(crate) const UNDERSTOREY_TOP: f32 = 0.4;
+
+/// A tile inside a forest (task 231): `count` tall trees on bare trunks whose crowns start high
+/// (from the look's trunk height, at least) and reach beyond the tile into their neighbours', a
+/// roof between them that closes the canopy, and a low shrub on about every other tile's floor
+/// under it; the first `conifers` trees are spruces.
 pub(super) fn forest_centre(
     look: &ObjectLook,
     rng: &mut Rng,
@@ -625,30 +699,36 @@ pub(super) fn forest_centre(
     let colours = [look.material.colour, look.material.colour_alt];
     let needle = needles(colours);
     let share = conifers.min(count) as f32 / count as f32;
-    let mut trees = Vec::with_capacity(count as usize + 1);
-    // A low fill keeps the ground from showing between the crowns; under conifers it is the
-    // dark, lower undergrowth.
-    let fill_tone = mix3(
+    let (bare, bark) = look
+        .trunk
+        .unwrap_or((look.height * INNER_CROWN_BASE[0], DEFAULT_BARK));
+    let mut trees = Vec::with_capacity(count as usize + 3);
+    // The roof spans the tile between the crowns, its underside above theirs and its top under
+    // theirs (lower under conifers, whose tips stand out of it); under conifers it is darker.
+    let roof_tone = mix3(
         mix3(colours[0], colours[1], 0.15),
         scale(needle[0], 0.85),
         share,
     );
-    let fill_height = look.height * (1.0 - 0.3 * share);
+    let roof_low = bare + (look.height - bare) * 0.25;
+    let roof_high = (look.height * (0.9 - 0.12 * share)).max(roof_low + 0.2);
     trees.push(Tree {
         species: Species::Broadleaf,
         x: 0.0,
         z: 0.0,
-        base: fill_height * 0.03,
-        top: fill_height * 0.87,
+        base: roof_low,
+        top: roof_high,
         radius: 0.62,
-        half: fill_height * 0.42,
+        half: (roof_high - roof_low) * 0.5,
         trunk: None,
-        tone: fill_tone,
+        tone: roof_tone,
         evergreen: share > 0.5,
-        tip: mix3(fill_tone, colours[1], 0.3),
+        tip: mix3(roof_tone, colours[1], 0.3),
         lean: [0.0; 2],
         seed: rng.next(),
-        detailed: false,
+        role: Role::Roof,
+        shift: 0.0,
+        bough: 0.0,
     });
     for i in 0..count {
         let angle = (i as f32 + rng.range(-0.3, 0.3)) / count as f32 * TAU;
@@ -658,52 +738,103 @@ pub(super) fn forest_centre(
         let tone_mix = rng.range(0.0, 0.55);
         let hue = rng.range(-1.0, 1.0);
         let seed = rng.next();
+        let lift = rng.range(INNER_CROWN_BASE[0], INNER_CROWN_BASE[1]);
         let (x, z) = (angle.cos() * spread, angle.sin() * spread);
+        // Trees of one stand grow to about one height; the bigger crowns a little higher.
+        let tall = 0.92 + 0.08 * size;
         let tree = if i < conifers {
-            let top = look.height * 1.06 * size + dy;
+            let top = look.height * 1.05 * tall + dy;
+            let base = (top * lift)
+                .max(bare * lift / INNER_CROWN_BASE[0])
+                .min(top - 0.5);
             Tree {
                 species: Species::Spruce,
                 x,
                 z,
-                base: 0.1,
+                base,
                 top,
-                radius: look.radius * 0.62 * size,
+                radius: look.radius * 0.66 * size,
                 half: 0.0,
-                trunk: None,
+                trunk: Some((
+                    base + (top - base) * 0.3,
+                    TRUNK_SHARE * look.height * size,
+                    bark,
+                )),
                 tone: hued(mix3(needle[0], needle[1], tone_mix * 0.5), hue * 0.6),
                 evergreen: true,
                 tip: hued(needle[1], hue * 0.6),
                 lean: [0.0; 2],
                 seed,
-                detailed: true,
+                role: Role::Inner,
+                shift: 0.0,
+                bough: 0.0,
             }
         } else {
-            let r = look.radius * size;
-            let centre = look.height - r * 0.75 + dy;
+            let top = look.height * tall + dy;
+            let base = (top * lift)
+                .max(bare * lift / INNER_CROWN_BASE[0])
+                .min(top - 0.5);
             Tree {
                 species: Species::Broadleaf,
                 x,
                 z,
-                base: centre - r * 0.82,
-                top: centre + r * 0.82,
-                radius: r,
-                half: r * 0.82,
-                trunk: None,
+                base,
+                top,
+                radius: look.radius * size,
+                half: (top - base) * 0.5,
+                trunk: Some((
+                    base + (top - base) * 0.45,
+                    TRUNK_SHARE * look.height * size,
+                    bark,
+                )),
                 tone: hued(mix3(colours[0], colours[1], tone_mix), hue),
                 evergreen: false,
                 tip: hued(colours[1], hue),
                 lean: [0.0; 2],
                 seed,
-                detailed: true,
+                role: Role::Inner,
+                shift: 0.0,
+                bough: 0.0,
             }
         };
         trees.push(tree);
+    }
+    // A sparse understorey: a dark shrub or sapling on about every other tile's floor, not drawn
+    // far away.
+    let shrub_tone = scale(roof_tone, 0.72);
+    {
+        let present = rng.unit() < 0.5;
+        let (x, z) = (rng.range(-0.4, 0.4), rng.range(-0.4, 0.4));
+        let top = UNDERSTOREY_TOP * rng.range(0.4, 0.82);
+        let radius = rng.range(0.08, 0.14);
+        let seed = rng.next();
+        if present && detail != Detail::Far {
+            trees.push(Tree {
+                species: Species::Broadleaf,
+                x,
+                z,
+                base: -0.05,
+                top,
+                radius,
+                half: (top + 0.05) * 0.5,
+                trunk: None,
+                tone: shrub_tone,
+                evergreen: share > 0.5,
+                tip: mix3(shrub_tone, colours[1], 0.2),
+                lean: [0.0; 2],
+                seed,
+                role: Role::Shrub,
+                shift: 0.0,
+                bough: 0.0,
+            });
+        }
     }
     finish(&trees, detail)
 }
 
 /// A tile at the edge of a forest: `count` trees whose trunks show under their crowns; the first
-/// `conifers` are spruces or pines.
+/// `conifers` are spruces or pines. Its open ground lies towards local +x (task 231): the
+/// broadleaf crowns stand out and hang lower on that side, lowest on the trees nearest to it.
 pub(super) fn forest_edge(
     look: &ObjectLook,
     rng: &mut Rng,
@@ -725,25 +856,37 @@ pub(super) fn forest_edge(
         let pine = rng.unit() < PINE_SHARE;
         let seed = rng.next();
         let (x, z) = (angle.cos() * spread, angle.sin() * spread);
+        // How far towards the open ground the tree stands, -1 (the forest's side) to 1.
+        let open = (x / 0.3).clamp(-1.0, 1.0);
         let tree = if i >= conifers {
-            let trunk = trunk_height * size;
+            // The crown climbs towards the canopy inside, a little higher on the forest's side;
+            // on the open side a bough carries leaves down to the look's trunk height, lowest
+            // nearest the open ground.
             let r = look.radius * size;
-            let crown = (look.height * size - trunk).max(r * 1.2);
+            let top = look.height * size * (1.0 + 0.08 * (-open).max(0.0));
+            let base = top * (0.55 - 0.08 * open.max(0.0));
+            let low = trunk_height * size * (1.0 - 0.25 * open.max(0.0));
             Tree {
                 species: Species::Broadleaf,
                 x,
                 z,
-                base: trunk,
-                top: trunk + crown,
+                base,
+                top,
                 radius: r,
-                half: crown * 0.55,
-                trunk: Some((trunk + r * 0.5, 0.06 * size, bark)),
+                half: (top - base) * 0.42,
+                trunk: Some((
+                    base + (top - base) * 0.3,
+                    TRUNK_SHARE * look.height * size,
+                    bark,
+                )),
                 tone: hued(mix3(colours[0], colours[1], tone_mix), hue),
                 evergreen: false,
                 tip: hued(colours[1], hue),
                 lean,
                 seed,
-                detailed: true,
+                role: Role::Edge,
+                shift: r * (0.12 + 0.08 * open.max(0.0)),
+                bough: low.min(base * 0.8),
             }
         } else if pine {
             let top = look.height * size * 1.12;
@@ -756,13 +899,19 @@ pub(super) fn forest_edge(
                 top,
                 radius: look.radius * size * 1.05,
                 half: 0.0,
-                trunk: Some((base + (top - base) * 0.5, 0.05 * size, bark)),
+                trunk: Some((
+                    base + (top - base) * 0.5,
+                    TRUNK_SHARE * look.height * size,
+                    bark,
+                )),
                 tone: hued(mix3(needle[0], colours[0], 0.3), hue),
                 evergreen: true,
                 tip: hued(mix3(needle[1], colours[1], 0.2), hue),
                 lean,
                 seed,
-                detailed: true,
+                role: Role::Edge,
+                shift: 0.0,
+                bough: 0.0,
             }
         } else {
             let top = look.height * size * 1.06;
@@ -775,13 +924,19 @@ pub(super) fn forest_edge(
                 top,
                 radius: look.radius * size * 0.85,
                 half: 0.0,
-                trunk: Some((base + (top - base) * 0.3, 0.045 * size, bark)),
+                trunk: Some((
+                    base + (top - base) * 0.3,
+                    0.9 * TRUNK_SHARE * look.height * size,
+                    bark,
+                )),
                 tone: hued(mix3(needle[0], needle[1], tone_mix * 0.5), hue * 0.6),
                 evergreen: true,
                 tip: hued(needle[1], hue * 0.6),
                 lean,
                 seed,
-                detailed: true,
+                role: Role::Edge,
+                shift: 0.0,
+                bough: 0.0,
             }
         };
         trees.push(tree);
@@ -794,6 +949,8 @@ mod tests {
     use super::*;
     use crate::looks::{Generator, MaterialLook};
 
+    /// The look of `generator` as the seed's rows `mesh.forest_edge` and `mesh.forest_centre`
+    /// give it.
     fn look(generator: Generator) -> ObjectLook {
         let mut look = ObjectLook::new(
             generator,
@@ -804,10 +961,105 @@ mod tests {
                 scale: 0.2,
             },
         );
-        look.height = 1.45;
-        look.radius = 0.32;
-        look.trunk = Some((0.62, [0.36, 0.26, 0.19]));
+        if generator == Generator::ForestCentre {
+            look.count = 1;
+            look.height = SEED_CENTRE_HEIGHT;
+            look.radius = 0.85;
+            look.trunk = Some((SEED_CENTRE_BARE, [0.36, 0.26, 0.19]));
+        } else {
+            look.height = 4.0;
+            look.radius = 0.75;
+            look.trunk = Some((0.6, [0.36, 0.26, 0.19]));
+        }
         look
+    }
+
+    /// `mesh.forest_centre`'s height and bare trunk in the seed.
+    const SEED_CENTRE_HEIGHT: f32 = 5.4;
+    /// See [`SEED_CENTRE_HEIGHT`].
+    const SEED_CENTRE_BARE: f32 = 3.6;
+
+    /// Heights of the leaves of `mesh` and their x (towards the open ground on an edge tile).
+    fn leaves(mesh: &crate::terrain::ChunkMesh) -> Vec<[f32; 2]> {
+        mesh.positions
+            .iter()
+            .zip(&mesh.colors)
+            .filter(|(_, c)| c[3] & 31 == Program::Foliage.id() as u8)
+            .map(|(p, _)| [p[1], p[0]])
+            .collect()
+    }
+
+    /// Task 231: inside a forest the leaves stand high on bare trunks, with only a low
+    /// understorey under them, and reach the canopy's top; at its edge the crowns start low.
+    #[test]
+    fn inner_crowns_start_high_and_edge_crowns_low() {
+        let (centre, edge) = (look(Generator::ForestCentre), look(Generator::ForestEdge));
+        let bare = SEED_CENTRE_BARE;
+        for detail in [Detail::Far, Detail::Near, Detail::Close] {
+            for conifers in 0..=3 {
+                for salt in 0..12 {
+                    let inner = leaves(&forest_centre(
+                        &centre,
+                        &mut Rng::new(17, salt),
+                        detail,
+                        conifers,
+                    ));
+                    let case = format!("{detail:?} {conifers} {salt}");
+                    let crowns: Vec<f32> = inner
+                        .iter()
+                        .map(|l| l[0])
+                        .filter(|&y| y > UNDERSTOREY_TOP)
+                        .collect();
+                    let lowest = crowns.iter().copied().fold(f32::MAX, f32::min);
+                    assert!(lowest >= 0.93 * bare, "{case}: {lowest}");
+                    let highest = crowns.iter().copied().fold(f32::MIN, f32::max);
+                    assert!(highest >= 0.9 * centre.height, "{case}: {highest}");
+                    let outer = leaves(&forest_edge(
+                        &edge,
+                        &mut Rng::new(17, salt),
+                        detail,
+                        conifers,
+                    ));
+                    let low = outer.iter().map(|l| l[0]).fold(f32::MAX, f32::min);
+                    assert!(low < 0.4 * bare && low < 0.5 * lowest, "{case}: {low}");
+                }
+            }
+        }
+    }
+
+    /// An edge tree's crown is fuller and lower towards the open ground (+x): it stands out on
+    /// that side and its low bough hangs there.
+    #[test]
+    fn edge_crowns_are_fuller_towards_the_open_ground() {
+        let tree = Tree {
+            species: Species::Broadleaf,
+            x: 0.0,
+            z: 0.0,
+            base: 2.0,
+            top: 4.6,
+            radius: 0.5,
+            half: 1.43,
+            trunk: Some((2.8, 0.06, [0.36, 0.26, 0.19])),
+            tone: [0.2, 0.4, 0.15],
+            evergreen: false,
+            tip: [0.4, 0.55, 0.2],
+            lean: [0.0; 2],
+            seed: 7,
+            role: Role::Edge,
+            shift: 0.07,
+            bough: 0.6,
+        };
+        for detail in [Detail::Far, Detail::Near, Detail::Close] {
+            let mut mesh = MeshBuilder::default();
+            build_tree(&mut mesh, &tree, detail);
+            let leaves = leaves(&mesh.finish());
+            let open = leaves.iter().map(|l| l[1]).fold(f32::MIN, f32::max);
+            let forest = -leaves.iter().map(|l| l[1]).fold(f32::MAX, f32::min);
+            assert!(open > forest * 1.15, "{detail:?}: {open} {forest}");
+            let low: Vec<&[f32; 2]> = leaves.iter().filter(|l| l[0] < tree.base * 0.6).collect();
+            assert!(!low.is_empty(), "{detail:?}");
+            assert!(low.iter().all(|l| l[1] > 0.0), "{detail:?}");
+        }
     }
 
     #[test]
@@ -911,18 +1163,18 @@ mod tests {
                         "{generator:?} {conifers} {k}"
                     );
                 }
-                // Edge trees show bark at every level; up close the trunks have limbs.
+                // Trunks show at every level, inside a forest too (task 231); up close they
+                // have limbs.
                 let bark = |m: &crate::terrain::ChunkMesh| {
                     m.colors
                         .iter()
                         .filter(|c| c[3] == Program::Bark.id() as u8)
                         .count()
                 };
-                if generator == Generator::ForestEdge {
-                    assert!(bark(&far) > 0 && bark(&close) > bark(&near));
-                } else {
-                    assert_eq!(bark(&close), 0);
-                }
+                assert!(
+                    bark(&far) > 0 && bark(&close) > bark(&near),
+                    "{generator:?} {conifers}"
+                );
             }
         }
     }
@@ -995,7 +1247,9 @@ mod tests {
             tip: [0.15, 0.35, 0.22],
             lean: [0.0; 2],
             seed: 1,
-            detailed: true,
+            role: Role::Edge,
+            shift: 0.0,
+            bough: 0.0,
         };
         let mut mesh = MeshBuilder::default();
         build_tree(&mut mesh, &spruce, Detail::Near);

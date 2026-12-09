@@ -168,6 +168,16 @@ A vertex shader is supplied the same way as a fragment shader: `ShaderSource::ve
 the game's vertex stage (keeping its attributes and the uniforms the game sets), so the waves of
 the sea or the sway of trees can change shape as well as colour.
 
+Forests since task 231: an inner forest tile carries one tall tree (5.4 tiles, bare trunk to
+3.6) whose crown forms the canopy, a sparse dark understorey below 0.4 tiles; an edge tile three
+trees whose leaves reach down to 0.6 tiles on the open side (local +x of the instance, turned
+towards the open ground). In the game's `object.vs` bark (program 8) sways with foliage, and the
+sway's bend is capped at 1.6 tiles up, so a tall tree's trunk and crown move as one; a replaced
+vertex stage should do the same or its crowns part from their trunks. A tree whose mesh the eye
+is inside (below its top, within 2.5 tiles of its axis, within the close range) is drawn with the
+fading object shader at a quarter of the screen-door pattern (`m15` = 0.25), so a replaced
+fading fragment stage must keep honouring `m15`.
+
 ### `model(look) -> Option<ModelOverride>`
 
 - **When:** once for each composed model when the renderer uploads the models of a planet or a

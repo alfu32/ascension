@@ -27,6 +27,8 @@ pub const MAX_CHUNK_INSTANCES: usize = (OBJECT_CHUNK_TILES * OBJECT_CHUNK_TILES)
 const MASSIF_DEPTH: u32 = 3;
 /// Share of a massif's inner tiles that carry a peak.
 const MASSIF_PEAK_SHARE: f32 = 0.4;
+/// Spread in radians of the turn of a forest edge tile about the direction of its open ground.
+const EDGE_TURN: f32 = 1.0;
 
 /// One placed object: which variant mesh, on which tile, and where.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -173,6 +175,25 @@ pub(crate) fn is_edge(grid: &dyn TileGrid, i: usize) -> bool {
         grid.neighbour(i, dx, dy)
             .is_none_or(|j| grid.kind(j) != kind)
     })
+}
+
+/// The direction (radians from the face's x axis towards its y axis) in which edge tile `i`
+/// meets the open ground: the mean of the steps to its neighbours missing or of another kind.
+/// `None` when they lie on all sides alike (a strip one tile wide, say).
+fn open_side(grid: &dyn TileGrid, i: usize) -> Option<f32> {
+    let kind = grid.kind(i);
+    let (mut x, mut y) = (0.0_f32, 0.0_f32);
+    for &(dx, dy) in &AROUND {
+        if grid
+            .neighbour(i, dx, dy)
+            .is_none_or(|j| grid.kind(j) != kind)
+        {
+            let length = ((dx * dx + dy * dy) as f32).sqrt();
+            x += dx as f32 / length;
+            y += dy as f32 / length;
+        }
+    }
+    (x * x + y * y > 0.25).then(|| y.atan2(x))
 }
 
 /// Steps from each tile of a clump to the clump's edge (0 on edge tiles), up to `cap`; tiles of
@@ -465,17 +486,23 @@ fn add_clump(
     }
 }
 
-/// Adds a tapered six-sided trunk from below the ground to `top`, flat-shaded.
-fn add_trunk(mesh: &mut MeshBuilder, base: [f32; 3], top: f32, radius: f32, colour: [f32; 3]) {
-    const SIDES: usize = 6;
+/// Adds a tapered trunk of `sides` faces from below the ground to `top`, flat-shaded.
+fn add_trunk(
+    mesh: &mut MeshBuilder,
+    base: [f32; 3],
+    top: f32,
+    radius: f32,
+    colour: [f32; 3],
+    sides: usize,
+) {
     let ring = |k: usize, r: f32, y: f32| {
-        let a = k as f32 / SIDES as f32 * TAU;
+        let a = k as f32 / sides as f32 * TAU;
         [base[0] + r * a.cos(), y, base[2] + r * a.sin()]
     };
-    for k in 0..SIDES {
+    for k in 0..sides {
         let (a0, a1) = (ring(k, radius, base[1]), ring(k + 1, radius, base[1]));
         let (b0, b1) = (ring(k, radius * 0.6, top), ring(k + 1, radius * 0.6, top));
-        let mid = (k as f32 + 0.5) / SIDES as f32 * TAU;
+        let mid = (k as f32 + 0.5) / sides as f32 * TAU;
         let outward = [mid.cos(), 0.15, mid.sin()];
         let normal = normalize(outward);
         let shade = 0.85 + 0.15 * ((k % 2) as f32);
@@ -837,7 +864,15 @@ fn bake(grid: &dyn TileGrid, ground: &dyn Footing, looks: &SceneLooks) -> BakedF
         let ids = &classes[class.min(classes.len() - 1)];
         let mut rng = Rng::new(looks.seed, 0x7f4a_0000_0000 + i as u64);
         let mesh = ids[rng.below(ids.len() as u32) as usize];
-        let angle = rng.range(0.0, TAU);
+        let mut angle = rng.range(0.0, TAU);
+        if edge
+            && object.generator == Generator::ForestEdge
+            && let Some(open) = open_side(grid, i)
+        {
+            // An edge tile's trees are built with the open ground towards local +x (task 231):
+            // turn it that way, give or take a little.
+            angle = open + (angle / TAU - 0.5) * EDGE_TURN;
+        }
         let jitter = if edge { 0.12 } else { 0.08 };
         let (jx, jy) = (rng.range(-jitter, jitter), rng.range(-jitter, jitter));
         let frame = ground.frame(face, x as f32 + 0.5 + jx, y as f32 + 0.5 + jy);
@@ -860,6 +895,12 @@ fn bake(grid: &dyn TileGrid, ground: &dyn Footing, looks: &SceneLooks) -> BakedF
                     object.radius * rng.range(0.8, 1.2) * (0.55 + 0.45 * depth),
                     object.height * mass * rng.range(0.85, 1.15),
                 )
+            }
+            Generator::ForestCentre => {
+                // Never lower than built, so the canopy keeps its height above the foot units
+                // under it (task 231).
+                let s = rng.range(0.9, 1.1);
+                (s, 1.0 + (s * rng.range(0.92, 1.08) - 0.828) * 0.35)
             }
             _ => {
                 let s = rng.range(0.9, 1.1);
@@ -1114,7 +1155,8 @@ mod tests {
             }
         }
         assert_eq!(seen, (12, 18));
-        // The edge variants have trunks (bark parts), the centre variants are all foliage.
+        // Both have trunks (bark parts): inside a forest they stand bare under a high canopy
+        // (task 231).
         let has_bark = |m: u16| {
             baked.meshes[usize::from(m)]
                 .colors
@@ -1122,13 +1164,58 @@ mod tests {
                 .any(|c| c[3] == Program::Bark.id() as u8)
         };
         assert!(edge_meshes.iter().all(|&m| has_bark(m)));
-        assert!(centre_meshes.iter().all(|&m| !has_bark(m)));
+        assert!(centre_meshes.iter().all(|&m| has_bark(m)));
         // Trunks start below the ground and stand under their crown.
-        for &m in &edge_meshes {
+        for &m in edge_meshes.iter().chain(&centre_meshes) {
             let mesh = &baked.meshes[usize::from(m)];
             let low = mesh.positions.iter().map(|p| p[1]).fold(f32::MAX, f32::min);
             assert!(low < 0.0);
         }
+    }
+
+    /// Task 231: an edge tile's trees are turned so their open side (local +x) faces the open
+    /// ground, give or take [`EDGE_TURN`] / 2.
+    #[test]
+    fn forest_edge_tiles_face_the_open_ground() {
+        let surface = flat_scene(24, 12);
+        let width = 24;
+        let baked = bake_flat(&surface, &looks(3));
+        let mut seen = 0;
+        for instance in baked.chunks.iter().flat_map(|c| &c.instances) {
+            let tile = instance.tile as usize;
+            let (x, y) = (tile % width, tile / width);
+            if surface.scene().kinds[tile] != FOREST || !is_edge(&surface, tile) {
+                continue;
+            }
+            // The block spans columns 3 to 8 and rows 2 to 6; the open ground of a side tile
+            // lies straight out, of a corner tile out on both sides.
+            let out_x = if x == 3 {
+                -1.0
+            } else if x == 8 {
+                1.0
+            } else {
+                0.0
+            };
+            let out_y = if y == 2 {
+                -1.0
+            } else if y == 6 {
+                1.0
+            } else {
+                0.0
+            };
+            let axis = normalize([instance.transform[0], 0.0, instance.transform[2]]);
+            let out = normalize([out_x, 0.0, out_y]);
+            let cos = dot(axis, out);
+            let corner = out_x != 0.0 && out_y != 0.0;
+            let least = if corner {
+                0.2
+            } else {
+                (EDGE_TURN * 0.5 + 0.05).cos()
+            };
+            assert!(cos > least, "tile {x},{y}: {cos}");
+            seen += 1;
+        }
+        assert_eq!(seen, 18);
     }
 
     #[test]

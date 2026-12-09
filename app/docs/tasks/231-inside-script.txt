@@ -1,0 +1,16 @@
+# Task 231: inside a broadleaf forest at street level, with foot units under the canopy (seed 1,
+# single planet, summer). A citizen, a hoplite, a pikeman and a rifleman stand in the forest
+# north-west of the city, eight tiles in from its edge; the camera focuses the hoplite and zooms to street level.
+#   ROM_STILL_CLOCK=30 rise-of-man --single-planet --sphere 192 --seed 1 --players 2 --ai none \
+#     --sun fixed --seasons summer --size 1600x900 --no-hud \
+#     --script app/docs/tasks/231-inside-script.txt --after 16 \
+#     --screenshot app/docs/img/231-inside-after.png
+0 grant-age age.industrial
+0 place 1 unit.hoplite @-50,-47
+0 place 1 unit.citizen @-49,-45
+0 place 1 unit.pikeman @-51,-46
+0 place 1 unit.rifleman @-48,-47
+20 click army1
+40 cam focus
+60 escape
+80 cam wheel 14 800,450
