@@ -3318,7 +3318,7 @@ INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHE
 INSERT INTO tech_effect(tech_id,effect) VALUES ((SELECT id FROM def WHERE key='tech.ascension'),'ascend');
 INSERT INTO order_kind(key,needs,target,note) VALUES ('descend','','point','an ascended player takes a city on open land of a habitable planet; no executor');
 INSERT INTO body_kind(key,note) VALUES ('black_hole','the centre of the celestial home (task 76): no surface, no routes');
-INSERT INTO body_kind(key,note) VALUES ('celestial','the mythical planet of the celestial home where ascended players live; no surface');
+INSERT INTO body_kind(key,note) VALUES ('celestial','the mythical planet of the celestial home where ascended players live: a surface made before play (task 232), no route, no deposits');
 INSERT INTO game_constant(key,value,unit,note) VALUES ('ascension.duration_pct',250,'%','the ascension lasts this share of the research time of the age advance that brought the player its current age');
 INSERT INTO game_constant(key,value,unit,note) VALUES ('ascension.descent_research_pct',90,'%','on descent, of each resource the library research costs, this share of the sum of those costs');
 INSERT INTO game_constant(key,value,unit,note) VALUES ('ascension.descent_other_pct',15,'%','on descent, of each other base resource, this share of the sum of all library research costs');
@@ -3329,13 +3329,9 @@ INSERT INTO game_constant(key,value,unit,note) VALUES ('celestial.dir_y',-872844
 INSERT INTO game_constant(key,value,unit,note) VALUES ('celestial.dir_z',-484929,'millionths','z toward the north celestial pole');
 INSERT INTO game_constant(key,value,unit,note) VALUES ('celestial.distance_pct',150,'%','the celestial home lies this share of the match region''s radius from its middle');
 INSERT INTO game_constant(key,value,unit,note) VALUES ('celestial.planet_orbit',6000,'system units','orbit radius of the mythical planet about the black hole');
--- Task 232 (docs/ascended-play.md, section 1): on ascending the player chooses good or evil and
--- one land unit type as its avatar on Empyrean, which now has a surface; the planet heals it.
-INSERT INTO order_kind(key,needs,target,note) VALUES
- ('ascend_good','','def','an ascended player chooses the good path and its avatar (subject: a land unit type); no executor'),
- ('ascend_evil','','def','an ascended player chooses the evil path and its avatar (subject: a land unit type); no executor');
+INSERT INTO order_kind(key,needs,target,note) VALUES ('ascend_good','','def','an ascended player chooses the good path and its avatar (subject: a land unit type); no executor');
+INSERT INTO order_kind(key,needs,target,note) VALUES ('ascend_evil','','def','an ascended player chooses the evil path and its avatar (subject: a land unit type); no executor');
 INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.avatar_heal_pct',2,'%','Empyrean heals an avatar by this share of its hit points every game second, in combat too');
-UPDATE body_kind SET note='the mythical planet of the celestial home where ascended players live: a surface made before play (task 232), no route, no deposits' WHERE key='celestial';
 INSERT INTO def(kind,key,name) VALUES ('entity_type','unit.ship_of_the_line','Men-of-War');
 INSERT INTO entity_type(id,class,ui_group,hp,armor,armor_class_id,los,pop_cost,build_ticks,ramp_mode,upgrades_from_id,first_age_id) VALUES ((SELECT id FROM def WHERE key='unit.ship_of_the_line'),'unit','line_ship',960,2,(SELECT id FROM armor_class WHERE key='hull'),12000,1,250,'per_type',(SELECT id FROM def WHERE key='unit.carrack'),(SELECT id FROM def WHERE key='age.enlightenment'));
 INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='unit.ship_of_the_line'),(SELECT id FROM tag WHERE key='mechanical'));
