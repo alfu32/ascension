@@ -1,9 +1,10 @@
 # Task 233, the ascended victory: as 233-star-script.txt, then four more stars, one every
 # cooldown (12 000 ticks): the fifth wins the match by ascension at tick 81 003 and the world
 # stops. The frame shows the cluster view with Nova I and the routes of the later stars, and the
-# event line "You have created the stars: an ascended victory"; the program prints "the match ended at tick 81003:
-# You have created the stars: an ascended victory." The end dialog itself is drawn by the window
-# (GPUI) over the frame, so `--screenshot`, which saves the rendered frame, does not hold it.
+# event line "You have created the stars: an ascended victory"; the program prints "the match
+# ended at tick 81003: You have created the stars: an ascended victory." The end dialog itself is
+# drawn by the window (GPUI) over the frame, so `--screenshot`, which saves the rendered frame,
+# does not hold it.
 #   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --view system,home \
 #     --size 1672x941 --script app/docs/tasks/233-victory-script.txt --after 240 \
 #     --screenshot app/docs/img/233-ascended-victory.png
