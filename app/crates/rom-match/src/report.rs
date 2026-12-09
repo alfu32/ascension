@@ -192,9 +192,9 @@ impl MatchReport {
                     .max_by_key(|(a, tick)| (a.ordinal, std::cmp::Reverse(*tick)))
                     .expect("a player has an age");
                 // The winner of an ascended victory (task 233) won, ascended as it is.
-                let ascended_winner = world.match_end().is_some_and(|end| {
-                    end.reason == EndReason::AscendedVictory { player: p.id }
-                });
+                let ascended_winner = world
+                    .match_end()
+                    .is_some_and(|end| end.reason == EndReason::AscendedVictory { player: p.id });
                 let standing = match world.player_status(p.id) {
                     _ if ascended_winner => Standing::Won,
                     Some(PlayerStatus::Won) => Standing::Won,

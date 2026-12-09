@@ -11,8 +11,8 @@
 //! body, or the system with its plane and routes.
 
 use crate::{
-    BodyId, BodyInfo, Command, DormantSurface, MapGrid, OrderId, PlayerId, Pos,
-    RouteInfo, SimError, SystemInfo, Topology, World, space::sine,
+    BodyId, BodyInfo, Command, DormantSurface, MapGrid, OrderId, PlayerId, Pos, RouteInfo,
+    SimError, SystemInfo, Topology, World, space::sine,
 };
 use rom_geo::starmap::{self, MapPoint};
 use rom_rules::{BodyKind, EntityClass, Layer};
@@ -236,7 +236,11 @@ impl World {
     /// Counts a body `player` brought to life on its path: every one as terraformed, and one it
     /// created also toward the stars.
     pub(crate) fn count_terraformed(&mut self, player: PlayerId, body: BodyId) {
-        let created = self.creation.bodies.get(&body).is_some_and(|c| c.by == player);
+        let created = self
+            .creation
+            .bodies
+            .get(&body)
+            .is_some_and(|c| c.by == player);
         if let Some(path) = self.ascension.paths.get_mut(&player) {
             path.terraformed += 1;
             if created {
@@ -315,9 +319,8 @@ impl World {
         let scale = self.system_scale(system);
         let milli = crate::integer_sqrt((dx * dx + dy * dy) as u128) as i64;
         let radius = milli * scale / 1000;
-        let clearance = (self.good_constant("ascended.orbit_clearance", ORBIT_CLEARANCE) * scale
-            / 1000)
-            .max(1);
+        let clearance =
+            (self.good_constant("ascended.orbit_clearance", ORBIT_CLEARANCE) * scale / 1000).max(1);
         let free = radius >= clearance
             && radius <= self.system_reach(system)
             && self
@@ -346,9 +349,10 @@ impl World {
         let spacing = self.good_constant("ascended.star_spacing", STAR_SPACING);
         let bound = rom_rules::MAX_STAR_MAP_RADIUS;
         if point.iter().any(|c| c.abs() > bound)
-            || self.systems().iter().any(|s| {
-                starmap::dist2(point, system_point(s)) < spacing * spacing
-            })
+            || self
+                .systems()
+                .iter()
+                .any(|s| starmap::dist2(point, system_point(s)) < spacing * spacing)
             || !self.systems().iter().any(|s| self.joinable(s.id))
         {
             return Err(SimError::NoRoomForStar);
@@ -516,13 +520,8 @@ impl World {
         // neighbour a route reaches clear of the other systems, nearest first.
         let mut routes = Vec::new();
         for (k, &(d2, id, p, _)) in near.iter().enumerate() {
-            let others = near
-                .iter()
-                .filter(|n| n.1 != id)
-                .map(|n| n.2);
-            if k == 0
-                || starmap::route_clear(point, p, others, starmap::ROUTE_CLEARANCE, true)
-            {
+            let others = near.iter().filter(|n| n.1 != id).map(|n| n.2);
+            if k == 0 || starmap::route_clear(point, p, others, starmap::ROUTE_CLEARANCE, true) {
                 routes.push(RouteInfo {
                     system_a: id.min(system),
                     system_b: id.max(system),

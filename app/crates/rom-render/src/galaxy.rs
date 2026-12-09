@@ -443,7 +443,11 @@ impl GalaxyLayout {
         };
         let f = [0, 1, 2].map(|k| f64::from(point[k] - g.centre[k]) / spread);
         // The inverse of `to_frame`: its axes are orthonormal.
-        let axes = if g.sky_axes { SKY_AXES } else { galactic_basis() };
+        let axes = if g.sky_axes {
+            SKY_AXES
+        } else {
+            galactic_basis()
+        };
         let along = [f[0], -f[2], f[1]];
         Some([0, 1, 2].map(|k| g.mean[k] + (0..3).map(|a| along[a] * axes[a][k]).sum::<f64>()))
     }
@@ -633,9 +637,14 @@ mod tests {
         };
         let layout = GalaxyLayout::new(&scene);
         for (i, s) in scene.systems.iter().enumerate() {
-            let back = layout.map_point(layout.group[i], layout.cluster[i]).unwrap();
+            let back = layout
+                .map_point(layout.group[i], layout.cluster[i])
+                .unwrap();
             for (k, true_place) in [s.x, s.y, s.z].into_iter().enumerate() {
-                assert!((back[k] - f64::from(true_place)).abs() < 0.5, "{i} {k} {back:?}");
+                assert!(
+                    (back[k] - f64::from(true_place)).abs() < 0.5,
+                    "{i} {k} {back:?}"
+                );
             }
         }
     }

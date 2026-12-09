@@ -1,0 +1,79 @@
+# Task 233, the ascended victory: as 233-star-script.txt, then four more stars, one every
+# cooldown (12 000 ticks): the fifth wins the match by ascension at tick 81 003 and the world
+# stops. The frame shows the cluster view with Nova I and the routes of the later stars, and the
+# event line "You have created the stars: an ascended victory"; the program prints "the match ended at tick 81003:
+# You have created the stars: an ascended victory." The end dialog itself is drawn by the window
+# (GPUI) over the frame, so `--screenshot`, which saves the rendered frame, does not hold it.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --view system,home \
+#     --size 1672x941 --script app/docs/tasks/233-victory-script.txt --after 240 \
+#     --screenshot app/docs/img/233-ascended-victory.png
+0 grant-age age.federation
+0 ascension-ready 1
+0 place 1 bld.library @12,0
+5 ascend 1
+6 speed 1000
+7460 speed 100
+7560 hud ascend-side 0
+7570 hud ascend-avatar 7
+7580 hud ascend-confirm 0
+7600 hud slot 1
+7602 orbit rock1
+7610 hud slot 1
+7612 orbit rock2
+7620 hud slot 1
+7622 orbit rock3
+7630 hud slot 1
+7632 orbit rock4
+7640 hud slot 1
+7642 orbit rock5
+7660 hud slot 2
+7662 plane 0,700
+7700 hud slot 1
+7702 orbit =129
+7710 speed 10000
+13760 speed 100
+13800 hud slot 2
+13802 plane 900,0
+13820 hud slot 1
+13822 orbit =130
+13840 speed 10000
+19910 speed 100
+19950 hud slot 2
+19952 plane 0,-1200
+19970 hud slot 1
+19972 orbit =131
+19990 speed 10000
+26060 speed 100
+26100 hud slot 2
+26102 plane -2300,0
+26120 hud slot 1
+26122 orbit =132
+26140 speed 10000
+32210 speed 100
+32250 hud slot 2
+32252 plane 0,2600
+32270 hud slot 1
+32272 orbit =133
+32290 speed 10000
+32360 speed 100
+32400 hud slot 3
+32402 starmap 650,700,620
+32420 cam wheel -14 836,470
+32440 cam drag 836,500 836,340
+32440 speed 10000
+44510 speed 100
+44550 hud slot 3
+44552 starmap 880,320,700
+44570 speed 10000
+56660 speed 100
+56700 hud slot 3
+56702 starmap 620,380,520
+56720 speed 10000
+68810 speed 100
+68850 hud slot 3
+68852 starmap 930,600,760
+68870 speed 10000
+80960 speed 100
+81000 hud slot 3
+81002 starmap 520,720,720
+81060 speed 1

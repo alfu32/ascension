@@ -244,11 +244,7 @@ impl UniverseScene {
             }
         }
         for &(a, b) in &change.routes {
-            if !self
-                .routes
-                .iter()
-                .any(|&r| r == (a, b) || r == (b, a))
-            {
+            if !self.routes.iter().any(|&r| r == (a, b) || r == (b, a)) {
                 self.routes.push((a, b));
                 moved = true;
             }

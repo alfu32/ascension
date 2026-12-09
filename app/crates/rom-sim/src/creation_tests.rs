@@ -223,10 +223,7 @@ fn first_half(w: &mut World) {
     assert_eq!(bring_life(w, P3, ROCKS[0]), Err(SimError::OrdersClosed));
     let progress = w.good_progress(P1).unwrap();
     // The map has four bodies, fewer than the five the seed asks: all four open the power.
-    assert_eq!(
-        (progress.terraform_needed, progress.create_needed),
-        (4, 5)
-    );
+    assert_eq!((progress.terraform_needed, progress.create_needed), (4, 5));
     assert!(w.good_progress(P2).is_none());
     let free = orbit(w, 1, 10_500, 1);
     assert_eq!(create_body(w, P1, free), Err(SimError::PowerLocked));
@@ -274,10 +271,7 @@ fn first_half(w: &mut World) {
 
 /// The rest: three more bodies, five stars, the win.
 fn second_half(w: &mut World) {
-    assert_eq!(
-        create_star(w, P1, [0, -300, 0]),
-        Err(SimError::PowerLocked)
-    );
+    assert_eq!(create_star(w, P1, [0, -300, 0]), Err(SimError::PowerLocked));
     for (k, at) in [
         orbit(w, 2, 3_000, 0),
         orbit(w, 1, 4_000, 3),

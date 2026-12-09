@@ -11,9 +11,9 @@ mod capture;
 mod city_names;
 mod colony;
 mod combat;
-mod creation;
 mod commands;
 mod construction;
+mod creation;
 mod curfew;
 mod diplomacy;
 mod drones;
@@ -80,11 +80,11 @@ pub use avatars::{ASCEND_EVIL, ASCEND_GOOD, AscendedPath, Side};
 pub use capture::CaptureCountdown;
 pub use city_names::{RENAME_CITY, clean_city_name};
 pub use combat::{BLAST_MEMORY_TICKS, Blast, Wreck};
+pub use construction::{diagonal_side, is_line_piece, snap_facing, turned_footprint, turned_size};
 pub use creation::{
     CREATE_BODY, CREATE_STAR, CreatedBody, CreatedStar, CreationSnapshot, GoodProgress,
     map_point_text, parse_map_point,
 };
-pub use construction::{diagonal_side, is_line_piece, snap_facing, turned_footprint, turned_size};
 pub use diplomacy::{ACCEPT_TEAM, DECLINE_TEAM, LEAVE_TEAM, MAX_TEAMS, REQUEST_TEAM, TeamRequest};
 pub use drones::{Cloud, Joining, TURN_PER_TICK};
 pub use entity::{Entity, EntityId, Player, PlayerId};
@@ -558,11 +558,11 @@ mod avatars_tests;
 #[cfg(test)]
 mod city_names_tests;
 #[cfg(test)]
-mod creation_tests;
-#[cfg(test)]
 mod cluster_jumps_tests;
 #[cfg(test)]
 mod cooperative_tests;
+#[cfg(test)]
+mod creation_tests;
 #[cfg(test)]
 mod fields_tests;
 #[cfg(test)]
