@@ -1288,7 +1288,7 @@ def ascension(row, tech):
     row('order_kind', key='descend', needs='', target='point',
         note='an ascended player takes a city on open land of a habitable planet; no executor')
     row('body_kind', key='black_hole', note='the centre of the celestial home (task 76): no surface, no routes')
-    row('body_kind', key='celestial', note='the mythical planet of the celestial home where ascended players live; no surface')
+    row('body_kind', key='celestial', note='the mythical planet of the celestial home where ascended players live: a surface made before play (task 232), no route, no deposits')
     ra, dec = math.radians(GALACTIC_CENTRE_RA_DEG), math.radians(GALACTIC_CENTRE_DEC_DEG)
     direction = (math.cos(dec) * math.cos(ra), math.cos(dec) * math.sin(ra), math.sin(dec))
     for key, value, unit, note in [
@@ -1304,6 +1304,14 @@ def ascension(row, tech):
         ('celestial.planet_orbit', CELESTIAL_PLANET_ORBIT, 'system units', 'orbit radius of the mythical planet about the black hole'),
     ]:
         row('game_constant', key=key, value=value, unit=unit, note=note)
+    # Task 232 (docs/ascended-play.md, section 1): on ascending the player chooses good or evil and
+    # one land unit type as its avatar on Empyrean, which now has a surface; the planet heals it.
+    row('order_kind', key='ascend_good', needs='', target='def',
+        note='an ascended player chooses the good path and its avatar (subject: a land unit type); no executor')
+    row('order_kind', key='ascend_evil', needs='', target='def',
+        note='an ascended player chooses the evil path and its avatar (subject: a land unit type); no executor')
+    row('game_constant', key='ascended.avatar_heal_pct', value=2, unit='%',
+        note='Empyrean heals an avatar by this share of its hit points every game second, in combat too')
 
 
 # Task 92 (owner, 2026-11-18; docs/unit-series.md section 6): buildings upgraded in place, like
