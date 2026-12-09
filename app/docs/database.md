@@ -419,7 +419,8 @@ governs only what may be built or worked, not what is drawn.
 `radius`, `trunk_height`, `trunk_colour`, `snow_line`, `blade_width`,
 `blades`) are in tiles. In `forest_centre` `trunk_height` is the bare trunk under the canopy, the
 lowest an inner crown starts; in `forest_edge` it is the lowest leaves on the open side (task
-231). All are `baked = 1`: the variants are built from the
+231; the seed: inner trees 4 tiles tall on a 2.55-tile trunk, just over the tallest foot unit's
+2.22, edge trees 3 tiles with leaves down to 0.5). All are `baked = 1`: the variants are built from the
 map seed when the planet or map is published to the renderer, before the first
 tick, and the feature tiles get one instance each. A building type drawn as
 objects names its mesh and material in `entity_visual` (the farm's crop rows);

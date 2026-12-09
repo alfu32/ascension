@@ -65,12 +65,21 @@ fn lod_at(distance_sq: f32, close: bool) -> Lod {
     }
 }
 
-/// Distance from a tree's axis, in tiles, within which an eye below its top thins it (task 231).
+/// Distance from a tree's axis, in tiles, within which an eye below its top may cut it open
+/// (task 231).
 const EYE_AMONG_RADIUS: f32 = 2.5;
-/// Share of the screen-door pattern a tree keeps while the eye is among its crown: the camera
-/// passes through a tall forest's canopy between the street view and the usual playing distance,
-/// and sees through the leaves round it instead of a wall of green.
-const EYE_AMONG_SHARE: f32 = 0.25;
+/// Radius, in tiles, of the sphere round the eye in which the trees the eye is among draw no
+/// leaves: the camera passes through a forest's canopy near the street view, and sees past the
+/// leaves right at the lens instead of a wall of green; trunks stay whole. A clean cut, not a
+/// screen door, so nothing looks grainy.
+const EYE_CUT_RADIUS: f32 = 1.6;
+
+/// The fade (m15) of an instance whose leaves within `radius` (above 0.5) tiles of the eye are
+/// cut away; the object shader reads a fade above 1.5 as 1 + that radius and keeps every
+/// other fragment.
+fn fade_cut(radius: f32) -> f32 {
+    1.0 + radius
+}
 
 /// Whether `eye` is among the trees an instance `transform` places, whose mesh reaches `top`:
 /// between their foot and top, and within [`EYE_AMONG_RADIUS`] of their axis.
@@ -234,9 +243,10 @@ pub(super) fn load_object_shader(
 
 /// The screen-door fade of the object shader, the one statement that may discard a fragment:
 /// the material level of detail, then the instance's blend between its close and near meshes
-/// (task 204; 1 = no blend).
+/// (task 204; 1 = no blend), then the cut round the eye of a tree the eye is among (task 231).
 const OBJECT_FADE: &str = "    float screen = hash13(vec3(floor(gl_FragCoord.xy), 3.0));
-    if (screen > detail || (fragFade < 0.0 ? screen < -1.0 - fragFade : screen >= fragFade)) discard;
+    if (screen > detail || (fragFade < 0.0 ? screen < -1.0 - fragFade : screen >= fragFade)
+        || (fragFade > 1.5 && fragProgram == 7 && distance(fragWorld, viewPosition) < fragFade - 1.0)) discard;
 ";
 
 /// Asks for the depth test before the fragment program where the driver offers it.
@@ -533,14 +543,14 @@ impl FeatureGpu {
                     continue;
                 }
                 let close = self.close_meshes[index].is_some();
-                // A tree the eye is among, within the close range, draws thinned instead.
+                // A tree the eye is among, within the close range, draws cut open round the eye.
                 if close
                     && distance_sq < OBJECT_CLOSE_DISTANCE * OBJECT_CLOSE_DISTANCE
                     && eye_among(&e, self.tops[index], eye)
                 {
-                    let mut thinned = e;
-                    thinned.m15 = fade_close(EYE_AMONG_SHARE);
-                    self.blend_close[index].push(thinned);
+                    let mut cut = e;
+                    cut.m15 = fade_cut(EYE_CUT_RADIUS);
+                    self.blend_close[index].push(cut);
                     continue;
                 }
                 match lod_at(distance_sq, close) {
@@ -868,7 +878,7 @@ mod tests {
     }
 
     #[test]
-    fn an_eye_among_a_crown_thins_only_that_tree() {
+    fn an_eye_among_a_crown_cuts_only_that_tree_open() {
         // A tree 5 tiles tall standing at (10, 0, 0) along +x, the way a planet tilts it,
         // scaled by 1.2: its top is 6 tiles up.
         let mut tree = Matrix::identity();
@@ -880,8 +890,13 @@ mod tests {
         assert!(!eye_among(&tree, 5.0, [16.5, 0.0, 0.0]));
         assert!(!eye_among(&tree, 5.0, [14.0, 0.0, EYE_AMONG_RADIUS + 0.2]));
         assert!(!eye_among(&tree, 5.0, [9.0, 0.0, 0.0]));
-        assert!(keeps(fade_close(EYE_AMONG_SHARE), 0.1));
-        assert!(!keeps(fade_close(EYE_AMONG_SHARE), 0.5));
+        // A cut instance keeps every pixel of the pattern; only the sphere round the eye goes.
+        let cut = fade_cut(EYE_CUT_RADIUS);
+        assert!(cut > 1.5 && (0..1024).all(|k| keeps(cut, k as f32 / 1024.0)));
+        assert!(
+            OBJECT_FADE
+                .contains("fragFade > 1.5 && fragProgram == 7 && distance(fragWorld, viewPosition) < fragFade - 1.0")
+        );
     }
 
     #[test]

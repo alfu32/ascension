@@ -964,20 +964,20 @@ mod tests {
         if generator == Generator::ForestCentre {
             look.count = 1;
             look.height = SEED_CENTRE_HEIGHT;
-            look.radius = 0.85;
+            look.radius = 0.8;
             look.trunk = Some((SEED_CENTRE_BARE, [0.36, 0.26, 0.19]));
         } else {
-            look.height = 4.0;
-            look.radius = 0.75;
-            look.trunk = Some((0.6, [0.36, 0.26, 0.19]));
+            look.height = 3.0;
+            look.radius = 0.62;
+            look.trunk = Some((0.5, [0.36, 0.26, 0.19]));
         }
         look
     }
 
     /// `mesh.forest_centre`'s height and bare trunk in the seed.
-    const SEED_CENTRE_HEIGHT: f32 = 5.4;
+    const SEED_CENTRE_HEIGHT: f32 = 4.0;
     /// See [`SEED_CENTRE_HEIGHT`].
-    const SEED_CENTRE_BARE: f32 = 3.6;
+    const SEED_CENTRE_BARE: f32 = 2.55;
 
     /// Heights of the leaves of `mesh` and their x (towards the open ground on an edge tile).
     fn leaves(mesh: &crate::terrain::ChunkMesh) -> Vec<[f32; 2]> {
