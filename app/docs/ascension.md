@@ -41,9 +41,11 @@ When the project completes (the `ascend` effect, applied after the tick's deaths
   destroyed building (soot and debris, task 80) that fades in the same six days. Units leave
   none. Resource-body claims end with the ships that held them;
 - the player's capital and any capital occupation are forgotten;
-- the player becomes **ascended** (`PlayerStatus::Ascended`): it is never defeated, counts in no
-  victory or defeat check, keeps its name, colour, race and diplomatic relations, and gives no
-  order to anything material (`OrdersClosed`). Its only order is `descend`.
+- the player becomes **ascended** (`PlayerStatus::Ascended`): it counts in no victory or defeat
+  check of the material game, keeps its name, colour, race and diplomatic relations, and gives
+  no order to anything material (`OrdersClosed`). Its orders are `descend`, the choice of its
+  side and avatar, and its avatar's orders (task 232, below). Since task 232 it is no longer
+  "never defeated": it is **defeated when its avatar is killed**.
 
 ### The ascended view
 
@@ -65,9 +67,15 @@ every earlier id stays:
   widens to hold it.
 - **What.** A system "Galactic Centre" (constellation Sagittarius, no catalogue star) with a
   black hole "Sagittarius A*" (`body_kind` `black_hole`) at its centre and one mythical planet
-  "Empyrean" (`body_kind` `celestial`, no surface) on an orbit of `celestial.planet_orbit` =
+  "Empyrean" (`body_kind` `celestial`) on an orbit of `celestial.planet_orbit` =
   6 000 system units. No route joins it, it has no system space in the simulation and no
-  markers: nothing material can go there.
+  markers: nothing material can go there. Since task 232 Empyrean has a **surface** made before
+  play (`rom-mapgen` `add_celestial_surface`): the size of the map style's smallest habitable
+  planet (`planet_n_min`), land, seas, relief and biomes from the planet generator with its own
+  seed, no start sites, no map nodes and no deposit terrain (oil fields are turned to land). Its
+  tiles count toward no territory victory; descending there is refused (only habitable planets
+  take a descent). The app draws it as a planet with air (the climate model's seasons, snow and
+  clouds), and the camera lands on it as on a habitable planet.
 - **Drawn** as a black sphere in a glowing accretion disc (white at its inner edge, orange, a
   dim red rim) with an orange glow and no white core; on the star map an orange point with two
   rings. The planet is pale gold. Each ascended player has a **residence** on it: a small dome in
@@ -78,6 +86,40 @@ every earlier id stays:
   welcoming, leaving, answering). The chat is the application's, like a chat between people:
   it changes nothing in the match and is not saved. Material players may look at the system on
   the star map but cannot reach it.
+
+## Avatars on Empyrean (task 232)
+
+The owner's rules are in `docs/ascended-play.md`, section 1. In short:
+
+- **The choice.** Once ascended, the player chooses its **side**, good or evil, and **one unit
+  type** as its avatar, in one order: `ascend_good` or `ascend_evil` (`order_kind` rows, no
+  executor, the subject is the unit type). The app shows the **ascension dialog** (two side
+  buttons, the avatars with hit points and damage, ASCEND) until the choice is given. The
+  choice is made once per ascension (`PathChosen` otherwise).
+- **Who may be an avatar** (`World::avatar_choices`, never by key): a unit (class) the
+  player's faction could train with the technologies, age and faction it holds, available,
+  unlocked and not obsolete, trained by a producer the faction has; it moves on the ground:
+  its movement class does not fly, climbs to no orbit, takes not off, crosses buildable ground
+  terrain and no space; no weapon spent by its own attack. So no aircraft, ships or spacecraft
+  (`NotAnAvatar` otherwise). Without Empyrean (a world with no universe) the side is chosen
+  alone and there is no avatar.
+- **The avatar** stands on Empyrean at the next tick, on the middle or a quarter point of a
+  face farthest from the other avatars: the nearest open ground to it (buildable terrain that
+  does not block sight, so not deep in a forest), any ground it stands on if there is none. Its stats are its type's with the
+  player's modifiers: the player's technologies, age and faction stay as they were at the
+  ascension while it is ascended, so they are frozen. It takes the ordinary unit orders
+  (move, attack, attack-move, attack ground, stop, patrol, stance, guard, jump); nothing else.
+  The person plays it from above or in first person by direct control (H).
+- **Only ascended beings harm ascended beings.** Damage to an avatar from a player who is not
+  ascended (a unit, a building, a mine, a splash) is dropped. Allied avatars do not fight
+  (ordinary diplomacy).
+- **Healing.** Every game second Empyrean heals each avatar by `ascended.avatar_heal_pct` = 2 %
+  of its hit points (at least 1), in combat too.
+- **Elimination.** An avatar killed defeats its player at that tick: `Defeated`, the tally's
+  defeat tick and killer (the avatar's killer). The match-end rules are unchanged.
+- **Descending** removes the avatar and ends the side; a later ascension chooses again.
+- **Shown** in the diplomacy tab ("ascended · good", "ascended · evil", "ascended ·
+  choosing") and in the residents' list of the celestial panel.
 
 ## Descending
 
@@ -187,6 +229,11 @@ among the middle and quarters of every face of every planet with a surface, fart
 cities of material enemies: the farthest star system first, then the farthest ground. Its
 memory starts afresh (its opening book again).
 
+Task 232: as soon as it has ascended it chooses its side and avatar
+(`rom_ai::choose_path`, a simple rule task 236 refines): **evil** while a material enemy is
+left (it ascended facing defeat), **good** when none is; as its avatar the choice with the most
+hit points times weapon damage per game second (the lower id on a tie).
+
 ## State, hash and save
 
 - `rom-sim`: the status `Ascended`, and per player the origin faction, the tick of the current
@@ -198,11 +245,17 @@ memory starts afresh (its opening book again).
   `ascended_tick`, `ascensions` and the status `ascended` (format 9 saves are refused, as every
   older format is). Task 117 (format 14) adds the humans, the end, the counters and the history
   (`docs/database.md`, "How a match ends"). Body kinds `black_hole` and `celestial` load with the universe.
+  Task 232 (format 37) adds the table `ascended_path` (side and avatar of each ascended player
+  that has chosen); the `body` row of Empyrean carries its size `n`.
 - Determinism: integers only, id order. Scenarios run twice with equal hashes
   (`rom-sim/src/ascension_tests.rs`, `rom-ai/tests/ascension.rs`, `rom-save` scenario
   `an_ascension_under_way_then_an_ascended_player_descending`): the project started and
   completed; interrupted by defeat; everything removed; the descent with the computed
-  resources; a second ascension.
+  resources; a second ascension. Task 232: `rom-sim/src/avatars_tests.rs` (the choices; two
+  avatars fight, healing, a material unit cannot harm an avatar, one falls and its player is
+  defeated, the other descends; restored in the middle of the fight), the `rom-save` scenario
+  `two_avatars_saved_in_the_middle_of_their_fight`, and `rom-ai/tests/ascension.rs` (the
+  computer player alone chooses the good).
 - `rom playthrough` runs the audit as before (same hash), then the ascension and a descent on
   the first city's site, and prints a second line with its own hash.
 
@@ -220,4 +273,8 @@ computer player that speaks in the chat; `--view starmap` for the project); pict
 | `ascension-view.png` | `76-view`: the ascended view of the planet: no fog, the ruins and player two's town 64 tiles away in view |
 | `ascension-celestial.png` | `76-celestial`: the celestial home: the black hole in its disc, Empyrean with the two residences, the panel with residents and chat |
 | `ascension-residences.png` | `76-residences`: Empyrean close up: the residences of the person and the computer player, in their colours |
+| `232-ascension-dialog.png` | `232-dialog` (task 232, `--ai balanced:moderate`, the last age): the ascension dialog over the home planet: GOOD chosen, sixteen land units with hit points and damage, the cataphracts chosen, ASCEND lit |
+| `232-empyrean-orbit.png` | `232-empyrean`: Empyrean from orbit after the choice: land, seas, snow caps and clouds, the black hole's glow behind |
+| `232-empyrean-ground.png` | `232-ground`: the two avatars at ground level (the players on one team): the person's cataphracts beside the computer player's drone operators and their drone grid, at a forest edge |
+| `232-avatar-first-person.png` | `232-first-person`: the cataphracts under direct control, the rider's view across Empyrean's grass, attacking the other avatar |
 | `ascension-descent.png` | `76-descent`: the descent: a first-age city and five citizens among the ruins, the descent's resources in the top bar (food 52 290, timber 720, wealth 17 692; the others are not shown in the first age), the event line |

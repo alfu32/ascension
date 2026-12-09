@@ -374,11 +374,12 @@ impl AscensionView {
                 ) {
                     (_, Some(q)) => format!("ascending {}", clock(world, q.remaining())),
                     (Some(PlayerStatus::Ascended), _) => format!(
-                        "ascended{}",
+                        "ascended{}{}",
                         match world.ascensions(p.id) {
                             1 => String::new(),
                             n => format!(" ({n}x)"),
-                        }
+                        },
+                        side_note(world, p.id)
                     ),
                     (Some(PlayerStatus::Defeated), _) => "defeated".to_owned(),
                     (Some(PlayerStatus::Won), _) => "victorious".to_owned(),
@@ -407,7 +408,11 @@ impl AscensionView {
             lines.push(("Residents:".to_owned(), [151, 165, 177, 255]));
             for id in &residents {
                 lines.push((
-                    format!("  {}", player_name(world, self.me, *id)),
+                    format!(
+                        "  {}{}",
+                        player_name(world, self.me, *id),
+                        side_note(world, *id)
+                    ),
                     colour_of(*id),
                 ));
             }
@@ -443,6 +448,17 @@ impl AscensionView {
             title: "EMPYREAN · THE CELESTIAL HOME".to_owned(),
             lines,
         });
+    }
+}
+
+/// An ascended player's side as the diplomacy tab and the residents show it (task 232):
+/// " · good", " · evil", or " · choosing" before the choice.
+fn side_note(world: &World, player: PlayerId) -> String {
+    match world.side(player) {
+        Some(rom_sim::Side::Good) => " · good".to_owned(),
+        Some(rom_sim::Side::Evil) => " · evil".to_owned(),
+        None if world.choosing_path(player) => " · choosing".to_owned(),
+        None => String::new(),
     }
 }
 
@@ -498,6 +514,58 @@ mod tests {
                 .expect("a library");
         }
         (game.world, [PlayerId(2)].into(), content.universe)
+    }
+
+    /// Task 232: the person ascends; the dialog stands over the world until it has chosen;
+    /// the good and an avatar picked and confirmed, the avatar stands on Empyrean and the
+    /// diplomacy tab names the side.
+    #[test]
+    fn the_ascended_person_chooses_its_side_and_avatar_in_the_dialog() {
+        use crate::ascend_view::{AscendPick, Press};
+        let (mut world, computers, _) = ready_with_universe();
+        for player in [PLAYER, PlayerId(2)] {
+            crate::script::ascend(&mut crate::selection::OrderSink::Lead(&mut world), player)
+                .unwrap();
+        }
+        while !(world.is_ascended(PLAYER) && world.is_ascended(PlayerId(2))) {
+            world.step();
+            assert!(world.tick() < 20_000);
+        }
+        // The computer player chooses by its rule.
+        let order = rom_ai::choose_path(&world, PlayerId(2)).expect("its choice");
+        world.submit(order).unwrap();
+        let mut pick = AscendPick::default();
+        let mut hud = rom_render::HudSnapshot::default();
+        pick.fill(&world, PLAYER, &mut hud);
+        let dialog = hud.ascend_dialog.clone().expect("the dialog");
+        assert!(!dialog.ready && dialog.avatars.len() > 4);
+        assert!(pick.press(PLAYER, Press::Confirm).is_none());
+        pick.press(PLAYER, Press::Side(0));
+        pick.press(PLAYER, Press::Avatar(7));
+        let mut hud = rom_render::HudSnapshot::default();
+        pick.fill(&world, PLAYER, &mut hud);
+        assert!(hud.ascend_dialog.as_ref().is_some_and(|d| d.ready));
+        world
+            .submit(pick.press(PLAYER, Press::Confirm).unwrap())
+            .unwrap();
+        world.step();
+        let empyrean = world.empyrean().expect("Empyrean");
+        let avatar = world.avatar(PLAYER).expect("an avatar");
+        let rival = world.avatar(PlayerId(2)).expect("its avatar");
+        assert_eq!(world.entity(avatar).unwrap().pos.body, empyrean);
+        assert_eq!(world.entity(rival).unwrap().pos.body, empyrean);
+        let mut hud = rom_render::HudSnapshot::default();
+        pick.fill(&world, PLAYER, &mut hud);
+        assert!(hud.ascend_dialog.is_none(), "chosen: the dialog closes");
+        let mut view = AscensionView::new(computers, PLAYER);
+        view.update(&world);
+        let mut hud = rom_render::HudSnapshot::default();
+        view.fill(&world, &mut hud, false);
+        assert!(
+            hud.diplomacy
+                .iter()
+                .any(|(l, _)| l.contains("ascended · good"))
+        );
     }
 
     /// Task 77: the person ascends, presses Bring life and right-clicks a rock of its home

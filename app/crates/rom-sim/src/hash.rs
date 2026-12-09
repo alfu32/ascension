@@ -696,6 +696,16 @@ impl StateHash {
                 self.u32(player.0);
                 self.u32(faction.0);
             }
+            // Task 232: only once someone chose a path, so other worlds keep their hashes.
+            if !a.paths.is_empty() {
+                self.bytes(b"paths");
+                self.u64(a.paths.len() as u64);
+                for (player, path) in &a.paths {
+                    self.u32(player.0);
+                    self.bytes(path.side.key().as_bytes());
+                    self.u32(path.avatar.map_or(0, |id| id.0));
+                }
+            }
         }
         self.u64(v.ownable_tiles);
         self.u64(v.land_owned.len() as u64);

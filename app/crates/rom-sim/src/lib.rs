@@ -5,6 +5,7 @@ mod aircraft;
 mod airlift;
 mod alerts;
 mod ascension;
+mod avatars;
 mod avoidance;
 mod capture;
 mod city_names;
@@ -74,6 +75,7 @@ pub use aircraft::LANDING_MARGIN;
 pub use airlift::{BuildingFlight, FlightStage};
 pub use alerts::{Alert, AlertKind};
 pub use ascension::AscensionProject;
+pub use avatars::{ASCEND_EVIL, ASCEND_GOOD, AscendedPath, Side};
 pub use capture::CaptureCountdown;
 pub use city_names::{RENAME_CITY, clean_city_name};
 pub use combat::{BLAST_MEMORY_TICKS, Blast, Wreck};
@@ -408,6 +410,10 @@ pub enum SimError {
     /// A descent needs open land of a habitable planet (task 76).
     #[error("cannot descend there: choose open land of a habitable planet")]
     CannotDescend,
+    #[error("the side and the avatar are chosen once per ascension")]
+    PathChosen,
+    #[error("choose as the avatar a land unit your faction could train")]
+    NotAnAvatar,
     /// Only a resource body with a dormant surface can be brought to life (task 77).
     #[error("only a moon or asteroid not yet brought to life can be")]
     NoDormantSurface,
@@ -526,6 +532,8 @@ mod airlift_space_tests;
 mod airlift_tests;
 #[cfg(test)]
 mod ascension_tests;
+#[cfg(test)]
+mod avatars_tests;
 #[cfg(test)]
 mod city_names_tests;
 #[cfg(test)]

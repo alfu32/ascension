@@ -379,6 +379,8 @@ pub struct SimLink {
     rankings: Arc<crate::ranking_view::RankingBoard>,
     /// The diplomacy panel (task 196): open or not, and what its buttons do.
     diplomacy: Arc<Mutex<crate::diplomacy_view::DiplomacyState>>,
+    /// The ascension dialog (task 232): the side and avatar picked so far.
+    ascend: Arc<Mutex<crate::ascend_view::AscendPick>>,
     /// The computer assistant's panel (task 193): what the person set and what its toggles do.
     #[cfg(feature = "assist")]
     assist: Arc<Mutex<crate::assist_view::AssistPanel>>,
@@ -557,6 +559,7 @@ impl SimLink {
             age_dialog: Arc::default(),
             rankings: Arc::default(),
             diplomacy: Arc::default(),
+            ascend: Arc::default(),
             #[cfg(feature = "assist")]
             assist: Arc::default(),
         }
@@ -879,6 +882,7 @@ impl SimThread {
             age_dialog: Arc::default(),
             rankings: Arc::default(),
             diplomacy: Arc::default(),
+            ascend: Arc::default(),
             #[cfg(feature = "assist")]
             assist: Arc::default(),
         };
@@ -1912,6 +1916,44 @@ fn handle_pick(
         }
         return false;
     }
+    // The ascension dialog (task 232): the person picks a side and an avatar, then confirms.
+    if let PickEvent::HudClick {
+        region:
+            region @ (HudRegionKind::AscendSide
+            | HudRegionKind::AscendAvatar
+            | HudRegionKind::AscendConfirm),
+        index,
+        button: PointerButton::Left,
+        ..
+    } = &pick
+    {
+        use crate::ascend_view::Press;
+        let press = match region {
+            HudRegionKind::AscendSide => Press::Side(*index),
+            HudRegionKind::AscendAvatar => Press::Avatar(*index),
+            _ => Press::Confirm,
+        };
+        let me = controller.me();
+        let order = link.ascend.lock().ok().and_then(|mut p| p.press(me, press));
+        if let Some(order) = order {
+            let side = rom_sim::Side::of_order(&order.kind);
+            match world.submit(order) {
+                Ok(()) => controller.notify(
+                    world,
+                    match side {
+                        Some(rom_sim::Side::Evil) => "You chose the path of ruin",
+                        _ => "You chose the path of creation",
+                    },
+                ),
+                Err(error) => {
+                    if let Ok(mut p) = link.ascend.lock() {
+                        p.refused(error.to_string());
+                    }
+                }
+            }
+        }
+        return false;
+    }
     // The diplomacy panel (task 196): its buttons give the person's orders.
     if let PickEvent::HudClick {
         region: region @ (HudRegionKind::DiplomacyButton | HudRegionKind::DiplomacyClose),
@@ -2039,6 +2081,9 @@ fn publish(
     hud.banner.extend(crate::capital_view::banner(world, me));
     crate::curfew_view::fill_hud(world, rom_match::curfew::utc_now(), &mut hud);
     link.fill_diplomacy(world, me, &mut hud);
+    if let Ok(mut pick) = link.ascend.lock() {
+        pick.fill(world, me, &mut hud);
+    }
     link.fill_assist(world, me, &mut hud);
     if let Some(line) = net_line {
         hud.banner.insert(0, line.clone());
@@ -2135,6 +2180,9 @@ fn publish_hud(
     hud.banner.extend(crate::capital_view::banner(world, me));
     crate::curfew_view::fill_hud(world, rom_match::curfew::utc_now(), &mut hud);
     link.fill_diplomacy(world, me, &mut hud);
+    if let Ok(mut pick) = link.ascend.lock() {
+        pick.fill(world, me, &mut hud);
+    }
     link.fill_assist(world, me, &mut hud);
     if let Some(line) = net_line {
         hud.banner.insert(0, line.clone());

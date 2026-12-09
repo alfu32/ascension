@@ -891,6 +891,7 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
                 origin: ouint(row, 13, "origin faction")?.map(DefId),
                 ascended: oint(row, 14)?.map(u),
                 ascensions: uint(row, 15, "ascensions")?,
+                path: None,
                 tally: PlayerTally::default(),
                 capital_move: None,
                 capital_move_ready: 0,
@@ -939,6 +940,26 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
                     .ok_or(bad("timed effect of an unknown player"))?
                     .effects
                     .push((def, end));
+            }
+        }
+        // The ascended players' sides and avatars (task 232, format 37); earlier saves have none.
+        if format >= 37 {
+            for (player, side, avatar) in query_vec(
+                conn,
+                "SELECT player_id, side, avatar_entity_id FROM ascended_path ORDER BY player_id",
+                |r| {
+                    Ok((
+                        uint::<u32>(r, 0, "path player")?,
+                        rom_sim::Side::parse(&text(r, 1)?).ok_or(bad("side"))?,
+                        ouint::<u32>(r, 2, "avatar")?.map(EntityId),
+                    ))
+                },
+            )? {
+                players
+                    .iter_mut()
+                    .find(|p| p.player.id.0 == player)
+                    .ok_or(bad("path of an unknown player"))?
+                    .path = Some(rom_sim::AscendedPath { side, avatar });
             }
         }
     }

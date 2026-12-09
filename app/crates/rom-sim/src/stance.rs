@@ -21,7 +21,10 @@ impl World {
         id: EntityId,
         stance: DefId,
     ) -> Result<(), SimError> {
-        self.check_orders_open(player)?;
+        // An ascended player sets its avatar's stance (task 232).
+        if !self.avatar_order(player, id, "stance") {
+            self.check_orders_open(player)?;
+        }
         let entity = self.entity(id).ok_or(SimError::UnknownExecutor(id))?;
         if entity.owner != player {
             return Err(SimError::ForeignOwner(id));

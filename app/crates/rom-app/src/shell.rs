@@ -709,6 +709,7 @@ pub(crate) fn read_script(
         planets.sort_unstable();
         context.planets = planets.into_iter().map(|(_, id)| id).collect();
         context.home = Some(home.id.0);
+        context.empyrean = world.empyrean().map(|b| b.0);
         let mut neighbours: Vec<(i32, u32)> = world
             .routes()
             .iter()

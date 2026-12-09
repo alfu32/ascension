@@ -53,10 +53,10 @@ fn layer_key(layer: Layer) -> &'static str {
 }
 
 /// Whether a body of `kind` has air. The rules have no column for it: a habitable planet (and a
-/// body brought to life, which becomes one) has air; a resource body (a moon, an asteroid), a
-/// star, the black hole and the celestial planet have none.
+/// body brought to life, which becomes one) and Empyrean (its surface and climate, task 232)
+/// have air; a resource body (a moon, an asteroid), a star and the black hole have none.
 pub fn has_air(kind: BodyKind) -> bool {
-    matches!(kind, BodyKind::Habitable)
+    matches!(kind, BodyKind::Habitable | BodyKind::Celestial)
 }
 
 #[cfg(test)]
@@ -136,13 +136,8 @@ mod tests {
 
     #[test]
     fn an_airless_moon_says_so() {
-        assert!(has_air(BodyKind::Habitable));
-        for kind in [
-            BodyKind::Resource,
-            BodyKind::Star,
-            BodyKind::BlackHole,
-            BodyKind::Celestial,
-        ] {
+        assert!(has_air(BodyKind::Habitable) && has_air(BodyKind::Celestial));
+        for kind in [BodyKind::Resource, BodyKind::Star, BodyKind::BlackHole] {
             assert!(!has_air(kind), "{kind:?}");
         }
     }

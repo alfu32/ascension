@@ -2758,8 +2758,12 @@ impl Controller {
     fn palette(&self, world: &World) -> Option<(HudPalette, Vec<(usize, Action)>)> {
         let me = self.me();
         // An ascended player commands nothing material: it may descend (task 76), bring moons
-        // and asteroids to life and paint the planets it brought to life (task 77).
-        if world.is_ascended(me) {
+        // and asteroids to life and paint the planets it brought to life (task 77). Its avatar
+        // selected, it commands the avatar as a unit (task 232).
+        let avatar_selected = world
+            .avatar(me)
+            .is_some_and(|a| self.selection.contains(&a));
+        if world.is_ascended(me) && !avatar_selected {
             let families = self.brush_families(world);
             let brushes = self.brush_pages(world);
             let tabs = [!brushes.is_empty(), true, false, false];

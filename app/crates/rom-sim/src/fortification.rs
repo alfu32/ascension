@@ -574,6 +574,7 @@ impl World {
                     && self.geo(at.body).tile_of(u.pos) == tile
                     && !(u.owner == PlayerId(0) && self.players[&u.owner].team == 0)
                     && self.may_harm(owner, u.owner)
+                    && self.may_wound(owner, id)
                     && self.target_layer(id) == Layer::Ground
             });
             let Some(victim) = victim else {

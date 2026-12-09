@@ -54,9 +54,16 @@ pub enum BodyViewKind {
     Habitable,
     /// A resource body: a small rock or moon.
     Resource,
-    /// The mythical planet of the celestial home (task 76): no surface; the residences of the
-    /// ascended players stand on it.
+    /// Empyrean, the planet of the celestial home (task 76): the residences of the ascended
+    /// players stand on it, and since task 232 it has a surface where their avatars fight.
     Celestial,
+}
+
+impl BodyViewKind {
+    /// Whether the camera lands on its globe (task 232): a habitable planet or Empyrean.
+    pub fn has_globe(self) -> bool {
+        matches!(self, Self::Habitable | Self::Celestial)
+    }
 }
 
 /// One star system on the star map.

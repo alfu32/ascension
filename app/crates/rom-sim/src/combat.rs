@@ -978,6 +978,10 @@ impl World {
     }
 
     fn damage_entity(&mut self, target: EntityId, damage: i64, hit: &PendingHit) {
+        // Only ascended beings harm an avatar (task 232).
+        if !self.may_wound(hit.owner, target) {
+            return;
+        }
         // Shields' pools that cover the target take the damage first (task 157); the blow is
         // felt all the same.
         let through = self.absorb(target, damage, hit.attacker);
@@ -1059,6 +1063,10 @@ impl World {
                 continue;
             }
             *self.stats.losses.entry(owner).or_default() += 1;
+            // A fallen avatar defeats its player after the tick's deaths (task 232).
+            if !self.ascension.paths.is_empty() {
+                self.note_fallen_avatar(id, killer);
+            }
             // What lost its last hit points marks the ground; what its owner pulled down not.
             if !razed.contains(&id) {
                 self.leave_stain(id);

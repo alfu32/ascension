@@ -1197,10 +1197,11 @@ CREATE TABLE body (
   name             TEXT NOT NULL,
   orbit_radius     INTEGER NOT NULL CHECK (orbit_radius >= 0),
   orbit_angle_mdeg INTEGER NOT NULL CHECK (orbit_angle_mdeg BETWEEN 0 AND 359999),
-  n                INTEGER CHECK (n >= 4),                       -- habitable only: cube face size N
+  n                INTEGER CHECK (n >= 4),                       -- habitable, and the celestial planet (task 232): cube face size N
   home_race_id     INTEGER REFERENCES faction(id),               -- habitable only
   node_entity_type_id INTEGER REFERENCES et_node(entity_type_id), -- resource only
-  CHECK ((kind = 'habitable') = (n IS NOT NULL)),
+  CHECK (kind IN ('habitable','celestial') OR n IS NULL),
+  CHECK (kind <> 'habitable' OR n IS NOT NULL),
   CHECK (home_race_id IS NULL OR kind = 'habitable'),
   CHECK ((kind = 'resource') = (node_entity_type_id IS NOT NULL))
 ) STRICT;
@@ -1442,6 +1443,15 @@ CREATE TABLE capital_move (
   ends_tick  INTEGER,
   ready_tick INTEGER NOT NULL DEFAULT 0,
   CHECK ((city_id IS NULL) = (since_tick IS NULL) AND (city_id IS NULL) = (ends_tick IS NULL))
+) STRICT;
+
+-- The path of an ascended player (task 232, format 37): the side it chose on ascending and its
+-- avatar on Empyrean (NULL in a world without the celestial planet's surface). A player that
+-- descends or is defeated has no row; later tasks add the progression counters here.
+CREATE TABLE ascended_path (
+  player_id        INTEGER PRIMARY KEY REFERENCES player(id),
+  side             TEXT NOT NULL CHECK (side IN ('good','evil')),
+  avatar_entity_id INTEGER
 ) STRICT;
 
 -- Timed effects in force on a player (task 221, format 34): the definition whose modifier rows

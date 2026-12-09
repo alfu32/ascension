@@ -1612,7 +1612,7 @@ fn plan(c: &Checked, request: &UniverseRequest) -> Result<(Universe, HomePlayers
         let fair = universe.layout_problems(c.rules).is_empty();
         if fair {
             add_dormant_surfaces(&mut universe, c.style);
-            add_celestial_home(&mut universe, c.rules);
+            add_celestial_home(&mut universe, c.rules, c.style);
             return Ok((universe, players));
         }
         if best.as_ref().is_none_or(|(s, _)| score > *s) {
@@ -1621,7 +1621,7 @@ fn plan(c: &Checked, request: &UniverseRequest) -> Result<(Universe, HomePlayers
     }
     best.map(|(_, (mut u, players))| {
         add_dormant_surfaces(&mut u, c.style);
-        add_celestial_home(&mut u, c.rules);
+        add_celestial_home(&mut u, c.rules, c.style);
         (u, players)
     })
     .ok_or(MapGenError::StarMap(match c.style.star_region {
@@ -1665,9 +1665,10 @@ const CELESTIAL_PLANET_ANGLE: i32 = 40_000;
 /// Adds the celestial home (task 76) after the match's systems: a system at the galactic
 /// centre's direction from the middle of the match's stars, `celestial.distance_pct` of their
 /// radius away (beyond them), joined to nothing by routes, with a black hole at its centre and
-/// one mythical planet without a surface. Integers only; without the `celestial.*` constants
-/// the universe has none.
-fn add_celestial_home(universe: &mut Universe, rules: &Rules) {
+/// one mythical planet, Empyrean, the size of the style's smallest habitable planet (task 232:
+/// its surface is made with the homes, [`add_celestial_surface`]). Integers only; without the
+/// `celestial.*` constants the universe has none.
+fn add_celestial_home(universe: &mut Universe, rules: &Rules, style: &MapStyle) {
     let constant = |key| rules.constant(key);
     let (Some(dx), Some(dy), Some(dz), Some(pct), Some(orbit)) = (
         constant("celestial.dir_x"),
@@ -1711,13 +1712,15 @@ fn add_celestial_home(universe: &mut Universe, rules: &Rules) {
         constellation: CELESTIAL_CONSTELLATION.to_owned(),
         cluster: None,
     });
-    for (kind, name, orbit_radius, angle) in [
-        (BodyKind::BlackHole, BLACK_HOLE_NAME, 0, 0),
+    let small = style.planet_n_min.clamp(16, 512) as u32;
+    for (kind, name, orbit_radius, angle, n) in [
+        (BodyKind::BlackHole, BLACK_HOLE_NAME, 0, 0, None),
         (
             BodyKind::Celestial,
             CELESTIAL_PLANET_NAME,
             orbit.clamp(1, i64::from(i32::MAX)) as i32,
             CELESTIAL_PLANET_ANGLE,
+            Some(small),
         ),
     ] {
         universe.bodies.push(Body {
@@ -1727,11 +1730,55 @@ fn add_celestial_home(universe: &mut Universe, rules: &Rules) {
             name: name.to_owned(),
             orbit_radius,
             orbit_angle_mdeg: angle,
-            n: None,
+            n,
             home_race: None,
             node_entity_type: None,
         });
     }
+}
+
+/// Makes Empyrean's surface before play (task 232): a planet like a habitable one, from its own
+/// seed, with land, seas, relief and biomes but no deposits: no map nodes, and every tile of a
+/// terrain some building must stand on (`on_terrain`), other than the base land, turned to the
+/// base land. Nobody starts there. Does nothing without the celestial planet.
+fn add_celestial_surface(
+    universe: &mut Universe,
+    rules: &Rules,
+    seed: u64,
+) -> Result<(), MapGenError> {
+    let Some((body, n)) = universe
+        .bodies
+        .iter()
+        .find(|b| b.kind == BodyKind::Celestial)
+        .and_then(|b| Some((b.id, b.n?)))
+    else {
+        return Ok(());
+    };
+    let request = SphereRequest {
+        style: universe.style,
+        seed: mix64(seed ^ u64::from(body).wrapping_mul(0x9e37_79b9_7f4a_7c15)),
+        n,
+        player_factions: Vec::new(),
+    };
+    let mut planet = expand_planet(rules, &request)?;
+    let deposits: BTreeSet<DefId> = rules
+        .entity_types
+        .values()
+        .flat_map(|et| &et.placement_rules)
+        .filter(|r| r.rule == rom_rules::PlacementKind::OnTerrain)
+        .filter_map(|r| r.ref_def_id)
+        .filter(|t| *t != planet.base.land)
+        .collect();
+    let land = planet.base.land;
+    for terrain in &mut planet.terrain {
+        if deposits.contains(terrain) {
+            *terrain = land;
+        }
+    }
+    planet.nodes.clear();
+    planet.starts.clear();
+    universe.planets.insert(body, planet);
+    Ok(())
 }
 
 /// Generates a universe: the star map, bodies and routes, then every home
@@ -1800,6 +1847,7 @@ fn generate_homes(
         .into_iter()
         .map(|s| s.ok_or(MapGenError::NoRoomForPlayers(1)))
         .collect::<Result<_, _>>()?;
+    add_celestial_surface(&mut universe, checked.rules, request.seed)?;
     Ok(universe)
 }
 
@@ -1844,6 +1892,15 @@ impl Universe {
             .iter()
             .find(|b| b.kind == BodyKind::BlackHole)
             .map(|b| b.system_id)
+    }
+
+    /// Empyrean, the celestial home's planet (task 76), whose surface is made before play
+    /// (task 232).
+    pub fn celestial_planet(&self) -> Option<u32> {
+        self.bodies
+            .iter()
+            .find(|b| b.kind == BodyKind::Celestial)
+            .map(|b| b.id)
     }
 
     /// Home systems as `(race, system id)`, ordered by race.
@@ -2107,7 +2164,9 @@ impl Universe {
     /// generated home planet.
     pub fn fairness(&self, rules: &Rules) -> Vec<String> {
         let mut problems = self.layout_problems(rules);
-        for (body, planet) in &self.planets {
+        // Empyrean (task 232) holds no starts: only the planets players start on are judged.
+        let celestial = self.celestial_planet();
+        for (body, planet) in self.planets.iter().filter(|(b, _)| Some(**b) != celestial) {
             for p in planet.fairness(rules) {
                 problems.push(format!("planet {body}: {p}"));
             }

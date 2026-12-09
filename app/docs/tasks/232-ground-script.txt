@@ -1,0 +1,33 @@
+# Task 232, two avatars at ground level on Empyrean: as 232-empyrean-script.txt, but player two
+# (a computer player) is on the person's team, so their avatars do not fight. The person takes
+# the good and the cataphracts; the computer player the good and its strongest choice, the
+# drone operators, half a planet away. A right click on the other avatar sends the cataphracts
+# to it (about 2 400 ticks); the camera follows them down to the ground where the two stand
+# together, the drone operators' grid hovering over them.
+#   rise-of-man --universe --seed 1 --players 2 --ai balanced:moderate --sun fixed \
+#     --size 1672x941 --script app/docs/tasks/232-ground-script.txt --after 260 \
+#     --screenshot app/docs/img/232-empyrean-ground.png
+0 grant-age age.federation
+0 team 2 1
+0 ascension-ready 1
+0 ascension-ready 2
+0 place 1 bld.library @12,0
+0 place 2 bld.library @-12,0
+5 ascend 1
+5 ascend 2
+6 speed 1000
+7460 speed 100
+7560 hud ascend-side 0
+7570 hud ascend-avatar 7
+7580 hud ascend-confirm 0
+7600 cam key f6 down
+7602 cam key f6 up
+7700 visit empyrean
+7760 click avatar1
+7770 rclick rival1
+7780 speed 1000
+10300 speed 100
+10320 cam focus
+10380 cam follow
+10460 cam wheel 13 836,470
+10500 speed 1

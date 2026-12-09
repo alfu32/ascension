@@ -1,0 +1,23 @@
+# Task 232, Empyrean from orbit: as 232-dialog-script.txt; the person chooses the good and the
+# cataphracts and confirms, then the camera flies to the celestial home (F6) and down to
+# Empyrean (`visit empyrean`): its own
+# planet with land, seas, relief, biomes and clouds, the avatars standing on it.
+#   rise-of-man --universe --seed 1 --players 2 --ai balanced:moderate --sun fixed \
+#     --size 1672x941 --script app/docs/tasks/232-empyrean-script.txt --after 200 \
+#     --screenshot app/docs/img/232-empyrean-orbit.png
+0 grant-age age.federation
+0 ascension-ready 1
+0 ascension-ready 2
+0 place 1 bld.library @12,0
+0 place 2 bld.library @-12,0
+5 ascend 1
+5 ascend 2
+6 speed 1000
+7460 speed 100
+7560 hud ascend-side 0
+7570 hud ascend-avatar 7
+7580 hud ascend-confirm 0
+7600 cam key f6 down
+7602 cam key f6 up
+7800 visit empyrean
+8000 speed 1

@@ -627,6 +627,13 @@ fn write_players(
                 params![id.0, def.0, w(*end)],
             )?;
         }
+        // The side and avatar of an ascended player (task 232, format 37).
+        if let Some(path) = p.path {
+            tx.execute(
+                "INSERT INTO ascended_path VALUES (?,?,?)",
+                params![id.0, path.side.key(), path.avatar.map(|a| a.0)],
+            )?;
+        }
         for (resource, amount) in &p.player.resources {
             tx.execute(
                 "INSERT INTO player_resource VALUES (?,?,?)",

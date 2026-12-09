@@ -208,11 +208,14 @@ mod tests {
             );
             assert_eq!(view.home_race_colour.is_some(), body.home_race.is_some());
         }
-        // Planets have air; moons and rocks have none (task 207).
+        // Planets and Empyrean (task 232) have air; moons and rocks have none (task 207).
         for (view, body) in scene.bodies.iter().zip(&u.bodies) {
             assert_eq!(
                 view.air,
-                body.kind == rom_rules::BodyKind::Habitable,
+                matches!(
+                    body.kind,
+                    rom_rules::BodyKind::Habitable | rom_rules::BodyKind::Celestial
+                ),
                 "{}",
                 view.name
             );

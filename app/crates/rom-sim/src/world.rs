@@ -926,6 +926,10 @@ impl World {
         if command.kind == "descend" {
             return self.submit_descent(command);
         }
+        // So is the choice of a side and an avatar on ascending (task 232).
+        if crate::Side::of_order(&command.kind).is_some() {
+            return self.submit_path(command);
+        }
         // And the orders that switch teams, applied at once (task 196).
         if matches!(
             command.kind.as_str(),
@@ -937,7 +941,10 @@ impl World {
         if matches!(command.kind.as_str(), "bring_life" | "paint") {
             return self.submit_life(command);
         }
-        self.check_orders_open(command.player)?;
+        // An ascended player's avatar moves and fights (task 232).
+        if !self.avatar_order(command.player, command.executor, &command.kind) {
+            self.check_orders_open(command.player)?;
+        }
         let entity = self
             .entity(command.executor)
             .ok_or(SimError::UnknownExecutor(command.executor))?;
@@ -1148,6 +1155,10 @@ impl World {
                 self.apply_descent(&order);
                 continue;
             }
+            if crate::Side::of_order(&order.kind).is_some() {
+                self.apply_path(&order);
+                continue;
+            }
             if order.kind == "bring_life" {
                 self.apply_bring_life(&order);
                 continue;
@@ -1303,6 +1314,10 @@ impl World {
         self.land_projectiles();
         self.raise_attack_alerts();
         self.remove_dead();
+        if !self.ascension.fallen.is_empty() {
+            self.defeat_fallen_avatars();
+        }
+        self.heal_avatars();
         self.decay_orbiters();
         self.recharge_shields();
         if !self.ascension.completing.is_empty() {

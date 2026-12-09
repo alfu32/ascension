@@ -91,8 +91,8 @@ fn each_race_gets_a_home_system_and_planet() {
     }
     assert_eq!(
         u.planets.len(),
-        3,
-        "only home planets are generated eagerly"
+        4,
+        "only home planets and Empyrean (task 232) are generated eagerly"
     );
 }
 
@@ -392,7 +392,8 @@ fn planet_style_is_one_planet_for_every_player() {
             u.starts.iter().all(|s| s.0 == u.starts[0].0),
             "{placement:?}"
         );
-        assert_eq!(u.planets.len(), 1);
+        // The one planet and Empyrean (task 232).
+        assert_eq!(u.planets.len(), 2);
         let starts: BTreeSet<_> = u.starts.iter().map(|s| (s.1.face, s.1.x, s.1.y)).collect();
         assert_eq!(starts.len(), FOUR.len(), "{placement:?}: distinct starts");
     }
@@ -678,6 +679,45 @@ fn the_celestial_home_lies_toward_sagittarius_beyond_the_region() {
     }
 }
 
+/// Task 232: Empyrean has a surface made before play, the size of the style's smallest
+/// habitable planet: land, seas and relief, no starts, no map nodes and no deposit terrain.
+#[test]
+fn empyrean_has_a_surface_without_deposits() {
+    let r = small_planet_rules();
+    let req = request(&r, "map.many_worlds", 3, &FOUR);
+    let u = generate_universe(&r, &req).unwrap();
+    let id = u.celestial_planet().expect("Empyrean");
+    let body = &u.bodies[id as usize - 1];
+    let style = &r.map_styles[&req.style];
+    assert_eq!(body.kind, BodyKind::Celestial);
+    assert_eq!(body.n, Some(style.planet_n_min as u32));
+    let planet = &u.planets[&id];
+    assert_eq!(planet.surface.n, style.planet_n_min as u32);
+    assert!(planet.starts.is_empty() && planet.nodes.is_empty());
+    let land = planet
+        .terrain
+        .iter()
+        .filter(|t| **t == planet.base.land)
+        .count();
+    assert!(land > 0 && land < planet.terrain.len(), "land and seas");
+    let heights: BTreeSet<u8> = planet.height.iter().copied().collect();
+    assert!(heights.len() > 10, "relief");
+    let deposits: BTreeSet<DefId> = r
+        .entity_types
+        .values()
+        .flat_map(|et| &et.placement_rules)
+        .filter(|p| p.rule == rom_rules::PlacementKind::OnTerrain)
+        .filter_map(|p| p.ref_def_id)
+        .filter(|t| *t != planet.base.land)
+        .collect();
+    assert!(!deposits.is_empty());
+    assert!(planet.terrain.iter().all(|t| !deposits.contains(t)));
+    // Its own planet: the expansion gives the same surface, and the universe stays fair.
+    assert_eq!(&u.expand(&r, id).unwrap(), planet);
+    assert!(u.fairness(&r).is_empty());
+    assert_eq!(generate_universe(&r, &req).unwrap(), u);
+}
+
 /// Task 89, 109: every universe map style, in the launcher's order.
 const STYLES: [&str; 6] = [
     "map.one_world",
@@ -937,7 +977,8 @@ fn together_puts_players_of_different_races_on_one_planet() {
         assert_ne!(separate.starts[0].0, separate.starts[1].0, "{style}");
         let together = generate_universe_placed(&r, &req, StartPlacement::Together).unwrap();
         assert_eq!(together.starts[0].0, together.starts[1].0, "{style}");
-        assert_eq!(together.planets.len(), 1, "{style}: one home planet");
+        // One home planet, and Empyrean (task 232).
+        assert_eq!(together.planets.len(), 2, "{style}: one home planet");
         assert_eq!(together.fairness(&r), Vec::<String>::new(), "{style}");
         let planet = &together.planets[&together.starts[0].0];
         let [a, b] = [0, 1].map(|p| {

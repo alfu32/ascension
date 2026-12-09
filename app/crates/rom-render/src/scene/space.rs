@@ -998,10 +998,7 @@ impl Scene {
             }
             // The cloud layers of the habitable bodies with air (task 222), from their climate
             // state; their state is drawn next frame for those seen now.
-            for body in in_view
-                .iter()
-                .filter(|b| b.air && b.kind == BodyViewKind::Habitable)
-            {
+            for body in in_view.iter().filter(|b| b.air && b.kind.has_globe()) {
                 self.climate_seen.push(body.id);
                 if !self.climate_settings.clouds
                     || self.ext.cloud_layer(&mut world, body, &ext_frame)

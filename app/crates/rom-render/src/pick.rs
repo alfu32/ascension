@@ -67,6 +67,12 @@ pub enum HudRegionKind {
     ChatLine,
     /// The direct-control button of the selection panel (task 200): take control of the unit.
     TakeControl,
+    /// A side of the ascension dialog (task 232): 0 good, 1 evil.
+    AscendSide,
+    /// An avatar of the ascension dialog (task 232), by index.
+    AscendAvatar,
+    /// The ascension dialog's confirm button (task 232).
+    AscendConfirm,
     /// Any other HUD surface; it consumes the press.
     Panel,
 }
@@ -535,6 +541,23 @@ pub fn hud_target(
     y: f32,
 ) -> Option<HudTarget> {
     let target = |region, index| Some(HudTarget { region, index });
+    // The ascension dialog lies over everything (task 232); a press elsewhere on its panel is
+    // taken by it.
+    if let Some(dialog) = &hud.ascend_dialog {
+        let at = crate::hud::ascend_layout(layout, dialog);
+        if let Some(i) = at.sides.iter().position(|b| b.contains(x, y)) {
+            return target(HudRegionKind::AscendSide, i);
+        }
+        if let Some(i) = at.avatars.iter().position(|b| b.contains(x, y)) {
+            return target(HudRegionKind::AscendAvatar, i);
+        }
+        if at.confirm.contains(x, y) {
+            return target(HudRegionKind::AscendConfirm, 0);
+        }
+        if at.panel.contains(x, y) {
+            return target(HudRegionKind::Panel, 0);
+        }
+    }
     // The diplomacy panel lies over the world, where the rankings do (task 196).
     if let Some(panel) = &hud.diplomacy_panel {
         let at = crate::hud::diplomacy_layout(layout, panel);

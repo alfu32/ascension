@@ -4583,3 +4583,28 @@ Deliberate schema change; both lint views stay empty and the seed loads.
   operator at the median and at most 31.06). Before, no operator sent a drone in those matches.
 - Screenshot `img/227-drone-reach.png` (`docs/tasks/227-drone-reach-script.txt`): an operator 16
   tiles west of its capital, selected (range 32), its grid over a tank 30 tiles east, striking.
+
+## Ascended play: Empyrean, the side and the avatar (task 232)
+
+Owner, chat 2026-12-09 (`docs/ascended-play.md`, section 1; `docs/ascension.md`, "Avatars on
+Empyrean"). Deliberate schema change; both lint views stay empty and the seed loads.
+
+- **`body.n` for Empyrean.** The check `(kind = 'habitable') = (n IS NOT NULL)` became two:
+  a habitable body has a size, and only a habitable body or the celestial planet may have one.
+  Empyrean's `n` is the map style's `planet_n_min` (clamped to 16..512); its surface is made
+  before play and kept in the universe's planets like a home planet's.
+- **`order_kind` rows** `ascend_good` and `ascend_evil`: the side, no executor, the subject is
+  the avatar's unit type (`needs` empty, target `def`). The two kinds are the order vocabulary,
+  not content keys.
+- **`game_constant` `ascended.avatar_heal_pct`** = 2 (%): the share of its hit points Empyrean
+  heals each avatar every game second.
+- **`body_kind` `celestial`**: its note says the planet has a surface since task 232.
+- **Save format 37**: PART B table `ascended_path(player_id, side, avatar_entity_id)`, one row
+  per ascended player that has chosen (`side` is `good` or `evil`; the avatar is an ordinary
+  entity row). Formats 13 to 36 load with no path.
+- **State hash.** The paths are hashed inside the ascension block only when one exists, so
+  worlds without a choice keep their hashes.
+- **Measured** (`rom` release build, rules from this branch): playthrough seed 1 unchanged,
+  hash `e41549c617306c5c`; the ascension scenario unchanged, `6fd4f254055bd794` (ascends at
+  tick 63 383, descends at 63 384). The playthrough runs on a flat map without a universe, so
+  there is no Empyrean and no avatar; it descends before any choice, so no path is hashed.

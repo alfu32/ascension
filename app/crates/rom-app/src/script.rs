@@ -115,6 +115,8 @@ pub struct ScriptContext {
     pub planets: Vec<u32>,
     /// The home planet (universe worlds; task 170b).
     pub home: Option<u32>,
+    /// Empyrean, the celestial planet (universe worlds; task 232): `visit empyrean`.
+    pub empyrean: Option<u32>,
     /// Systems of other star clusters than the home's, nearest to the home system first (task
     /// 163; universe worlds).
     pub outside: Vec<u32>,
@@ -229,6 +231,7 @@ impl ScriptContext {
             systems: Vec::new(),
             planets: Vec::new(),
             home: None,
+            empyrean: None,
             outside: Vec::new(),
         }
     }
@@ -383,10 +386,14 @@ impl Script {
                     let body = word
                         .strip_prefix('=')
                         .and_then(|n| n.parse().ok())
+                        .or(context.empyrean.filter(|_| word == "empyrean"))
                         .or_else(|| nth("rock", &context.rocks))
                         .or_else(|| nth("planet", &context.planets))
                         .ok_or_else(|| {
-                            format!("line {}: visit needs rockN, planetN or =id", number + 1)
+                            format!(
+                                "line {}: visit needs rockN, planetN, empyrean or =id",
+                                number + 1
+                            )
                         })?;
                     actions.push((tick, ScriptAction::Visit(body)));
                     continue;
@@ -684,6 +691,9 @@ fn parse_line(
                 "top" => HudRegionKind::TopButton,
                 "diplomacy" => HudRegionKind::DiplomacyButton,
                 "diplomacy-close" => HudRegionKind::DiplomacyClose,
+                "ascend-side" => HudRegionKind::AscendSide,
+                "ascend-avatar" => HudRegionKind::AscendAvatar,
+                "ascend-confirm" => HudRegionKind::AscendConfirm,
                 "assist" => HudRegionKind::AssistButton,
                 "assist-fold" => HudRegionKind::AssistFold,
                 "chat" => HudRegionKind::ChatLine,
@@ -938,6 +948,8 @@ fn dynamic_name(word: &str) -> bool {
         "army",
         "foe",
         "transport",
+        "avatar",
+        "rival",
     ]
     .iter()
     .any(|prefix| {
@@ -1138,6 +1150,8 @@ pub fn live_pick(
         "army",
         "foe",
         "transport",
+        "avatar",
+        "rival",
     ]
     .iter()
     .find_map(|name| {
@@ -1163,6 +1177,10 @@ pub fn live_pick(
                     .node
                     .as_ref()
                     .is_some_and(|n| n.claim_mode == ClaimMode::Carry);
+            }
+            // Task 232: another player's avatar on Empyrean.
+            if name == "rival" {
+                return e.owner != player && world.is_avatar(e.id);
             }
             if name == "foeship" {
                 let own = world.players().find(|p| p.id == player).map(|p| p.team);
@@ -1196,6 +1214,7 @@ pub fn live_pick(
                 "transport" => world.is_sea_carrier_type(e.type_id),
                 "craft" => world.is_craft_type(e.type_id),
                 "aircraft" => world.is_aircraft_type(e.type_id),
+                "avatar" => world.is_avatar(e.id),
                 "temple" => et.keeper.is_some(),
                 "gather" => et.gather_site.is_some() && et.class == EntityClass::Building,
                 "market" => {
@@ -1269,6 +1288,7 @@ mod tests {
             systems: vec![7],
             planets: vec![9],
             home: None,
+            empyrean: None,
             outside: vec![12],
         }
     }
