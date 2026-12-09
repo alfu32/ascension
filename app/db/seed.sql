@@ -3332,6 +3332,16 @@ INSERT INTO game_constant(key,value,unit,note) VALUES ('celestial.planet_orbit',
 INSERT INTO order_kind(key,needs,target,note) VALUES ('ascend_good','','def','an ascended player chooses the good path and its avatar (subject: a land unit type); no executor');
 INSERT INTO order_kind(key,needs,target,note) VALUES ('ascend_evil','','def','an ascended player chooses the evil path and its avatar (subject: a land unit type); no executor');
 INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.avatar_heal_pct',2,'%','Empyrean heals an avatar by this share of its hit points every game second, in combat too');
+INSERT INTO order_kind(key,needs,target,note) VALUES ('create_body','','point','an ascended player of the good creates a planet body on a free orbit (the point of a system''s plane): a dormant barren surface; no executor, no cost');
+INSERT INTO order_kind(key,needs,target,note) VALUES ('create_star','','none','an ascended player of the good creates a star system at a point of the star map (the order''s text, x,y,z map units) joined by the route rule; no executor, no cost');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.good_terraform_n',5,'bodies','task 233: bodies the good brings to life before it may create planet bodies (every resource body of a map with fewer)');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.good_create_n',5,'bodies','task 233: bodies the good created and brought to life before it may create stars');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.good_star_n',5,'systems','task 233: star systems the good creates to win the match');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.create_body_cooldown',6000,'ticks','task 233: wait after creating a planet body before the next');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.create_star_cooldown',12000,'ticks','task 233: wait after creating a star before the next');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.orbit_clearance',3000,'milli-tiles','task 233: a created body''s orbit keeps this far, in tiles of the system''s plane, from the star and every other orbit');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.star_spacing',60,'map units','task 233: a created star stands this far from every system (the catalogue''s least spacing, task 161)');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.star_reach',12000,'system units','task 233: the outermost orbit a created system''s plane is laid out for: where its created bodies may circle');
 INSERT INTO def(kind,key,name) VALUES ('entity_type','unit.ship_of_the_line','Men-of-War');
 INSERT INTO entity_type(id,class,ui_group,hp,armor,armor_class_id,los,pop_cost,build_ticks,ramp_mode,upgrades_from_id,first_age_id) VALUES ((SELECT id FROM def WHERE key='unit.ship_of_the_line'),'unit','line_ship',960,2,(SELECT id FROM armor_class WHERE key='hull'),12000,1,250,'per_type',(SELECT id FROM def WHERE key='unit.carrack'),(SELECT id FROM def WHERE key='age.enlightenment'));
 INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='unit.ship_of_the_line'),(SELECT id FROM tag WHERE key='mechanical'));

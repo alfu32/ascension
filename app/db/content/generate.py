@@ -1312,6 +1312,23 @@ def ascension(row, tech):
         note='an ascended player chooses the evil path and its avatar (subject: a land unit type); no executor')
     row('game_constant', key='ascended.avatar_heal_pct', value=2, unit='%',
         note='Empyrean heals an avatar by this share of its hit points every game second, in combat too')
+    # Task 233 (docs/ascended-play.md, section 2): the good terraforms, then creates planet bodies,
+    # then stars; its stars win the match. The powers are orders applied at once, with cooldowns.
+    row('order_kind', key='create_body', needs='', target='point',
+        note="an ascended player of the good creates a planet body on a free orbit (the point of a system's plane): a dormant barren surface; no executor, no cost")
+    row('order_kind', key='create_star', needs='', target='none',
+        note="an ascended player of the good creates a star system at a point of the star map (the order's text, x,y,z map units) joined by the route rule; no executor, no cost")
+    for key, value, unit, note in [
+        ('ascended.good_terraform_n', 5, 'bodies', 'task 233: bodies the good brings to life before it may create planet bodies (every resource body of a map with fewer)'),
+        ('ascended.good_create_n', 5, 'bodies', 'task 233: bodies the good created and brought to life before it may create stars'),
+        ('ascended.good_star_n', 5, 'systems', 'task 233: star systems the good creates to win the match'),
+        ('ascended.create_body_cooldown', 6000, 'ticks', 'task 233: wait after creating a planet body before the next'),
+        ('ascended.create_star_cooldown', 12000, 'ticks', 'task 233: wait after creating a star before the next'),
+        ('ascended.orbit_clearance', 3000, 'milli-tiles', "task 233: a created body's orbit keeps this far, in tiles of the system's plane, from the star and every other orbit"),
+        ('ascended.star_spacing', 60, 'map units', "task 233: a created star stands this far from every system (the catalogue's least spacing, task 161)"),
+        ('ascended.star_reach', 12000, 'system units', "task 233: the outermost orbit a created system's plane is laid out for: where its created bodies may circle"),
+    ]:
+        row('game_constant', key=key, value=value, unit=unit, note=note)
 
 
 # Task 92 (owner, 2026-11-18; docs/unit-series.md section 6): buildings upgraded in place, like
