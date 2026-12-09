@@ -139,9 +139,9 @@ pub use zoom::Level;
 pub use direct::{DriveView, FlightPhase, HudDirect, Steer};
 
 pub use hud::{
-    CHAT_HISTORY_ROWS, HudAgeDialog, HudAssist, HudChat, HudChatHistory, HudChatLine, HudCurfew,
-    HudDiplomacy, HudDiplomacyLine, HudPanel, HudRanking, HudResearch, HudResource, HudSelection,
-    HudSnapshot, HudToggle, RankStanding,
+    ASCEND_COLUMNS, CHAT_HISTORY_ROWS, HudAgeDialog, HudAscendChoice, HudAscendDialog, HudAssist,
+    HudChat, HudChatHistory, HudChatLine, HudCurfew, HudDiplomacy, HudDiplomacyLine, HudPanel,
+    HudRanking, HudResearch, HudResource, HudSelection, HudSnapshot, HudToggle, RankStanding,
 };
 pub use hud_model::{
     AlertMark, ButtonState, HudAlert, HudBlast, HudButton, HudCapital, HudCard, HudCityName,

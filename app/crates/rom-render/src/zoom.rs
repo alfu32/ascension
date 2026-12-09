@@ -1705,7 +1705,7 @@ impl ZoomCamera {
             Some(index) if self.body != Some(index) => {
                 self.anchor_keeping_picture(index, orbit);
                 let body = &self.scene.bodies[index];
-                if body.kind == BodyViewKind::Habitable && self.surface_body != Some(index) {
+                if body.kind.has_globe() && self.surface_body != Some(index) {
                     self.want_surface = Some(body.id);
                 }
             }
@@ -2655,7 +2655,7 @@ impl ZoomCamera {
                     );
                 } else {
                     let mut legs = vec![Leg::Body(index)];
-                    if kind == BodyViewKind::Habitable {
+                    if kind.has_globe() {
                         legs.push(Leg::Surface(id));
                     }
                     legs.push(Leg::Zoom {

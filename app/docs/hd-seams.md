@@ -321,7 +321,8 @@ star-system view.
 
 - **When:** inside the world pass. On a planet, after `body_in_space`, for the loaded planet
   (`body.globe`) while its cloud layer shows (from below in the street view, as a veil from high
-  above, fully from orbit); in the star-system view, for each habitable body with air, after
+  above, fully from orbit); in the star-system view, for each body with a globe and air (a
+  habitable planet or Empyrean, `BodyViewKind::has_globe`, task 232), after
   `body_in_space`. Not called when the clouds setting is off.
 - **Returns:** `true` when the extension drew its own clouds for that body in place of the game's
   shell; the default returns `false`. The game's clouds' shadows on the ground stay (they are in
@@ -432,8 +433,9 @@ lies below its neighbours: positive in a valley) help pick fog in valleys, dust 
 snow on high ground.
 
 **Air.** The rules have no column for it, so it follows the body kind: a habitable planet has
-air (a body brought to life becomes one); a resource body (moon, asteroid), the star, the black
-hole and the celestial planet have none. A match without a universe is on a planet with air.
+air (a body brought to life becomes one), and so has the celestial planet Empyrean since task 232
+(it has a surface and a climate); a resource body (moon, asteroid), the star and the black hole
+have none. A match without a universe is on a planet with air.
 
 **Wind.** `Wind::at(seed, tick)` is a function of the match's seed and the simulation time only:
 spells of `WIND_SPELL_TICKS` (2,400 ticks, two game minutes), each with its own direction and

@@ -120,8 +120,9 @@ pub enum PlayerStatus {
     Defeated,
     /// Member of the winning team.
     Won,
-    /// Left the material plane (task 76): owns nothing, is never defeated and counts in no
-    /// victory or defeat check; may descend again.
+    /// Left the material plane (task 76): owns nothing material, counts in no victory or defeat
+    /// check of the material game and may descend again; defeated only when its avatar on
+    /// Empyrean is killed (task 232).
     Ascended,
 }
 

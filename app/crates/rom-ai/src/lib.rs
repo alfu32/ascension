@@ -53,7 +53,7 @@ mod survey;
 mod swimming;
 mod view;
 
-pub use ascension::{ChatTopic, chat_line, descend};
+pub use ascension::{ChatTopic, chat_line, choose_path, descend};
 #[cfg(feature = "assist")]
 pub use assist::{Assistant, Duties};
 pub use brain::{Brain, SavedBrain};

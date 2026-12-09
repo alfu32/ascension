@@ -417,6 +417,8 @@ pub struct PlayerSnapshot {
     pub ascended: Option<u64>,
     /// How many times the player has ascended.
     pub ascensions: u32,
+    /// The side and avatar it chose while ascended (task 232).
+    pub path: Option<crate::AscendedPath>,
     /// What the player did in the match (task 117).
     pub tally: crate::PlayerTally,
 }
@@ -860,6 +862,7 @@ impl World {
                 origin: self.ascension.origins.get(&p.id).copied(),
                 ascended: self.ascension.ascended.get(&p.id).copied(),
                 ascensions: self.ascensions(p.id),
+                path: self.ascended_path(p.id),
                 tally: self.tally.players.get(&p.id).cloned().unwrap_or_default(),
             })
             .collect();
@@ -1587,12 +1590,33 @@ impl World {
                 .map(|p| (p.player.id, p.ascensions))
                 .collect(),
             completing: Vec::new(),
+            paths: players
+                .iter()
+                .filter_map(|p| p.path.map(|path| (p.player.id, path)))
+                .collect(),
+            fallen: Vec::new(),
         };
         if players
             .iter()
             .any(|p| (p.status == PlayerStatus::Ascended) != p.ascended.is_some())
         {
             return Err(bad("ascended status without its tick"));
+        }
+        // A path belongs to an ascended player; its avatar is a live unit of that player on
+        // Empyrean (task 232).
+        for p in &players {
+            let Some(path) = p.path else {
+                continue;
+            };
+            let avatar_ok = match path.avatar {
+                None => world.empyrean().is_none(),
+                Some(id) => world.entity(id).is_some_and(|e| {
+                    e.owner == p.player.id && Some(e.pos.body) == world.empyrean()
+                }),
+            };
+            if p.status != PlayerStatus::Ascended || !avatar_ok {
+                return Err(bad("an ascended path without its ascension or its avatar"));
+            }
         }
         world.pending = pending
             .into_iter()

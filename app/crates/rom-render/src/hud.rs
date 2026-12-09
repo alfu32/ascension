@@ -133,6 +133,8 @@ pub struct HudSnapshot {
     pub chat: HudChat,
     /// The new-age dialog over everything, while it is open (task 133).
     pub age_dialog: Option<HudAgeDialog>,
+    /// The ascension dialog (task 232): an ascended person chooses its side and its avatar.
+    pub ascend_dialog: Option<HudAscendDialog>,
     /// The entity the pointer rests on in the world, its side and what a right click on it
     /// does (task 151).
     pub pointer: Option<crate::HudPointer>,
@@ -270,6 +272,120 @@ pub struct HudAgeDialog {
     pub hint: String,
 }
 
+/// The ascension dialog (task 232): over the world until the person has chosen good or evil and
+/// one land unit type as its avatar on Empyrean. Text is formatted by the app.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HudAscendDialog {
+    /// The title, "THE ASCENSION".
+    pub title: String,
+    /// What the choice means, one paragraph.
+    pub text: String,
+    /// The two sides, good first: [`crate::HudRegionKind::AscendSide`] 0 and 1.
+    pub sides: Vec<HudAscendChoice>,
+    /// The heading over the avatars.
+    pub avatars_heading: String,
+    /// The avatars to choose from, in rows of [`ASCEND_COLUMNS`]:
+    /// [`crate::HudRegionKind::AscendAvatar`] by index.
+    pub avatars: Vec<HudAscendChoice>,
+    /// The confirm button's label.
+    pub confirm: String,
+    /// Whether the confirm button is lit: a side and an avatar are chosen.
+    pub ready: bool,
+    /// The line under the buttons: what is still to choose, or a refusal.
+    pub hint: String,
+}
+
+/// A button of the ascension dialog: its label, a line under it, and whether it is chosen.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HudAscendChoice {
+    /// The name.
+    pub label: String,
+    /// What it brings: a side's powers, a unit's hit points and weapon.
+    pub detail: String,
+    /// Chosen: drawn lit.
+    pub chosen: bool,
+}
+
+/// Avatar buttons in a row of the ascension dialog.
+pub const ASCEND_COLUMNS: usize = 4;
+/// Lines of text the ascension dialog has room for above the sides.
+const ASCEND_TEXT_LINES: usize = 3;
+
+/// Where the ascension dialog's parts are drawn on screen.
+pub(crate) struct AscendLayout {
+    pub panel: Rect,
+    pub text: Vec<Rect>,
+    pub sides: Vec<Rect>,
+    pub heading: Rect,
+    pub avatars: Vec<Rect>,
+    pub confirm: Rect,
+    pub hint: Rect,
+}
+
+/// Lays out the ascension dialog for this screen: centred, the text, the two sides side by
+/// side, the avatars in a grid, the confirm button and the hint.
+pub(crate) fn ascend_layout(l: &HudLayout, dialog: &HudAscendDialog) -> AscendLayout {
+    let text_lines = ASCEND_TEXT_LINES;
+    let s = l.scale.max(0.1);
+    let width = (880.0 * s).min(l.width - 32.0);
+    let margin = 40.0 * s;
+    let inner = width - 2.0 * margin;
+    let rows = dialog.avatars.len().div_ceil(ASCEND_COLUMNS);
+    let (side_h, cell_h, gap) = (48.0 * s, 40.0 * s, 6.0 * s);
+    let height = 30.0 * s
+        + 40.0 * s
+        + text_lines as f32 * 22.0 * s
+        + 14.0 * s
+        + side_h
+        + 18.0 * s
+        + 24.0 * s
+        + rows as f32 * (cell_h + gap)
+        + 14.0 * s
+        + 34.0 * s
+        + 30.0 * s
+        + 20.0 * s;
+    let height = height.min(l.height - 16.0);
+    let x = ((l.width - width) / 2.0).max(0.0);
+    let y = ((l.height - height) / 2.0).max(8.0);
+    let mut at = y + 30.0 * s + 40.0 * s;
+    let text = (0..text_lines)
+        .map(|i| Rect::new(x + margin, at + i as f32 * 22.0 * s, inner, 22.0 * s))
+        .collect();
+    at += text_lines as f32 * 22.0 * s + 14.0 * s;
+    let half = (inner - gap * 3.0) / 2.0;
+    let sides = (0..dialog.sides.len().min(2))
+        .map(|i| Rect::new(x + margin + i as f32 * (half + gap * 3.0), at, half, side_h))
+        .collect();
+    at += side_h + 18.0 * s;
+    let heading = Rect::new(x + margin, at, inner, 22.0 * s);
+    at += 24.0 * s;
+    let cell_w = (inner - gap * (ASCEND_COLUMNS as f32 - 1.0)) / ASCEND_COLUMNS as f32;
+    let avatars = (0..dialog.avatars.len())
+        .map(|i| {
+            let (col, row) = (i % ASCEND_COLUMNS, i / ASCEND_COLUMNS);
+            Rect::new(
+                x + margin + col as f32 * (cell_w + gap),
+                at + row as f32 * (cell_h + gap),
+                cell_w,
+                cell_h,
+            )
+        })
+        .collect();
+    at += rows as f32 * (cell_h + gap) + 14.0 * s;
+    let confirm_w = 240.0 * s;
+    let confirm = Rect::new(x + (width - confirm_w) / 2.0, at, confirm_w, 34.0 * s);
+    at += 34.0 * s + 6.0 * s;
+    AscendLayout {
+        panel: Rect::new(x, y, width, height),
+        text,
+        sides,
+        heading,
+        avatars,
+        confirm,
+        hint: Rect::new(x + margin, at, inner, 22.0 * s),
+    }
+}
+
 /// A line of the chat as drawn: who said it, in which channel, and how visible it still is.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct HudChatLine {
@@ -383,6 +499,7 @@ impl Default for HudSnapshot {
             panel: None,
             chat: HudChat::default(),
             age_dialog: None,
+            ascend_dialog: None,
             pointer: None,
             flashes: Vec::new(),
             sides: Vec::new(),
@@ -2854,6 +2971,9 @@ impl HudPainter {
             self.frame(drag, (1.5 * l.scale).max(1.0), CYAN);
         }
         self.order_badge(l, h, overlay);
+        if let Some(dialog) = &h.ascend_dialog {
+            self.ascend_dialog(l, dialog, overlay);
+        }
         if let Some(dialog) = &h.age_dialog {
             self.age_dialog(l, dialog);
         }
@@ -3086,6 +3206,148 @@ impl HudPainter {
         self.text(
             &dialog.hint,
             row(at - 10.0 * s, 22.0),
+            TextSize::Small,
+            Align::Centre,
+            MUTED,
+        );
+    }
+}
+
+impl HudPainter {
+    /// The ascension dialog (task 232): the world dimmed, a framed panel in the middle with the
+    /// title, what the choice means, the two sides, the avatars in a grid (each with its hit
+    /// points and weapon), the confirm button and what is still to choose. A chosen button is
+    /// lit; a hovered one brighter.
+    fn ascend_dialog(&mut self, l: &HudLayout, dialog: &HudAscendDialog, overlay: &HudOverlay) {
+        let s = l.scale.max(0.1);
+        let layout = ascend_layout(l, dialog);
+        let lines = self.wrap(&dialog.text, layout.heading.w, TextSize::Small, 1.0);
+        let hovered = |kind, index| {
+            overlay
+                .hover
+                .is_some_and(|t| t.region == kind && t.index == index)
+        };
+        self.solid(Rect::new(0.0, 0.0, l.width, l.height), [2, 4, 8, 140]);
+        let p = layout.panel;
+        self.solid(p, [12, 17, 24, 245]);
+        self.frame(p, (3.0 * s).max(1.0), [184, 138, 69, 255]);
+        let inset = 7.0 * s;
+        self.frame(
+            Rect::new(
+                p.x + inset,
+                p.y + inset,
+                p.w - 2.0 * inset,
+                p.h - 2.0 * inset,
+            ),
+            (1.0 * s).max(1.0),
+            [232, 201, 138, 150],
+        );
+        self.text_scaled(
+            &dialog.title,
+            Rect::new(p.x, p.y + 26.0 * s, p.w, 40.0 * s),
+            (TextSize::Large, 1.6),
+            Align::Centre,
+            GOLD,
+        );
+        for (line, rect) in lines.iter().zip(&layout.text) {
+            self.text(line, *rect, TextSize::Small, Align::Centre, WHITE);
+        }
+        let button = |hud: &mut Self, rect: Rect, choice: &HudAscendChoice, lit: bool| {
+            let fill = match (choice.chosen, lit) {
+                (true, _) => [78, 64, 32, 245],
+                (false, true) => [40, 44, 56, 245],
+                (false, false) => [22, 26, 34, 240],
+            };
+            hud.solid(rect, fill);
+            hud.frame(
+                rect,
+                if choice.chosen {
+                    (2.0 * s).max(1.0)
+                } else {
+                    s.max(1.0)
+                },
+                [232, 201, 138, if choice.chosen || lit { 255 } else { 150 }],
+            );
+            let top = Rect::new(
+                rect.x + 4.0 * s,
+                rect.y + 3.0 * s,
+                rect.w - 8.0 * s,
+                rect.h * 0.5,
+            );
+            let factor = hud
+                .fit_factor(&choice.label, top.w, TextSize::Small)
+                .min(1.0);
+            hud.text_scaled(
+                &choice.label,
+                top,
+                (TextSize::Small, factor),
+                Align::Centre,
+                if choice.chosen { WHITE } else { GOLD },
+            );
+            let low = Rect::new(
+                rect.x + 4.0 * s,
+                rect.y + rect.h * 0.5,
+                rect.w - 8.0 * s,
+                rect.h * 0.45,
+            );
+            let factor = hud
+                .fit_factor(&choice.detail, low.w, TextSize::Small)
+                .min(0.85);
+            hud.text_scaled(
+                &choice.detail,
+                low,
+                (TextSize::Small, factor),
+                Align::Centre,
+                MUTED,
+            );
+        };
+        for (i, (rect, choice)) in layout.sides.iter().zip(&dialog.sides).enumerate() {
+            let lit = hovered(crate::HudRegionKind::AscendSide, i);
+            button(self, *rect, choice, lit);
+        }
+        self.text(
+            &dialog.avatars_heading,
+            layout.heading,
+            TextSize::Small,
+            Align::Left,
+            CYAN,
+        );
+        for (i, (rect, choice)) in layout.avatars.iter().zip(&dialog.avatars).enumerate() {
+            if rect.y + rect.h > p.y + p.h {
+                break;
+            }
+            let lit = hovered(crate::HudRegionKind::AscendAvatar, i);
+            button(self, *rect, choice, lit);
+        }
+        let lit = hovered(crate::HudRegionKind::AscendConfirm, 0);
+        let c = layout.confirm;
+        self.solid(
+            c,
+            match (dialog.ready, lit) {
+                (true, true) => [70, 120, 60, 250],
+                (true, false) => [40, 90, 40, 245],
+                _ => [30, 32, 38, 230],
+            },
+        );
+        self.frame(
+            c,
+            (1.5 * s).max(1.0),
+            if dialog.ready {
+                [61, 220, 61, 255]
+            } else {
+                [120, 120, 120, 180]
+            },
+        );
+        self.text(
+            &dialog.confirm,
+            Rect::new(c.x, c.y + 6.0 * s, c.w, c.h - 8.0 * s),
+            TextSize::Small,
+            Align::Centre,
+            if dialog.ready { WHITE } else { MUTED },
+        );
+        self.text(
+            &dialog.hint,
+            layout.hint,
             TextSize::Small,
             Align::Centre,
             MUTED,

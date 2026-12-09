@@ -23,6 +23,10 @@ pub(crate) struct AscensionState {
     pub times: BTreeMap<PlayerId, u32>,
     /// Players whose ascension completed this tick; empty between ticks.
     pub completing: Vec<PlayerId>,
+    /// The side and avatar each ascended player chose (task 232).
+    pub paths: BTreeMap<PlayerId, crate::AscendedPath>,
+    /// Avatars that fell this tick, by player, with their killers; empty between ticks.
+    pub fallen: Vec<(PlayerId, Option<PlayerId>)>,
 }
 
 /// An ascension project under way, as every player is told of it.
@@ -364,6 +368,8 @@ impl World {
             .expect("rules have ages")
             .id;
         let resources = self.descent_resources().into_iter().collect();
+        // The avatar leaves Empyrean and the path ends (task 232).
+        self.end_path(player);
         let p = self.players.get_mut(&player).expect("descending player");
         p.faction = faction;
         p.age = age;

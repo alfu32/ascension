@@ -391,7 +391,9 @@ impl Brain {
                     stats: m.stats,
                     ..Memory::default()
                 };
-                let orders: Vec<Command> = crate::ascension::descend(world, self.player)
+                // First its side and avatar (task 232), then, in time, the descent.
+                let orders: Vec<Command> = crate::ascension::choose_path(world, self.player)
+                    .or_else(|| crate::ascension::descend(world, self.player))
                     .into_iter()
                     .collect();
                 self.memory.credit -= orders.len() as i64 * minute;

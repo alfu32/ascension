@@ -136,6 +136,64 @@ pub fn descend(world: &World, me: PlayerId) -> Option<Command> {
     })
 }
 
+/// The side and avatar of a computer player that has just ascended (task 232; task 236 refines
+/// it): evil while a material enemy is left (it ascended facing defeat), good when none is
+/// (it ascended with nothing left to gain); as its avatar the strongest land unit it may take,
+/// by hit points times the damage its weapons deal a game second (the lower id on a tie).
+pub fn choose_path(world: &World, me: PlayerId) -> Option<Command> {
+    if !world.choosing_path(me) {
+        return None;
+    }
+    let enemy_left = world.players().any(|p| {
+        p.id != PlayerId(0)
+            && world.enemies(me, p.id)
+            && matches!(
+                world.player_status(p.id),
+                Some(PlayerStatus::Playing | PlayerStatus::Won)
+            )
+    });
+    let side = if enemy_left {
+        rom_sim::Side::Evil
+    } else {
+        rom_sim::Side::Good
+    };
+    let rules = world.rules();
+    let rate = rules.constant("sim.ticks_per_second").unwrap_or(20).max(1);
+    let strength = |id: rom_rules::DefId| -> i128 {
+        let et = &rules.entity_types[&id];
+        let dps: i128 = et
+            .weapons
+            .iter()
+            .map(|w| {
+                i128::from(w.damage.max(0)) * i128::from(w.shots.max(0)) * i128::from(rate)
+                    / i128::from(w.cooldown_ticks.max(1))
+            })
+            .sum();
+        i128::from(et.hp.max(0)) * dps
+    };
+    let avatar = if world.empyrean().is_some() {
+        Some(
+            world
+                .avatar_choices(me)
+                .into_iter()
+                .max_by_key(|id| (strength(*id), std::cmp::Reverse(*id)))?,
+        )
+    } else {
+        None
+    };
+    Some(Command {
+        player: me,
+        executor: EntityId(0),
+        kind: side.order_kind().into(),
+        subject: avatar,
+        target_entity: None,
+        target_pos: None,
+        queue: false,
+        text: None,
+        facing: None,
+    })
+}
+
 /// Places to look for a site on a surface: the middle and the quarters of every face of a
 /// planet, a grid over a flat map.
 fn candidates(body: BodyId, topology: Topology) -> Vec<Pos> {

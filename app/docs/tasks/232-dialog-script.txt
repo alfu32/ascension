@@ -1,0 +1,19 @@
+# Task 232, the ascension dialog: as 76-celestial-script.txt, both players start with
+# everything the library offers and a library and order the Ascension at tick 5 (player two is
+# a computer player; it chooses its side and avatar itself). Once player one has ascended the
+# dialog stands over the world; the person picks the good and an avatar.
+#   rise-of-man --universe --seed 1 --players 2 --ai balanced:moderate --sun fixed \
+#     --size 1672x941 --script app/docs/tasks/232-dialog-script.txt --after 120 \
+#     --screenshot app/docs/img/232-ascension-dialog.png
+0 grant-age age.federation
+0 ascension-ready 1
+0 ascension-ready 2
+0 place 1 bld.library @12,0
+0 place 2 bld.library @-12,0
+5 ascend 1
+5 ascend 2
+6 speed 1000
+7460 speed 100
+7560 hud ascend-side 0
+7570 hud ascend-avatar 7
+7580 speed 1

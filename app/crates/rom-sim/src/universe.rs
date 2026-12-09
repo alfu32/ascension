@@ -228,10 +228,13 @@ impl World {
         self.spawn_nodes_on(body, &planet.nodes)
     }
 
-    /// A planet may be given only for a habitable body without a surface, at its size.
+    /// A planet may be given only for a habitable body, or Empyrean (task 232), without a
+    /// surface, at its size.
     fn check_planet(&self, body: BodyId, planet: &PlanetSurface) -> Result<(), SimError> {
         let info = self.body(body).ok_or(SimError::UnknownBody(body))?;
-        if info.kind != BodyKind::Habitable || self.slot_of(body).is_some() {
+        if !matches!(info.kind, BodyKind::Habitable | BodyKind::Celestial)
+            || self.slot_of(body).is_some()
+        {
             return Err(SimError::UnknownBody(body));
         }
         if info.n.is_some_and(|n| n != planet.surface.n) {
@@ -266,6 +269,10 @@ impl World {
         }
         let surface = Surface::new(&self.rules, body, map, topology)?;
         let mut last = None;
+        // Empyrean's land is nobody's to own (task 232): no territory victory counts it.
+        let ownable = self
+            .body(body)
+            .is_none_or(|b| b.kind != BodyKind::Celestial);
         self.victory.ownable_tiles += surface
             .map
             .terrain
@@ -276,7 +283,7 @@ impl World {
                     let ground = self.rules.terrains[terrain].layer == rom_rules::Layer::Ground;
                     last = Some((**terrain, ground));
                 }
-                last.is_some_and(|(_, ground)| ground)
+                ownable && last.is_some_and(|(_, ground)| ground)
             })
             .count() as u64;
         let at = self.surfaces.partition_point(|s| s.body() < body);
@@ -367,6 +374,16 @@ impl World {
             .iter()
             .filter(|b| b.kind == BodyKind::Habitable)
             .count()
+    }
+
+    /// Empyrean, the celestial home's planet (task 76), once it has its surface (task 232):
+    /// where the avatars of the ascended stand.
+    pub fn empyrean(&self) -> Option<BodyId> {
+        self.universe
+            .bodies
+            .iter()
+            .find(|b| b.kind == BodyKind::Celestial && self.slot_of(b.id).is_some())
+            .map(|b| b.id)
     }
 
     /// A player's home body.

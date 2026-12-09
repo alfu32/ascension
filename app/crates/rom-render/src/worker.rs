@@ -2790,7 +2790,7 @@ fn place_of(id: u32, zoom: &ZoomCamera, whereabouts: &Whereabouts) -> Option<Foc
         if let Some(index) = ship
             .body
             .and_then(|b| scene.body_index(b))
-            .filter(|i| scene.bodies[*i].kind == crate::universe::BodyViewKind::Habitable)
+            .filter(|i| scene.bodies[*i].kind.has_globe())
         {
             return Some(FocusPlace::Planet(index));
         }

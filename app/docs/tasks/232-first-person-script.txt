@@ -1,0 +1,29 @@
+# Task 232, an avatar in first person on Empyrean: as 232-ground-script.txt, but as the
+# person's cataphracts close in on the other avatar it takes them under direct control (H): the
+# rider's view across Empyrean toward the drone operators, with the reticle and the unit's
+# readout in place of the palette.
+#   rise-of-man --universe --seed 1 --players 2 --ai balanced:moderate --sun fixed \
+#     --size 1672x941 --script app/docs/tasks/232-first-person-script.txt --after 260 \
+#     --screenshot app/docs/img/232-avatar-first-person.png
+0 grant-age age.federation
+0 ascension-ready 1
+0 ascension-ready 2
+0 place 1 bld.library @12,0
+0 place 2 bld.library @-12,0
+5 ascend 1
+5 ascend 2
+6 speed 1000
+7460 speed 100
+7560 hud ascend-side 0
+7570 hud ascend-avatar 7
+7580 hud ascend-confirm 0
+7600 cam key f6 down
+7602 cam key f6 up
+7700 visit empyrean
+7760 click avatar1
+7770 rclick rival1
+7780 speed 1000
+9800 speed 100
+9850 cam focus
+9870 key h
+9940 speed 1

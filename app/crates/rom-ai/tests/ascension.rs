@@ -1,7 +1,7 @@
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 76: a computer player with everything researched and no material rival left ascends,
-//! then descends again after `ascension.ai_descend_ticks` and plays on from its opening book.
-//! Run twice with equal hashes.
+//! chooses its side (task 232), then descends again after `ascension.ai_descend_ticks` and plays
+//! on from its opening book. Run twice with equal hashes.
 
 use rom_ai::Brain;
 use rom_rules::{Rules, VictoryRule, build_rules_db};
@@ -83,12 +83,14 @@ fn a_computer_player_alone_ascends_and_later_descends() {
         let mut w = world(&rules);
         let mut brain = Brain::new(rules.clone(), P1, "balanced", "moderate", 3).unwrap();
         let mut ascended_at = None;
+        let mut side = None;
         for _ in 0..4_000 {
             brain.step(&mut w);
             w.step();
             if ascended_at.is_none() && w.is_ascended(P1) {
                 ascended_at = Some(w.tick());
             }
+            side = side.or(w.side(P1));
             if ascended_at.is_some() && w.player_status(P1) == Some(PlayerStatus::Playing) {
                 break;
             }
@@ -98,6 +100,10 @@ fn a_computer_player_alone_ascends_and_later_descends() {
         assert_eq!(w.ascensions(P1), 1);
         assert_eq!(w.player_status(P1), Some(PlayerStatus::Playing));
         assert!(w.tick() >= ascended_at + 600, "it waited before descending");
+        // Task 232: alone, it chose the good (no avatar on a world without Empyrean); the
+        // descent ended its path.
+        assert_eq!(side, Some(rom_sim::Side::Good));
+        assert_eq!(w.side(P1), None);
         assert_eq!(w.cities(P1).len(), 1);
         // It plays on: its opening book starts again.
         for _ in 0..600 {

@@ -7,6 +7,7 @@
 mod ages;
 mod alert_view;
 mod args;
+mod ascend_view;
 mod ascension_view;
 #[cfg(feature = "assist")]
 mod assist_view;

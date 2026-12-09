@@ -1749,3 +1749,123 @@ fn a_switch_of_team_mid_grace_with_a_request_standing() {
     assert!(!loaded.team_switching());
     assert_eq!(loaded.hash(), w.hash());
 }
+
+/// Task 232: both players ascend through the project, choose their sides and avatars, and the
+/// avatars fight on Empyrean; the match is saved in the middle of the fight and both worlds
+/// fight on alike until one avatar falls and its player is defeated.
+#[test]
+fn two_avatars_saved_in_the_middle_of_their_fight() {
+    use rom_rules::BodyKind;
+    use rom_sim::{BodyInfo, EntityId, PlanetSurface, Side, SystemInfo, UniverseSetup};
+    const EMPYREAN: BodyId = BodyId(4);
+    let rules = rules_with("UPDATE tech SET research_ticks=20 WHERE kind='age';");
+    let plain = rules.id_of("ter.plain").unwrap();
+    let last = rules.ages.values().max_by_key(|a| a.ordinal).unwrap().id;
+    let body = |id: u32, system: u32, kind: BodyKind| BodyInfo {
+        id: BodyId(id),
+        system,
+        kind,
+        name: format!("Body {id}"),
+        orbit_radius: if id % 2 == 1 { 0 } else { 6000 },
+        orbit_angle_mdeg: 40_000,
+        n: matches!(kind, BodyKind::Habitable | BodyKind::Celestial).then_some(32),
+        home_race: None,
+        node_type: None,
+    };
+    let surface = || PlanetSurface {
+        surface: CubeSurface { n: 32 },
+        terrain: vec![plain; 6 * 32 * 32],
+        nodes: Vec::new(),
+    };
+    let system = |id: u32, x: i32| SystemInfo {
+        id,
+        name: format!("System {id}"),
+        x,
+        y: 0,
+        z: 0,
+        constellation: String::new(),
+        cluster: None,
+    };
+    let setup = UniverseSetup {
+        systems: vec![system(1, 0), system(2, 900)],
+        bodies: vec![
+            body(1, 1, BodyKind::Star),
+            body(2, 1, BodyKind::Habitable),
+            body(3, 2, BodyKind::BlackHole),
+            body(4, 2, BodyKind::Celestial),
+        ],
+        routes: Vec::new(),
+        planets: BTreeMap::from([(HOME, surface()), (EMPYREAN, surface())]),
+        figure: Vec::new(),
+        dormant: BTreeMap::new(),
+    };
+    let players = (1..=2)
+        .map(|n| Player {
+            id: PlayerId(n),
+            team: n,
+            faction: rules.id_of("nation.romans").unwrap(),
+            age: last,
+            resources: rules.resources.keys().map(|r| (*r, 1_000_000)).collect(),
+            techs: rules
+                .ascension_requirements()
+                .into_iter()
+                .map(|t| (t, 1))
+                .collect(),
+        })
+        .collect();
+    let homes = BTreeMap::from([(P1, HOME), (P2, HOME)]);
+    let mut w = World::from_universe(rules.clone(), setup, 9, players, homes).unwrap();
+    let tech = id(&w, "tech.ascension");
+    for (player, x) in [(P1, 8_500), (P2, 24_500)] {
+        w.place_for_setup(id(&w, "bld.city"), player, at(HOME, x, 8_500))
+            .unwrap();
+        let library = w
+            .place_for_setup(id(&w, "bld.library"), player, at(HOME, x, 16_000))
+            .unwrap();
+        w.submit(Command {
+            subject: Some(tech),
+            ..command(&w, library, "research")
+        })
+        .unwrap();
+    }
+    run_until(&mut w, 20_000, |w| w.is_ascended(P1) && w.is_ascended(P2));
+    assert!(w.choosing_path(P1) && w.choosing_path(P2));
+    let mut choices: Vec<_> = w
+        .avatar_choices(P1)
+        .into_iter()
+        .filter(|t| !rules.entity_types[t].weapons.is_empty())
+        .collect();
+    choices.sort_by_key(|t| (rules.entity_types[t].hp, *t));
+    for (player, side, avatar) in [
+        (P1, Side::Good, *choices.last().unwrap()),
+        (P2, Side::Evil, choices[0]),
+    ] {
+        w.submit(Command {
+            player,
+            executor: EntityId(0),
+            kind: side.order_kind().into(),
+            subject: Some(avatar),
+            target_entity: None,
+            target_pos: None,
+            queue: false,
+            text: None,
+            facing: None,
+        })
+        .unwrap();
+    }
+    w.step();
+    let (a1, a2) = (w.avatar(P1).unwrap(), w.avatar(P2).unwrap());
+    w.submit(Command {
+        target_entity: Some(a2),
+        ..command(&w, a1, "attack")
+    })
+    .unwrap();
+    ticks(&mut w, 30);
+    let mut later = World::restore(rules.clone(), w.snapshot()).unwrap();
+    check("avatars", &rules, w, 200, |_| {});
+    run_until(&mut later, 20_000, |w| {
+        w.player_status(P2) == Some(rom_sim::PlayerStatus::Defeated)
+    });
+    assert_eq!(later.ascended_path(P1).map(|p| p.side), Some(Side::Good));
+    check("avatar_fallen", &rules, later, 50, |_| {});
+}
