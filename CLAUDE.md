@@ -42,6 +42,14 @@ The current state of every task is in `app/docs/tasks/STATUS.md`.
   Empires). A player who has researched everything at the
   library may ascend (task 76, decided 2026-11-17); a player must complete
   the ascension before being defeated. Travel between galaxies is parked.
+- **Ascended play (owner, 2026-12-09, tasks 232–236, `app/docs/ascended-play.md`):** the
+  planet around the black hole has geography and climate; an ascended player chooses good or
+  evil and one land unit type as its avatar there; only ascended beings harm ascended beings,
+  and a player whose avatar dies is defeated. The good terraforms, then creates planet bodies,
+  then stars (5 each; 5 stars win); the evil destroys cities, planets, star systems (5 each,
+  everything on the target lost, home worlds included; 5 systems win). An ascended win ends the
+  match. Descending stays. The good places stellarators (instant travel, any player may use
+  them).
 - A match with human players ends when no human is left in it (every human
   defeated; ascended humans still count), with an end dialog and a match
   report; when only humans are left they may keep playing. Matches without
