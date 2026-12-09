@@ -222,6 +222,11 @@ enum Action {
     BringLife,
     /// The brush an ascended player paints the planet it brought to life with (task 77).
     Brush(DefId),
+    /// An ascended player of the good picks a free orbit to create a planet body on (task 233).
+    CreateBody,
+    /// An ascended player of the good picks a point of the star map to create a star at (task
+    /// 233).
+    CreateStar,
     /// The formation of the selection's group orders, and the selection forms up (task 143).
     Formation(DefId),
     /// The selected own city becomes the capital after the move's wait (task 221).
@@ -428,6 +433,10 @@ pub struct Controller {
     descend_pick: bool,
     /// The next right click on a moon or asteroid brings it to life (task 77).
     life_pick: bool,
+    /// The next right click on a system's plane creates a planet body there (task 233).
+    body_pick: bool,
+    /// The next right click on the star map creates a star there (task 233).
+    star_pick: bool,
     /// Clicks on the ground of the planet shown paint with this brush (task 77).
     brush: Option<DefId>,
     /// The brush stroke under way: the left button is held on the ground (task 150).
@@ -1146,8 +1155,13 @@ impl Controller {
                 entity,
                 body,
                 system,
+                map_point,
                 modifiers,
-            } => self.space_right_click(world, surface, entity, body, system, modifiers),
+            } => {
+                if !self.create_pick(world, surface, map_point) {
+                    self.space_right_click(world, surface, entity, body, system, modifiers);
+                }
+            }
             PickEvent::HudClick {
                 region,
                 index,
@@ -1172,6 +1186,8 @@ impl Controller {
                 self.line = None;
                 self.descend_pick = false;
                 self.life_pick = false;
+                self.body_pick = false;
+                self.star_pick = false;
                 self.brush = None;
                 self.stroke = None;
                 self.attack_move = false;
@@ -1421,6 +1437,60 @@ impl Controller {
                 self.say(world, text);
             }
         }
+    }
+
+    /// A right click in space while a power of the good is in hand (task 233): creates a planet
+    /// body on the orbit through the point of the system's plane, or a star at the point of the
+    /// star map. Returns whether the click was taken.
+    fn create_pick(
+        &mut self,
+        world: &mut OrderSink<'_>,
+        surface: SurfacePos,
+        map_point: Option<[i32; 3]>,
+    ) -> bool {
+        let (kind, target_pos, text) = if self.body_pick {
+            let Some(frame) = self.view.frame else {
+                self.say(world, "Right-click a free orbit in a star system");
+                return true;
+            };
+            let at = frame.pos_of(surface.x as f32 / 1000.0, surface.y as f32 / 1000.0);
+            (rom_sim::CREATE_BODY, Some(at), None)
+        } else if self.star_pick {
+            let Some(point) = map_point else {
+                self.say(
+                    world,
+                    "Zoom out to the star cluster and right-click a point clear of every system",
+                );
+                return true;
+            };
+            let text = rom_sim::map_point_text(point.map(i64::from));
+            (rom_sim::CREATE_STAR, None, Some(text))
+        } else {
+            return false;
+        };
+        let command = Command {
+            player: self.me(),
+            executor: EntityId(0),
+            kind: kind.into(),
+            subject: None,
+            target_entity: None,
+            target_pos,
+            queue: false,
+            text,
+            facing: None,
+        };
+        match world.submit(command) {
+            Ok(_) => {
+                self.body_pick = false;
+                self.star_pick = false;
+                self.ordered = true;
+            }
+            Err(error) => {
+                let text = rejection_message(world, self.me(), &error, None);
+                self.say(world, text);
+            }
+        }
+        true
     }
 
     /// Brings the moon or asteroid `body` to life (task 77), or says why it cannot.
@@ -2817,6 +2887,14 @@ impl Controller {
                     .into_iter()
                     .map(|(s, d)| (s, Action::Brush(d)))
                     .collect()
+            } else if world.side(me) == Some(rom_sim::Side::Good) {
+                // The powers of the good (task 233).
+                vec![
+                    (0, Action::Descend),
+                    (1, Action::BringLife),
+                    (2, Action::CreateBody),
+                    (3, Action::CreateStar),
+                ]
             } else {
                 vec![(0, Action::Descend), (1, Action::BringLife)]
             };
@@ -3372,6 +3450,66 @@ impl Controller {
                 button.name = "Bring life to a moon or asteroid".into();
                 button.icon = "icons/life".into();
                 button.armed = self.life_pick;
+                // Terraforming is for the good (task 233).
+                match world.good_progress(me) {
+                    Some(g) => {
+                        button.price =
+                            format!("Terraformed {}/{}", g.terraformed, g.terraform_needed);
+                    }
+                    None => {
+                        button.state = ButtonState::Locked {
+                            reason: rejection_message(world, me, &SimError::NotGood, None),
+                        };
+                    }
+                }
+            }
+            Action::CreateBody | Action::CreateStar => {
+                let body = action == Action::CreateBody;
+                let (name, icon) = if body {
+                    (
+                        "Create a planet body on a free orbit",
+                        "icons/tech_evolution",
+                    )
+                } else {
+                    ("Create a star on the star map", "icons/tech_ascension")
+                };
+                (button.name, button.icon) = (name.into(), icon.into());
+                button.armed = if body { self.body_pick } else { self.star_pick };
+                if let Some(g) = world.good_progress(me) {
+                    let (open, ready, count) = if body {
+                        (
+                            g.bodies_open(),
+                            g.body_ready,
+                            format!("Brought to life {}/{}", g.created_living, g.create_needed),
+                        )
+                    } else {
+                        (
+                            g.stars_open(),
+                            g.star_ready,
+                            format!("Stars {}/{}", g.stars, g.stars_needed),
+                        )
+                    };
+                    button.price = count;
+                    button.effects = vec![if body {
+                        "Opens when you have terraformed enough bodies; bring what you create to                          life"
+                            .to_owned()
+                    } else {
+                        "Opens when you have brought enough created bodies to life; the last                          star wins the match"
+                            .to_owned()
+                    }];
+                    if !open {
+                        button.state = ButtonState::Locked {
+                            reason: power_locked(&g, body),
+                        };
+                    } else if ready > world.tick() {
+                        button.state = ButtonState::Locked {
+                            reason: format!(
+                                "Ready again in {}",
+                                crate::ascension_view::clock(world, ready - world.tick())
+                            ),
+                        };
+                    }
+                }
             }
             Action::Brush(def) => {
                 button.name = brush_label(rules, def);
@@ -3497,6 +3635,29 @@ impl Controller {
         }
         let rules = world.rules().clone();
         match action {
+            Action::CreateBody => {
+                self.body_pick = !self.body_pick;
+                self.star_pick = false;
+                self.life_pick = false;
+                if self.body_pick {
+                    self.say(
+                        world,
+                        "Right-click a free orbit in a star system to create a planet body there",
+                    );
+                }
+            }
+            Action::CreateStar => {
+                self.star_pick = !self.star_pick;
+                self.body_pick = false;
+                self.life_pick = false;
+                if self.star_pick {
+                    self.say(
+                        world,
+                        "Right-click a point of the star cluster clear of every system to create a \
+                         star there",
+                    );
+                }
+            }
             Action::BringLife => {
                 self.life_pick = !self.life_pick;
                 if self.life_pick {
@@ -5039,6 +5200,25 @@ pub(crate) fn cluster_closed_message(rules: &rom_rules::Rules) -> String {
 }
 
 /// Translate rejected placement and research orders into the rule the player can fix.
+/// Why a power of the good is not open yet (task 233): the counter it waits for.
+fn power_locked(g: &rom_sim::GoodProgress, body: bool) -> String {
+    if body {
+        format!(
+            "Terraform {} more bodies first ({}/{})",
+            g.terraform_needed.saturating_sub(g.terraformed),
+            g.terraformed,
+            g.terraform_needed
+        )
+    } else {
+        format!(
+            "Bring {} more created bodies to life first ({}/{})",
+            g.create_needed.saturating_sub(g.created_living),
+            g.created_living,
+            g.create_needed
+        )
+    }
+}
+
 fn rejection_message(
     world: &World,
     me: PlayerId,
@@ -5080,6 +5260,32 @@ fn rejection_message(
             "Only a moon or asteroid not yet brought to life can be brought to life".into()
         }
         SimError::NotYourLiving => "Only a planet you brought to life can be painted".into(),
+        SimError::NotGood => {
+            "Only an ascended player of the good terraforms and creates".into()
+        }
+        SimError::PowerLocked => match world.good_progress(me) {
+            Some(g) if g.bodies_open() => power_locked(&g, false),
+            Some(g) => power_locked(&g, true),
+            None => error.to_string(),
+        },
+        SimError::PowerCooling => match world.good_progress(me) {
+            Some(g) => {
+                let ready = if g.stars_open() && g.star_ready > world.tick() {
+                    g.star_ready.max(g.body_ready)
+                } else {
+                    g.body_ready
+                };
+                format!(
+                    "Not ready again yet: {}",
+                    crate::ascension_view::clock(world, ready.saturating_sub(world.tick()))
+                )
+            }
+            None => error.to_string(),
+        },
+        SimError::NoFreeOrbit => {
+            "Choose a free orbit within the system, clear of the star and the other orbits".into()
+        }
+        SimError::NoRoomForStar => "Choose a point clear of every system".into(),
         SimError::Settled => "A city stands on this planet: it can no longer be painted".into(),
         SimError::OrdersClosed if world.is_ascended(me) => {
             "Ascended: you command nothing on the ground until you descend".into()

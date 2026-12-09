@@ -60,6 +60,8 @@ pub struct World {
     pub(crate) ascension: crate::ascension::AscensionState,
     /// Dormant surfaces of resource bodies and the bodies brought to life (task 77).
     pub(crate) life: crate::life::LifeState,
+    /// What the good path made (task 233).
+    pub(crate) creation: crate::creation::CreationState,
     pub(crate) capture: crate::capture::CaptureState,
     /// First contacts and what each player knows of the others' capitals (task 130; hashed,
     /// saved); the surveys in it are derived.
@@ -366,6 +368,7 @@ impl World {
             victory,
             ascension,
             life: crate::life::LifeState::default(),
+            creation: crate::creation::CreationState::default(),
             capture: crate::capture::CaptureState::default(),
             intel: crate::intel::IntelState::default(),
             tally: crate::tally::TallyState::default(),
@@ -940,6 +943,13 @@ impl World {
         // So do the orders that bring a body to life and paint it (task 77).
         if matches!(command.kind.as_str(), "bring_life" | "paint") {
             return self.submit_life(command);
+        }
+        // The good's powers of creation, applied at once (task 233).
+        if matches!(
+            command.kind.as_str(),
+            crate::CREATE_BODY | crate::CREATE_STAR
+        ) {
+            return self.submit_creation(command);
         }
         // An ascended player's avatar moves and fights (task 232).
         if !self.avatar_order(command.player, command.executor, &command.kind) {

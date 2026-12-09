@@ -423,17 +423,7 @@ impl Scene {
         }
         let glow = crate::hud_gpu::upload(rl, thread, GLOW_SIDE, GLOW_SIDE, &glow_pixels())
             .expect("a small RGBA texture uploads");
-        let tints = universe
-            .systems
-            .iter()
-            .map(|s| {
-                universe
-                    .bodies
-                    .iter()
-                    .find(|b| b.system == s.id && b.home_race_colour.is_some())
-                    .and_then(|b| b.home_race_colour)
-            })
-            .collect();
+        let tints = system_tints(universe);
         self.space = Some(SpaceGpu {
             universe: Arc::clone(universe),
             home_body: home_body.and_then(|id| universe.body_index(id)),
@@ -466,7 +456,8 @@ impl Scene {
     }
 
     /// Takes the universe the zoom camera now shows after bodies changed (a moon brought to
-    /// life, task 77): the same systems and positions, bodies placed again.
+    /// life, task 77) or bodies, systems and routes were created (task 233): bodies placed again,
+    /// and what follows the systems worked out again when there are new ones.
     pub(crate) fn replace_universe(&mut self, universe: &Arc<UniverseScene>) {
         if let Some(space) = &mut self.space {
             space.placed = universe
@@ -474,6 +465,17 @@ impl Scene {
                 .iter()
                 .map(|s| universe.place_system(s.id))
                 .collect();
+            if universe.systems.len() != space.universe.systems.len()
+                || universe.routes.len() != space.universe.routes.len()
+            {
+                space.tints = system_tints(universe);
+                space.map_positions = universe.place_systems();
+                let layout = crate::galaxy::GalaxyLayout::new(universe);
+                space.gap = (
+                    cluster_gap(&layout, &layout.cluster),
+                    cluster_gap(&layout, &layout.disk),
+                );
+            }
             space.universe = Arc::clone(universe);
         }
     }
@@ -969,7 +971,28 @@ impl Scene {
                                 [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
                             ),
                         );
-                        residence_labels.push((at, home.name.clone(), [r, g, b]));
+                        // The side its player chose: a small mark in the side's colour above
+                        // the dome, and the side's word in the label (task 233).
+                        let mut label = home.name.clone();
+                        if let Some(side) = home.side {
+                            let out = unit_vector(sub3(at, placed.pos));
+                            let mark = [0, 1, 2].map(|i| at[i] + out[i] * radius * 0.11);
+                            space
+                                .shader
+                                .set_shader_value(tint_at, colour3(side.colour()));
+                            space.shader.set_shader_value(emissive_at, 0.9_f32);
+                            world.draw_mesh(
+                                &space.sphere,
+                                space.material.clone(),
+                                ball(
+                                    mark,
+                                    radius * 0.045,
+                                    [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                                ),
+                            );
+                            label = format!("{label} ({})", side.word());
+                        }
+                        residence_labels.push((at, label, [r, g, b]));
                     }
                 }
                 if let Some(r) = held {
@@ -2410,6 +2433,21 @@ fn unit_vector(v: [f32; 3]) -> [f32; 3] {
 
 /// The median distance from a system at `points` to its nearest neighbour of its own cluster;
 /// the whole map's size when no cluster has two systems.
+/// The colour of each system's home race, indexed like the systems.
+fn system_tints(universe: &UniverseScene) -> Vec<Option<[u8; 3]>> {
+    universe
+        .systems
+        .iter()
+        .map(|s| {
+            universe
+                .bodies
+                .iter()
+                .find(|b| b.system == s.id && b.home_race_colour.is_some())
+                .and_then(|b| b.home_race_colour)
+        })
+        .collect()
+}
+
 fn cluster_gap(layout: &crate::galaxy::GalaxyLayout, points: &[[f32; 3]]) -> f32 {
     let mut nearest: Vec<f32> = layout
         .groups

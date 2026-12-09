@@ -191,7 +191,12 @@ impl MatchReport {
                     .filter_map(|(age, tick)| rules.ages.get(age).map(|a| (a, *tick)))
                     .max_by_key(|(a, tick)| (a.ordinal, std::cmp::Reverse(*tick)))
                     .expect("a player has an age");
+                // The winner of an ascended victory (task 233) won, ascended as it is.
+                let ascended_winner = world.match_end().is_some_and(|end| {
+                    end.reason == EndReason::AscendedVictory { player: p.id }
+                });
                 let standing = match world.player_status(p.id) {
+                    _ if ascended_winner => Standing::Won,
                     Some(PlayerStatus::Won) => Standing::Won,
                     Some(PlayerStatus::Ascended) => Standing::Ascended,
                     Some(PlayerStatus::Defeated) => {
@@ -443,6 +448,16 @@ impl MatchReport {
                 Some(p) if p.team == team => "Your team is the last standing.".to_owned(),
                 _ => format!("Team {team} is the last standing."),
             },
+            EndReason::AscendedVictory { player } => match mine {
+                Some(p) if p.id == player => {
+                    "You have created the stars: an ascended victory.".to_owned()
+                }
+                _ => format!(
+                    "{} has won by ascension.",
+                    self.player(player)
+                        .map_or_else(|| format!("Player {}", player.0), ReportPlayer::label)
+                ),
+            },
         })
     }
 
@@ -458,6 +473,14 @@ impl MatchReport {
                 ));
             }
             (None, Some(EndReason::LastStanding { team })) => team,
+            (None, Some(EndReason::AscendedVictory { player })) => {
+                return Some(format!(
+                    "{} won by ascension at {}.",
+                    self.player(player)
+                        .map_or_else(|| format!("Player {}", player.0), ReportPlayer::label),
+                    self.clock(self.length())
+                ));
+            }
             _ => return None,
         };
         Some(format!("{} remain.", self.team_names(team)))
@@ -494,6 +517,9 @@ impl MatchReport {
             None => "not ended".to_owned(),
             Some(EndReason::NoHumanLeft) => "no human player is left".to_owned(),
             Some(EndReason::LastStanding { team }) => format!("team {team} is the last standing"),
+            Some(EndReason::AscendedVictory { player }) => {
+                format!("player {} won by ascension", player.0)
+            }
         }
     }
 

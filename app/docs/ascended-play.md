@@ -119,6 +119,33 @@ tunes them.
 - **Cooldowns.** Creating has a cooldown too:
   - `ascended.create_body_cooldown` = 6 000 ticks;
   - `ascended.create_star_cooldown` = 12 000 ticks *(constants)*.
+- **As built (task 233).**
+  - Both powers are orders without an executor, applied when submitted (as a city's rename):
+    `create_body` targets the point of a system's plane, `create_star` carries the star-map
+    point `x,y,z` (catalogue map units) in its text. The palette of an ascended player of the
+    good shows *Create a planet body* and *Create a star* beside *Bring life*, each with its
+    counter, locked with the counter it waits for, or with the time left while it cools down.
+  - A free orbit is at least `ascended.orbit_clearance` (3 tiles of the system's plane) from
+    the star and from every other body's orbit, and within the system's reach (its outermost
+    orbit). The body is named after its star with the lowest free Roman numeral ("Sol VI").
+    Its dormant surface is the match's first dormant surface (size and ground).
+  - A star stands at least `ascended.star_spacing` (60 map units) from every system, within
+    the star map. It is named "Nova I", "Nova II" and so on, belongs to the cluster of its
+    nearest system, and is joined to its nearest system and to every system the map's route
+    rule (the relative neighbourhood with the route clearance, `rom_geo::starmap`) allows; the
+    galactic centre is never joined. Its kind comes from the match's random generator, its plane
+    is laid out for `ascended.star_reach` = 12 000 system units so bodies may be created there.
+    The point is picked in the cluster view of the star map.
+  - With fewer resource bodies on the map than `ascended.good_terraform_n`, the count needed is
+    the number of resource bodies the map was made with (created ones excluded). A body another
+    player of the good created counts as terraformed for whoever brings it to life, but as a
+    creation only for its creator.
+  - The fifth star ends the match with `AscendedVictory { player }` in any match (with or
+    without humans); every human not defeated may keep playing. Every player is told on the
+    event line when a body or a star is created, a power opens, an avatar falls ("<player>'s
+    avatar has fallen to <killer>") and the match is won. The residence domes on Empyrean carry
+    a small mark of their side (pale gold for the good, dark red for the evil), and the
+    residents list and the diplomacy tab show the good's counters.
 
 ## 3. The evil path (task 234)
 

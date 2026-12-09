@@ -89,7 +89,7 @@ pub struct Status {
     /// The tick the match ended at (task 117), once it has.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_tick: Option<u64>,
-    /// Why: `no_human_left` or `last_standing`.
+    /// Why: `no_human_left`, `last_standing` or `ascended_victory`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_reason: Option<String>,
     /// The players ranked by the match report, once the match has ended.
@@ -643,13 +643,23 @@ impl Hub {
             return Err("the match has not ended");
         };
         let player = self.seats[seat as usize].player();
-        let material = self.core.as_ref().is_some_and(|core| {
-            matches!(
-                core.world().player_status(player),
+        let status = self
+            .core
+            .as_ref()
+            .and_then(|core| core.world().player_status(player));
+        // After the last standing a remaining material human keeps playing; after an ascended
+        // victory (task 233) any human not defeated does.
+        let may = match end.reason {
+            rom_sim::EndReason::LastStanding { .. } => matches!(
+                status,
                 Some(rom_sim::PlayerStatus::Playing | rom_sim::PlayerStatus::Won)
-            )
-        });
-        if !matches!(end.reason, rom_sim::EndReason::LastStanding { .. }) || !material {
+            ),
+            rom_sim::EndReason::AscendedVictory { .. } => {
+                status.is_some_and(|s| s != rom_sim::PlayerStatus::Defeated)
+            }
+            rom_sim::EndReason::NoHumanLeft => false,
+        };
+        if !may {
             return Err("only a remaining human may keep playing");
         }
         let was_running = self.running();

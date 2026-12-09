@@ -284,6 +284,15 @@ star-system view.
 
 - **Must not:** clear the depth buffer, or leave a shader or blend mode on. The star-system view
   is drawn on top of the planet pass while zooming out: draw only around the bodies given.
+- **Bodies and systems made during a match (task 233).** An ascended player of the good creates
+  planet bodies and star systems: their ids are new, they appear in the frame they are made, and
+  a body created as a resource body may later be drawn as a habitable planet (as a moon brought
+  to life). Key anything you keep by the body id and expect new ids. The public render types
+  changed with it: `SystemView::reach` (a created system's laid-out reach, 0 otherwise),
+  `ResidenceView::side` (`ResidenceSide`, the mark of an ascended player's side),
+  `PickEvent::SpaceRightClick::map_point`, `UniverseScene::merge` with `UniverseChange`, and
+  `RenderBridge::publish_universe_change` and `ZoomCamera::merge` in place of
+  `publish_body_views` and `replace_bodies`.
 
 ### `planet_surface(body, scene)` (task 220)
 

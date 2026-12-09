@@ -3,6 +3,8 @@
 
 use std::sync::OnceLock;
 
+pub mod starmap;
+
 /// Unit sphere radius in the returned Cartesian coordinates.
 pub const SPHERE_SCALE: i32 = 1 << 20;
 const Q: i64 = 1 << 30;

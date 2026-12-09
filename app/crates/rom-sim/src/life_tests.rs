@@ -99,6 +99,10 @@ fn world() -> World {
     w.victory.statuses.insert(P1, PlayerStatus::Ascended);
     w.ascension.ascended.insert(P1, 0);
     w.ascension.times.insert(P1, 1);
+    // Terraforming is for the good (task 233).
+    w.ascension
+        .paths
+        .insert(P1, crate::AscendedPath::new(crate::Side::Good, None));
     w
 }
 
@@ -281,10 +285,26 @@ fn only_the_ascended_painter_paints_and_only_before_a_city() {
     // A second ascended player may not paint the first one's planet.
     w.victory.statuses.insert(P2, PlayerStatus::Ascended);
     w.ascension.ascended.insert(P2, 0);
+    // Task 233: not before it chose the good, then not another's planet.
+    assert_eq!(
+        paint(&mut w, P2, "brush.land.small", moon(0, 5, 5)),
+        Err(SimError::NotGood)
+    );
+    w.ascension
+        .paths
+        .insert(P2, crate::AscendedPath::new(crate::Side::Evil, None));
+    assert_eq!(
+        paint(&mut w, P2, "brush.land.small", moon(0, 5, 5)),
+        Err(SimError::NotGood)
+    );
+    w.ascension
+        .paths
+        .insert(P2, crate::AscendedPath::new(crate::Side::Good, None));
     assert_eq!(
         paint(&mut w, P2, "brush.land.small", moon(0, 5, 5)),
         Err(SimError::NotYourLiving)
     );
+    w.ascension.paths.remove(&P2);
     w.victory.statuses.insert(P2, PlayerStatus::Playing);
     w.ascension.ascended.remove(&P2);
     paint(&mut w, P1, "brush.land.huge", moon(0, 16, 16)).unwrap();

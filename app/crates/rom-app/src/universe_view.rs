@@ -15,6 +15,11 @@ const STAR_COLOURS: [[u8; 3]; 5] = [
     [240, 240, 255],
 ];
 
+/// The colour of a star an ascended player created (task 233), drawn from its kind.
+pub fn star_colour_of_kind(kind: u32) -> [u8; 3] {
+    STAR_COLOURS[kind as usize % STAR_COLOURS.len()]
+}
+
 /// The farthest camera level allowed by the age's map-scale rank: the home system from rank 1,
 /// the cluster view (the home's star cluster and the ends of its routes) from rank 2, the
 /// quadrant and galaxy views from rank 3, when jumps between clusters open (task 163).
@@ -71,6 +76,7 @@ pub fn to_universe_scene(
                         STAR_COLOURS[s.id as usize % STAR_COLOURS.len()]
                     },
                     celestial,
+                    reach: 0,
                 }
             })
             .collect(),
@@ -558,6 +564,7 @@ mod cluster_tests {
                 star_colour: [255, 255, 255],
                 celestial: false,
                 cluster: Some(s.cluster_id),
+                reach: 0,
             })
             .collect();
         let mut routes = Vec::new();

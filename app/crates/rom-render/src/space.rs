@@ -284,6 +284,35 @@ pub struct ResidenceView {
     pub owner: u8,
     /// Its name.
     pub name: String,
+    /// The side its player chose (task 232), marked beside the dome; `None` before the choice.
+    pub side: Option<ResidenceSide>,
+}
+
+/// The side of an ascended player's residence (task 232).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResidenceSide {
+    /// The good: a pale gold mark.
+    Good,
+    /// The evil: a dark red mark.
+    Evil,
+}
+
+impl ResidenceSide {
+    /// The colour of its mark.
+    pub fn colour(self) -> [u8; 3] {
+        match self {
+            Self::Good => [255, 232, 150],
+            Self::Evil => [150, 20, 30],
+        }
+    }
+
+    /// The word added to the residence's label.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Good => "good",
+            Self::Evil => "evil",
+        }
+    }
 }
 
 /// Game ticks a flash on a planet stays visible from space.
@@ -1690,11 +1719,15 @@ impl SpacePicker {
             Some(Target::System(i)) => system = ctx.scene.systems.get(i).map(|s| s.id),
             _ => {}
         }
+        let map_point = ctx
+            .zoom
+            .and_then(|zoom| zoom.map_point_at(&ctx.view, cursor.0, cursor.1));
         PickEvent::SpaceRightClick {
             surface: surface_of(ctx.ground(cursor)),
             entity,
             body,
             system,
+            map_point,
             modifiers: mods,
         }
     }

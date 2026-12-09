@@ -4608,3 +4608,41 @@ Empyrean"). Deliberate schema change; both lint views stay empty and the seed lo
   hash `e41549c617306c5c`; the ascension scenario unchanged, `6fd4f254055bd794` (ascends at
   tick 63 383, descends at 63 384). The playthrough runs on a flat map without a universe, so
   there is no Empyrean and no avatar; it descends before any choice, so no path is hashed.
+
+## Ascended play: the good path (task 233)
+
+Owner, chat 2026-12-09 (`docs/ascended-play.md`, section 2). Deliberate schema change; both
+lint views stay empty and the seed loads.
+
+- **`body` check.** `(kind = 'resource') = (node_entity_type_id IS NOT NULL)` became
+  `kind = 'resource' OR node_entity_type_id IS NULL`: a planet body an ascended player creates is
+  a resource body that yields nothing (no node), with a dormant surface.
+- **`order_kind` rows** `create_body` (target `point`: a point of a system's plane) and
+  `create_star` (target `none`; the order's `text` carries the star-map point `x,y,z` in
+  catalogue map units). No executor, no cost. Both are applied when submitted, like a city's
+  rename: the order is checked and the world changed at once, so the journal, the network and
+  a replay carry them like any order.
+- **`game_constant` rows:** `ascended.good_terraform_n` = 5, `ascended.good_create_n` = 5,
+  `ascended.good_star_n` = 5, `ascended.create_body_cooldown` = 6 000 ticks,
+  `ascended.create_star_cooldown` = 12 000 ticks, and three that fix the details the design
+  left open: `ascended.orbit_clearance` = 3 000 milli-tiles (a created orbit keeps 3 tiles of
+  the system's plane from the star and every other orbit), `ascended.star_spacing` = 60 map
+  units (the catalogue's least spacing; a created star keeps this far from every system, the
+  galactic centre included) and `ascended.star_reach` = 12 000 system units (the outermost
+  orbit a created system's plane is laid out for).
+- **Save format 38** (PART B):
+  - `ascended_path` gains `terraformed`, `created_living`, `stars`, `body_ready_tick` and
+    `star_ready_tick` (all default 0);
+  - `created_body(body_id, player_id, tick)`: the bodies created; the body itself is an
+    ordinary `body` row with its dormant surface in `body_dormant`;
+  - `created_star(system_id, player_id, tick, kind, reach)`: the systems created (their system,
+    star body, routes and plane are ordinary rows); `kind` picks the star's colour;
+  - `body_template(id = 1, n, terrain_id)`: the dormant surface every created body gets (the
+    match's first dormant surface), so a match whose dormant bodies all came to life still
+    creates alike;
+  - `match_end.reason` may be `ascended_victory`, with the new `player` column (set exactly
+    then).
+  Formats 13 to 37 load with nothing created and the counters at zero.
+- **State hash.** The counters are hashed with the path, which only exists once a side is
+  chosen; the created bodies, stars and template are hashed only once something was created.
+  Matches without a chosen path or a creation keep their hashes.

@@ -575,6 +575,9 @@ pub struct Snapshot {
     pub dormant: Vec<(BodyId, crate::DormantSurface)>,
     /// Bodies brought to life, in body order (task 77).
     pub living: Vec<(BodyId, crate::Living)>,
+    /// What the good path made (task 233): created bodies and stars, and the dormant surface a
+    /// created body gets.
+    pub creation: crate::CreationSnapshot,
     /// Market pressure away from rest by player and resource, hundredths of a lot (task 107).
     pub market: Vec<((PlayerId, DefId), i64)>,
     /// The sampled history of every player, in tick then player order (task 117).
@@ -1119,6 +1122,7 @@ impl World {
                 .iter()
                 .map(|(b, l)| (*b, l.clone()))
                 .collect(),
+            creation: self.creation_snapshot(),
             market: self.market_pressures().collect(),
             history: self.tally.history.clone(),
             contacts: self.intel.contacts.iter().copied().collect(),
@@ -1180,6 +1184,7 @@ impl World {
             shields,
             dormant,
             living,
+            creation,
             market,
             history,
             contacts,
@@ -1807,6 +1812,7 @@ impl World {
             dormant: dormant.into_iter().collect(),
             living: living.into_iter().collect(),
         };
+        world.restore_creation(creation)?;
         world.failures = failures
             .into_iter()
             .map(|(player, list)| (player, list.into_iter().collect()))

@@ -10,7 +10,7 @@ use crate::{
     BodyId, Command, EntityId, Order, OrderId, OrderStatus, PlayerId, Pos, SimError, World,
 };
 use rom_geo::CubeSurface;
-use rom_rules::{BodyKind, ClaimMode, EntityClass, HeightOp, Layer, LifeBrush};
+use rom_rules::{BodyKind, ClaimMode, HeightOp, Layer, LifeBrush};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The dormant surface a resource body was given before play: `n` tiles a face of `terrain`.
@@ -107,12 +107,10 @@ impl World {
             .map(|(b, _)| *b)
     }
 
-    /// Whether `player` may bring `body` to life now: it is ascended and the body is a
-    /// resource body with a dormant surface.
+    /// Whether `player` may bring `body` to life now: it is an ascended player of the good
+    /// (task 233) and the body is a resource body with a dormant surface.
     pub fn life_check(&self, player: PlayerId, body: BodyId) -> Result<(), SimError> {
-        if !self.is_ascended(player) {
-            return Err(SimError::OrdersClosed);
-        }
+        self.good_check(player)?;
         let resource = self
             .body(body)
             .is_some_and(|b| b.kind == BodyKind::Resource);
@@ -122,12 +120,10 @@ impl World {
         Ok(())
     }
 
-    /// Whether `player` may paint `body` now: it is ascended, it brought the body to life, and
-    /// no city stands there.
+    /// Whether `player` may paint `body` now: it is an ascended player of the good (task 233),
+    /// it brought the body to life, and no city stands there.
     pub fn paint_check(&self, player: PlayerId, body: BodyId) -> Result<(), SimError> {
-        if !self.is_ascended(player) {
-            return Err(SimError::OrdersClosed);
-        }
+        self.good_check(player)?;
         if self.life.living.get(&body).is_none_or(|l| l.by != player) {
             return Err(SimError::NotYourLiving);
         }
@@ -214,13 +210,7 @@ impl World {
             self.stats.orders_failed += 1;
             return;
         }
-        let Some(marker_type) = self
-            .rules
-            .entity_types
-            .values()
-            .find(|e| e.class == EntityClass::Node && e.node.is_none() && e.movement.is_none())
-            .map(|e| e.id)
-        else {
+        let Some(marker_type) = self.planet_marker_type() else {
             self.stats.orders_failed += 1;
             return;
         };
@@ -265,6 +255,8 @@ impl World {
                 heights: vec![ground; tiles],
             },
         );
+        // A body brought to life counts on the good path (task 233).
+        self.count_terraformed(order.player, body);
         self.stats.orders_done += 1;
     }
 

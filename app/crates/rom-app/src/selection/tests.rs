@@ -1133,6 +1133,7 @@ fn right_click_on_a_body_orders_orbit_and_on_a_system_orders_travel() {
         entity: None,
         body,
         system,
+        map_point: None,
         modifiers: Modifiers::default(),
     };
     ctl.handle(&mut game.world, right(Some(rock.0), None));
@@ -1184,6 +1185,7 @@ fn right_click_on_a_body_orders_orbit_and_on_a_system_orders_travel() {
             entity: None,
             body: None,
             system: None,
+            map_point: None,
             modifiers: Modifiers::default(),
         },
     );
@@ -1261,6 +1263,7 @@ fn right_click_in_another_system_orders_travel_to_that_point() {
             entity: None,
             body: None,
             system: None,
+            map_point: None,
             modifiers: Modifiers::default(),
         },
     );
@@ -1283,6 +1286,7 @@ fn right_click_in_another_system_orders_travel_to_that_point() {
             entity: None,
             body: Some(planet.0),
             system: None,
+            map_point: None,
             modifiers: Modifiers::default(),
         },
     );
@@ -1383,6 +1387,7 @@ fn focusing_a_place_in_space_keeps_the_selection() {
             entity: None,
             body: None,
             system: Some(far),
+            map_point: None,
             modifiers: Modifiers::default(),
         },
     );
@@ -3497,9 +3502,9 @@ fn the_order_sink_leads_standalone_and_sends_when_following() {
     assert_eq!(outbox.orders[0].player, PlayerId(2));
 }
 
-/// Task 114: a universe of two players (seed 1) in which player one, the person, has ascended
-/// and, with `alive`, brought the first dormant body to life. Returns the world, player one's
-/// home planet and that body.
+/// Task 114: a universe of two players (seed 1) in which player one, the person, has ascended,
+/// chosen the good (task 233) and, with `alive`, brought the first dormant body to life. Returns
+/// the world, player one's home planet and that body.
 fn painter_world(alive: bool) -> (World, BodyId, BodyId) {
     let options = crate::args::Options {
         players: 2,
@@ -3530,6 +3535,22 @@ fn painter_world(alive: bool) -> (World, BodyId, BodyId) {
     assert!(world.is_ascended(PLAYER));
     let home = world.home_body(PLAYER).unwrap();
     let (moon, _) = world.dormant_bodies().next().expect("a dormant body");
+    // Terraforming is for the good (task 233): player one takes it with the first avatar.
+    let avatar = world.avatar_choices(PLAYER).first().copied();
+    world
+        .submit(Command {
+            player: PLAYER,
+            executor: EntityId(0),
+            kind: rom_sim::ASCEND_GOOD.into(),
+            subject: avatar,
+            target_entity: None,
+            target_pos: None,
+            queue: false,
+            text: None,
+            facing: None,
+        })
+        .expect("the good");
+    world.step();
     if alive {
         let marker = world.body_marker(moon).expect("marker");
         world
@@ -5260,6 +5281,7 @@ fn a_building_flies_to_another_planet_from_the_system_view_and_lands_there() {
             entity: None,
             body: Some(colony.body.0),
             system: None,
+            map_point: None,
             modifiers: Modifiers::default(),
         },
     );

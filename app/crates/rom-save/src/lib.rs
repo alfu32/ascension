@@ -16,7 +16,7 @@ use std::{collections::BTreeMap, fmt::Write as _, path::Path, sync::Arc};
 use thiserror::Error;
 
 /// Layout version of the PART B tables this crate writes and reads.
-pub const FORMAT: i64 = 37;
+pub const FORMAT: i64 = 38;
 
 /// The oldest layout this crate still reads: format 13 saves load without the match end, the
 /// players' counters and their history (task 117); formats 13 and 14 with every aircraft in the
@@ -40,7 +40,9 @@ pub const FORMAT: i64 = 37;
 /// load with every trader free to take an automatic route); formats 13 to 35 kept each unit's
 /// attrition remainder (task 227: attrition is gone and the column is not read); formats 13 to 36
 /// had no ascended path (task 232: an ascended player loads without a side or an avatar and
-/// chooses them again).
+/// chooses them again); formats 13 to 37 had no good path (task 233: they load with nothing
+/// created and the counters at zero, the created bodies' dormant surface the first dormant
+/// body's).
 /// Files written before format 25 (task 162: each star system's cluster) are refused: the
 /// conversions above apply to such files only once they carry its columns.
 pub const OLDEST_FORMAT: i64 = 13;

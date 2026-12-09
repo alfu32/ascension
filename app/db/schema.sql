@@ -1199,11 +1199,12 @@ CREATE TABLE body (
   orbit_angle_mdeg INTEGER NOT NULL CHECK (orbit_angle_mdeg BETWEEN 0 AND 359999),
   n                INTEGER CHECK (n >= 4),                       -- habitable, and the celestial planet (task 232): cube face size N
   home_race_id     INTEGER REFERENCES faction(id),               -- habitable only
-  node_entity_type_id INTEGER REFERENCES et_node(entity_type_id), -- resource only
+  node_entity_type_id INTEGER REFERENCES et_node(entity_type_id), -- resource only; NULL for a
+                                        -- body the good created (task 233), which yields nothing
   CHECK (kind IN ('habitable','celestial') OR n IS NULL),
   CHECK (kind <> 'habitable' OR n IS NOT NULL),
   CHECK (home_race_id IS NULL OR kind = 'habitable'),
-  CHECK ((kind = 'resource') = (node_entity_type_id IS NOT NULL))
+  CHECK (kind = 'resource' OR node_entity_type_id IS NULL)
 ) STRICT;
 CREATE INDEX body_by_system ON body(system_id);
 
@@ -1447,11 +1448,42 @@ CREATE TABLE capital_move (
 
 -- The path of an ascended player (task 232, format 37): the side it chose on ascending and its
 -- avatar on Empyrean (NULL in a world without the celestial planet's surface). A player that
--- descends or is defeated has no row; later tasks add the progression counters here.
+-- descends or is defeated has no row. Task 233 (format 38): the good's progression (bodies
+-- brought to life, created bodies brought to life, stars created) and the ticks its powers are
+-- ready again.
 CREATE TABLE ascended_path (
   player_id        INTEGER PRIMARY KEY REFERENCES player(id),
   side             TEXT NOT NULL CHECK (side IN ('good','evil')),
-  avatar_entity_id INTEGER
+  avatar_entity_id INTEGER,
+  terraformed      INTEGER NOT NULL DEFAULT 0 CHECK (terraformed >= 0),
+  created_living   INTEGER NOT NULL DEFAULT 0 CHECK (created_living >= 0),
+  stars            INTEGER NOT NULL DEFAULT 0 CHECK (stars >= 0),
+  body_ready_tick  INTEGER NOT NULL DEFAULT 0,
+  star_ready_tick  INTEGER NOT NULL DEFAULT 0
+) STRICT;
+
+-- What the good path made (task 233, format 38): the planet bodies and the star systems
+-- ascended players created during the match (their `body`, `star_system`, `route` and
+-- `surface` rows are ordinary ones), and the dormant surface a created body is given (the
+-- match's resource bodies' own, one row).
+CREATE TABLE created_body (
+  body_id   INTEGER PRIMARY KEY REFERENCES body(id),
+  player_id INTEGER NOT NULL,            -- its creator
+  tick      INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE created_star (
+  system_id INTEGER PRIMARY KEY REFERENCES star_system(id),
+  player_id INTEGER NOT NULL,            -- its creator
+  tick      INTEGER NOT NULL,
+  kind      INTEGER NOT NULL,            -- the star's kind, drawn at its creation; colours it
+  reach     INTEGER NOT NULL CHECK (reach > 0) -- system units its plane is laid out for
+) STRICT;
+
+CREATE TABLE body_template (
+  id         INTEGER PRIMARY KEY CHECK (id = 1),
+  n          INTEGER NOT NULL CHECK (n >= 4),
+  terrain_id INTEGER NOT NULL REFERENCES terrain(id)
 ) STRICT;
 
 -- Timed effects in force on a player (task 221, format 34): the definition whose modifier rows
@@ -1493,9 +1525,11 @@ CREATE TABLE match_human (
 CREATE TABLE match_end (
   id     INTEGER PRIMARY KEY CHECK (id = 1),
   tick   INTEGER NOT NULL,
-  reason TEXT NOT NULL CHECK (reason IN ('no_human_left','last_standing')),
+  reason TEXT NOT NULL CHECK (reason IN ('no_human_left','last_standing','ascended_victory')),
   team   INTEGER,                        -- the remaining team of 'last_standing'
-  CHECK ((reason = 'last_standing') = (team IS NOT NULL))
+  player INTEGER,                        -- the winner of 'ascended_victory' (task 233, format 38)
+  CHECK ((reason = 'last_standing') = (team IS NOT NULL)),
+  CHECK ((reason = 'ascended_victory') = (player IS NOT NULL))
 ) STRICT;
 
 -- What each player did, for the match report (task 117): counters updated where the event

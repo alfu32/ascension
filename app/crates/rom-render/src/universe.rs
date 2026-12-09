@@ -90,6 +90,9 @@ pub struct SystemView {
     /// The star cluster of its star (task 162, [`UniverseScene::clusters`]); systems without one
     /// are shown together as one cluster.
     pub cluster: Option<u32>,
+    /// The outermost orbit its frame is laid out for when its bodies reach less far: a star an
+    /// ascended player created (task 233) is laid out for the bodies it may get; 0 otherwise.
+    pub reach: i32,
 }
 
 /// A star cluster of the catalogue that the match's systems belong to (task 162).
@@ -143,6 +146,32 @@ pub struct UniverseScene {
     pub clusters: Vec<ClusterView>,
 }
 
+/// Bodies, systems and routes that changed during a match (tasks 77 and 233), taken in by
+/// [`UniverseScene::merge`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct UniverseChange {
+    /// Bodies drawn anew or added.
+    pub bodies: Vec<BodyView>,
+    /// Systems added (or drawn anew).
+    pub systems: Vec<SystemView>,
+    /// Routes added, as pairs of system ids.
+    pub routes: Vec<(u32, u32)>,
+}
+
+impl UniverseChange {
+    /// Whether it changes nothing.
+    pub fn is_empty(&self) -> bool {
+        self.bodies.is_empty() && self.systems.is_empty() && self.routes.is_empty()
+    }
+
+    /// Adds `later` after it.
+    pub fn extend(&mut self, later: UniverseChange) {
+        self.bodies.extend(later.bodies);
+        self.systems.extend(later.systems);
+        self.routes.extend(later.routes);
+    }
+}
+
 /// One body placed in its system frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlacedBody {
@@ -191,6 +220,40 @@ impl UniverseScene {
     /// Index of the body with `id`.
     pub fn body_index(&self, id: u32) -> Option<usize> {
         self.bodies.iter().position(|b| b.id == id)
+    }
+
+    /// Takes `change` in: bodies and systems of the same ids are replaced (a moon brought to
+    /// life, task 77), new ones and new routes added at the end (a body or a star an ascended
+    /// player created, task 233). Returns whether systems or routes were added, which moves the
+    /// star map.
+    pub fn merge(&mut self, change: &UniverseChange) -> bool {
+        for body in &change.bodies {
+            match self.body_index(body.id) {
+                Some(index) => self.bodies[index] = body.clone(),
+                None => self.bodies.push(body.clone()),
+            }
+        }
+        let mut moved = false;
+        for system in &change.systems {
+            match self.system_index(system.id) {
+                Some(index) => self.systems[index] = system.clone(),
+                None => {
+                    self.systems.push(system.clone());
+                    moved = true;
+                }
+            }
+        }
+        for &(a, b) in &change.routes {
+            if !self
+                .routes
+                .iter()
+                .any(|&r| r == (a, b) || r == (b, a))
+            {
+                self.routes.push((a, b));
+                moved = true;
+            }
+        }
+        moved
     }
 
     /// The bodies of `system` placed in its frame: orbit radii are compressed so the outermost
@@ -304,14 +367,21 @@ impl UniverseScene {
             .map(|(_, _, i)| i)
     }
 
-    /// The largest orbit radius of `system` (at least 1), the scale of its frame layout.
+    /// The largest orbit radius of `system`, or its reach when that is larger (at least 1): the
+    /// scale of its frame layout.
     pub fn system_outermost(&self, system: u32) -> f32 {
+        let reach = self
+            .systems
+            .iter()
+            .find(|s| s.id == system)
+            .map_or(0, |s| s.reach);
         self.bodies
             .iter()
             .filter(|b| b.system == system)
             .map(|b| b.orbit_radius.max(0))
             .max()
             .unwrap_or(0)
+            .max(reach)
             .max(1) as f32
     }
 
@@ -576,6 +646,7 @@ pub(crate) fn sample_scene() -> UniverseScene {
         star_colour: [255, 240, 200],
         celestial: false,
         cluster: None,
+        reach: 0,
     };
     let body = |id, system, kind, orbit_radius, orbit_angle, n_or_size| BodyView {
         id,
@@ -635,6 +706,7 @@ mod tests {
             star_colour: ACCRETION_RGB[1],
             celestial: true,
             cluster: None,
+            reach: 0,
         });
         with.bodies.push(BodyView {
             id: 20,

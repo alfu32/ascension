@@ -124,6 +124,15 @@ pub struct ClusterGroup {
     pub quadrant: u8,
     /// The celestial home's own group, which is no catalogue cluster.
     pub celestial: bool,
+    /// The middle of its systems' true places (catalogue map units), which the cluster view
+    /// spreads them about.
+    pub mean: [f64; 3],
+    /// How much the cluster view spreads the true offsets from [`Self::mean`]; 0 for a group
+    /// of one place.
+    pub spread: f64,
+    /// Whether its offsets are taken in the sky's own axes (systems without a catalogue
+    /// cluster) rather than the galactic ones.
+    pub sky_axes: bool,
 }
 
 /// How far the zoom reaches beyond a system: the camera distances, in map units, at which the
@@ -202,6 +211,7 @@ impl GalaxyLayout {
             offsets: Vec<[f64; 3]>,
             radius: f64,
             spacing: f64,
+            mean: [f64; 3],
         }
         let mut raws = Vec::new();
         for (key, members) in keys {
@@ -252,6 +262,7 @@ impl GalaxyLayout {
                 offsets,
                 radius,
                 spacing,
+                mean,
             });
         }
         // One radius for every cluster: wide enough that the most crowded one keeps its closest
@@ -320,6 +331,9 @@ impl GalaxyLayout {
                 room: ((f64::from(DISK_SHRINK) * flat_most + f64::from(DISK_ROOM)) * g) as f32,
                 quadrant: ((degrees / 90.0) as u8).min(3),
                 celestial: raw.key.0 == 2,
+                mean: raw.mean,
+                spread,
+                sky_axes: raw.key.0 == 1,
             });
         }
         let ladder = ladder(scene, &groups, cluster_radius);
@@ -410,6 +424,28 @@ impl GalaxyLayout {
             })
             .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)))
             .map(|(i, _)| i)
+    }
+
+    /// The true place on the star map (catalogue map units, the equatorial frame) of `point`
+    /// of the cluster view of group `group`: its offset from the group's centre taken back
+    /// through the spread and the axes (task 233: where a star is created). A group of one
+    /// place takes the widest spread of the others. `None` for the celestial home.
+    pub fn map_point(&self, group: usize, point: [f32; 3]) -> Option<[f64; 3]> {
+        let g = self.groups.get(group).filter(|g| !g.celestial)?;
+        let spread = if g.spread > 1e-9 {
+            g.spread
+        } else {
+            self.groups
+                .iter()
+                .map(|g| g.spread)
+                .fold(0.0, f64::max)
+                .max(1.0)
+        };
+        let f = [0, 1, 2].map(|k| f64::from(point[k] - g.centre[k]) / spread);
+        // The inverse of `to_frame`: its axes are orthonormal.
+        let axes = if g.sky_axes { SKY_AXES } else { galactic_basis() };
+        let along = [f[0], -f[2], f[1]];
+        Some([0, 1, 2].map(|k| g.mean[k] + (0..3).map(|a| along[a] * axes[a][k]).sum::<f64>()))
     }
 
     /// The groups that are catalogue clusters (or the systems without one), the celestial home
@@ -508,6 +544,7 @@ mod tests {
             star_colour: [255, 255, 255],
             celestial: false,
             cluster,
+            reach: 0,
         }
     }
 
@@ -572,6 +609,35 @@ mod tests {
         let ladder = layout.ladder;
         assert!(ladder.galaxy.unwrap() > ladder.cluster.unwrap() * MORPH_SPAN.exp());
         assert_eq!(ladder.quadrant, None);
+    }
+
+    /// Task 233: a point of the cluster view goes back to its true place on the star map, so a
+    /// star created there stands where it was pointed at.
+    #[test]
+    fn a_cluster_view_point_goes_back_to_the_star_map() {
+        let scene = UniverseScene {
+            systems: vec![
+                system(1, [0, 0, 0], Some(1)),
+                system(2, [60, 0, 0], Some(1)),
+                system(3, [0, 300, 50], Some(1)),
+                system(4, [500, 500, 0], None),
+                system(5, [560, 520, 0], None),
+            ],
+            clusters: vec![ClusterView {
+                id: 1,
+                name: "Near group".into(),
+                x: 100,
+                y: 0,
+            }],
+            ..UniverseScene::default()
+        };
+        let layout = GalaxyLayout::new(&scene);
+        for (i, s) in scene.systems.iter().enumerate() {
+            let back = layout.map_point(layout.group[i], layout.cluster[i]).unwrap();
+            for (k, true_place) in [s.x, s.y, s.z].into_iter().enumerate() {
+                assert!((back[k] - f64::from(true_place)).abs() < 0.5, "{i} {k} {back:?}");
+            }
+        }
     }
 
     #[test]

@@ -12,11 +12,12 @@ use serde_json::{Value, json};
 
 use crate::state::{SeatRow, StateDb};
 
-/// The end reason's key: `no_human_left` or `last_standing`.
+/// The end reason's key: `no_human_left`, `last_standing` or `ascended_victory`.
 pub fn end_key(reason: EndReason) -> &'static str {
     match reason {
         EndReason::NoHumanLeft => "no_human_left",
         EndReason::LastStanding { .. } => "last_standing",
+        EndReason::AscendedVictory { .. } => "ascended_victory",
     }
 }
 
@@ -120,7 +121,11 @@ pub fn report_json(report: &MatchReport) -> Value {
             "reason": end_key(end.reason),
             "team": match end.reason {
                 EndReason::LastStanding { team } => Some(team),
-                EndReason::NoHumanLeft => None,
+                EndReason::NoHumanLeft | EndReason::AscendedVictory { .. } => None,
+            },
+            "player": match end.reason {
+                EndReason::AscendedVictory { player } => Some(player.0),
+                EndReason::NoHumanLeft | EndReason::LastStanding { .. } => None,
             },
         })),
         "first_victory": report.victory.as_ref().map(|(team, rule, tick)| json!({

@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use rom_ai::ChatTopic;
-use rom_render::{CountdownView, HudPanel, HudSnapshot, ResidenceView, owner_color};
+use rom_render::{CountdownView, HudPanel, HudSnapshot, ResidenceSide, ResidenceView, owner_color};
 use rom_rules::BodyKind;
 use rom_sim::{PlayerId, PlayerStatus, World};
 
@@ -93,6 +93,10 @@ pub fn residences(world: &World, me: PlayerId) -> Vec<ResidenceView> {
         .map(|p| ResidenceView {
             owner: u8::try_from(p.id.0).unwrap_or(u8::MAX),
             name: player_name(world, me, p.id),
+            side: world.side(p.id).map(|side| match side {
+                rom_sim::Side::Good => ResidenceSide::Good,
+                rom_sim::Side::Evil => ResidenceSide::Evil,
+            }),
         })
         .collect()
 }
@@ -109,6 +113,14 @@ pub struct AscensionView {
     living: BTreeSet<rom_sim::BodyId>,
     /// Who held each resource body at the last look.
     claims: BTreeMap<rom_sim::BodyId, PlayerId>,
+    /// Players whose avatar stood at the last look (task 232).
+    avatars: BTreeSet<PlayerId>,
+    /// Bodies and stars created (task 233).
+    created: (BTreeSet<rom_sim::BodyId>, BTreeSet<u32>),
+    /// The powers of the good open at the last look: (player, 1 bodies / 2 stars).
+    powers: BTreeSet<(PlayerId, u8)>,
+    /// Whether the match had ended at the last look.
+    ended: bool,
     /// The players a computer plays: they speak in the channel.
     computers: BTreeSet<PlayerId>,
     /// Every line the person has seen, oldest first.
@@ -129,6 +141,10 @@ impl AscensionView {
             standing: None,
             living: BTreeSet::new(),
             claims: BTreeMap::new(),
+            avatars: BTreeSet::new(),
+            created: (BTreeSet::new(), BTreeSet::new()),
+            powers: BTreeSet::new(),
+            ended: false,
             computers,
             chat: ChatLog::for_player(me),
             input: ChatInput::default(),
@@ -339,12 +355,131 @@ impl AscensionView {
             }
         }
         self.living = living;
+        self.good_path_lines(world, &mut lines);
         self.claims = world.claims().collect();
         self.projects = projects.into_keys().collect();
         self.ascended = ascended;
         self.standing = standing;
         self.started = true;
         lines
+    }
+
+    /// Event lines of the ascended paths (tasks 232 and 233): an avatar fallen, a body or a
+    /// star created, a power of the good opened, the ascended victory.
+    fn good_path_lines(&mut self, world: &World, lines: &mut Vec<String>) {
+        let avatars: BTreeSet<PlayerId> = world.avatars().map(|(p, _)| p).collect();
+        let bodies: BTreeSet<rom_sim::BodyId> = world.created_bodies().map(|(b, _)| b).collect();
+        let stars: BTreeSet<u32> = world.created_stars().map(|(s, _)| s).collect();
+        let powers: BTreeSet<(PlayerId, u8)> = world
+            .players()
+            .filter_map(|p| Some((p.id, world.good_progress(p.id)?)))
+            .flat_map(|(id, g)| {
+                [(g.bodies_open(), 1), (g.stars_open(), 2)]
+                    .into_iter()
+                    .filter(|(open, _)| *open)
+                    .map(move |(_, n)| (id, n))
+            })
+            .collect();
+        let ended = world.match_end().is_some();
+        if self.started {
+            let me = self.me;
+            let who = |player: PlayerId| {
+                if player == me {
+                    "You have".to_owned()
+                } else {
+                    format!("{} has", player_name(world, me, player))
+                }
+            };
+            for &player in self.avatars.difference(&avatars) {
+                let Some((_, killer)) = world.tally(player).and_then(|t| t.defeated) else {
+                    continue;
+                };
+                let whose = if player == me {
+                    "Your".to_owned()
+                } else {
+                    format!("{}'s", player_name(world, me, player))
+                };
+                lines.push(match killer {
+                    Some(k) => format!(
+                        "{whose} avatar has fallen to {}",
+                        if k == me {
+                            "you".to_owned()
+                        } else {
+                            player_name(world, me, k)
+                        }
+                    ),
+                    None => format!("{whose} avatar has fallen"),
+                });
+            }
+            for &body in bodies.difference(&self.created.0) {
+                let (Some(info), Some((_, made))) = (
+                    world.body(body),
+                    world.created_bodies().find(|(b, _)| *b == body),
+                ) else {
+                    continue;
+                };
+                let system = world
+                    .systems()
+                    .iter()
+                    .find(|s| s.id == info.system)
+                    .map_or("a system", |s| s.name.as_str());
+                lines.push(format!(
+                    "{} created the planet body {} in {system}{}",
+                    who(made.by),
+                    info.name,
+                    if made.by == me {
+                        ": bring it to life"
+                    } else {
+                        ""
+                    }
+                ));
+            }
+            for &system in stars.difference(&self.created.1) {
+                let (Some(info), Some(made)) = (
+                    world.systems().iter().find(|s| s.id == system),
+                    world.created_star(system),
+                ) else {
+                    continue;
+                };
+                let progress = world
+                    .ascended_path(made.by)
+                    .zip(world.good_progress(made.by))
+                    .map_or_else(String::new, |(path, g)| {
+                        format!(" ({} of {})", path.stars, g.stars_needed)
+                    });
+                lines.push(format!(
+                    "{} created the star {}{progress}",
+                    who(made.by),
+                    info.name
+                ));
+            }
+            for &(player, power) in powers.difference(&self.powers) {
+                let what = if power == 1 { "planet bodies" } else { "stars" };
+                lines.push(if player == me {
+                    format!("You may now create {what}")
+                } else {
+                    format!("{} may now create {what}", player_name(world, me, player))
+                });
+            }
+            if ended
+                && !self.ended
+                && let Some(rom_sim::EndReason::AscendedVictory { player }) =
+                    world.match_end().map(|e| e.reason)
+            {
+                lines.push(if player == me {
+                    "You have created the stars: an ascended victory".to_owned()
+                } else {
+                    format!(
+                        "{} has created the stars and won by ascension",
+                        player_name(world, me, player)
+                    )
+                });
+            }
+        }
+        self.avatars = avatars;
+        self.created = (bodies, stars);
+        self.powers = powers;
+        self.ended = ended;
     }
 
     /// The countdowns at the top, the diplomacy tab, the chat line and, while the camera is in
@@ -451,11 +586,26 @@ impl AscensionView {
     }
 }
 
+/// The counters of the good path (task 233): "terraformed 3/5", then "created 2/5" once
+/// planet creation opens, then "stars 1/5" once star creation opens.
+pub fn good_counters(g: &rom_sim::GoodProgress) -> String {
+    if g.stars_open() {
+        format!("stars {}/{}", g.stars, g.stars_needed)
+    } else if g.bodies_open() {
+        format!("created {}/{}", g.created_living, g.create_needed)
+    } else {
+        format!("terraformed {}/{}", g.terraformed, g.terraform_needed)
+    }
+}
+
 /// An ascended player's side as the diplomacy tab and the residents show it (task 232):
-/// " · good", " · evil", or " · choosing" before the choice.
+/// " · good" with its counters (task 233), " · evil", or " · choosing" before the choice.
 fn side_note(world: &World, player: PlayerId) -> String {
     match world.side(player) {
-        Some(rom_sim::Side::Good) => " · good".to_owned(),
+        Some(rom_sim::Side::Good) => match world.good_progress(player) {
+            Some(g) => format!(" · good · {}", good_counters(&g)),
+            None => " · good".to_owned(),
+        },
         Some(rom_sim::Side::Evil) => " · evil".to_owned(),
         None if world.choosing_path(player) => " · choosing".to_owned(),
         None => String::new(),
@@ -584,6 +734,22 @@ mod tests {
             assert!(world.tick() < 20_000);
         }
         view.update(&world);
+        // Terraforming is for the good (task 233): the person takes it with the first avatar.
+        let avatar = world.avatar_choices(PLAYER).first().copied();
+        world
+            .submit(Command {
+                player: PLAYER,
+                executor: EntityId(0),
+                kind: rom_sim::ASCEND_GOOD.into(),
+                subject: avatar,
+                target_entity: None,
+                target_pos: None,
+                queue: false,
+                text: None,
+                facing: None,
+            })
+            .expect("the good");
+        world.step();
         let home = world.home_body(PLAYER).unwrap();
         let system = world.body(home).unwrap().system;
         let rock = world
@@ -621,6 +787,7 @@ mod tests {
                 entity: None,
                 body: Some(rock.0),
                 system: None,
+                map_point: None,
                 modifiers: Modifiers::default(),
             },
         );
@@ -633,6 +800,26 @@ mod tests {
         );
         let barren = crate::terrain::living_scene(&world, &universe, rock).expect("a scene");
         assert_eq!(barren.sea_level, Some(world.sea_height()));
+        // Task 233: the good's powers stand beside, locked until enough is terraformed, and
+        // the counters are shown.
+        let palette = ctl.hud_palette(&world).expect("the ascended palette");
+        let names: Vec<&str> = palette.buttons.iter().map(|b| b.name.as_str()).collect();
+        assert_eq!(names.len(), 4, "{names:?}");
+        let needed = world.good_progress(PLAYER).unwrap().terraform_needed;
+        assert_eq!(palette.buttons[1].price, format!("Terraformed 1/{needed}"));
+        assert_eq!(
+            palette.buttons[2].state.reason(),
+            format!("Terraform {} more bodies first (1/{needed})", needed - 1)
+        );
+        let mut hud = rom_render::HudSnapshot::default();
+        view.fill(&world, &mut hud, false);
+        assert!(
+            hud.diplomacy
+                .iter()
+                .any(|(l, _)| l.contains(&format!("good · terraformed 1/{needed}"))),
+            "{:?}",
+            hud.diplomacy
+        );
         // On its globe: the Build tab's first page, "Land, continent", one click.
         ctl.set_view(ViewCtx {
             planet: rock,

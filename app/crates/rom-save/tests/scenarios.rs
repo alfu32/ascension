@@ -849,6 +849,9 @@ fn a_moon_brought_to_life_saved_in_the_middle_of_its_painting() {
         text: None,
         facing: None,
     };
+    // Terraforming is for the good (task 233); this world has no Empyrean, so no avatar.
+    w.submit(ascended(rom_sim::ASCEND_GOOD)).unwrap();
+    w.step();
     let marker = w.body_marker(MOON).unwrap();
     w.submit(Command {
         target_entity: Some(marker),
@@ -1868,4 +1871,172 @@ fn two_avatars_saved_in_the_middle_of_their_fight() {
     });
     assert_eq!(later.ascended_path(P1).map(|p| p.side), Some(Side::Good));
     check("avatar_fallen", &rules, later, 50, |_| {});
+}
+
+/// Task 233: the good path saved in the middle. Player one ascends and takes the good, brings
+/// the map's two bodies to life (fewer than the seed's five, so the power opens), creates a
+/// planet body and brings it to life; saved there, with the counters and the cooldown running,
+/// both worlds create a star joined by the route rule, which wins the match; the end is saved
+/// too.
+#[test]
+fn the_good_path_saved_mid_creation() {
+    use rom_rules::BodyKind;
+    use rom_sim::{
+        BodyInfo, DormantSurface, EndReason, EntityId, PlanetSurface, RouteInfo, SystemInfo,
+        UniverseSetup,
+    };
+    let rules = rules_with(
+        "UPDATE tech SET research_ticks=20 WHERE kind='age';
+         UPDATE game_constant SET value=1 WHERE key IN ('ascended.good_create_n','ascended.good_star_n');
+         UPDATE game_constant SET value=30 WHERE key='ascended.create_body_cooldown';",
+    );
+    let plain = rules.id_of("ter.plain").unwrap();
+    let ore = rules.id_of("node.ore_asteroid").unwrap();
+    let last = rules.ages.values().max_by_key(|a| a.ordinal).unwrap().id;
+    let body = |id: u32, system: u32, kind: BodyKind, orbit: i32| BodyInfo {
+        id: BodyId(id),
+        system,
+        kind,
+        name: format!("Body {id}"),
+        orbit_radius: orbit,
+        orbit_angle_mdeg: id as i32 * 50_000,
+        n: (kind == BodyKind::Habitable).then_some(32),
+        home_race: None,
+        node_type: (kind == BodyKind::Resource).then_some(ore),
+    };
+    let system = |id: u32, x: i32| SystemInfo {
+        id,
+        name: format!("System {id}"),
+        x,
+        y: 0,
+        z: 0,
+        constellation: String::new(),
+        cluster: None,
+    };
+    let rocks = [BodyId(3), BodyId(5)];
+    let setup = UniverseSetup {
+        systems: vec![system(1, 0), system(2, 400)],
+        bodies: vec![
+            body(1, 1, BodyKind::Star, 0),
+            body(2, 1, BodyKind::Habitable, 6000),
+            body(3, 1, BodyKind::Resource, 9000),
+            body(4, 2, BodyKind::Star, 0),
+            body(5, 2, BodyKind::Resource, 3000),
+        ],
+        routes: vec![RouteInfo {
+            system_a: 1,
+            system_b: 2,
+            length: 400,
+        }],
+        planets: BTreeMap::from([(
+            HOME,
+            PlanetSurface {
+                surface: CubeSurface { n: 32 },
+                terrain: vec![plain; 6 * 32 * 32],
+                nodes: Vec::new(),
+            },
+        )]),
+        figure: Vec::new(),
+        dormant: rocks
+            .iter()
+            .map(|b| {
+                (
+                    *b,
+                    DormantSurface {
+                        n: 8,
+                        terrain: rules.id_of("ter.barren").unwrap(),
+                    },
+                )
+            })
+            .collect(),
+    };
+    let players = (1..=2)
+        .map(|n| Player {
+            id: PlayerId(n),
+            team: n,
+            faction: rules.id_of("nation.romans").unwrap(),
+            age: last,
+            resources: rules.resources.keys().map(|r| (*r, 100_000)).collect(),
+            techs: if n == 1 {
+                rules
+                    .ascension_requirements()
+                    .into_iter()
+                    .map(|t| (t, 1))
+                    .collect()
+            } else {
+                BTreeMap::new()
+            },
+        })
+        .collect();
+    let homes = BTreeMap::from([(P1, HOME), (P2, HOME)]);
+    let mut w = World::from_universe(rules.clone(), setup, 9, players, homes).unwrap();
+    w.place_for_setup(id(&w, "bld.city"), P1, at(HOME, 8_500, 8_500))
+        .unwrap();
+    let library = w
+        .place_for_setup(id(&w, "bld.library"), P1, at(HOME, 16_000, 8_000))
+        .unwrap();
+    w.place_for_setup(id(&w, "bld.city"), P2, at(HOME, 24_500, 24_500))
+        .unwrap();
+    w.submit(Command {
+        subject: Some(id(&w, "tech.ascension")),
+        ..command(&w, library, "research")
+    })
+    .unwrap();
+    run_until(&mut w, 20_000, |w| w.is_ascended(P1));
+    let ascended = |kind: &str| Command {
+        player: P1,
+        executor: EntityId(0),
+        kind: kind.into(),
+        subject: None,
+        target_entity: None,
+        target_pos: None,
+        queue: false,
+        text: None,
+        facing: None,
+    };
+    w.submit(ascended(rom_sim::ASCEND_GOOD)).unwrap();
+    w.step();
+    for rock in rocks {
+        w.submit(Command {
+            target_entity: w.body_marker(rock),
+            ..ascended("bring_life")
+        })
+        .unwrap();
+        w.step();
+    }
+    assert!(w.good_progress(P1).unwrap().bodies_open());
+    // A free orbit of system 1, 7 500 units south of its star.
+    let star = w.space_of(1).unwrap();
+    let centre = w.body_position(star).unwrap();
+    let r = (7_500 * 1000 / w.system_scale(1)) as i32;
+    w.submit(Command {
+        target_pos: Some(Pos::on(star, 0, centre.x, centre.y + r)),
+        ..ascended(rom_sim::CREATE_BODY)
+    })
+    .unwrap();
+    let made = w.bodies().last().unwrap().id;
+    w.submit(Command {
+        target_entity: w.body_marker(made),
+        ..ascended("bring_life")
+    })
+    .unwrap();
+    w.step();
+    assert_eq!(w.ascended_path(P1).unwrap().created_living, 1);
+    let create_star = |w: &mut World| {
+        w.submit(Command {
+            text: Some(rom_sim::map_point_text([200, 300, 0])),
+            ..ascended(rom_sim::CREATE_STAR)
+        })
+        .unwrap();
+    };
+    let copy = World::restore(rules.clone(), w.snapshot()).unwrap();
+    check("good_path", &rules, copy, 20, create_star);
+    create_star(&mut w);
+    w.step();
+    assert_eq!(
+        w.match_end().map(|e| e.reason),
+        Some(EndReason::AscendedVictory { player: P1 })
+    );
+    assert_eq!(w.created_stars().count(), 1);
+    check("ascended_victory", &rules, w, 10, |_| {});
 }
