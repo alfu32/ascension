@@ -1749,9 +1749,23 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
                 }),
             _ => None,
         };
+        // An aircraft's height above the ground below it, as drawn (task 230).
+        let drawn_height = match (globe.as_deref(), &hud_snapshot.direct) {
+            (Some(globe), Some(direct)) if direct.flight.is_some() => blended
+                .binary_search_by_key(&direct.entity, |e| e.id)
+                .ok()
+                .map(|i| {
+                    let v = &blended[i];
+                    let built = v.model.map_or(0.0, |m| m.floor);
+                    v.altitude + built
+                        - crate::entities::Footing::height_at(globe, v.face, v.x, v.y)
+                }),
+            _ => None,
+        };
         scene.edition.controlled = control_tracker.update(
             hud_snapshot.direct.as_ref(),
             drawn_unit,
+            drawn_height,
             render_tick,
             (posed.is_some() || chased.is_some(), drive.pilot()),
         );
@@ -2155,6 +2169,10 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
                         world_help,
                         hide_rankings: shared.rankings_hidden.load(Ordering::Relaxed),
                         reticle,
+                        flight: scene
+                            .edition
+                            .controlled
+                            .and_then(|c| c.flight.map(|phase| (phase, c.speed, c.height))),
                         season: scene.season_label.clone(),
                     }
                 };

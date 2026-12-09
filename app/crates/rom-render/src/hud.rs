@@ -572,6 +572,9 @@ pub struct HudOverlay {
     /// Where the reticle of direct control stands (task 200), in the same pixels as the
     /// layout.
     pub reticle: Option<(f32, f32)>,
+    /// The pilot's readout of an aircraft under direct control (task 230): its state, its speed
+    /// in tiles a game second and its height above the ground in tiles.
+    pub flight: Option<(crate::direct::FlightPhase, f32, f32)>,
     /// The season of the place looked at on a planet with a climate (task 222), shown by the
     /// clock: "Winter (north)".
     pub season: Option<String>,
@@ -2946,6 +2949,24 @@ impl HudPainter {
             Rect::new(36.0, 776.0, 550.0, 17.0),
             CYAN,
         );
+        // The pilot's readout (task 230): state, speed and height above the ground.
+        if let Some((phase, speed, height)) = overlay.flight {
+            let colour = match phase {
+                crate::direct::FlightPhase::Flying => GREEN,
+                crate::direct::FlightPhase::Landed => WHITE,
+                _ => AMBER,
+            };
+            self.caption(
+                l,
+                L,
+                &format!(
+                    "{}   SPEED {speed:.1} tiles/s   HEIGHT {height:.1} tiles",
+                    phase.label().to_uppercase()
+                ),
+                Rect::new(36.0, 796.0, 550.0, 17.0),
+                colour,
+            );
+        }
         for (i, hint) in direct.hints.iter().take(5).enumerate() {
             self.caption(
                 l,

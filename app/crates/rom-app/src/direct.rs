@@ -14,7 +14,9 @@
 //! An aircraft (phase B) flies instead: W opens its throttle and S closes it. With the throttle
 //! open it keeps flying ahead where the view looks (renewed `move` orders, so the pointer
 //! steers); closed, a `stop`, and it holds over its spot. The ability key lands it on the
-//! ground in the sights (`land`), or takes it up again (`lift`).
+//! ground in the sights (`land`), or takes it up again (`lift`); the land key (L) does the
+//! landing alone and the take-off key (T) the take-off alone (task 230), each through the same
+//! order.
 //!
 //! A spaceship in a star system's plane (task 201) flies the same way in the plane, W and S
 //! its thrust; the ability key sends it to hold station at the planet, moon or rock in the
@@ -24,7 +26,7 @@
 //! at most [`ORDERS_PER_SECOND`] orders a game second. Nothing here touches the simulation: in a
 //! network match the orders go to the server like clicks.
 
-use rom_render::{DriveView, HudDirect, Steer};
+use rom_render::{DriveView, FlightPhase, HudDirect, Steer};
 use rom_rules::{BodyKind, EntityClass};
 use rom_sim::{Command, Entity, EntityId, PlayerId, Pos, Topology, World};
 
@@ -71,6 +73,11 @@ pub struct DirectControl {
     uses: u32,
     shot_due: bool,
     use_due: bool,
+    /// Presses of the land and take-off keys acted on, and those not yet answered (task 230).
+    lands: u32,
+    lifts: u32,
+    land_due: bool,
+    lift_due: bool,
     /// When the session last gave an order.
     last_order: Option<u64>,
     moving: Option<Move>,
@@ -237,6 +244,14 @@ impl DirectControl {
             self.uses = steer.uses;
             self.use_due = true;
         }
+        if steer.lands != self.lands {
+            self.lands = steer.lands;
+            self.land_due = true;
+        }
+        if steer.lifts != self.lifts {
+            self.lifts = steer.lifts;
+            self.lift_due = true;
+        }
         let before = self.steer.as_ref().map_or([false; 4], |s| s.keys);
         self.throttle_up |= steer.keys[0] && !before[0];
         self.throttle_down |= steer.keys[1] && !before[1];
@@ -285,12 +300,18 @@ impl DirectControl {
                     None
                 }
             }
-        } else if self.use_due {
-            self.use_due = false;
-            let used = match self.view {
-                DriveView::Flight => flight_ability(sink, me, &unit, &steer),
-                DriveView::Space => space_ability(sink, me, &unit, &steer),
-                _ => ability(sink, me, &unit, &steer),
+        } else if self.use_due || self.land_due || self.lift_due {
+            let used = if std::mem::take(&mut self.land_due) {
+                land_order(sink, me, &unit, &steer, self.view)
+            } else if std::mem::take(&mut self.lift_due) {
+                lift_order(sink, me, &unit, self.view)
+            } else {
+                self.use_due = false;
+                match self.view {
+                    DriveView::Flight => flight_ability(sink, me, &unit, &steer),
+                    DriveView::Space => space_ability(sink, me, &unit, &steer),
+                    _ => ability(sink, me, &unit, &steer),
+                }
             };
             match used {
                 Ok(command) => {
@@ -493,7 +514,7 @@ impl DirectControl {
                 "W: throttle open    S: throttle closed (hold)".to_owned(),
                 "Pointer toward an edge, A D or Q E: steer".to_owned(),
                 camera.to_owned(),
-                "Space: land where the reticle is, or take off".to_owned(),
+                "L: land where the reticle is    T: take off".to_owned(),
             ],
             DriveView::Space => vec![
                 "W: thrust on    S: thrust off (hold)".to_owned(),
@@ -516,6 +537,7 @@ impl DirectControl {
         } else {
             "H or Esc: hand the unit back".into()
         });
+        let flight = (self.view == DriveView::Flight).then(|| flight_phase(world, unit));
         Some(HudDirect {
             entity: unit.id.0,
             view: self.view,
@@ -528,6 +550,7 @@ impl DirectControl {
             fired_tick: self.fired_tick,
             hit_tick: self.hit_tick,
             pilot,
+            flight,
         })
     }
 }
@@ -601,6 +624,53 @@ fn look_ahead(world: &World, unit: &Entity) -> i64 {
     (speed * AHEAD_CENTISECONDS / 100).clamp(least, most)
 }
 
+/// What an aircraft does about the ground: in the air, standing, or on its way up or down (the
+/// order it follows tells a take-off from a landing; it is landing from the order on, as it flies
+/// to its spot first).
+fn flight_phase(world: &World, unit: &Entity) -> FlightPhase {
+    let front = unit.orders().front().map(|o| o.kind.as_str());
+    match (world.flight_climbed(unit.id), front) {
+        (_, Some("land")) => FlightPhase::Landing,
+        (None, _) => FlightPhase::Flying,
+        (Some(0), None) => FlightPhase::Landed,
+        (Some(_), _) => FlightPhase::TakingOff,
+    }
+}
+
+/// A press of the land key (task 230): an aircraft in the air lands where [`flight_ability`]
+/// would; anything else cannot.
+fn land_order(
+    world: &World,
+    me: PlayerId,
+    unit: &Entity,
+    steer: &Steer,
+    view: DriveView,
+) -> Result<Command, String> {
+    if view != DriveView::Flight {
+        return Err("No landing for this unit".into());
+    }
+    if world.is_aircraft_landed(unit.id) {
+        return Err("Already on the ground".into());
+    }
+    land_at(world, me, unit, steer)
+}
+
+/// A press of the take-off key (task 230): an aircraft on the ground takes off (`lift`).
+fn lift_order(
+    world: &World,
+    me: PlayerId,
+    unit: &Entity,
+    view: DriveView,
+) -> Result<Command, String> {
+    if view != DriveView::Flight {
+        return Err("No take-off for this unit".into());
+    }
+    if !world.is_grounded(unit.id) {
+        return Err("Already in the air".into());
+    }
+    Ok(order(me, unit.id, "lift", None, None))
+}
+
 /// A press of the ability key on an aircraft: on or near the ground it takes off (`lift`); in
 /// the air it lands on the ground in the sights, or straight ahead without ground in them.
 fn flight_ability(
@@ -612,6 +682,11 @@ fn flight_ability(
     if world.is_grounded(unit.id) {
         return Ok(order(me, unit.id, "lift", None, None));
     }
+    land_at(world, me, unit, steer)
+}
+
+/// A `land` order on the ground in the sights, or straight ahead without ground in them.
+fn land_at(world: &World, me: PlayerId, unit: &Entity, steer: &Steer) -> Result<Command, String> {
     let aimed = steer
         .aim_ground
         .and_then(|at| World::pos_of(at).ok())

@@ -370,6 +370,11 @@ pub struct ControlledUnit {
     /// at the pilot's seat, the unit itself not drawn, a cockpit frame over the picture
     /// ([`crate::RenderExtension::cockpit`]).
     pub pilot: bool,
+    /// An aircraft's state against the ground (task 230); `None` for any other unit.
+    pub flight: Option<crate::direct::FlightPhase>,
+    /// An aircraft's height above the ground below it, in tiles (task 230); 0 for any other
+    /// unit and while landed.
+    pub height: f32,
 }
 
 #[cfg(test)]

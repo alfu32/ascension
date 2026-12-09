@@ -4,7 +4,7 @@
 //! follows it frame by frame; the simulation thread says when it last fired and was hit
 //! ([`HudDirect`]).
 
-use crate::direct::HudDirect;
+use crate::direct::{FlightPhase, HudDirect};
 use crate::world_data::ControlledUnit;
 
 /// Time constant of the speed's smoothing, in ticks: the speed follows the drawn motion without
@@ -29,6 +29,7 @@ impl ControlTracker {
         &mut self,
         direct: Option<&HudDirect>,
         drawn: Option<([f32; 3], [f32; 3])>,
+        height: Option<f32>,
         render_tick: f64,
         (camera, pilot): (bool, bool),
     ) -> Option<ControlledUnit> {
@@ -72,6 +73,11 @@ impl ControlTracker {
             since_hit: since(direct.hit_tick),
             camera,
             pilot: camera && pilot,
+            flight: direct.flight,
+            height: match direct.flight {
+                None | Some(FlightPhase::Landed) => 0.0,
+                Some(_) => height.unwrap_or(0.0).max(0.0),
+            },
         })
     }
 }
@@ -93,12 +99,13 @@ mod tests {
     #[test]
     fn the_tracker_follows_speed_and_times_of_the_unit() {
         let mut tracker = ControlTracker::default();
-        assert_eq!(tracker.update(None, None, 0.0, (false, false)), None);
+        assert_eq!(tracker.update(None, None, None, 0.0, (false, false)), None);
         let one = direct(5);
         let first = tracker
             .update(
                 Some(&one),
                 Some(([0.0; 3], [1.0, 0.0, 0.0])),
+                None,
                 100.0,
                 (true, true),
             )
@@ -116,6 +123,7 @@ mod tests {
                 .update(
                     Some(&one),
                     Some(([x, 0.0, 0.0], [1.0, 0.0, 0.0])),
+                    None,
                     tick,
                     (true, false),
                 )
@@ -128,6 +136,7 @@ mod tests {
             .update(
                 Some(&direct(6)),
                 Some(([5.0; 3], [0.0, 0.0, 1.0])),
+                None,
                 400.0,
                 (false, true),
             )
@@ -135,6 +144,31 @@ mod tests {
         assert_eq!((other.entity, other.speed, other.camera), (6, 0.0, false));
         // The pilot's view holds only while the steering camera draws.
         assert!(!other.pilot && !last.pilot);
-        assert_eq!(tracker.update(None, None, 401.0, (false, false)), None);
+        assert_eq!(
+            tracker.update(None, None, None, 401.0, (false, false)),
+            None
+        );
+    }
+
+    #[test]
+    fn the_readout_follows_the_phase_and_zeroes_the_height_on_the_ground() {
+        let mut tracker = ControlTracker::default();
+        let mut jet = direct(9);
+        jet.flight = Some(FlightPhase::TakingOff);
+        let at = Some(([0.0; 3], [1.0, 0.0, 0.0]));
+        let up = tracker
+            .update(Some(&jet), at, Some(3.5), 10.0, (true, true))
+            .expect("under control");
+        assert_eq!((up.flight, up.height), (Some(FlightPhase::TakingOff), 3.5));
+        jet.flight = Some(FlightPhase::Landed);
+        let down = tracker
+            .update(Some(&jet), at, Some(0.2), 11.0, (true, true))
+            .expect("under control");
+        assert_eq!((down.flight, down.height), (Some(FlightPhase::Landed), 0.0));
+        // Anything that is not an aircraft has no readout.
+        let walker = tracker
+            .update(Some(&direct(4)), at, Some(2.0), 12.0, (true, false))
+            .expect("under control");
+        assert_eq!((walker.flight, walker.height), (None, 0.0));
     }
 }
