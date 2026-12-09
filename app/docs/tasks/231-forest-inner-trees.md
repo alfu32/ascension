@@ -5,7 +5,7 @@ middle is one solid green body down to the ground): "forest bodies ... we should
 between border trees and inner trees, the same as it happens in a real forest, the inner trees
 don't have many leaves closer to the ground, most of their foliage is in the upper part."
 
-`rom-render` only (`features/trees.rs`, `features.rs`); presentation only.
+`rom-render` (`features/trees.rs`, `features.rs`), and the seed rows `mesh.forest_centre` / `mesh.forest_edge` if the trees must be taller; presentation only.
 
 ## Read first
 
@@ -25,6 +25,15 @@ task 229 (snow material) in `app/docs/climate-model.md`; `app/docs/hd-seams.md`.
    starts at the ground with this; a sparse, low understorey (a few shrubs or saplings, dark)
    may stay so the floor is not empty, but no solid green body below the canopy. The forest
    floor shows between the trunks in shade (task 228's fallen leaves and the snow lie there).
+   **Owner, chat 2026-12-09: "mind that the trees are so tall that the canopy is above a foot
+   unit height."** The lowest leaves of an inner tree must be clearly above the tallest foot
+   unit (citizens, infantry of every age, heroes): measure their drawn height
+   (`entities::unit_height`, the model's `size[1]`) and keep the canopy's underside at least
+   about 1.5 × the tallest of them, so foot units walk between the trunks under the canopy and
+   are seen from a low camera. Today a forest tile is 1.35–1.45 tiles high (`mesh.forest_centre`,
+   `mesh.forest_edge` in the seed); if half of that is not enough, make inner trees taller
+   (a seed change to their `look` is allowed for this task) and say the numbers. Selection
+   rings, health bars and markers of units under the canopy stay visible as they are today.
 2. **Edge trees (edge tiles):** keep their crowns low and full, as a real forest's mantle, and
    fuller on the side facing open ground than on the side facing the forest.
 3. **Conifers:** spruces inside a forest also lose their lower branches (a bare lower trunk,
