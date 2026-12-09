@@ -865,11 +865,14 @@ fn camera_input(words: &[&str]) -> Result<Vec<rom_render::InputEvent>, String> {
         }
         Some("key") => {
             // Under direct control (task 200) the letters steer: `w a s d`, `q e` turn, `use`
-            // is the ability key (Space) and `v` the pilot's view (task 211).
+            // is the ability key (Space), `land` and `lift` (or `l` and `t`) land and take off
+            // (task 230) and `v` the pilot's view (task 211).
             let key = words
                 .get(1)
                 .and_then(|w| match *w {
                     "use" => Some(Key::DriveUse),
+                    "land" => Some(Key::DriveLand),
+                    "lift" => Some(Key::DriveLift),
                     w => Key::from_name(w).or_else(|| Key::drive_key(w)),
                 })
                 .ok_or(

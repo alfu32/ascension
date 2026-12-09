@@ -61,6 +61,8 @@ fn session(world: &World, me: EntityId, foe: EntityId) -> Vec<(u64, Steer)> {
         aim_body: None,
         shots,
         uses: 0,
+        lands: 0,
+        lifts: 0,
         pilot: false,
     };
     let w = [true, false, false, false];
@@ -225,6 +227,8 @@ fn the_order_rate_stays_under_the_ceiling() {
                 aim_body: None,
                 shots: (tick / 2) as u32,
                 uses: 0,
+                lands: 0,
+                lifts: 0,
                 pilot: false,
             },
         ));
@@ -304,6 +308,8 @@ fn an_aircraft_flies_where_the_view_looks_lands_and_takes_off() {
         aim_body: None,
         shots: 0,
         uses,
+        lands: 0,
+        lifts: 0,
         pilot: false,
     };
     let (w, s, none) = (
@@ -392,6 +398,8 @@ fn an_open_throttle_keeps_the_jet_flying_and_a_closed_one_holds_its_heading() {
         aim_body: None,
         shots: 0,
         uses: 0,
+        lands: 0,
+        lifts: 0,
         pilot: false,
     };
     let (w, s, none) = (
@@ -466,6 +474,8 @@ fn ship_session(world: &World, me: EntityId, foe: EntityId, body: u32) -> Vec<(u
         aim_body: (uses > 0).then_some(body),
         shots,
         uses,
+        lands: 0,
+        lifts: 0,
         pilot: false,
     };
     let (w, s, none) = (
@@ -635,6 +645,8 @@ fn a_spaceship_session_stays_under_the_ceiling() {
                 aim_body: Some(body),
                 shots: (tick / 2) as u32,
                 uses: (tick / 5) as u32,
+                lands: 0,
+                lifts: 0,
                 pilot: false,
             },
         ));
@@ -675,6 +687,8 @@ fn the_pilots_view_changes_no_order_and_shows_on_the_panel() {
         aim_body: None,
         shots,
         uses: 0,
+        lands: 0,
+        lifts: 0,
         pilot,
     };
     let (w, s, none) = (
@@ -723,4 +737,66 @@ fn the_pilots_view_changes_no_order_and_shows_on_the_panel() {
         "the panel shows five lines: {:?}",
         hud.hints
     );
+}
+
+/// Task 230: the land key gives a `land` order and the take-off key a `lift`, only where they
+/// make sense; both are the orders a click gives, so the journal replays them, and the HUD tells
+/// the state (flying, landing, landed, taking off).
+#[test]
+fn the_land_and_take_off_keys_give_the_land_and_lift_orders() {
+    use rom_render::FlightPhase;
+    const AIR: &str = "0 place 1 unit.jet_fighter @-25,-25\n0 place 2 unit.rifleman @0,40\n";
+    let mut core = settings_of(AIR).build().expect("leader").leader();
+    let me = unit_of(core.world(), 1, "unit.jet_fighter");
+    let face = core.world().entity(me).unwrap().pos.face;
+    let mut control = DirectControl::default();
+    control.enter(core.world(), PLAYER, me).expect("control");
+    let mut steer = Steer {
+        entity: me.0,
+        face,
+        forward: (1000, 0),
+        right: (0, 1000),
+        aim: (1000, 0),
+        ..Steer::default()
+    };
+    let phase = |core: &MatchCore, control: &DirectControl| {
+        control.hud(core.world(), PLAYER).expect("hud").flight
+    };
+    let press = |core: &mut MatchCore, control: &mut DirectControl, steer: Steer| {
+        control.steer(steer);
+        let given = control
+            .turn(&mut OrderSink::Lead(core.world_mut()), PLAYER)
+            .given;
+        core.lead(Vec::new());
+        given
+    };
+    let wait = |core: &mut MatchCore, ticks: u64| {
+        for _ in 0..ticks {
+            core.lead(Vec::new());
+        }
+    };
+    // A jet placed in the air flies: T is refused; L lands it straight ahead (no ground in the
+    // sights); once down L is refused and T takes it up again.
+    assert_eq!(phase(&core, &control), Some(FlightPhase::Flying));
+    steer.lifts = 1;
+    assert!(press(&mut core, &mut control, steer.clone()).is_empty());
+    wait(&mut core, ORDER_GAP);
+    steer.lands = 1;
+    let given = press(&mut core, &mut control, steer.clone());
+    assert_eq!(given.len(), 1);
+    assert_eq!(given[0].kind, "land");
+    assert!(given[0].target_pos.is_some());
+    assert_eq!(phase(&core, &control), Some(FlightPhase::Landing));
+    wait(&mut core, 600);
+    assert_eq!(phase(&core, &control), Some(FlightPhase::Landed));
+    steer.lands = 2;
+    assert!(press(&mut core, &mut control, steer.clone()).is_empty());
+    wait(&mut core, ORDER_GAP);
+    steer.lifts = 2;
+    let given = press(&mut core, &mut control, steer.clone());
+    assert_eq!(given.len(), 1);
+    assert_eq!(given[0].kind, "lift");
+    assert_eq!(phase(&core, &control), Some(FlightPhase::TakingOff));
+    wait(&mut core, 600);
+    assert_eq!(phase(&core, &control), Some(FlightPhase::Flying));
 }

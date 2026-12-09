@@ -1,0 +1,20 @@
+# Task 230: a jet fighter taking off under piloting, with the pilot's readout. Seed 1, player
+# one in the Information age. A jet of player one is placed forty tiles south of the city, taken
+# under control (H), turned toward the city (Q) and put in the pilot's view (V). L lands it
+# straight ahead; once landed, T takes it up again: the picture is taken in the climb.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1600x900 \
+#     --script app/docs/tasks/230-take-off-script.txt --after 11.5 \
+#     --screenshot app/docs/img/230-take-off.png
+0 grant-age age.information
+0 place 1 unit.jet_fighter @0,40
+5 click aircraft1
+8 key h
+10 cam point 800,380
+12 cam key q down
+28 cam key q up
+30 cam key v down
+32 cam key v up
+34 cam key land down
+35 cam key land up
+250 cam key lift down
+251 cam key lift up

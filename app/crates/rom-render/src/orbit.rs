@@ -521,6 +521,8 @@ pub(crate) fn pan_index(key: Key) -> Option<usize> {
         | Key::TurnLeft
         | Key::TurnRight
         | Key::DriveUse
+        | Key::DriveLand
+        | Key::DriveLift
         | Key::PilotView => None,
     }
 }

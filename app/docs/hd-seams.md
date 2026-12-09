@@ -508,7 +508,10 @@ aircraft or a spaceship, the eye at the pilot's seat and the unit itself not dra
 `HudDirect` carries the same flag), its `position` and unit `heading` in the planet's frame (tiles) or, for a
 ship in space, the system frame, its `speed` (units of that frame a game second, smoothed over
 a few ticks), `since_fired` and `since_hit` (ticks since it last fired, or since its hit points
-fell; `None` until seen) and `camera` (the steering camera draws this frame). Use it for engine
+fell; `None` until seen), `camera` (the steering camera draws this frame) and, for an aircraft
+(task 230), `flight` (`Some(FlightPhase)`: `Flying`, `Landed`, `TakingOff`, `Landing`; `None` for
+any other unit) and `height` (tiles above the ground below it, 0 landed). `HudDirect::flight`
+carries the phase; `HudOverlay::flight` the readout the HUD draws (phase, speed, height). Use it for engine
 sound, recoil, helmet overlays and screen shake; the cockpit has its own hook (`cockpit` above).
 
 Weather follows the biome and the season, the wind, and the time of day from `toward_sun`

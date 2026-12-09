@@ -1,0 +1,16 @@
+# Task 230: a jet fighter landing beside an airfield, with the pilot's readout. Seed 1, player
+# one in the Information age. The jet starts south of the city and an airfield of player one
+# stands ahead of it. H takes control and L lands the jet
+# straight ahead, where it parks beside the airfield: the picture is taken on the way down, in
+# the chase view.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1600x900 \
+#     --script app/docs/tasks/230-landing-script.txt --after 3.5 \
+#     --screenshot app/docs/img/230-landing.png
+0 grant-age age.information
+0 place 1 bld.airfield @0,32
+0 place 1 unit.jet_fighter @0,40
+5 click aircraft1
+8 key h
+10 cam point 800,380
+30 cam key land down
+31 cam key land up

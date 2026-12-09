@@ -26,7 +26,9 @@ An aircraft flies instead of walking:
 | **S** | close the throttle: it holds over its spot, level and facing the way it last flew |
 | pointer toward a side, **A D**, **Q E** | steer: the view turns and the aircraft follows it |
 | left click | attack what the reticle is on (as on the ground) |
-| **Space** | land on the ground in the sights (or straight ahead); landed, take off |
+| **L** | land (task 230): a `land` order on the ground in the sights, or straight ahead without ground in them, where the simulation finds room (beside an own airfield, it parks there as for a click); refused on the ground |
+| **T** | take off (task 230): a `lift` order; refused in the air |
+| **Space** | the old toggle: land as L, or, on the ground, take off as T |
 | wheel | the flight camera's distance; in past the nearest, the pilot's view (task 211) |
 | **V** | the pilot's view, or back to the flight camera (task 211) |
 
@@ -177,6 +179,8 @@ waits 4 ticks after the one before: **at most 5 orders a game second**, whatever
 | ability press | `jump` toward the point aimed at (or straight ahead at 90 % of the jump range), when the unit jumps and the jump is ready |
 | aircraft, throttle open | `move` ahead where the view looks, 1.6 s of flight between 4 and 16 tiles, renewed like a walk |
 | aircraft, S | `stop` |
+| aircraft, L press | `land`, as the ability press below does for a flyer in the air |
+| aircraft, T press | `lift` while it is on or near the ground |
 | aircraft, ability press | `land` at the ground in the sights (when the simulation finds room there), or `lift` when it is on or near the ground |
 | spaceship, thrust on, S, fire | as an aircraft, in the system's plane (no `attack_ground`) |
 | spaceship, ability press | `orbit` on the marker of the body under the reticle, else of the nearest one in the cone |
@@ -199,8 +203,17 @@ person below that of a person clicking quickly. Computer players never use direc
 ## Scripts
 
 `key h` takes control of the one unit selected (and hands it back). Under control,
-`cam key <w|a|s|d|q|e|use> <down|up>` holds and lets go of the movement, turn and ability keys
+`cam key <w|a|s|d|q|e|use|land|lift> <down|up>` holds and lets go of the movement, turn and ability keys
 (`cam key v down` switches to the pilot's view and back, task 211),
 `cam point x,y` moves the reticle, `point <entity>` puts it on an entity (through the chase
 camera, for a spaceship) and `cam click x,y` fires. The screenshots of tasks 200 and 201 are
 taken this way (`app/docs/tasks/200-*-script.txt`, `app/docs/tasks/201-*-script.txt`).
+
+## The pilot's readout (task 230)
+
+Under direct control of an aircraft the panel shows one line under the state: the phase
+(FLYING, LANDED, TAKING OFF, LANDING), the SPEED in tiles a game second (the drawn motion,
+smoothed over a few ticks; no real-world scale is documented, so no km/h) and the HEIGHT above
+the ground below it in tiles (0 while landed). There is no altitude control: the aircraft flies at
+its usual height (owner, 2026-12-07). Editions read the same values from `ControlledUnit`
+(`flight`, `height`, `speed`) and `HudDirect::flight`.

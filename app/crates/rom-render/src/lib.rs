@@ -136,7 +136,7 @@ pub use worker::{
 };
 pub use zoom::Level;
 
-pub use direct::{DriveView, HudDirect, Steer};
+pub use direct::{DriveView, FlightPhase, HudDirect, Steer};
 
 pub use hud::{
     CHAT_HISTORY_ROWS, HudAgeDialog, HudAssist, HudChat, HudChatHistory, HudChatLine, HudCurfew,

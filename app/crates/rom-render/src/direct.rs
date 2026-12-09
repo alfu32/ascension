@@ -139,6 +139,34 @@ pub struct HudDirect {
     /// Whether the camera is the pilot's view (task 211), as the render thread last said in a
     /// [`Steer`] sample; `view` still says what the unit is.
     pub pilot: bool,
+    /// What an aircraft is doing about the ground (task 230); `None` for any other unit.
+    pub flight: Option<FlightPhase>,
+}
+
+/// An aircraft's state against the ground (task 230), for the pilot's readout.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FlightPhase {
+    /// In the air.
+    #[default]
+    Flying,
+    /// Standing on the ground.
+    Landed,
+    /// Rolling and climbing away from the ground.
+    TakingOff,
+    /// Coming down to its spot.
+    Landing,
+}
+
+impl FlightPhase {
+    /// The word the readout shows.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Flying => "Flying",
+            Self::Landed => "Landed",
+            Self::TakingOff => "Taking off",
+            Self::Landing => "Landing",
+        }
+    }
 }
 
 /// What the person steers the unit under control with (task 200): sent by the render thread
@@ -170,6 +198,10 @@ pub struct Steer {
     pub shots: u32,
     /// Presses of the ability key in this session so far.
     pub uses: u32,
+    /// Presses of the land key in this session so far (task 230).
+    pub lands: u32,
+    /// Presses of the take-off key in this session so far (task 230).
+    pub lifts: u32,
     /// Whether the camera is the pilot's view (task 211): presentation only, echoed on the HUD.
     pub pilot: bool,
 }
@@ -224,6 +256,8 @@ pub(crate) struct DriveCamera {
     turn: [bool; 2],
     shots: u32,
     uses: u32,
+    lands: u32,
+    lifts: u32,
     zoom: f32,
     sent: Option<(Instant, Steer)>,
     aim_entity: Option<u32>,
@@ -239,6 +273,8 @@ impl Default for DriveCamera {
             turn: [false; 2],
             shots: 0,
             uses: 0,
+            lands: 0,
+            lifts: 0,
             zoom: 1.0,
             sent: None,
             aim_entity: None,
@@ -402,6 +438,8 @@ impl DriveCamera {
                     Key::TurnLeft => self.turn[0] = down,
                     Key::TurnRight => self.turn[1] = down,
                     Key::DriveUse if down => self.uses += 1,
+                    Key::DriveLand if down => self.lands += 1,
+                    Key::DriveLift if down => self.lifts += 1,
                     Key::PilotView if down => {
                         if let Some(session) = self.session.as_mut() {
                             session.pilot = !session.pilot && session.view.has_pilot_view();
@@ -619,6 +657,8 @@ impl DriveCamera {
             aim_body: None,
             shots: self.shots,
             uses: self.uses,
+            lands: self.lands,
+            lifts: self.lifts,
             pilot: session.piloted(),
         };
         self.send(now, steer)
@@ -633,6 +673,8 @@ impl DriveCamera {
                 let pressed = last.keys != steer.keys
                     || last.shots != steer.shots
                     || last.uses != steer.uses
+                    || last.lands != steer.lands
+                    || last.lifts != steer.lifts
                     || last.pilot != steer.pilot;
                 let moved = last.face != steer.face
                     || cosine(last.forward, steer.forward) < TURNED
@@ -867,6 +909,8 @@ impl DriveCamera {
             aim_body,
             shots: self.shots,
             uses: self.uses,
+            lands: self.lands,
+            lifts: self.lifts,
             pilot: session.piloted(),
         };
         self.send(now, steer)
