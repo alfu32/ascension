@@ -1,0 +1,7 @@
+# Task 231: the forest north-west of the city at the home view's distance (seed 1, single
+# planet, summer). Run as 231-inside-script.txt with --after 16
+# --screenshot app/docs/img/231-home-after.png.
+0 place 1 unit.hoplite @-50,-38
+20 click army1
+40 cam focus
+60 escape

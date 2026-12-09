@@ -5,7 +5,8 @@
 // like the ground. The objects fade in and out
 // with the material level of detail by a screen-door pattern, and a tree blending between its
 // close and near meshes draws each on its own part of the same pattern: a fade f >= 0 keeps the
-// pattern values below f, a fade -1 - f those from f up.
+// pattern values below f, a fade -1 - f those from f up. A fade above 1.5 keeps the whole pattern
+// and cuts away the leaves within f - 1 tiles of the eye: a tree the eye is among (task 231).
 in vec3 fragNormal;
 in vec3 fragWorld;
 in vec3 fragColour;
@@ -94,5 +95,6 @@ void main() {
     }
     // Decided last, so the derivatives above see the whole pixel quad.
     float screen = hash13(vec3(floor(gl_FragCoord.xy), 3.0));
-    if (screen > detail || (fragFade < 0.0 ? screen < -1.0 - fragFade : screen >= fragFade)) discard;
+    if (screen > detail || (fragFade < 0.0 ? screen < -1.0 - fragFade : screen >= fragFade)
+        || (fragFade > 1.5 && fragProgram == 7 && distance(fragWorld, viewPosition) < fragFade - 1.0)) discard;
 }

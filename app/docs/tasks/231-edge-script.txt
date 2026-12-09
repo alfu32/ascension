@@ -1,0 +1,12 @@
+# Task 231: a low view of the forest's edge north-west of the city (seed 1, single planet,
+# summer), foot units walking in under the canopy. Run as 231-inside-script.txt with
+# --after 16 --screenshot app/docs/img/231-edge-after.png.
+0 grant-age age.industrial
+0 place 1 unit.hoplite @-50,-32
+0 place 1 unit.citizen @-49,-31
+0 place 1 unit.pikeman @-51,-33
+0 place 1 unit.rifleman @-48,-30
+20 click army1
+40 cam focus
+60 escape
+80 cam wheel 11 800,450

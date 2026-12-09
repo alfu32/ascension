@@ -2,8 +2,9 @@
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 // Baked feature objects and crop rows, instanced. The vertex alpha is the program id of the
 // part in its low five bits; on a tree's leaves (task 228) the two bits above carry the tree's
-// key (its autumn colour and timing) and the top bit says the leaves are evergreen. Foliage and
-// crops sway with the wind, more towards their tops. The instance
+// key (its autumn colour and timing) and the top bit says the leaves are evergreen. Foliage,
+// bark and crops sway with the wind, more towards their tops; above 1.6 tiles a tall tree's
+// trunk and crown move together as one (task 231). The instance
 // transform's spare cells (m3, m7, m11) carry its tint: fog of war times a variation; m15
 // carries the fade of a tree blending between its close and near meshes (1 = none).
 in vec3 vertexPosition;
@@ -46,9 +47,9 @@ void main() {
     float stand = sin(dot(base, vec3(0.11, 0.083, 0.097))) * sin(dot(base, vec3(-0.067, 0.12, 0.074)));
     fragKey = fract(float(fragLeaf & 3) * 0.25 + 0.25 * tile + 0.45 * stand);
     vec3 local = vertexPosition;
-    if (program == 7 || program == 9) {
+    if (program >= 7 && program <= 9) {
         float phase = dot(transform[3].xyz, vec3(0.37, 0.71, 0.53));
-        float bend = max(local.y, 0.0);
+        float bend = clamp(local.y, 0.0, 1.6);
         bend *= bend;
         float amount = program == 9 ? 0.16 : 0.03;
         float gust = 0.6 + 0.4 * sin(time * 0.6 + phase * 0.3);
