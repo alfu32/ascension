@@ -28,20 +28,25 @@ waiting lobby shouldt be needed in this case, the game starts right away. good f
      "match full".
 4. **A taken seat stays taken** (owner, chat 2026-12-10: "once a seat taken it remains taken,
    the admin however can free the place after some inactivity time that depends on the speeds of
-   the game").
-   - A person who leaves keeps their seat. The disconnect policy plays it as now, and their seat
-     token always takes it back. It is never offered to anyone else by itself.
-   - **The admin may free it** once the seat has been inactive long enough. Inactive means no
-     order from that seat, connected or not. The admin is the server console (`rom serve`), the
-     fleet's instance page, or the integrated host.
-   - The time is counted in **game time**, so it follows the game speed: setting
-     `seat_free_after` in game minutes (default 30 game minutes = 36,000 ticks; at speed 2 that
-     is 15 real minutes). It is a server option (`--seat-free-after <game minutes>`) and a fleet
-     match option.
-   - Before then the admin's "free seat" is refused with the time still to wait. The admin's seat
-     list shows each seat's inactive time.
-   - A freed seat is offered to newcomers like any computer-held seat. The old seat token then no
-     longer takes it; that person may drop in to another free seat.
+   the game"; then: "inactive means that they stayed discnnected for more than 30 minutes. if the
+   seat is stiull free the player can reclaim it. a player can vacate the game seat voluntarily,
+   effective immediately.").
+   - A person who leaves keeps their seat. The disconnect policy plays it as now, their seat
+     token takes it back, and it is never offered to anyone else by itself.
+   - **Inactive** means the seat's person has stayed disconnected for more than
+     `seat_free_after`: 30 minutes of game time by default (36,000 ticks), so it follows the game
+     speed (15 real minutes at speed 2). It is a server option (`--seat-free-after <game
+     minutes>`) and a fleet match option.
+   - **The admin may free an inactive seat.** The admin is the server console (`rom serve`), the
+     fleet's instance page, or the integrated host. Before the time is up, "free seat" is refused
+     with the time still to wait. The admin's seat list shows how long each seat has been
+     disconnected.
+   - **A player may vacate their seat themselves**, effective at once: a "Leave the seat" entry
+     in the in-match menu, with a confirmation. A computer plays the seat from then on, and it is
+     free to take.
+   - **A free seat can be reclaimed.** Whether the admin freed it or the player vacated it, the
+     player's own seat token takes it back as long as nobody else has taken it. Once someone
+     takes it, it is theirs, and the earlier player may drop in to another free seat.
 5. **The match runs on with nobody connected.** It is not paused while no person is connected,
    and it keeps its autosave. *(Open point for the owner:* should a drop-in match end only by
    victory or by the operator, so that "no human left" does not apply? The card assumes yes:
@@ -62,7 +67,7 @@ computer leaving a seat is today's takeover in reverse. Protocol changes are lis
 
 The gate is green. An in-process network test with a drop-in server starts with no client
 connected and plays 600 ticks. A client then drops in, picks a seat, and stays in step (the
-hashes match). A second client takes a seat the admin freed after its inactive time; an earlier free is refused, and the seat's own token still takes it back before that. A third is refused with
+hashes match). A second client takes a seat the admin freed after its disconnected time (an earlier free is refused); a vacated seat is reclaimed by its old token while still free, and refused to it once taken. A third is refused with
 "match full". The existing lobby tests still pass. Screenshots (game window only): the seat pick
 and the joined match.
 
