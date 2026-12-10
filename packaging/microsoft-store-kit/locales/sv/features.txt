@@ -7,4 +7,8 @@ Datorspelare med fyra personligheter och sex svårighetsgrader som agerar i män
 Lag som väljs vid inställningen och gemensamt byggande mellan lagkamrater
 Onlinespel: offentliga servrar i startprogrammet, engångsnycklar, dedikerade servrar och utegångsförbud för långa spel
 Förinställningar för långsamma spel, från en lång kväll till en vecka
-Stig upp, ge sedan liv åt karga månar och måla nya världar
+Stig upp till en planet vid det svarta hålet: de goda omformar världar och skapar planeter och stjärnor, de onda förstör städer, planeter och stjärnsystem
+Årstider, snö, höstfärger, moln och deras skuggor (bara utseende)
+Direkt kontroll över en soldat, stridsvagn, flygplan eller rymdskepp
+Stellaratorer: slå ett stjärnsystems adress och gå igenom i normal tid
+Hoppa in i ett nätspel när som helst, utan väntrum

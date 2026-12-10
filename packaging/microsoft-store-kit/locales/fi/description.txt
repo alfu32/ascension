@@ -4,10 +4,14 @@ Perusta kaupunkeja pyöreälle planeetalle, kerää ruokaa, puuta ja metallia, k
 
 Kuljeta armeijasi meren yli koggeilla ja maihinnousualuksilla, ui salmien yli, hyppää muurien yli rakettirepuilla ja pudota joukkoja kiertoradalta laskeutumiskapseleissa. Nousumoottoreilla varustetut rakennukset lentävät pois hävitystä taistelusta: planeetan yli, tähtijärjestelmän halki ja viimeisinä aikakausina muihin tähtiin.
 
+Ota suora ohjaus sotilaasta, panssarivaunusta, lentokoneesta tai avaruusaluksesta ja taistele tai lennä itse.
+
 Fuusioajasta alkaen näkymä avautuu kotiplaneetaltasi tähtijärjestelmääsi, sitten sen tähtijoukkoon ja koko galaksiin. Ota resurssimaailmoja haltuun tähtialuksillasi, perusta siirtokuntia ja hyppää järjestelmien välillä, ellei vihollisen estin pidätä laivastoasi järjestelmänsä reunalla.
 
-Peli ei pääty kiinteästi: kaiken tutkinut pelaaja voi ylentyä, jos kilpailijat eivät pysäytä häntä ensin, ja herättää sen jälkeen elottomat kuut eloon.
+Planeetoilla on vuodenajat: lunta pehmeine lumirajoineen, syksyn värejä ja pudonneita lehtiä, pilviä varjoineen ja talviset valot kaupungeissa. Ne ovat vain ulkoasua eivätkä koskaan muuta peliä.
 
-Pelaa tietokonepelaajia vastaan, jotka toimivat vaikeustasonsa mukaisesti ihmisen tahdissa ja tutkivat muita maailmoja kuten sinäkin. Tai pelaa ystävien kanssa: valitse joukkueet asetuksissa, rakenna joukkuetovereidesi alueelle, jos ottelu sen sallii, isännöi peliä omassa verkossasi, liity käynnistimen listaamalle julkiselle palvelimelle tai pyöritä omaa palvelinta, jolla on oma hallintasivunsa. Pitkiin verkkopeleihin voi asettaa viikoittaisen ulkonaliikkumiskiellon, jonka aikana kukaan ei voi hyökätä, ja hitaat esiasetukset venyttävät ottelun illasta viikkoon.
+Peli ei pääty kiinteästi: kaiken tutkinut pelaaja voi ylentyä, jos kilpailijat eivät pysäytä häntä ensin, ja elää sen jälkeen avatarina planeetalla mustan aukon vieressä. Hyvät muokkaavat maailmoja ja luovat sitten planeettoja ja tähtiä; viisi uutta tähteä voittaa ottelun. Pahat tuhoavat kaupunkeja, planeettoja ja tähtijärjestelmiä; viisi tuhottua tähtijärjestelmää voittaa sen. Hyvät rakentavat myös stellaraattoreita: valitse tähtijärjestelmän osoite ja astu läpi normaalissa ajassa.
+
+Pelaa tietokonepelaajia vastaan, jotka toimivat vaikeustasonsa mukaisesti ihmisen tahdissa ja tutkivat muita maailmoja kuten sinäkin. Tai pelaa ystävien kanssa: valitse joukkueet asetuksissa, rakenna joukkuetovereidesi alueelle, jos ottelu sen sallii, isännöi peliä omassa verkossasi, liity käynnistimen listaamalle julkiselle palvelimelle tai pyöritä omaa palvelinta, jolla on oma hallintasivunsa. Pitkiin verkkopeleihin voi asettaa viikoittaisen ulkonaliikkumiskiellon, jonka aikana kukaan ei voi hyökätä, ja hitaat esiasetukset venyttävät ottelun illasta viikkoon. Voit myös liittyä käynnissä olevaan verkkopeliin milloin tahansa, ilman odotushuonetta.
 
 Käyttöliittymä on englanninkielinen.

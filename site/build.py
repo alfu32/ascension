@@ -244,6 +244,12 @@ def home(dist: Dist, ctx: dict, cache: Path):
                       count=1, flags=re.S)
     if n != 1:
         sys.exit("README.md: the download line to leave out was not found")
+    # The store badges are download buttons too, and their pictures come from the stores' hosts
+    # (the server's content policy allows only the site's own): left out with the download line.
+    text, n = re.subn(r'<p align="center">\s*<a href="https://snapcraft\.io/.*?</p>\s*', "", text,
+                      count=1, flags=re.S)
+    if n != 1:
+        sys.exit("README.md: the store badges to leave out were not found")
     body = md(text)
     web = cache / "readme"
     web.mkdir(parents=True, exist_ok=True)

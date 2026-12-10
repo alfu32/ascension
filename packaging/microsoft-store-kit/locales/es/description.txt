@@ -4,10 +4,14 @@ Funda ciudades en un planeta redondo, recoge alimentos, madera y metal, comercia
 
 Lleva tu ejército por mar en cocas y buques de desembarco, cruza estrechos a nado, salta murallas con mochilas propulsoras y lanza tropas desde la órbita en cápsulas de descenso. Los edificios con motores de despegue huyen volando de una batalla perdida: a través del planeta, por el sistema estelar y, en las últimas eras, hacia otras estrellas.
 
+Toma el control directo de un soldado, un tanque, un avión o una nave espacial y combate o vuela tú mismo.
+
 Desde la Era de la Fusión la vista se abre de tu planeta natal a tu sistema estelar, luego a su cúmulo estelar y a toda la galaxia. Reclama mundos de recursos con tus naves estelares, funda colonias y salta entre sistemas, a menos que un inhibidor enemigo retenga tu flota en el borde de su sistema.
 
-No hay un final fijo: quien lo haya investigado todo puede ascender, si sus rivales no lo detienen antes, y después dar vida a lunas yermas.
+Los planetas tienen estaciones: nieve con una línea de nieve suave, colores de otoño y hojas caídas, nubes y sus sombras, y luces de invierno en las ciudades. Son solo estéticas y nunca cambian la partida.
 
-Juega contra jugadores de la computadora que actúan a un ritmo humano según su dificultad y exploran otros mundos como tú. O juega con amigos: elige equipos en la configuración, construye en el territorio de tus compañeros si la partida lo permite, aloja una partida en tu red, únete a un servidor público de la lista del lanzador o ejecuta un servidor dedicado con su propia página de administración. Las partidas largas en línea pueden fijar un toque de queda semanal durante el cual nadie puede atacar, y los ajustes lentos alargan una partida de una velada a una semana.
+No hay un final fijo: quien lo haya investigado todo puede ascender, si sus rivales no lo detienen antes, y vive entonces como un avatar en un planeta junto al agujero negro. Los buenos transforman mundos y luego crean planetas y estrellas; cinco estrellas nuevas ganan la partida. Los malvados destruyen ciudades, planetas y sistemas estelares; cinco sistemas estelares destruidos la ganan. Los buenos también colocan estelaradores: marca la dirección de un sistema estelar y cruza en tiempo normal.
+
+Juega contra jugadores de la computadora que actúan a un ritmo humano según su dificultad y exploran otros mundos como tú. O juega con amigos: elige equipos en la configuración, construye en el territorio de tus compañeros si la partida lo permite, aloja una partida en tu red, únete a un servidor público de la lista del lanzador o ejecuta un servidor dedicado con su propia página de administración. Las partidas largas en línea pueden fijar un toque de queda semanal durante el cual nadie puede atacar, y los ajustes lentos alargan una partida de una velada a una semana. También puedes unirte a una partida en línea en curso en cualquier momento, sin sala de espera.
 
 La interfaz está en inglés.

@@ -7,4 +7,8 @@ Počítačoví hráči so štyrmi povahami a šiestimi obtiažnosťami, ktorí k
 Tímy volené pri nastavení a spoločná stavba medzi spoluhráčmi
 Online hra: verejné servery v spúšťači, jednorazové kľúče, vlastné servery a zákaz vychádzania pre dlhé hry
 Predvoľby pomalých hier, od dlhého večera po týždeň
-Vystúpte, potom vdýchnite život pustým mesiacom a maľujte nové svety
+Vystúpte na planétu pri čiernej diere: dobrí pretvárajú svety a vytvárajú planéty a hviezdy, zlí ničia mestá, planéty a hviezdne sústavy
+Ročné obdobia, sneh, jesenné farby, mraky a ich tiene (len vzhľad)
+Priame riadenie vojaka, tanku, lietadla alebo kozmickej lode
+Stelarátory: vytočte adresu hviezdnej sústavy a prejdite v normálnom čase
+Pripojenie do online hry kedykoľvek, bez čakárne

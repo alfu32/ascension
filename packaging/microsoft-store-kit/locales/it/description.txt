@@ -4,10 +4,14 @@ Fonda città su un pianeta rotondo, raccogli cibo, legname e metallo, commercia 
 
 Porta il tuo esercito oltre il mare su cocche e navi da sbarco, attraversa gli stretti a nuoto, scavalca le mura con i jetpack e lancia truppe dall'orbita in capsule di sbarco. Gli edifici con motori di decollo volano via da una battaglia persa: sopra il pianeta, attraverso il sistema stellare e, nelle ultime epoche, verso altre stelle.
 
+Prendi il controllo diretto di un soldato, un carro armato, un aereo o un'astronave e combatti o vola di persona.
+
 Dall'Età della fusione la visuale si apre dal tuo pianeta natale al tuo sistema stellare, poi al suo ammasso stellare e all'intera galassia. Rivendica mondi di risorse con le tue astronavi, fonda colonie e salta tra i sistemi, a meno che un inibitore nemico non trattenga la tua flotta ai margini del suo sistema.
 
-Non c'è una fine prestabilita: chi ha ricercato tutto può ascendere, se i rivali non lo fermano prima, e poi portare la vita su lune aride.
+I pianeti hanno le stagioni: neve con un limite delle nevi morbido, colori autunnali e foglie cadute, nuvole e le loro ombre, luci invernali nelle città. Sono solo estetica e non cambiano mai la partita.
 
-Gioca contro giocatori del computer che agiscono a un ritmo umano secondo la loro difficoltà ed esplorano altri mondi come te. Oppure gioca con gli amici: scegli le squadre nella configurazione, costruisci nel territorio dei compagni se la partita lo consente, ospita una partita sulla tua rete, unisciti a un server pubblico elencato nel launcher o gestisci un server dedicato con la propria pagina di amministrazione. Le lunghe partite online possono fissare un coprifuoco settimanale durante il quale nessuno può attaccare, e le preimpostazioni lente allungano una partita da una serata a una settimana.
+Non c'è una fine prestabilita: chi ha ricercato tutto può ascendere, se i rivali non lo fermano prima, e vive poi come avatar su un pianeta accanto al buco nero. I buoni trasformano i mondi, poi creano pianeti e stelle; cinque nuove stelle vincono la partita. I malvagi distruggono città, pianeti e sistemi stellari; cinque sistemi stellari distrutti la vincono. I buoni collocano anche stellaratori: componi l'indirizzo di un sistema stellare e attraversalo in tempo normale.
+
+Gioca contro giocatori del computer che agiscono a un ritmo umano secondo la loro difficoltà ed esplorano altri mondi come te. Oppure gioca con gli amici: scegli le squadre nella configurazione, costruisci nel territorio dei compagni se la partita lo consente, ospita una partita sulla tua rete, unisciti a un server pubblico elencato nel launcher o gestisci un server dedicato con la propria pagina di amministrazione. Le lunghe partite online possono fissare un coprifuoco settimanale durante il quale nessuno può attaccare, e le preimpostazioni lente allungano una partita da una serata a una settimana. Puoi anche unirti in qualsiasi momento a una partita online in corso, senza sala d'attesa.
 
 L'interfaccia è in inglese.

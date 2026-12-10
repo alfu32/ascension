@@ -4,10 +4,14 @@ Fondez des villes sur une planète ronde, récoltez nourriture, bois et métal, 
 
 Faites traverser la mer à votre armée sur des cogues et des navires de débarquement, franchissez les détroits à la nage, sautez par-dessus les murailles en jetpack et larguez des troupes depuis l'orbite dans des capsules. Les bâtiments dotés de moteurs de décollage s'envolent loin d'une bataille perdue : au-dessus de la planète, à travers le système stellaire et, aux derniers âges, vers d'autres étoiles.
 
+Prenez le contrôle direct d'un soldat, d'un char, d'un avion ou d'un vaisseau spatial et combattez ou pilotez vous-même.
+
 Dès l'âge de la Fusion, la vue s'ouvre de votre planète natale à votre système stellaire, puis à son amas d'étoiles et à la galaxie entière. Revendiquez des mondes de ressources avec vos vaisseaux, fondez des colonies et sautez d'un système à l'autre, à moins qu'un inhibiteur ennemi ne retienne votre flotte au bord de son système.
 
-Il n'y a pas de fin imposée : un joueur qui a tout recherché peut accomplir l'Ascension, si ses rivaux ne l'arrêtent pas avant, puis donner vie à des lunes stériles.
+Les planètes ont des saisons : neige avec une limite des neiges douce, couleurs d'automne et feuilles mortes, nuages et leurs ombres, lumières d'hiver dans les villes. Elles ne servent que l'aspect et ne changent jamais la partie.
 
-Affrontez des joueurs ordinateur qui agissent à un rythme humain selon leur difficulté et explorent d'autres mondes comme vous. Ou jouez entre amis : choisissez les équipes à la configuration, construisez sur le territoire de vos coéquipiers si la partie le permet, hébergez une partie sur votre réseau, rejoignez un serveur public affiché dans le lanceur ou faites tourner un serveur dédié doté de sa propre page d'administration. Les longues parties en ligne peuvent fixer un couvre-feu hebdomadaire pendant lequel personne ne peut attaquer, et des préréglages lents étirent une partie d'une soirée à une semaine.
+Il n'y a pas de fin imposée : un joueur qui a tout recherché peut accomplir l'Ascension, si ses rivaux ne l'arrêtent pas avant, puis vit comme avatar sur une planète près du trou noir. Les bons transforment des mondes, puis créent des planètes et des étoiles ; cinq nouvelles étoiles gagnent la partie. Les méchants détruisent des villes, des planètes et des systèmes stellaires ; cinq systèmes stellaires détruits la gagnent. Les bons placent aussi des stellarators : composez l'adresse d'un système stellaire et traversez en temps normal.
+
+Affrontez des joueurs ordinateur qui agissent à un rythme humain selon leur difficulté et explorent d'autres mondes comme vous. Ou jouez entre amis : choisissez les équipes à la configuration, construisez sur le territoire de vos coéquipiers si la partie le permet, hébergez une partie sur votre réseau, rejoignez un serveur public affiché dans le lanceur ou faites tourner un serveur dédié doté de sa propre page d'administration. Les longues parties en ligne peuvent fixer un couvre-feu hebdomadaire pendant lequel personne ne peut attaquer, et des préréglages lents étirent une partie d'une soirée à une semaine. Vous pouvez aussi rejoindre une partie en ligne en cours à tout moment, sans salle d'attente.
 
 L'interface est en anglais.

@@ -4,10 +4,14 @@ Osnivajte gradove na okrugloj planeti, sakupljajte hranu, drvo i metal, trgujte 
 
 Prevezite vojsku preko mora kogovima i desantnim brodovima, preplivajte moreuze, preskačite zidine mlaznim rancima i spuštajte trupe sa orbite u desantnim kapsulama. Zgrade sa motorima za poletanje odlete iz izgubljene bitke: preko planete, kroz zvezdani sistem i, u poslednjim dobima, do drugih zvezda.
 
+Preuzmite direktnu kontrolu nad vojnikom, tenkom, avionom ili svemirskim brodom i borite se ili letite sami.
+
 Od Doba fuzije pogled se širi sa matične planete na vaš zvezdani sistem, zatim na njegovo zvezdano jato i celu galaksiju. Zauzimajte svetove resursa svojim zvezdanim brodovima, osnivajte kolonije i skačite između sistema, osim ako neprijateljski inhibitor ne zadrži vašu flotu na ivici svog sistema.
 
-Nema unapred određenog kraja: igrač koji je istražio sve može se uzneti, ako ga suparnici pre toga ne zaustave, a zatim udahnuti život pustim mesecima.
+Planete imaju godišnja doba: sneg sa mekom snežnom linijom, jesenje boje i opalo lišće, oblake i njihove senke i zimska svetla u gradovima. Služe samo izgledu i nikada ne menjaju igru.
 
-Igrajte protiv računarskih igrača koji deluju ljudskim tempom prema svojoj težini i istražuju druge svetove baš kao i vi. Ili igrajte sa prijateljima: izaberite timove pri podešavanju, gradite na teritoriji saigrača ako meč to dozvoljava, budite domaćin igre na svojoj mreži, pridružite se javnom serveru sa spiska u pokretaču ili pokrenite namenski server sa sopstvenom administratorskom stranicom. Duge onlajn igre mogu odrediti nedeljni policijski čas tokom kog niko ne može da napada, a spora unapred podešena podešavanja razvlače meč od jedne večeri do nedelju dana.
+Nema unapred određenog kraja: igrač koji je istražio sve može se uzneti, ako ga suparnici pre toga ne zaustave, a zatim živi kao avatar na planeti pored crne rupe. Dobri preoblikuju svetove, pa stvaraju planete i zvezde; pet novih zvezda dobija meč. Zli uništavaju gradove, planete i zvezdane sisteme; pet uništenih zvezdanih sistema donosi pobedu. Dobri postavljaju i stelaratore: okrenite adresu zvezdanog sistema i prođite kroz njega u normalnom vremenu.
+
+Igrajte protiv računarskih igrača koji deluju ljudskim tempom prema svojoj težini i istražuju druge svetove baš kao i vi. Ili igrajte sa prijateljima: izaberite timove pri podešavanju, gradite na teritoriji saigrača ako meč to dozvoljava, budite domaćin igre na svojoj mreži, pridružite se javnom serveru sa spiska u pokretaču ili pokrenite namenski server sa sopstvenom administratorskom stranicom. Duge onlajn igre mogu odrediti nedeljni policijski čas tokom kog niko ne može da napada, a spora unapred podešena podešavanja razvlače meč od jedne večeri do nedelju dana. Takođe možete u bilo kom trenutku da uskočite u igru na mreži koja je u toku, bez čekaonice.
 
 Interfejs je na engleskom jeziku.

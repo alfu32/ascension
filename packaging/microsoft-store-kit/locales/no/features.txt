@@ -7,4 +7,8 @@ Datamaskinspillere med fire personligheter og seks vanskelighetsgrader som handl
 Lag valgt i oppsettet, og felles bygging mellom lagkamerater
 Nettspill: offentlige servere i startprogrammet, engangsnøkler, dedikerte servere og portforbud for lange spill
 Forhåndsinnstillinger for langsomme spill, fra en lang kveld til en uke
-Stig opp, gi så liv til golde måner og mal nye verdener
+Stig opp til en planet ved det sorte hullet: de gode omformer verdener og skaper planeter og stjerner, de onde ødelegger byer, planeter og stjernesystemer
+Årstider, snø, høstfarger, skyer og skyggene deres (bare utseende)
+Direkte kontroll over en soldat, stridsvogn, fly eller romskip
+Stellaratorer: slå et stjernesystems adresse og gå gjennom i normal tid
+Hopp inn i et nettspill når som helst, uten venterom

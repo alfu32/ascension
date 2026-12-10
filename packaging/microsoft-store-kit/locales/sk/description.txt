@@ -4,10 +4,14 @@ Zakladajte mestá na guľatej planéte, zbierajte jedlo, drevo a kov, obchodujte
 
 Prevezte armádu cez more na kogách a výsadkových lodiach, preplávajte úžiny, preskočte hradby s raketovými batohmi a zhadzujte vojakov z obežnej dráhy vo výsadkových moduloch. Budovy so vzletovými motormi odletia z prehratej bitky: ponad planétu, cez hviezdnu sústavu a v posledných vekoch k iným hviezdam.
 
+Prevezmite priame riadenie vojaka, tanku, lietadla alebo kozmickej lode a bojujte či lietajte sami.
+
 Od veku fúzie sa pohľad otvára z domovskej planéty na vašu hviezdnu sústavu, potom na jej hviezdokopu a celú galaxiu. Zaberajte surovinové svety hviezdnymi loďami, zakladajte kolónie a skáčte medzi sústavami, pokiaľ vašu flotilu nezadrží nepriateľský inhibítor na okraji svojej sústavy.
 
-Hra nemá pevný koniec: hráč, ktorý vybádal všetko, môže vystúpiť, ak ho súperi predtým nezastavia, a potom vdýchnuť život pustým mesiacom.
+Planéty majú ročné obdobia: sneh s mäkkou snehovou čiarou, jesenné farby a opadané lístie, mraky a ich tiene a zimné svetlá v mestách. Slúžia len na vzhľad a hru nikdy nemenia.
 
-Hrajte proti počítačovým hráčom, ktorí konajú ľudským tempom podľa svojej obtiažnosti a rovnako ako vy skúmajú iné svety. Alebo hrajte s priateľmi: zvoľte tímy pri nastavení, stavajte na území spoluhráčov, ak to zápas dovolí, hostite hru vo svojej sieti, pripojte sa k verejnému serveru zo zoznamu v spúšťači alebo prevádzkujte vlastný server s vlastnou administračnou stránkou. Dlhé online hry môžu nastaviť týždenný zákaz vychádzania, počas ktorého nikto nemôže útočiť, a pomalé predvoľby natiahnu zápas od jedného večera po týždeň.
+Hra nemá pevný koniec: hráč, ktorý vybádal všetko, môže vystúpiť, ak ho súperi predtým nezastavia, a potom žije ako avatar na planéte pri čiernej diere. Dobrí pretvárajú svety, potom vytvárajú planéty a hviezdy; päť nových hviezd vyhráva zápas. Zlí ničia mestá, planéty a hviezdne sústavy; päť zničených sústav vyhráva. Dobrí tiež stavajú stelarátory: vytočte adresu hviezdnej sústavy a prejdite ňou v normálnom čase.
+
+Hrajte proti počítačovým hráčom, ktorí konajú ľudským tempom podľa svojej obtiažnosti a rovnako ako vy skúmajú iné svety. Alebo hrajte s priateľmi: zvoľte tímy pri nastavení, stavajte na území spoluhráčov, ak to zápas dovolí, hostite hru vo svojej sieti, pripojte sa k verejnému serveru zo zoznamu v spúšťači alebo prevádzkujte vlastný server s vlastnou administračnou stránkou. Dlhé online hry môžu nastaviť týždenný zákaz vychádzania, počas ktorého nikto nemôže útočiť, a pomalé predvoľby natiahnu zápas od jedného večera po týždeň. Do bežiacej online hry sa tiež môžete pripojiť kedykoľvek, bez čakárne.
 
 Rozhranie je v angličtine.

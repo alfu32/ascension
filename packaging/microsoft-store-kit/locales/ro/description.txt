@@ -4,10 +4,14 @@ Condu un popor de la primul său sat până la stele.
 
 Trece-ți armata peste mare cu cogi și nave de debarcare, traversează strâmtori înot, sari peste ziduri cu rucsacuri reactive și lansează trupe de pe orbită în capsule de debarcare. Clădirile cu motoare de decolare zboară departe de o bătălie pierdută: peste planetă, prin sistemul stelar și, în ultimele epoci, spre alte stele.
 
+Preia controlul direct al unui soldat, tanc, avion sau nave spațiale și luptă sau zboară chiar tu.
+
 Din Epoca Fuziunii, priveliștea se deschide de la planeta natală la sistemul tău stelar, apoi la roiul său de stele și la întreaga galaxie. Revendică lumi de resurse cu navele tale stelare, întemeiază colonii și sari între sisteme, dacă un inhibitor inamic nu îți reține flota la marginea sistemului său.
 
-Nu există un final fix: un jucător care a cercetat totul poate ascensiona, dacă rivalii nu îl opresc mai întâi, apoi poate aduce viață pe luni sterpe.
+Planetele au anotimpuri: zăpadă cu o limită a zăpezii moale, culori de toamnă și frunze căzute, nori și umbrele lor, luminițe de iarnă în orașe. Sunt doar pentru aspect și nu schimbă niciodată jocul.
 
-Joacă împotriva unor jucători controlați de computer care acționează într-un ritm omenesc, potrivit dificultății, și explorează alte lumi la fel ca tine. Sau joacă cu prietenii: alege echipele la configurare, construiește pe teritoriul coechipierilor dacă meciul permite, găzduiește un joc în rețeaua ta, alătură-te unui server public din lista lansatorului sau rulează un server dedicat cu propria pagină de administrare. Jocurile online lungi pot stabili o oră de stingere săptămânală în care nimeni nu poate ataca, iar presetările lente întind un meci de la o seară la o săptămână.
+Nu există un final fix: un jucător care a cercetat totul poate ascensiona, dacă rivalii nu îl opresc mai întâi, apoi trăiește ca avatar pe o planetă de lângă gaura neagră. Cei buni transformă lumi, apoi creează planete și stele; cinci stele noi câștigă partida. Cei răi distrug orașe, planete și sisteme stelare; cinci sisteme stelare distruse o câștigă. Cei buni plasează și stelaratoare: formează adresa unui sistem stelar și treci prin el în timp normal.
+
+Joacă împotriva unor jucători controlați de computer care acționează într-un ritm omenesc, potrivit dificultății, și explorează alte lumi la fel ca tine. Sau joacă cu prietenii: alege echipele la configurare, construiește pe teritoriul coechipierilor dacă meciul permite, găzduiește un joc în rețeaua ta, alătură-te unui server public din lista lansatorului sau rulează un server dedicat cu propria pagină de administrare. Jocurile online lungi pot stabili o oră de stingere săptămânală în care nimeni nu poate ataca, iar presetările lente întind un meci de la o seară la o săptămână. Te poți alătura oricând și unei partide online în desfășurare, fără sală de așteptare.
 
 Interfața este în limba engleză.

@@ -27,11 +27,13 @@ Found cities on a round planet, gather food, timber and metal, trade at the mark
 * **Fifteen ages**, from the Ancient Age to the Galactic Federation. Nations merge into continental blocs, and the blocs unite as humanity.
 * **Round planets and star systems**: zoom from a city street out to the globe, the star system, its star cluster and the whole galaxy.
 * **Over the sea, through the air, down from orbit**: cogs and landing ships, swimming, jetpacks, drop pods, and buildings that lift off and fly to other worlds.
+* **Seasons and weather**: snow with a soft snow line, autumn colours and fallen leaves, clouds and their shadows, winter lights in towns. For looks only; they never change the game.
+* **Take the controls**: direct control of a soldier, a tank, an aircraft or a spaceship.
 * **Starships**: claim resource worlds, found colonies and jump between systems, unless an enemy inhibitor holds your fleet at the edge of its system.
 * **Computer players** with four personalities and six difficulties, acting at a human pace and exploring other worlds as you do.
-* **Play together**: teams chosen at setup, cooperative building between teammates, games on your own network, public servers listed in the launcher, and dedicated servers with their own admin page.
+* **Play together**: teams chosen at setup, cooperative building between teammates, games on your own network, public servers listed in the launcher, and dedicated servers with their own admin page, and drop-in games you can join at any moment, with no waiting lobby.
 * **Long games**: slow presets from an evening to a week, and a weekly curfew during which nobody can attack.
-* **The Ascension**: a player who has researched everything may ascend, if rivals do not stop them first, and then bring barren moons to life.
+* **The Ascension**: a player who has researched everything may ascend, if rivals do not stop them first, and then lives as an avatar on a planet beside the black hole. The good terraform worlds, then create planets and stars (five new stars win); the evil destroy cities, planets and star systems (five systems destroyed win). The good also place **stellarators**: dial a star system's address and step through in normal time.
 
 The interface is in English. The game needs graphics with Vulkan and OpenGL 3.3 drivers, a keyboard and a mouse.
 
@@ -62,7 +64,7 @@ Free to download and play. All rights reserved: https://github.com/alfu32/ascens
   already carries the emblem)
 - Screenshots, in this order (the store shows no captions; they are here for reference):
 
-1. `upload/01-city-and-dogfight.png` (1882 x 1043), from `app/docs/img/orbital-dogfight.png`: A city of the space ages on its round home planet, with aircraft fighting overhead
-2. `upload/02-shield-line.png` (1600 x 900), from `app/docs/img/156-up.png`: A shield line holds attackers back in the Spacefaring Age
-3. `upload/03-galaxy.png` (1280 x 800), from `app/docs/img/162-galaxy-view.png`: The galaxy view: every star cluster on the galactic disk
-4. `upload/04-launcher.png` (1882 x 1048), from `app/docs/img/183-presets.png`: Quick matches, galactic wars and slow games from an evening to a week
+1. `upload/01-town-snow.png` (1280 x 800), from `app/docs/img/222-town-snow.png`: A snowbound town of the Industrial Age under a winter sky
+2. `upload/02-jet-pilot.png` (1600 x 900), from `app/docs/img/211-jet-pilot.png`: Piloting a jet fighter in first person over a city
+3. `upload/03-debris-ring.png` (1881 x 1043), from `app/docs/img/234-debris-ring.png`: A planet destroyed by an ascended player leaves a ring of debris beside a living world
+4. `upload/04-stellarator.png` (1881 x 1011), from `app/docs/img/235-link.png`: A stellarator opens a link to another star system
