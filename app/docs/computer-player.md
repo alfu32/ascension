@@ -2343,3 +2343,9 @@ and ascends at tick 44 221 with nothing left to gain. It takes the good path and
 72 031 ticks later. That is the measure above: five bodies brought to life within two thousand
 ticks, a body created every 6 000 and then a star every 12 000. With the victory rules off it
 then has no power left and descends, to the first age.
+
+The evil in a match of computer players: with `--seed 2` and the players
+`balanced:toughest,balanced:toughest,balanced:easiest`, the easiest player is losing when it ascends,
+about tick 52 000, and takes the evil path. It destroys a rival city every 12 000 ticks (52 000,
+64 000, 76 000). The run was stopped at tick 78 000, as it advances only about 2 000 ticks a
+minute. At the seed's cooldowns the evil's win comes about 480 000 ticks after it ascends.
