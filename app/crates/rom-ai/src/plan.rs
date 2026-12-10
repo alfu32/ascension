@@ -226,6 +226,21 @@ impl<'a> Plan<'a> {
         true
     }
 
+    /// Writes an order that carries a text (an address dialed, task 236), one click from the
+    /// budget.
+    pub(crate) fn order_text(&mut self, executor: EntityId, kind: &str, text: String) -> bool {
+        if self.hands_off.contains(&executor) || self.orders_left <= 0 {
+            return false;
+        }
+        self.orders_left -= 1;
+        self.charged += 1;
+        self.push(executor, kind, None, None, None);
+        if let Some(command) = self.out.last_mut() {
+            command.text = Some(text);
+        }
+        true
+    }
+
     /// Writes an order that is part of the click before it, as the further stretches of a
     /// line dragged out for one builder are (task 182): it costs nothing more.
     pub(crate) fn order_along(

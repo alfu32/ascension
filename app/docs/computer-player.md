@@ -2309,3 +2309,43 @@ The duel table (`balanced:moderate` against `balanced:easiest`, seeds 1–20) st
 tick 41 379, and the fight matrix 301 strengths, none unanswered: neither reaches the
 Spacefaring age. `rom playthrough --seed 1` (no computer player) is unchanged:
 `e41549c617306c5c`, ascension `6fd4f254055bd794`.
+
+## Computer players play the ascended game (task 236)
+
+The owner (2026-12-09, `docs/ascended-play.md` section 5): a computer player that ascends chooses
+its side and avatar, guards the avatar, uses its powers toward its win and uses stellarators. In
+`rom-ai` only: `ascended.rs` (the ascended player's thought), `rings.rs` (stellarators for
+material players); the brain's ascended branch keeps its rally point as the avatar's post. The
+behaviour is described under "As built (task 236)" in `docs/ascended-play.md`.
+
+**Measured.** `cargo test -p rom-ai --test ascended`: on a universe of six systems and the
+celestial home, the evil (rivals left) destroys cities, planets and systems to its win, never
+its ally's, and its avatar kills an enemy avatar sent at it; the good (nothing left to gain)
+brings bodies to life, creates bodies and stars to its win and places two stellarators on its
+ally's planet; a material computer player with the Stellarator Survey sends its army through a
+stellarator across its planet. Each runs twice with equal hashes. With the seed's cooldowns
+(`win_timings_with_the_seed_constants`, ignored, release), counted from the order to ascend:
+- **The good** wins at tick 72 212: the first body brought to life at 52, the first planet body
+  created at 171, the first star at 24 211 (five bodies 6 000 ticks apart open the stars), then
+  a star every 12 000 ticks. It placed two stellarators, both on its ally's planet.
+- **The evil** wins at tick 480 092: the first city at 52, the first planet at 48 072 (five
+  cities 12 000 ticks apart), the first system at 192 092 (five planets 36 000 apart), then a
+  system every 72 000 ticks.
+
+Both follow the cooldowns to within one thought: the powers, not the choice of targets, set the
+pace. The evil needs rivals with five cities, five bodies and five systems it may destroy; an
+evil player whose rivals are all gone before then has nothing left to do and descends.
+
+In a match of computer players: `rom ai-match --seed 1 --universe --start-age age.federation
+--start-placement together --players balanced:toughest,balanced:easiest --ticks 200000`
+(hash `86f877e6771154df`, twice). The toughest player defeats the easiest, researches everything
+and ascends at tick 44 221 with nothing left to gain. It takes the good path and wins at tick 116 252,
+72 031 ticks later. That is the measure above: five bodies brought to life within two thousand
+ticks, a body created every 6 000 and then a star every 12 000. With the victory rules off it
+then has no power left and descends, to the first age.
+
+The evil in a match of computer players: with `--seed 2` and the players
+`balanced:toughest,balanced:toughest,balanced:easiest`, the easiest player is losing when it ascends,
+about tick 52 000, and takes the evil path. It destroys a rival city every 12 000 ticks (52 000,
+64 000, 76 000). The run was stopped at tick 78 000, as it advances only about 2 000 ticks a
+minute. At the seed's cooldowns the evil's win comes about 480 000 ticks after it ascends.

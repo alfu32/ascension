@@ -22,6 +22,7 @@
 
 mod airlift;
 mod army;
+mod ascended;
 mod ascension;
 #[cfg(feature = "assist")]
 mod assist;
@@ -47,6 +48,7 @@ mod plan;
 mod production;
 mod rebuild;
 mod research;
+mod rings;
 mod sealift;
 mod sites;
 mod survey;

@@ -378,6 +378,46 @@ A computer player that ascends:
 
 Its descent rule (`ascension.ai_descend_ticks`) applies only while it has no power to use.
 
+- **As built (task 236).** In `rom-ai` only (`ascended.rs`, `rings.rs`); every action is an
+  order, ranked in integers and id order.
+  - **Choosing.** Evil while a material enemy is left (it ascended facing defeat), good when
+    none is. Its avatar is the strongest of `World::avatar_choices`, an armed type before any
+    unarmed, by hit points times damage a second.
+  - **The avatar.** Its post is where it first stood (kept as the brain's rally point while it
+    is ascended). An enemy avatar it sees within 16 tiles of the post is attacked; an idle avatar
+    more than 6 tiles from the post, or one more than 24 tiles away, walks back.
+  - **The good.** Each thought, as its cooldowns allow: a star (open and ready) beside a system,
+    one or two spacings out on the 26 directions of a cube, the point farthest from the rivals'
+    cities' systems and then nearest the other systems; a planet body (while its created bodies
+    brought to life, and those still dormant, are short of `ascended.good_create_n`) on the
+    innermost free orbit of the system farthest from the rivals; one body brought to life, its
+    own creations first while they count, then the largest surface, one no ally draws an income
+    from before one it does. It does not paint. A stellarator when its wait is over: on planets
+    where players live, an ally's first, then the most cities; two at most a planet, the first
+    beside a city (an ally's first), the second the farthest it may stand from the first beside a
+    city, at least 48 tiles away. None on a body where nobody lives: every stellarator of a
+    system answers its address, and one there would take travellers away from the planet they
+    were sent to.
+  - **The evil.** One power a thought: the highest that is open, ready and has a target (a star
+    system, else a planet or resource body, else a city), the strongest rival's first (by what
+    it holds), then where the rivals hold most; a city its owner's capital first. The
+    simulation's own checks refuse allies' targets, and they are never asked.
+  - **Descending.** Only when no power of its path has anything left to do: a power cooling
+    down counts while a target is left for it; the stellarator does not count. The good with a
+    star left to make, or the evil with a rival city, never descends.
+  - **Difficulty.** Its orders are paid from the difficulty's order budget like any other, it
+    thinks at the difficulty's interval, and a careless moment (`mistake_pct`) takes the
+    runner-up target.
+  - **Stellarators for material computer players.** Only addresses in the player's book are
+    dialed (found, or every one with the Stellarator Survey); it never guesses one. A route is a
+    stellarator on the army's planet, idle or dialing for the player, whose address's every other
+    stellarator stands on the target's planet. The gathered main army goes through to the enemy
+    world the invasion manager would invade when it is enough for it (the transports' measure),
+    and joins the invasion's army there; the main army on its way across its own planet sends the
+    members for which the way through is a third shorter (and the ground at least 40 tiles)
+    through, three at least. Units walking to a stellarator are left to it by the other managers.
+    Nothing changes in a match without a stellarator.
+
 ## Hard rules
 
 - **Determinism, orders only.** Every power, avatar action and stellarator use is an order,

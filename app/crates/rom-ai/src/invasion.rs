@@ -275,10 +275,25 @@ pub(crate) fn board(
     invasion: &Invasion,
 ) {
     let wave = wave(&plan.view, memory, ship.type_id, room);
+    send(plan, memory, &wave, invasion, |plan, e| {
+        plan.order(e, "enter", None, Some(ship.id), None)
+    });
+}
+
+/// Orders the wave on its way with `order` (aboard a ship, or through a stellarator, task 236);
+/// each unit it gives an order leaves the main army for the invasion's, which takes the
+/// invasion's target and the strength that sets off.
+pub(crate) fn send(
+    plan: &mut Plan<'_>,
+    memory: &mut Memory,
+    wave: &[&Entity],
+    invasion: &Invasion,
+    mut order: impl FnMut(&mut Plan<'_>, EntityId) -> bool,
+) {
     let mut invade = memory.armies.remove(&Role::Invade).unwrap_or_default();
     for e in wave {
         let strength = power(&plan.view, e);
-        if !plan.order(e.id, "enter", None, Some(ship.id), None) {
+        if !order(plan, e.id) {
             break;
         }
         if let Some(main) = memory.armies.get_mut(&Role::Attack) {

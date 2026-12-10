@@ -361,33 +361,38 @@ impl<'a> View<'a> {
     /// apart on one sphere, the chord between them in milli-tiles of its surface, a little short
     /// of the way round but in the same order.
     pub fn far(&self, a: Pos, b: Pos) -> u64 {
-        if let Some(d) = self.world.distance(a, b) {
-            return d;
-        }
-        let Some(Topology::Cube(cube)) = self
-            .world
-            .surface(a.body)
-            .filter(|_| a.body == b.body)
-            .map(|s| s.topology())
-        else {
-            return u64::MAX / 4;
-        };
-        let point = |p: Pos| {
-            cube.sphere_point(rom_geo::SurfacePos {
-                face: p.face,
-                x: i64::from(p.x),
-                y: i64::from(p.y),
-            })
-        };
-        let (p, q) = (point(a), point(b));
-        let square: i128 = (0..3)
-            .map(|i| (i128::from(p[i]) - i128::from(q[i])).pow(2))
-            .sum();
-        let chord = i128::from(rom_sim::integer_sqrt(square.max(0) as u128));
-        // The sphere's radius is 2 n / π tiles.
-        let n = i128::from(cube.n);
-        (chord * 2 * n * 1_000_000_000 / (3_141_593 * i128::from(rom_geo::SPHERE_SCALE))) as u64
+        far(self.world, a, b)
     }
+}
+
+/// [`View::far`] for any world: the simulation's distance where it measures one, else the chord
+/// on one sphere; the most for points on different bodies.
+pub(crate) fn far(world: &World, a: Pos, b: Pos) -> u64 {
+    if let Some(d) = world.distance(a, b) {
+        return d;
+    }
+    let Some(Topology::Cube(cube)) = world
+        .surface(a.body)
+        .filter(|_| a.body == b.body)
+        .map(|s| s.topology())
+    else {
+        return u64::MAX / 4;
+    };
+    let point = |p: Pos| {
+        cube.sphere_point(rom_geo::SurfacePos {
+            face: p.face,
+            x: i64::from(p.x),
+            y: i64::from(p.y),
+        })
+    };
+    let (p, q) = (point(a), point(b));
+    let square: i128 = (0..3)
+        .map(|i| (i128::from(p[i]) - i128::from(q[i])).pow(2))
+        .sum();
+    let chord = i128::from(rom_sim::integer_sqrt(square.max(0) as u128));
+    // The sphere's radius is 2 n / π tiles.
+    let n = i128::from(cube.n);
+    (chord * 2 * n * 1_000_000_000 / (3_141_593 * i128::from(rom_geo::SPHERE_SCALE))) as u64
 }
 
 /// Entities of other players the brain may know about now, in a stable order.
