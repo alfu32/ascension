@@ -260,6 +260,66 @@ The evil cannot terraform, paint or create.
   - A unit is sent through the stellarator by an explicit order (a "go through" target on the
     stellarator). The pathfinder does not plan routes through stellarators in this task.
 - **Saved and deterministic.** Links, timers and placements are state, hashed and saved.
+- **As built (task 235).**
+  - **The building.** `bld.stellarator` (a wonder of 10 000 hit points that nothing produces;
+    its component row `et_stellarator` marks it) belongs to nobody: it stands for nature
+    (player 0), cannot be attacked, is never hurt by splash or by ascended beings, and goes only
+    with its planet (a planet destroyed by the evil takes its stellarators and their links).
+  - **Footprint, measured.** The widest land or air models are the bomber (4.0 tiles across,
+    2.2 high), the strategic bomber (3.9 by 2.5) and the flak gun (2.3 by 2.1); the tallest the
+    laser battery (1.4 across, 3.9 high) and the howitzer (2.1 by 2.6). The clear opening is a
+    circle of radius 2.9 tiles whose centre stands 2.0 tiles above the ground
+    (`et_stellarator.opening_radius` = 2 900, `opening_height` = 2 000 milli-tiles): 4.2 tiles
+    wide on the ground, 4.9 tiles high, 5.8 across at its widest, so the bomber passes with its
+    wings level at its full height and the laser battery with room over it. The coil round it is
+    a (3, 10) torus knot (it runs round the ring three times and winds ten times round its core)
+    of radius 3.45 tiles, winding 0.35 tiles out from the core, its tube 0.2 tiles thick: 4.0
+    tiles from the centre at most, so the smallest square is **8 by 8 tiles**, the spaceport's
+    size (the largest footprint stays 8). Its lower part is buried; a plinth, two cradles, ramps and
+    lights stand under it. Model: `bld.stellarator@any`,
+    the coil a free-form part (`assets/models/bld.stellarator@any/knot.mesh`).
+  - **Placing.** `place_stellarator` is an order without an executor: a point and a facing
+    (snapped to 45°; the ring's front, where travellers come out, is the side the facing turns
+    to). It is checked and applied at once: an ascended player of the good whose wait
+    (`ascended.stellarator_cooldown`) is over; open land of a habitable planet or of a body
+    brought to life (never Empyrean, never a star system's plane), clear of buildings and on
+    passable ground, as a building's placement; no territory rule (it belongs to nobody). The
+    palette of the good shows *Place a stellarator* beside its other powers; it arms a ghost the
+    person turns with R and clicks down, red where it may not stand with the reason.
+  - **Dialing.** `dial_stellarator` (executor: the dialing stellarator, target: the other) may be
+    given by any player still in the match, ascended players included; both stellarators must be
+    idle. The link dials for `stellarator.dial_ticks` = 100 ticks (5 game seconds; a new
+    constant), then stays open `stellarator.link_days` × `world.day_ticks` = 12 000 ticks from
+    the moment it opens. `close_stellarator` closes it early, only by the player who dialed and
+    from the dialing side. A selected (inspected) stellarator shows its address book: *Close the
+    link* first, then *Dial* for every other stellarator of the match in id order, named by its
+    planet and the nearest city there ("Terra, near Roma"; else its face and tile), fourteen to
+    a page, each locked with the reason when it cannot be dialed.
+  - **Travel.** `go_through` is a unit order (movement) on a stellarator; the person gives it by
+    right-clicking a stellarator with units selected. The unit walks up to the ring (an aircraft
+    flies there); while its link dials it waits beside it; when it arrives with the link open it
+    stands at once on the first free tiles in front of the receiving ring, turned to face out,
+    and its order is done. Without a link the order ends, and the person is told to dial first.
+    A receiving stellarator refuses it. Spacecraft, orbital craft, ships in orbit and units
+    aboard cannot go through; everything else on the ground or in the air can. The pathfinder
+    plans no route through stellarators.
+  - **What players see.** While a ring dials, its knot lights up section by section (thirty
+    sections along the coil, in the order the coil runs, each flaring as it lights), in cyan on
+    the dialing ring and amber on the receiving one; once open, every section glows with a pulse
+    running along the knot, and the opening is lensed: what lies behind it is bent toward its
+    centre as through a lens, with rings and a slow swell running over it like water and a pale
+    rim, on both rings. The lens grows from the centre as the link opens and fades in its last
+    seconds. Every player is told when a stellarator is placed, when a link is dialed, when it
+    opens and when it closes, with the places.
+  - **HD hook.** `RenderExtension::stellarators` receives each ring at work in view (its frame,
+    the dialing done, whether it receives, the time open and left, the opening) and may draw the
+    lit coil and the lens itself; the lens program is `lens` for `shader` (`docs/hd-seams.md`).
+  - **State.** The stellarators (who placed each and when) and the links (dialing player, the
+    ticks dialed, open and closing) are hashed once a stellarator exists, so matches without one
+    keep their hashes; they are saved (format 40).
+  - **Pictures:** `docs/img/235-dialing.png` (the knot half lit while it dials),
+    `235-link.png` (the open link, its opening lensed) and `235-arrival.png` (the receiving ring
+    in amber with the column just out of it), from the scripts `docs/tasks/235-*-script.txt`.
 
 ## 5. Computer players (task 236)
 

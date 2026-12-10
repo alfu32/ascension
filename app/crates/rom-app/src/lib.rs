@@ -46,6 +46,7 @@ mod shell;
 mod sim_thread;
 mod sound;
 mod space_view;
+mod stellarator_view;
 mod style;
 mod terrain;
 mod universe_view;

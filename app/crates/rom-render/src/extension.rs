@@ -371,6 +371,21 @@ pub trait RenderExtension {
         false
     }
 
+    /// Each frame with a stellarator at work in view (task 235), inside the world pass before
+    /// the overlays: each ring's frame, how far it has dialed, whether it receives, how long its
+    /// link has been open and has left, and its clear opening. Return `true` when the extension
+    /// drew the lit coil and the lens itself in place of the game's; the default returns
+    /// `false`.
+    fn stellarators(
+        &mut self,
+        world: &mut WorldPass<'_, '_, '_>,
+        rings: &[crate::StellaratorInView],
+        frame: &FrameContext,
+    ) -> bool {
+        let _ = (world, rings, frame);
+        false
+    }
+
     /// Each frame of a planet with winter lights in view (task 222), inside the world pass
     /// after the overlays: every light's place, colour, phase and winter strength. Return
     /// `true` when the extension drew them itself (a glowing version) in place of the game's

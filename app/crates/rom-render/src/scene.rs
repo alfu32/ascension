@@ -44,6 +44,7 @@ mod climate;
 mod globe_eye;
 mod grass;
 mod icons;
+mod lens;
 mod materials;
 mod models;
 mod shadow;
@@ -379,6 +380,8 @@ pub(crate) struct Scene {
     sun: [f32; 3],
     /// The sky dome and the atmosphere halo.
     sky: sky::SkyGpu,
+    /// The lens of an open stellarator link (task 235).
+    lens: lens::LensGpu,
     /// The shadow map and its passes, made on first use.
     shadow: Option<shadow::ShadowGpu>,
     /// Latitude and longitude lines of the planet, laid on its surface.
@@ -818,6 +821,7 @@ impl Scene {
             climate::set_climate_slots(shader);
         }
         let sky = sky::SkyGpu::load(rl, thread, &mut *ext);
+        let lens = lens::LensGpu::load(rl, thread, &mut *ext);
         let (star_positions, star_colors) = star_triangles(&star_field(STAR_COUNT));
         let star_mesh = upload(
             thread,
@@ -877,6 +881,7 @@ impl Scene {
             crop_scratch: Vec::new(),
             sun: LIGHT_DIRECTION,
             sky,
+            lens,
             shadow: None,
             graticule: Vec::new(),
             show_graticule: true,
@@ -2030,6 +2035,7 @@ impl Scene {
         }
         // Width of a pixel per tile of distance (45° field of view), as a fragment's footprint.
         let pixel_angle = 2.0 * 22.5_f32.to_radians().tan() / size.1.max(1.0) * GRASS_FOOTPRINT;
+        let lens_target = prepare_lens(&mut self.lens, &self.overlay, rl, thread, target);
         let mut drawing = rl.begin_texture_mode(thread, target);
         clear_depth();
         cover_depth(&self.hud_cover);
@@ -2102,7 +2108,16 @@ impl Scene {
                     graticule_fade(frame_distance),
                 );
             }
-            draw_overlay(&mut world, &self.overlay);
+            // Stellarators at work (task 235): the extension's, else the lens.
+            let own_rings = !self.overlay.stellarators.is_empty()
+                && self
+                    .ext
+                    .stellarators(&mut world, &self.overlay.stellarators, &self.frame);
+            if !own_rings && let Some((id, size)) = lens_target {
+                let time = self.clock_seconds();
+                self.lens.draw(id, size, time, &self.overlay.lens);
+            }
+            draw_overlay(&mut world, &self.overlay, !own_rings);
             // The winter lights (task 222), or the extension's in their place.
             if !self.climate_gpu.lights.is_empty()
                 && !self
@@ -2393,6 +2408,7 @@ impl Scene {
         let backdrop = crate::sky::local_sky(toward[1]);
         self.sky.set_sky(&backdrop, [0.0, 1.0, 0.0], toward, 0.0);
         self.set_star_fade(backdrop.stars);
+        let lens_target = prepare_lens(&mut self.lens, &self.overlay, rl, thread, target);
         let mut drawing = rl.begin_texture_mode(thread, target);
         drawing.clear_background(if self.terrain.is_some() { SPACE } else { SKY });
         if self.terrain.is_some() {
@@ -2469,7 +2485,16 @@ impl Scene {
                         Matrix::identity(),
                     );
                 }
-                draw_overlay(&mut world, &self.overlay);
+                // Stellarators at work (task 235): the extension's, else the lens.
+                let own_rings = !self.overlay.stellarators.is_empty()
+                    && self
+                        .ext
+                        .stellarators(&mut world, &self.overlay.stellarators, &self.frame);
+                if !own_rings && let Some((id, size)) = lens_target {
+                    let time = self.clock_seconds();
+                    self.lens.draw(id, size, time, &self.overlay.lens);
+                }
+                draw_overlay(&mut world, &self.overlay, !own_rings);
                 self.draw_projectiles(&mut world, eye);
                 shadow::bind_shadow_map(None);
                 materials::bind_noise(None);
@@ -2570,7 +2595,10 @@ fn draw_features(
 }
 
 /// Draws the overlay triangles and lines of one frame.
-fn draw_overlay(world: &mut impl RaylibDraw3D, overlay: &OverlayGeometry) {
+/// Draws the overlay; `glow` false leaves out the lit stellarator coils (an extension drew its
+/// own, task 235).
+fn draw_overlay(world: &mut impl RaylibDraw3D, overlay: &OverlayGeometry, glow: bool) {
+    let glow = glow && !overlay.glow.is_empty();
     for tri in &overlay.tris {
         let colour = Color::new(tri.colour[0], tri.colour[1], tri.colour[2], tri.colour[3]);
         let [a, b, c] = tri.v.map(|p| Vector3::new(p[0], p[1], p[2]));
@@ -2590,7 +2618,7 @@ fn draw_overlay(world: &mut impl RaylibDraw3D, overlay: &OverlayGeometry) {
             colour,
         );
     }
-    if overlay.glass.is_empty() {
+    if overlay.glass.is_empty() && !glow {
         return;
     }
     // SAFETY: the render thread has an active GL context; the batch is flushed before and after
@@ -2603,12 +2631,45 @@ fn draw_overlay(world: &mut impl RaylibDraw3D, overlay: &OverlayGeometry) {
     for tri in &overlay.glass {
         draw_tri(world, tri);
     }
+    // A stellarator's lit sections (task 235), added over what is behind.
+    if glow {
+        // SAFETY: as above.
+        unsafe {
+            raylib::ffi::rlDrawRenderBatchActive();
+            raylib::ffi::BeginBlendMode(raylib::consts::BlendMode::BLEND_ADDITIVE as i32);
+        }
+        for tri in &overlay.glow {
+            draw_tri(world, tri);
+        }
+        // SAFETY: as above.
+        unsafe {
+            raylib::ffi::rlDrawRenderBatchActive();
+            raylib::ffi::EndBlendMode();
+        }
+    }
     // SAFETY: as above.
     unsafe {
         raylib::ffi::rlDrawRenderBatchActive();
         raylib::ffi::rlEnableBackfaceCulling();
         raylib::ffi::rlEnableDepthMask();
     }
+}
+
+/// Readies the lens's copy of `target` when `overlay` holds a lens (task 235), before the target
+/// is bound; the target's framebuffer and size for the lens's drawing.
+fn prepare_lens(
+    lens: &mut lens::LensGpu,
+    overlay: &OverlayGeometry,
+    rl: &mut RaylibHandle,
+    thread: &RaylibThread,
+    target: &RenderTexture2D,
+) -> Option<(u32, (i32, i32))> {
+    if overlay.lens.is_empty() {
+        return None;
+    }
+    let size = (target.texture.width, target.texture.height);
+    lens.prepare(rl, thread, size);
+    Some((target.id, size))
 }
 
 impl Scene {

@@ -580,6 +580,8 @@ pub struct Snapshot {
     pub creation: crate::CreationSnapshot,
     /// What the evil path destroyed (task 234): cities, bodies and systems.
     pub destruction: crate::DestructionSnapshot,
+    /// The stellarators and their links (task 235).
+    pub stellarators: crate::StellaratorSnapshot,
     /// Market pressure away from rest by player and resource, hundredths of a lot (task 107).
     pub market: Vec<((PlayerId, DefId), i64)>,
     /// The sampled history of every player, in tick then player order (task 117).
@@ -1126,6 +1128,7 @@ impl World {
                 .collect(),
             creation: self.creation_snapshot(),
             destruction: self.destruction_snapshot(),
+            stellarators: self.stellarator_snapshot(),
             market: self.market_pressures().collect(),
             history: self.tally.history.clone(),
             contacts: self.intel.contacts.iter().copied().collect(),
@@ -1189,6 +1192,7 @@ impl World {
             living,
             creation,
             destruction,
+            stellarators,
             market,
             history,
             contacts,
@@ -1818,6 +1822,7 @@ impl World {
         };
         world.restore_creation(creation)?;
         world.restore_destruction(destruction)?;
+        world.restore_stellarators(stellarators)?;
         world.failures = failures
             .into_iter()
             .map(|(player, list)| (player, list.into_iter().collect()))

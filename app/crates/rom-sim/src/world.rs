@@ -64,6 +64,8 @@ pub struct World {
     pub(crate) creation: crate::creation::CreationState,
     /// What the evil path destroyed (task 234).
     pub(crate) destruction: crate::destruction::DestructionState,
+    /// The stellarators and their links (task 235).
+    pub(crate) stellarators: crate::stellarator::StellaratorState,
     pub(crate) capture: crate::capture::CaptureState,
     /// First contacts and what each player knows of the others' capitals (task 130; hashed,
     /// saved); the surveys in it are derived.
@@ -372,6 +374,7 @@ impl World {
             life: crate::life::LifeState::default(),
             creation: crate::creation::CreationState::default(),
             destruction: crate::destruction::DestructionState::default(),
+            stellarators: crate::stellarator::StellaratorState::default(),
             capture: crate::capture::CaptureState::default(),
             intel: crate::intel::IntelState::default(),
             tally: crate::tally::TallyState::default(),
@@ -958,6 +961,10 @@ impl World {
         if crate::is_destruction(&command.kind) {
             return self.submit_destruction(command);
         }
+        // Placing, dialing and closing a stellarator, applied at once (task 235).
+        if crate::is_stellarator_order(&command.kind) {
+            return self.submit_stellarator(command);
+        }
         // An ascended player's avatar moves and fights (task 232).
         if !self.avatar_order(command.player, command.executor, &command.kind) {
             self.check_orders_open(command.player)?;
@@ -995,6 +1002,7 @@ impl World {
         self.validate_space_order(&command)?;
         self.validate_transport(&command)?;
         self.validate_leap(&command)?;
+        self.validate_go_through(&command)?;
         self.validate_airlift(&command)?;
         // Orbit can name a body's surface; an orbiting ship can attack that surface, and what
         // stands on a planet can attack what orbits it.
@@ -1173,6 +1181,10 @@ impl World {
             .any(|(o, _)| crate::is_destruction(&o.kind))
         {
             self.apply_destructions();
+        }
+        // Stellarators gone with a planet are forgotten and spent links close (task 235).
+        if !self.stellarators.rings.is_empty() {
+            self.advance_stellarators();
         }
         let mut applied = Vec::new();
         for (mut order, append) in std::mem::take(&mut self.pending) {

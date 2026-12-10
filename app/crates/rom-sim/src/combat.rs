@@ -129,7 +129,10 @@ impl World {
             let target = command
                 .target_entity
                 .and_then(|id| self.entity(id))
-                .filter(|target| self.enemies(command.player, target.owner))
+                // Nothing harms a stellarator (task 235).
+                .filter(|target| {
+                    self.enemies(command.player, target.owner) && !self.is_stellarator(target.id)
+                })
                 .ok_or(SimError::InvalidAttackTarget)?;
             // Between a planet's surface and its orbit only the weapons that reach there count.
             if self.across_orbit(command.executor, target.id)

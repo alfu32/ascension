@@ -721,6 +721,8 @@ impl StateHash {
                     self.u64(path.city_ready);
                     self.u64(path.planet_ready);
                     self.u64(path.system_ready);
+                    // Task 235: the stellarator's wait.
+                    self.u64(path.stellarator_ready);
                 }
             }
         }
@@ -1030,6 +1032,26 @@ impl StateHash {
                     self.bytes(&c.to_le_bytes());
                 }
                 self.u32(s.cluster.unwrap_or(u32::MAX));
+            }
+        }
+        // Task 235: only once a stellarator stands, so other worlds keep their hashes.
+        let st = &world.stellarators;
+        if !st.rings.is_empty() || !st.links.is_empty() {
+            self.bytes(b"stellarators");
+            self.u64(st.rings.len() as u64);
+            for (ring, placed) in &st.rings {
+                self.u32(ring.0);
+                self.u32(placed.by.0);
+                self.u64(placed.tick);
+            }
+            self.u64(st.links.len() as u64);
+            for (from, link) in &st.links {
+                self.u32(from.0);
+                self.u32(link.to.0);
+                self.u32(link.player.0);
+                self.u64(link.dialed);
+                self.u64(link.opens);
+                self.u64(link.closes);
             }
         }
     }

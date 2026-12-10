@@ -140,6 +140,7 @@ For every per-frame hook below, these rules apply:
 | `climate` | the climate state pass (task 222): one fragment a texel of the climate grid, `stage` 0 to 2 (state, tone, snow field) and 4 (the leaves, task 228), and 3 for the snow line's border noise once a planet (task 225) | `assets/shaders/climate.fs` |
 | `clouds` | the cloud layer round a planet, at every zoom (task 222) | `assets/shaders/clouds.*` |
 | `winter_lights` | the winter lights: instanced soft points (task 222) | `assets/shaders/lights.*` |
+| `lens` | the lens of an open stellarator link: samples a copy of the frame drawn so far (task 235) | `rom-render/src/scene/lens.rs` |
 
 The shared GLSL pieces `materials.glsl` (the procedural material programs) and `noise.glsl` are
 already expanded into the sources you receive.
@@ -348,6 +349,20 @@ star-system view.
   chooses the buildings (below) and drops lights beyond 75 tiles.
 - **Returns:** `true` when the extension drew them (with bloom, say) in place of the game's
   points; the default returns `false`.
+
+### `stellarators(world, rings, frame) -> bool` (task 235)
+
+- **When:** inside the world pass (planet or flat map), before the overlays, while a
+  stellarator in view dials, receives or holds a link open.
+- **Receives:** `&[StellaratorInView]`: each ring's entity `id`, its model frame (`origin` on the
+  ground, `across`, `up`, and `through` toward its front, where travellers come out), `dial`
+  (0 to 1, 1 once open), `receiving`, `open_secs` and `left_secs` of the link, and the clear
+  opening (`opening_radius`, `opening_height`, tiles). The knot of the model is the (3, 10)
+  torus knot of `rom-render/src/overlay/stellarators.rs`.
+- **Returns:** `true` when the extension drew the lit coil and the lensed opening itself; the
+  game then draws neither. The default returns `false`.
+- **Must not:** leave a shader, blend mode, bound texture or depth state changed. To bend the
+  frame behind the opening as the game does, copy the target first (the game blits it).
 
 ### `post_process(rl, thread, image, frame)`
 
@@ -625,7 +640,7 @@ colours the shots, draws a fog quad, rings the bodies with air seen from space (
 frames the picture, marks the cockpit's top edge over the community cockpit (`cockpit`), says
 when each planet's climate is baked (`climate_baked`), draws the loaded planet's cloud layer as a
 cyan wire shell in place of the game's (`cloud_layer`) and the winter lights as green balls
-(`winter_lights`), and runs a pass-through mixer stage. It prints the new frame data once (seed,
-air, wind, season, ground terrain, biome, the unit under control, the climate's body, year and
+(`winter_lights`), draws a yellow line through each stellarator at work (`stellarators`), and
+runs a pass-through mixer stage. It prints the new frame data once (seed, air, wind, season, ground terrain, biome, the unit under control, the climate's body, year and
 settings) and the built-up surroundings. Run it like the game (`cargo run --release -p rom-app --example
 hooks_probe -- <arguments>`) to see where each hook acts. It is never packaged.

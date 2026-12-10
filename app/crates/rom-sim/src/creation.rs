@@ -106,6 +106,10 @@ pub struct GoodProgress {
     pub body_cooldown: u64,
     /// The length of the star cooldown, ticks.
     pub star_cooldown: u64,
+    /// The tick from which it may place a stellarator again (task 235).
+    pub stellarator_ready: u64,
+    /// The length of the stellarator cooldown, ticks.
+    pub stellarator_cooldown: u64,
 }
 
 impl GoodProgress {
@@ -221,6 +225,8 @@ impl World {
                 as u64,
             star_cooldown: self.good_constant("ascended.create_star_cooldown", STAR_COOLDOWN)
                 as u64,
+            stellarator_ready: path.stellarator_ready,
+            stellarator_cooldown: self.stellarator_cooldown(),
         })
     }
 

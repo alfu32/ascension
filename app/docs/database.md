@@ -4681,3 +4681,38 @@ lint views stay empty and the seed loads.
   destruction keep their hashes.
 - **Measured** (`rom` release build, rules from this branch): playthrough seed 1 unchanged, hash
   `e41549c617306c5c`; the ascension scenario unchanged, `6fd4f254055bd794`.
+
+## Ascended play: the stellarator (task 235)
+
+Owner, chat 2026-12-09 (`docs/ascended-play.md`, section 4). Deliberate schema change; both
+lint views stay empty and the seed loads.
+
+- **`et_stellarator(entity_type_id, opening_radius, opening_height)`**: the component row of a
+  stellarator, the clear opening travellers pass through (a circle, milli-tiles: its radius and
+  its centre's height above the ground). `bld.stellarator` has one (2 900, 2 000; footprint 8 by
+  8, measured in `ascended-play.md`). Nothing produces a stellarator, so `lint_unproducible`
+  and the rules' reachability check leave out the types with this row: an ascended player's
+  power places it.
+- **`order_kind` rows** `place_stellarator` (target `point`, no executor: checked and applied at
+  once), `dial_stellarator` (executor: the dialing stellarator, target `entity`: the other),
+  `close_stellarator` (executor: the dialing stellarator) and `go_through` (a movement order of
+  a unit, target `entity`: the stellarator).
+- **`game_constant` rows:** `ascended.stellarator_cooldown` = 6 000 ticks,
+  `stellarator.link_days` = 2 (the link's time limit is this many `world.day_ticks`),
+  `stellarator.dial_ticks` = 100 ticks (the dialing before a link opens; chosen by the task).
+- **Save format 40:**
+  - `ascended_path` gains `stellarator_ready_tick` (default 0);
+  - `stellarator(entity_id, player_id, tick)`: every stellarator, who placed it and when;
+  - `stellarator_link(from_id, to_id, player_id, dial_tick, open_tick, close_tick)`: the links,
+    one per dialing stellarator, a stellarator receiving at most one.
+  Formats 13 to 39 load with no stellarator and the good's stellarator ready.
+- **State hash.** The good's stellarator wait is hashed with the path (only once a side is
+  chosen); the stellarators and their links only once one exists. Matches without one keep
+  their hashes.
+- **Measured** (`rom` release build, rules from this branch): playthrough seed 1
+  `fa15e1888b30cf3b` (was `e41549c617306c5c`), the ascension scenario `9466feb4e5f41810` (was
+  `6fd4f254055bd794`; it still ascends at tick 63 383 and descends at 63 384, with the same
+  counts and resources). The new definition `bld.stellarator` comes at the end of the generated
+  block of the seed, so every definition the seed adds after that block (map styles, materials
+  and the like) takes an id one higher; the code alone changes nothing: the same build on the
+  seed before this task gives the old hashes.

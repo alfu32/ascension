@@ -3351,6 +3351,13 @@ INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.evil_star_n',5,
 INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.destroy_city_cooldown',12000,'ticks','task 234: wait after destroying a city before the next (10 game minutes)');
 INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.destroy_planet_cooldown',36000,'ticks','task 234: wait after destroying a planet before the next (30 game minutes)');
 INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.destroy_star_cooldown',72000,'ticks','task 234: wait after destroying a star system before the next (one game hour)');
+INSERT INTO order_kind(key,needs,target,note) VALUES ('place_stellarator','','point','an ascended player of the good places a stellarator, belonging to no one, on open land of a planet with a surface (facing as a construction); no executor, no cost');
+INSERT INTO order_kind(key,needs,target,note) VALUES ('dial_stellarator','','entity','any player dials from an idle stellarator (the executor, belonging to no one) to another idle one (the target): after stellarator.dial_ticks the link opens and is that player''s');
+INSERT INTO order_kind(key,needs,target,note) VALUES ('close_stellarator','','none','the player whose link it is closes it from the dialing stellarator (the executor); applied at once');
+INSERT INTO order_kind(key,needs,target,line,note) VALUES ('go_through','movement','entity','move','a unit walks to a stellarator dialing out and steps through: it comes out at the far ring on free tiles at once; spacecraft cannot');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.stellarator_cooldown',6000,'ticks','task 235: wait after placing a stellarator before the next');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('stellarator.link_days',2,'days','task 235: a link closes by itself this many revolutions (world.day_ticks) after it opened');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('stellarator.dial_ticks',100,'ticks','task 235: dialing lights the knot''s sections one after another this long before the link opens');
 INSERT INTO def(kind,key,name) VALUES ('entity_type','unit.ship_of_the_line','Men-of-War');
 INSERT INTO entity_type(id,class,ui_group,hp,armor,armor_class_id,los,pop_cost,build_ticks,ramp_mode,upgrades_from_id,first_age_id) VALUES ((SELECT id FROM def WHERE key='unit.ship_of_the_line'),'unit','line_ship',960,2,(SELECT id FROM armor_class WHERE key='hull'),12000,1,250,'per_type',(SELECT id FROM def WHERE key='unit.carrack'),(SELECT id FROM def WHERE key='age.enlightenment'));
 INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='unit.ship_of_the_line'),(SELECT id FROM tag WHERE key='mechanical'));
@@ -4158,6 +4165,9 @@ INSERT INTO game_constant(key,value,unit,note) VALUES ('capital.move_knowledge',
 INSERT INTO game_constant(key,value,unit,note) VALUES ('capital.move_ticks',3600,'ticks','task 221: the old capital stays this long after the order to move it');
 INSERT INTO game_constant(key,value,unit,note) VALUES ('capital.move_cooldown_ticks',24000,'ticks','task 221: after a move the next one waits this long');
 INSERT INTO order_kind(key,needs,target,note) VALUES ('move_capital','','none','task 221: an own complete city becomes the capital after capital.move_ticks; paid at once; no executor queue');
+INSERT INTO def(kind,key,name) VALUES ('entity_type','bld.stellarator','Stellarator');
+INSERT INTO entity_type(id,class,ui_group,hp,armor,armor_class_id,los,footprint_w,footprint_h) VALUES ((SELECT id FROM def WHERE key='bld.stellarator'),'building','wonder',10000,10,(SELECT id FROM armor_class WHERE key='structure'),0,8,8);
+INSERT INTO et_stellarator(entity_type_id,opening_radius,opening_height) VALUES ((SELECT id FROM def WHERE key='bld.stellarator'),2900,2000);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.military.1'),'research','research',1,0);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.civic.1'),'research','research',2,0);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.commerce.1'),'research','research',3,0);

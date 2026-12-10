@@ -68,6 +68,11 @@
 //! screenshot shows what hovering it shows (task 151); `<entity>` is `city`, `builderN`, `#id`
 //! or a live name.
 //!
+//! `good <player id>` has that ascended player take the good with its first avatar choice, and
+//! `stellarator <player id> <point> [facing]` has it place a stellarator there on player one's
+//! home planet (ordinary orders, task 235); `stellaratorN` names the N-th stellarator, whoever
+//! placed it, for `click`, `rclick` and `point`.
+//!
 //! `rankings` shows or hides the rankings panel, as F8 does (task 160). `age-close` closes the
 //! new-age dialog if it is open, as a click does (task 193).
 //!
@@ -163,6 +168,11 @@ pub enum ScriptAction {
     CloseAgeDialog,
     /// The player orders the ascension at its library (task 76).
     Ascend(rom_sim::PlayerId),
+    /// The ascended player takes the good, with its first avatar choice (task 235).
+    Good(rom_sim::PlayerId),
+    /// The ascended player of the good places a stellarator at a point of player one's home
+    /// planet, turned to a facing (task 235).
+    Stellarator(rom_sim::PlayerId, SurfacePos, u16),
     /// The person writes a line to a channel (tasks 76 and 94).
     Chat(crate::chat::Channel, String),
     /// A line arrives from another player: sender, channel, words (task 94).
@@ -179,6 +189,51 @@ pub enum ScriptAction {
     /// The pointer moves onto an entity as it is drawn, offset by `dx`, `dy` canvas pixels
     /// (`point <entity> [dx,dy]`, task 151). `target` is `#id` or a live name.
     PointAt { target: String, dx: f32, dy: f32 },
+}
+
+/// Has ascended `player` take the good with its first avatar choice (task 235): an ordinary
+/// order.
+pub fn take_good(
+    world: &mut crate::selection::OrderSink<'_>,
+    player: rom_sim::PlayerId,
+) -> Result<(), String> {
+    let avatar = world.avatar_choices(player).first().copied();
+    world
+        .submit(rom_sim::Command {
+            player,
+            executor: rom_sim::EntityId(0),
+            kind: rom_sim::ASCEND_GOOD.into(),
+            subject: avatar,
+            target_entity: None,
+            target_pos: None,
+            queue: false,
+            text: None,
+            facing: None,
+        })
+        .map(|_| ())
+        .map_err(|e| format!("good: {e}"))
+}
+
+/// Has ascended `player` of the good place a stellarator at `at` of `me`'s home planet (where
+/// the script's points are), turned to `facing` (task 235): an ordinary order.
+pub fn place_stellarator(
+    world: &mut crate::selection::OrderSink<'_>,
+    player: rom_sim::PlayerId,
+    me: rom_sim::PlayerId,
+    at: SurfacePos,
+    facing: u16,
+) -> Result<(), String> {
+    let body = world.home_body(me).ok_or("stellarator: no home planet")?;
+    let at = rom_sim::Pos {
+        x: i32::try_from(at.x).map_err(|e| e.to_string())?,
+        y: i32::try_from(at.y).map_err(|e| e.to_string())?,
+        face: at.face,
+        body,
+    };
+    world
+        .submit(crate::stellarator_view::place_order(player, at, facing))
+        .map(|_| ())
+        .map_err(|e| format!("stellarator: {e}"))
 }
 
 /// Orders the ascension at a finished library of `player` (task 76): what pressing the button
@@ -346,6 +401,34 @@ impl Script {
                         .and_then(|p| p.parse::<u32>().ok())
                         .ok_or_else(|| format!("line {}: ascend needs a player id", number + 1))?;
                     actions.push((tick, ScriptAction::Ascend(rom_sim::PlayerId(player))));
+                    continue;
+                }
+                (Some(tick), Some("good")) => {
+                    let player = words
+                        .get(2)
+                        .and_then(|p| p.parse::<u32>().ok())
+                        .ok_or_else(|| format!("line {}: good needs a player id", number + 1))?;
+                    actions.push((tick, ScriptAction::Good(rom_sim::PlayerId(player))));
+                    continue;
+                }
+                (Some(tick), Some("stellarator")) => {
+                    let at_line = |error: String| format!("line {}: {error}", number + 1);
+                    let player = words
+                        .get(2)
+                        .and_then(|p| p.parse::<u32>().ok())
+                        .ok_or_else(|| at_line("stellarator needs a player id".into()))?;
+                    let (_, at) = point(words.get(3).copied().unwrap_or(""), context, offset)
+                        .map_err(at_line)?;
+                    let facing = match words.get(4) {
+                        Some(f) => f
+                            .parse::<u16>()
+                            .map_err(|_| at_line(format!("bad facing {f}")))?,
+                        None => 0,
+                    };
+                    actions.push((
+                        tick,
+                        ScriptAction::Stellarator(rom_sim::PlayerId(player), at, facing),
+                    ));
                     continue;
                 }
                 (Some(tick), Some("look")) => {
@@ -993,6 +1076,7 @@ fn dynamic_name(word: &str) -> bool {
         "transport",
         "avatar",
         "rival",
+        "stellarator",
     ]
     .iter()
     .any(|prefix| {
@@ -1195,6 +1279,7 @@ pub fn live_pick(
         "transport",
         "avatar",
         "rival",
+        "stellarator",
     ]
     .iter()
     .find_map(|name| {
@@ -1220,6 +1305,10 @@ pub fn live_pick(
                     .node
                     .as_ref()
                     .is_some_and(|n| n.claim_mode == ClaimMode::Carry);
+            }
+            // Task 235: any stellarator, whoever placed it.
+            if name == "stellarator" {
+                return world.is_stellarator(e.id);
             }
             // Task 232: another player's avatar on Empyrean.
             if name == "rival" {

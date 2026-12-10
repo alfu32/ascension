@@ -117,6 +117,8 @@ pub struct HudSnapshot {
     pub shield_hits: Vec<crate::HudShieldHit>,
     /// Energy fields standing between shield emitters on the shown surface (task 156).
     pub fields: Vec<crate::HudField>,
+    /// Stellarators dialing, receiving or holding a link open on the shown surface (task 235).
+    pub stellarators: Vec<crate::HudStellarator>,
     /// Stains left where buildings and units were destroyed, on the shown surface where the
     /// player sees now (task 80).
     pub stains: Vec<crate::HudStain>,
@@ -492,6 +494,7 @@ impl Default for HudSnapshot {
             shields: Vec::new(),
             shield_hits: Vec::new(),
             fields: Vec::new(),
+            stellarators: Vec::new(),
             stains: Vec::new(),
             stain_life_ticks: 0,
             banner: Vec::new(),

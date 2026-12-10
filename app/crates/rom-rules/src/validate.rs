@@ -564,11 +564,13 @@ impl Rules {
                 break;
             }
         }
+        // A stellarator is placed by an ascended player's power, never built (task 235).
         for entity in self.entity_types.values() {
             if matches!(
                 entity.class,
                 crate::EntityClass::Unit | crate::EntityClass::Building
             ) && !owned.contains(&entity.id)
+                && entity.stellarator.is_none()
             {
                 problems.push(Problem {
                     message: format!("unreachable item {}", self.label(entity.id)),

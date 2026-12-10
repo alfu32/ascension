@@ -227,6 +227,12 @@ enum Action {
     /// An ascended player of the good picks a point of the star map to create a star at (task
     /// 233).
     CreateStar,
+    /// An ascended player of the good places a stellarator (task 235).
+    PlaceStellarator,
+    /// The inspected stellarator dials the one given (task 235).
+    Dial(EntityId),
+    /// The inspected stellarator closes the link it dials (task 235).
+    CloseLink,
     /// An ascended player of the evil picks a city of another player to destroy (task 234).
     DestroyCity,
     /// An ascended player of the evil picks a planet or a resource body to destroy (task 234).
@@ -273,6 +279,8 @@ struct Placement {
     pointer: Option<Pos>,
     /// The building in the air this ghost lands (task 170); `None` for a construction.
     landing: Option<EntityId>,
+    /// A stellarator an ascended player of the good places by its power (task 235).
+    power: bool,
 }
 
 impl Placement {
@@ -291,6 +299,7 @@ impl Placement {
             wall: None,
             pointer: None,
             landing: None,
+            power: false,
         }
     }
 
@@ -302,6 +311,19 @@ impl Placement {
             landing: Some(id),
             ..Self::new(et.id, et)
         }
+    }
+
+    /// The ghost of a stellarator an ascended player of the good places (task 235).
+    fn power(et: &EntityType) -> Self {
+        Self {
+            power: true,
+            ..Self::new(et.id, et)
+        }
+    }
+
+    /// Whether a builder has to build it: neither a landing nor a power's placement.
+    fn built(&self) -> bool {
+        self.landing.is_none() && !self.power
     }
 
     /// The facing the ghost shows and the order carries: along the wall it snapped onto, else
@@ -791,6 +813,7 @@ fn ghost_check(
 ) -> Result<(), SimError> {
     match p.landing {
         Some(building) => world.check_touch_down(building, centre, facing).map(|_| ()),
+        None if p.power => world.stellarator_site(player, centre, facing).map(|_| ()),
         None => placement_check(world, player, p.def, centre, facing),
     }
 }
@@ -2133,6 +2156,11 @@ impl Controller {
             self.leap(world, "drop", target, mods.shift);
             return;
         }
+        // Units sent into a stellarator go through it (task 235).
+        if let Some(ring) = entity.map(EntityId).filter(|id| world.is_stellarator(*id)) {
+            self.go_through(world, ring, mods.shift);
+            return;
+        }
         let (kind, mend) = self.right_target(world, entity);
         // A group walks in the formation picked for it (task 143).
         let formation = self.group_formation(world);
@@ -2188,6 +2216,42 @@ impl Controller {
             self.patrol_started = false;
             self.trade_pick = false;
             self.land_pick = false;
+        }
+    }
+
+    /// Sends the selected own units into stellarator `ring` (task 235): each walks to it and,
+    /// while it dials a link, comes out at the other end; shift queues it.
+    fn go_through(&mut self, world: &mut OrderSink<'_>, ring: EntityId, shift: bool) {
+        let me = self.me();
+        let units: Vec<EntityId> = self
+            .own_selected(world)
+            .iter()
+            .filter(|e| e.owner == me && rules_class(world, e) == EntityClass::Unit)
+            .map(|e| e.id)
+            .collect();
+        let mut issued = false;
+        for id in units {
+            issued |= self.submit(
+                world,
+                id,
+                rom_sim::GO_THROUGH,
+                None,
+                Some(ring),
+                None,
+                shift,
+            );
+        }
+        if issued {
+            self.flash(world, ring, false);
+            if let Some(at) = world.entity(ring).map(|e| e.pos) {
+                self.marker(world, at, MarkerKind::Move);
+            }
+            if world.stellarator_link(ring).is_none() {
+                self.say(
+                    world,
+                    "Dial another stellarator from this one to send them through",
+                );
+            }
         }
     }
 
@@ -2931,6 +2995,44 @@ impl Controller {
 
     // ----- palette -------------------------------------------------------------------------
 
+    /// The address book of stellarator `ring` (task 235): the button that closes the link it
+    /// dials, then every other stellarator to dial, by planet and place, a page at a time.
+    fn address_book(&self, world: &World, ring: EntityId) -> (HudPalette, Vec<(usize, Action)>) {
+        let others = crate::stellarator_view::others(world, ring);
+        let pages = others
+            .len()
+            .div_ceil(crate::stellarator_view::PER_PAGE)
+            .max(1);
+        let page = self.page.unwrap_or(0).min(pages - 1);
+        let mut palette = HudPalette {
+            tab: PaletteTab::Order,
+            tabs: [false, true, false, false],
+            pages,
+            page,
+            page_name: "Address book".into(),
+            ..HudPalette::default()
+        };
+        palette.tab_notes[1] = if others.is_empty() {
+            "No other stellarator to dial yet".into()
+        } else {
+            "Dial another stellarator; units sent into this one then come out there".into()
+        };
+        let mut actions = vec![(0, Action::CloseLink)];
+        actions.extend(
+            others
+                .iter()
+                .skip(page * crate::stellarator_view::PER_PAGE)
+                .take(crate::stellarator_view::PER_PAGE)
+                .enumerate()
+                .map(|(n, id)| (n + 1, Action::Dial(*id))),
+        );
+        palette.buttons = actions
+            .iter()
+            .map(|(slot, action)| self.button(world, world.rules(), *slot, *action, &[]))
+            .collect();
+        (palette, actions)
+    }
+
     /// The palette of the current selection, with the action behind each slot.
     /// The palette the HUD shows for the current selection, tab and page (the autopilot reads
     /// it to find a button, as a person reads the screen).
@@ -2940,6 +3042,12 @@ impl Controller {
 
     fn palette(&self, world: &World) -> Option<(HudPalette, Vec<(usize, Action)>)> {
         let me = self.me();
+        // A stellarator inspected shows its address book (task 235), to any player.
+        if self.selection.is_empty()
+            && let Some(ring) = self.foreign.filter(|id| world.is_stellarator(*id))
+        {
+            return Some(self.address_book(world, ring));
+        }
         // An ascended player commands nothing material: it may descend (task 76), bring moons
         // and asteroids to life and paint the planets it brought to life (task 77). Its avatar
         // selected, it commands the avatar as a unit (task 232).
@@ -3007,6 +3115,7 @@ impl Controller {
                     (1, Action::BringLife),
                     (2, Action::CreateBody),
                     (3, Action::CreateStar),
+                    (4, Action::PlaceStellarator),
                 ]
             } else if world.side(me) == Some(rom_sim::Side::Evil) {
                 // The powers of the evil (task 234).
@@ -3701,6 +3810,36 @@ impl Controller {
             Action::MakeCapital(city) => {
                 crate::capital_view::move_button(world, me, city, &mut button);
             }
+            Action::PlaceStellarator => {
+                button.name = "Place a stellarator".into();
+                button.icon = "icons/tech_ascension".into();
+                button.armed = self.placement.as_ref().is_some_and(|p| p.power);
+                button.effects = vec![
+                    "A knotted ring on open land: any player may dial another and send units \
+                     through at once"
+                        .to_owned(),
+                ];
+                if let Some(g) = world.good_progress(me)
+                    && g.stellarator_ready > world.tick()
+                {
+                    button.state = ButtonState::Locked {
+                        reason: format!(
+                            "Ready again in {}",
+                            crate::ascension_view::clock(world, g.stellarator_ready - world.tick())
+                        ),
+                    };
+                }
+            }
+            Action::Dial(to) => {
+                if let Some(from) = self.foreign {
+                    crate::stellarator_view::dial_button(world, me, from, to, &mut button);
+                }
+            }
+            Action::CloseLink => {
+                if let Some(from) = self.foreign {
+                    crate::stellarator_view::close_button(world, me, from, &mut button);
+                }
+            }
             Action::Buy(resource) | Action::Sell(resource) => {
                 trade_button(
                     world,
@@ -3966,6 +4105,42 @@ impl Controller {
                 }
             }
             Action::DeleteNo => self.delete_confirm = None,
+            Action::PlaceStellarator => {
+                let armed = self.placement.as_ref().is_some_and(|p| p.power);
+                self.placement = None;
+                if !armed
+                    && let Some(et) = world
+                        .stellarator_type()
+                        .map(|t| world.rules().entity_types[&t].clone())
+                {
+                    self.placement = Some(Placement::power(&et));
+                    self.say(
+                        world,
+                        "Click open land to place the stellarator · R turns it, its front is \
+                         where travellers come out",
+                    );
+                }
+            }
+            Action::Dial(to) => {
+                if let Some(from) = self.foreign {
+                    let me = self.me();
+                    if self.send(world, crate::stellarator_view::dial_order(me, from, to)) {
+                        let wait = world.stellarator_dial_ticks();
+                        let text = format!(
+                            "Dialing {}: open in {}",
+                            crate::stellarator_view::address(world, to),
+                            crate::ascension_view::clock(world, wait)
+                        );
+                        self.say(world, text);
+                    }
+                }
+            }
+            Action::CloseLink => {
+                if let Some(from) = self.foreign {
+                    let me = self.me();
+                    self.send(world, crate::stellarator_view::close_order(me, from));
+                }
+            }
             Action::MakeCapital(city) => {
                 if self.send(world, crate::capital_view::move_order(self.me(), city)) {
                     let wait = crate::ascension_view::clock(world, world.capital_move_ticks());
@@ -4231,7 +4406,7 @@ impl Controller {
     /// wall of its line, on that wall's tile along the wall (task 165).
     fn aim(&self, world: &World, at: Pos) -> Option<(Pos, Option<u16>)> {
         let p = self.placement.as_ref()?;
-        if p.landing.is_none()
+        if p.built()
             && let Some((centre, facing)) = world.gate_in_line(self.me(), p.def, at)
         {
             return Some((centre, Some(facing)));
@@ -4335,7 +4510,7 @@ impl Controller {
         let reachable = self
             .placement
             .as_ref()
-            .filter(|p| p.landing.is_none())
+            .filter(|p| p.built())
             .and_then(|p| p.centre.map(|c| self.builder_can_reach(world, p.def, c)));
         let Some(p) = &mut self.placement else {
             return;
@@ -4384,6 +4559,16 @@ impl Controller {
             };
             if self.send(world, command) {
                 self.marker(world, centre, MarkerKind::Move);
+                self.placement = None;
+            } else if let Some(active) = &mut self.placement {
+                active.valid = Some(false);
+            }
+            return;
+        }
+        // A stellarator stands where the good places it (task 235).
+        if p.power {
+            let command = crate::stellarator_view::place_order(self.me(), centre, p.facing);
+            if self.send(world, command) {
                 self.placement = None;
             } else if let Some(active) = &mut self.placement {
                 active.valid = Some(false);
@@ -5086,6 +5271,8 @@ impl Controller {
         let tick = world.tick();
         self.bombardment(world, hud);
         self.shields(world, hud);
+        // Stellarators at work (task 235); the scene draws those whose entity the player sees.
+        hud.stellarators = crate::stellarator_view::hud_stellarators(world, self.view.planet);
         self.fields(world, hud);
         hud.markers = self
             .markers
@@ -5146,7 +5333,7 @@ impl Controller {
         if let Some(age) = self
             .placement
             .as_ref()
-            .filter(|p| p.landing.is_none())
+            .filter(|p| p.built())
             .and_then(|p| world.placement_discovery_age(me, p.def))
         {
             detail = Some(rejection_message(
@@ -5162,7 +5349,7 @@ impl Controller {
             let reason = ghost_check(world, me, p, centre, p.shown_facing())
                 .err()
                 .or_else(|| {
-                    (p.landing.is_none() && !self.builder_can_reach(world, p.def, centre))
+                    (p.built() && !self.builder_can_reach(world, p.def, centre))
                         .then_some(SimError::OtherBody)
                 });
             if let Some(reason) = reason {
@@ -5492,6 +5679,26 @@ fn rejection_message(
              destroyed this way"
                 .into()
         }
+        // Task 235: the stellarator's own wait, and its other refusals.
+        SimError::PowerCooling if subject.is_some_and(|s| world.is_stellarator_type(s)) => {
+            match world.good_progress(me) {
+                Some(g) => format!(
+                    "Not ready again yet: {}",
+                    crate::ascension_view::clock(
+                        world,
+                        g.stellarator_ready.saturating_sub(world.tick())
+                    )
+                ),
+                None => error.to_string(),
+            }
+        }
+        SimError::NoStellaratorSite
+        | SimError::NotAStellarator
+        | SimError::StellaratorBusy
+        | SimError::NotYourLink
+        | SimError::NoLink
+        | SimError::CannotGoThrough
+        | SimError::StellaratorReceiving => crate::stellarator_view::message(error),
         SimError::PowerCooling if world.evil_progress(me).is_some() => {
             "Not ready again yet: one power at a time, each with its wait".into()
         }

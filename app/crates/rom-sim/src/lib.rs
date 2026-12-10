@@ -59,6 +59,7 @@ mod spatial;
 mod sphere_tests;
 mod stains;
 mod stance;
+mod stellarator;
 mod succession;
 mod surface;
 mod swimming;
@@ -122,6 +123,10 @@ pub use shields::{Interception, SHIELD_MEMORY_TICKS, ShieldHit, ShieldPool, Shie
 pub use snapshot::*;
 pub use space::{BodyClaim, BodyYield, Orbit, OrbitalShot, Transit};
 pub use stains::{BUILDING_STAIN_PERMILLE, STAIN_FLOOR, Stain, UNIT_STAIN_PERMILLE};
+pub use stellarator::{
+    CLOSE_STELLARATOR, DIAL_STELLARATOR, GO_THROUGH, PLACE_STELLARATOR, PlacedStellarator,
+    RingLink, StellaratorLink, StellaratorSnapshot, is_stellarator_order,
+};
 pub use succession::{CAPITAL_LOSS_TAG, CAPITAL_MOVE_PRICE, CapitalMove, MOVE_CAPITAL};
 pub use surface::Surface;
 pub use tally::{HistorySample, PlayerTally, ScoreParts};
@@ -440,6 +445,27 @@ pub enum SimError {
     /// Task 233: a star is created at a point of the star map clear of every system.
     #[error("choose a point of the star map clear of every system")]
     NoRoomForStar,
+    /// Task 235: a stellarator stands on open land of a planet with a surface, never Empyrean.
+    #[error("choose open land of a planet with a surface")]
+    NoStellaratorSite,
+    /// Task 235: the order needs a stellarator.
+    #[error("that is not a stellarator")]
+    NotAStellarator,
+    /// Task 235: dialing needs two idle stellarators.
+    #[error("that stellarator is dialing or receiving")]
+    StellaratorBusy,
+    /// Task 235: only the player whose link it is closes it, from the dialing side.
+    #[error("only the player that dialed closes the link, from the dialing side")]
+    NotYourLink,
+    /// Task 235: the stellarator has no link to close.
+    #[error("that stellarator has no link")]
+    NoLink,
+    /// Task 235: spacecraft, ships in orbit and passengers do not pass through a stellarator.
+    #[error("that cannot pass through a stellarator")]
+    CannotGoThrough,
+    /// Task 235: travel is one way, from the dialing side.
+    #[error("that stellarator receives: travellers leave from the dialing one")]
+    StellaratorReceiving,
     /// Task 234: destroying is for an ascended player of the evil.
     #[error("only an ascended player of the evil may do that")]
     NotEvil,
@@ -596,6 +622,8 @@ mod leap_tests;
 mod life_tests;
 #[cfg(test)]
 mod militia_tests;
+#[cfg(test)]
+mod stellarator_tests;
 #[cfg(test)]
 mod succession_tests;
 #[cfg(test)]

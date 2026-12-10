@@ -1324,6 +1324,9 @@ pub struct EntityType {
     pub fortification: Option<Fortification>,
     /// Attached `et_minefield` row: a hidden mine spent on the first enemy over it (task 147).
     pub minefield: Option<Minefield>,
+    /// Attached `et_stellarator` row: a neutral ring the good places and any player dials (task
+    /// 235).
+    pub stellarator: Option<Stellarator>,
     /// Attached `et_shield` row: a shield its owner's researches give it (task 157).
     pub shield: Option<Shield>,
     /// Attached `et_field_emitter` row: a fortification that raises an energy field (task 156).
@@ -1622,6 +1625,16 @@ pub struct Fortification {
     pub gate: bool,
     /// A segment's gate, laid in its line; None on a gate.
     pub gate_type_id: Option<DefId>,
+}
+/// One `et_stellarator` row (task 235): the opening of a stellarator.
+#[derive(Debug, Clone, Copy)]
+pub struct Stellarator {
+    /// The `entity_type_id` column.
+    pub entity_type_id: DefId,
+    /// Radius of the clear circle units pass through, milli-tiles.
+    pub opening_radius: i64,
+    /// Height of the opening's centre above the ground, milli-tiles.
+    pub opening_height: i64,
 }
 /// One `et_minefield` row: a mine on one tile, hidden from enemies (task 147).
 #[derive(Debug, Clone)]
