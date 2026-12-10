@@ -309,6 +309,7 @@ location /ascension/ {
 | Limits | 3 failed `Hello`s per address, then a wait of 2 s doubling to 5 min; messages of at most 64 KiB, 200 a second (bursts of 2,000); 64 connections |
 | TLS | `rustls` (ring) with the operating system's root certificates (`rustls-native-certs`, already in the app's lock file), behind `rom-net`'s `tls` feature. `rom-cli` builds without it unless `--features tls` |
 | `--resume` | continues the folder's match (in the lobby or under way) with its seats; a folder without one gets a new match, so a systemd unit can always pass it. Without `--resume` the folder's match is replaced (keys stay) |
+| Drop-in (task 238) | `MatchSetup.drop_in` (absent is the lobby); `Hello.seat` (the free seat a key takes); S → C `Seats { seats: [{seat, player, faction, race, age, age_ordinal, score, cities}] }` (the free seats to pick from, the key not yet used); C → S `Vacate` (leave the seat at once; answered by `Bye` "you left your seat …") and `FreeSeat { seat }` (host only: the integrated host frees an away person's seat; `Notice` or `Denied`); `RefuseReason::SeatTaken` (a token whose freed seat someone else has taken); `SeatInfo.away_ticks` (game ticks its person has been disconnected) and `SeatInfo.free`; `/status` `drop_in`, `free_seats`, `seat_free_after` (ticks); a client without a seat may `Ping` while it picks. "Drop-in matches" below |
 
 `server.db` is the server's own bookkeeping (`net_key`, `net_seat`, `net_match`), not the game
 database: no rules or simulation state live in it, and the game schema is unchanged.
@@ -335,9 +336,11 @@ default), `--home-size`, `--start-placement separate|together`, `--city-area on|
 on by default), `--gather-rate <pct>` and `--research-speed <pct>` (tasks 159, 166 and 183: 100 by default, 1 the slowest), `--curfew "<roster>"` (task 184: weekly UTC hours without attacks, `"mon-fri 22:00-07:00; sat,sun 00:00-10:00"`; none by default), `--age`, `--humans N`,
 `--ai profile:difficulty,…|none`, `--factions key,…`, `--speed P`, `--on-disconnect
 pause-then-computer|idle|computer`, `--wait-seconds` (120), `--takeover profile:difficulty`,
-`--autosave-minutes` (5; 0 for none), `--countdown-seconds` (5). It prints one line per event
+`--autosave-minutes` (5; 0 for none), `--countdown-seconds` (5), `--drop-in` and
+`--seat-free-after <game minutes>` (30; task 238, "Drop-in matches"). It prints one line per event
 (joins, drops, saves, desyncs). On a terminal it reads `status`, `keys N`, `start`, `pause`,
-`resume`, `speed P`, `save [name]`, `stop`. SIGTERM and Ctrl-C save and stop.
+`resume`, `speed P`, `save [name]`, `free <seat>` (task 238), `stop`. SIGTERM and Ctrl-C save and
+stop.
 
 A systemd unit (`/etc/systemd/system/ascension.service`):
 
@@ -450,6 +453,7 @@ the status code. POST bodies are JSON objects of at most 64 KiB.
 | `POST match/pause` | — | `{"ok"}` | live |
 | `POST match/resume` | — | `{"ok"}` | live |
 | `POST match/save` | — | `{"ok", "name"}` (`manual-<UTC>.rom`) | live |
+| `POST match/free-seat` | `{"seat"}` | `{"ok", "text"}`; refused (409) with the reason, before the time is up with the time still to wait (task 238) | live |
 | `GET match/report` | — | the report JSON, or 404 before the end | |
 | `GET presets` | — | `{presets: [{name, options, saved}]}` | |
 | `POST presets` | `{"name", "options"}` | `{presets}` | |
@@ -466,7 +470,8 @@ the status code. POST bodies are JSON objects of at most 64 KiB.
 difficulty}]`), `age`, `speed`, `start_placement`, `on_disconnect`, `wait_seconds`,
 `autosave_minutes`, `countdown_seconds`, `curfew`, `home_size` (null for the map's own),
 `city_area`, `gather_rate`, `research_speed`, `factions` (by seat, blank for the default),
-`takeover` (`{profile, difficulty}`). A key left out takes its default.
+`takeover` (`{profile, difficulty}`), `drop_in` (false) and `seat_free_after` (game minutes, 30;
+task 238). A key left out takes its default.
 
 **A new match** is set up in the running process: the current match is saved, everyone is told
 and disconnected, the state folder is moved into the folder of earlier matches under its UTC
@@ -598,7 +603,7 @@ before (the playthrough, duel and app-journal tests are unchanged).
 | Pause, speed | the HUD's pause button sends `Pause`/`Resume` (anyone; the event line says who); `+`/`-` send `Speed` from the host, and others read "Only the host sets the speed"; the in-match menu does not hold a network match |
 | In-match menu | Save asks the server to save (host; the server answers with a notice), others read that the server saves every few minutes; Load is off; Quit is "Leave the match" |
 | HUD network line | the first line of the banner at the top: "Online · 3 ms · orders 36 ms", "Waiting for Ada · 1:52", "Ada paused the match", "Catching up with the server …", "Connection lost · rejoining …", "Disconnected · …" |
-| Lobby | a GPUI window before the match window (`net::lobby`): seats (name, race or nation, ready, connection), the seat's race or nation and Ready, chat, and for the host the keys with Copy, Add a key and Start now. Server refusals in plain words, naming both versions on a mismatch. When the server starts, the session thread (`net::session`) builds the match, shows the seat's home planet, waits for the terrain and starts the follower; the match window opens and the lobby closes |
+| Lobby | a GPUI window before the match window (`net::lobby`): seats (name, race or nation, ready, connection), the seat's race or nation and Ready, chat, and for the host the keys with Copy, Add a key and Start now. Server refusals in plain words, naming both versions on a mismatch. When the server starts, the session thread (`net::session`) builds the match, shows the seat's home planet, waits for the terrain and starts the follower; the match window opens and the lobby closes. A drop-in server (task 238) shows the seat pick instead and then only "Dropping in …"; `ROM_NET_SEAT=N` picks seat N in scripted runs, after `ROM_NET_PICK_SECONDS` |
 | Integrated host (`--host PORT`) | starts `rom_net::Server` in the process (listening on `--bind`, `0.0.0.0` from the launcher's Host form; state in `<data>/ascension/host`), takes a host key for its own seat, prints the others' keys (`key: …`) and the address they join, and joins over loopback. Closing the match window saves and stops the server |
 | Server window (`--serve`) | no game and no render thread: a GPUI window with the address, keys (Copy, Add a key), the seats and their states, tick, speed, hash checks, the log, and Start now, Pause, Resume, Speed, Save, Stop (state in `<data>/ascension/server`). Closing it saves and stops the server |
 | Seat tokens | written to `launcher.json` `tokens` under the address as typed when joining with a key; the open launcher picks them up for the Join form's **Rejoin** |
@@ -802,6 +807,67 @@ leaves the request to its human teammates. Computers never ask or leave on their
 | The save | `match.fixed_teams`, `team_request`, `team_request_declined`, `team_grace`, `player_fight` (format 33) |
 | The match report | "Team switching: allowed" or "forbidden" (app), "· fixed teams" (`rom report`), `report.json`'s `fixed_teams` |
 | The HUD | the DIPLOMACY button beside the clock opens the diplomacy panel where the rankings stand (`docs/hud.md`, "Diplomacy panel") |
+
+## Drop-in matches (task 238)
+
+Owner, 2026-12-10: "players should be able to drop into a network game at any moment, waiting
+lobby shouldn't be needed in this case, the game starts right away. good for long games."
+
+**The setting.** *Drop-in*, off by default: `rom serve --drop-in`, the launcher's Host and Run a
+server forms (**Joining: Lobby | Drop-in**; `--drop-in` and `--seat-free-after` in the advanced
+Network group), the admin page's and the fleet's new-match options (`drop_in`,
+`seat_free_after`; the admin page's `choices` list both). It travels in `MatchSetup.drop_in`, so
+the server's stored setup keeps it and `--resume` continues a drop-in match as one. It changes
+nothing the world is built from.
+
+**No lobby.** A drop-in server builds and starts the match as soon as it has set it up: every
+human seat nobody holds is played by a computer (the takeover profile) from tick 0. There is no
+ready, no countdown and no host start. The match runs on with nobody connected (it is never
+paused for want of people) and keeps its autosave.
+
+**Dropping in.** A person with a key connects at any moment. The server answers a `Hello`
+without a seat with `Seats`: the seats free to take, each with its race or nation, age, score
+and cities. The person picks one and says `Hello` again naming it (with one free seat the pick
+is skipped; a seat taken meanwhile brings the list again). The computer leaves the seat, the
+person gets the snapshot and plays at once, and everyone reads "<name> joins as <race>". A
+defeated or ascended seat is not offered; with no free seat the server refuses with "match
+full". The key is used only once a seat is taken.
+
+**A taken seat stays taken** (owner, 2026-12-10):
+
+- A person who leaves keeps the seat: the disconnect policy plays it as before, their seat token
+  takes it back, and it is never offered to anyone else by itself.
+- *Inactive* is a person disconnected for more than `seat_free_after`: 30 minutes of game time by
+  default (36,000 ticks), so it follows the speed (15 real minutes at speed 200 %). The leader
+  counts it from the tick the connection dropped (`net_seat.away_since`, kept across restarts).
+- **The admin may free an inactive seat**: the console's `free <seat>`, the admin page's Match &
+  seats tab (also the fleet's instance page), the app's server window (**Free**), or the
+  integrated host (`FreeSeat`). Before the time is up it is refused with the time still to wait.
+  The admin's seat lists show how long each person has been away.
+- **A player may vacate their seat**, at once: **Leave the seat…** in the in-match menu, with a
+  confirmation (`Vacate`). A computer plays the seat from then on, and it is free to take.
+- **A free seat can be reclaimed**: whether the admin freed it or the player left it, the
+  player's own seat token takes it back as long as nobody else has taken it
+  (`net_seat.former_digest`). Once someone has, the token is refused with `seat_taken`; the
+  earlier player may drop in with a key to another free seat.
+
+**The client.** The launcher's Join path goes from the connection straight to the seat pick
+(a GPUI window: race or nation, age, score, cities, **Take this seat**), then to the match; a
+drop-in server shows no lobby. The integrated host takes its own first seat. The public server
+list (`GET /s/`, task 190) and `/status` show `drop_in` and `free_seats`; the launcher's list
+reads "drop-in · 2 free seats".
+
+**The end of a drop-in match (open point).** The end rule is today's (task 117): the humans of a
+network match are the seats people held when it started (`MatchSetup.humans`, set in the hub's
+`begin`). A drop-in match starts with none, so "no human left" never ends it; it ends by an
+ascended victory, or the operator starts a new match. Whether a drop-in match should end by
+"no human left" waits for the owner. A switch would go in the hub's `begin` (or in the world's
+victory record) and would need the leader to journal who joined, since the world's humans are
+fixed when it is built.
+
+Tests: `crates/rom-net/tests/net.rs`, `a_drop_in_match_starts_at_once_and_people_take_free_seats`
+(a match that plays 600 ticks with nobody connected, a pick, the hashes compared, a free refused
+then allowed, a vacated seat reclaimed and then refused once taken, "match full", a resume).
 
 ## Later (not in tasks 85–88)
 

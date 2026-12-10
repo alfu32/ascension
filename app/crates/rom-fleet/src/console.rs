@@ -509,6 +509,8 @@ pub fn public_listing(fleet: &Fleet) -> Reply {
                 "version": i.version,
                 "players": live.players,
                 "phase": if live.phase.is_empty() { None } else { Some(live.phase) },
+                "drop_in": live.drop_in,
+                "free_seats": live.free_seats,
                 "path": format!("/s/{}/", i.name),
             })
         })

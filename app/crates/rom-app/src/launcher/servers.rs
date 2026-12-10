@@ -48,7 +48,7 @@ pub(super) fn rows(host: &str, servers: &[PublicServer], ours: &str) -> Vec<Row>
                         &s.version
                     },
                     phase(s.phase.as_deref())
-                ),
+                ) + &drop_in(s),
                 address: s.address(&url),
                 refusal: s.refusal(ours),
             }
@@ -56,6 +56,18 @@ pub(super) fn rows(host: &str, servers: &[PublicServer], ours: &str) -> Vec<Row>
         .collect();
     rows.sort_by_key(|r| r.refusal.is_some());
     rows
+}
+
+/// A drop-in match's free seats (task 238), for the end of its line.
+fn drop_in(server: &PublicServer) -> String {
+    if !server.drop_in {
+        return String::new();
+    }
+    match server.free_seats {
+        0 => " · drop-in · no free seat".into(),
+        1 => " · drop-in · 1 free seat".into(),
+        n => format!(" · drop-in · {n} free seats"),
+    }
 }
 
 /// A match's phase in words.
@@ -82,6 +94,8 @@ mod tests {
             version: version.into(),
             players,
             phase: Some(phase.into()),
+            drop_in: false,
+            free_seats: 0,
         }
     }
 
@@ -111,6 +125,16 @@ mod tests {
             Some("runs version 0.160.0; this game is 0.167.0")
         );
         assert!(rows[0].refusal.is_none() && rows[1].refusal.is_none());
+        // Task 238: a drop-in match says so, with its free seats.
+        let drop = PublicServer {
+            drop_in: true,
+            free_seats: 2,
+            ..server("open", "Open world", "0.167.0", 1, "playing")
+        };
+        assert_eq!(
+            super::rows("https://ascension.example.org/", &[drop], "0.167.0")[0].line,
+            "open · version 0.167.0 · 1 player · playing · drop-in · 2 free seats"
+        );
         assert!(
             super::rows("", &list, "0.167.0").is_empty(),
             "no host, no rows"

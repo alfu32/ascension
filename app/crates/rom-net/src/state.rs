@@ -25,7 +25,11 @@ CREATE TABLE IF NOT EXISTS net_seat (
     host INTEGER NOT NULL DEFAULT 0,
     faction TEXT NOT NULL,
     human INTEGER NOT NULL,
-    spec TEXT NOT NULL
+    spec TEXT NOT NULL,
+    away_since INTEGER,
+    former_digest TEXT,
+    former_name TEXT NOT NULL DEFAULT '',
+    former_host INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS net_match (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -83,6 +87,16 @@ pub struct SeatRow {
     pub human: bool,
     /// The computer player's `profile:difficulty` for it.
     pub spec: String,
+    /// The leader's tick when its person's connection dropped (task 238); none while connected
+    /// or held by nobody.
+    pub away_since: Option<u64>,
+    /// A drop-in match (task 238): the token digest of the person who gave up the seat or had it
+    /// freed; their token takes it back while nobody holds it.
+    pub former_digest: Option<String>,
+    /// That person's name.
+    pub former_name: String,
+    /// Whether that person was the host.
+    pub former_host: bool,
 }
 
 /// The match as the state database keeps it.
@@ -115,6 +129,22 @@ impl StateDb {
         // `rom keys add` writes while the server runs.
         conn.busy_timeout(Duration::from_secs(5))?;
         conn.execute_batch(TABLES)?;
+        // Task 238's columns, for a folder made before them.
+        for (column, kind) in [
+            ("away_since", "INTEGER"),
+            ("former_digest", "TEXT"),
+            ("former_name", "TEXT NOT NULL DEFAULT ''"),
+            ("former_host", "INTEGER NOT NULL DEFAULT 0"),
+        ] {
+            let present: bool = conn.query_row(
+                "SELECT COUNT(*) > 0 FROM pragma_table_info('net_seat') WHERE name = ?1",
+                params![column],
+                |row| row.get(0),
+            )?;
+            if !present {
+                conn.execute_batch(&format!("ALTER TABLE net_seat ADD COLUMN {column} {kind}"))?;
+            }
+        }
         Ok(Self {
             conn,
             dir: dir.to_owned(),
@@ -200,8 +230,9 @@ impl StateDb {
         tx.execute("DELETE FROM net_seat", [])?;
         for seat in seats {
             tx.execute(
-                "INSERT INTO net_seat(seat, token_digest, name, host, faction, human, spec) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                "INSERT INTO net_seat(seat, token_digest, name, host, faction, human, spec, \
+                 away_since, former_digest, former_name, former_host) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     seat.seat,
                     seat.token_digest,
@@ -209,7 +240,11 @@ impl StateDb {
                     seat.host,
                     seat.faction,
                     seat.human,
-                    seat.spec
+                    seat.spec,
+                    seat.away_since.map(|t| t as i64),
+                    seat.former_digest,
+                    seat.former_name,
+                    seat.former_host
                 ],
             )?;
         }
@@ -220,8 +255,8 @@ impl StateDb {
     /// The stored seats, in order.
     pub fn seats(&self) -> Result<Vec<SeatRow>, NetError> {
         let mut statement = self.conn.prepare(
-            "SELECT seat, token_digest, name, host, faction, human, spec FROM net_seat \
-             ORDER BY seat",
+            "SELECT seat, token_digest, name, host, faction, human, spec, away_since, \
+             former_digest, former_name, former_host FROM net_seat ORDER BY seat",
         )?;
         let rows = statement.query_map([], |row| {
             Ok(SeatRow {
@@ -232,6 +267,10 @@ impl StateDb {
                 faction: row.get(4)?,
                 human: row.get(5)?,
                 spec: row.get(6)?,
+                away_since: row.get::<_, Option<i64>>(7)?.map(|t| t as u64),
+                former_digest: row.get(8)?,
+                former_name: row.get(9)?,
+                former_host: row.get(10)?,
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
@@ -321,6 +360,32 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_from_before_task_238_gains_the_seat_columns() {
+        let dir = folder("old-seats");
+        std::fs::create_dir_all(&dir).unwrap();
+        let old = Connection::open(dir.join("server.db")).unwrap();
+        old.execute_batch(
+            "CREATE TABLE net_seat (seat INTEGER PRIMARY KEY, token_digest TEXT, \
+             name TEXT NOT NULL, host INTEGER NOT NULL DEFAULT 0, faction TEXT NOT NULL, \
+             human INTEGER NOT NULL, spec TEXT NOT NULL); \
+             INSERT INTO net_seat VALUES (0, 'abc', 'Ada', 0, 'nation.a', 1, 'balanced:moderate');",
+        )
+        .unwrap();
+        drop(old);
+        let db = StateDb::open(&dir).unwrap();
+        let seats = db.seats().unwrap();
+        assert_eq!(seats.len(), 1);
+        assert_eq!(
+            (seats[0].away_since, seats[0].former_digest.clone()),
+            (None, None)
+        );
+        drop(db);
+        // Opening it again changes nothing.
+        StateDb::open(&dir).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn seats_and_the_match_are_kept() {
         let dir = folder("seats");
         let db = StateDb::open(&dir).unwrap();
@@ -334,6 +399,10 @@ mod tests {
                 faction: "nation.a".into(),
                 human: true,
                 spec: "balanced:moderate".into(),
+                away_since: Some(36_500),
+                former_digest: Some("def".into()),
+                former_name: "Bo".into(),
+                former_host: false,
             },
             SeatRow {
                 seat: 1,
@@ -343,6 +412,10 @@ mod tests {
                 faction: "nation.b".into(),
                 human: false,
                 spec: "builder:tough".into(),
+                away_since: None,
+                former_digest: None,
+                former_name: String::new(),
+                former_host: false,
             },
         ];
         db.save_seats(&seats).unwrap();

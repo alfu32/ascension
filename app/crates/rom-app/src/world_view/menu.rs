@@ -37,6 +37,8 @@ pub(super) enum Page {
     Ended,
     /// The match report, from the end dialog.
     Report,
+    /// A drop-in network match (task 238): confirm leaving the seat.
+    LeaveSeat,
 }
 
 /// The open menu.
@@ -146,6 +148,20 @@ impl WorldView {
             menu.was_paused = false;
         }
         self.close_menu(window, cx);
+    }
+
+    /// Asks whether to leave the seat of a drop-in network match (task 238).
+    fn show_leave_seat(&mut self, cx: &mut Context<Self>) {
+        if let Some(menu) = self.menu.as_mut() {
+            menu.page = Page::LeaveSeat;
+            cx.notify();
+        }
+    }
+
+    /// Leaves the seat (task 238): the server frees it at once and this game process ends.
+    fn leave_seat(&mut self, cx: &mut Context<Self>) {
+        self.sim.vacate();
+        cx.quit();
     }
 
     /// Back to the launcher: this game process ends.
@@ -609,6 +625,76 @@ impl WorldView {
                                 view.sim.request_stop();
                                 cx.quit();
                             })),
+                    );
+                // A drop-in match (task 238): the seat stays the person's while away; they
+                // may give it up instead.
+                if self.sim.network().is_some_and(|n| n.drop_in) {
+                    panel = panel
+                        .child(div().text_xs().text_color(rgb(MUTED)).child(
+                            "Leaving the match keeps your seat: a computer plays it until you \
+                             come back.",
+                        ))
+                        .child(
+                            Button::new("menu-leave-seat")
+                                .label("Leave the seat…")
+                                .on_click(cx.listener(|view, _, _, cx| view.show_leave_seat(cx))),
+                        );
+                    // The host frees a seat whose person has been away long enough; the server
+                    // answers on the event line (with the time still to wait when too soon).
+                    let others = self
+                        .sim
+                        .network()
+                        .filter(|n| n.host)
+                        .map(|n| n.others_seats.clone())
+                        .unwrap_or_default();
+                    if !others.is_empty() {
+                        let mut row = div().flex().flex_wrap().gap_2();
+                        for seat in others {
+                            row = row.child(
+                                Button::new(("menu-free-seat", seat as usize))
+                                    .label(format!("Free seat {}", seat + 1))
+                                    .on_click(cx.listener(move |view, _, window, cx| {
+                                        view.sim.free_seat(seat);
+                                        view.close_menu(window, cx);
+                                    })),
+                            );
+                        }
+                        panel =
+                            panel
+                                .child(row)
+                                .child(div().text_xs().text_color(rgb(MUTED)).child(
+                                    "As the host you may free a seat whose player has been away \
+                                 long enough; the server says on the event line.",
+                                ));
+                    }
+                }
+            }
+            Page::LeaveSeat => {
+                panel = panel
+                    .child(heading("LEAVE THE SEAT"))
+                    .child(
+                        div()
+                            .text_color(rgb(GOLD))
+                            .child("Give up your seat in this match now?"),
+                    )
+                    .child(div().text_xs().text_color(rgb(MUTED)).child(
+                        "A computer plays your side from now on, and anyone with a key may take \
+                         the seat. While nobody has, you may take it back by joining again; once \
+                         someone has, drop in with a key to another free seat.",
+                    ))
+                    .child(
+                        div()
+                            .flex()
+                            .gap_2()
+                            .child(
+                                Button::new("leave-seat-confirm")
+                                    .danger()
+                                    .label("Leave the seat")
+                                    .on_click(cx.listener(|view, _, _, cx| view.leave_seat(cx))),
+                            )
+                            .child(Button::new("leave-seat-back").label("Back").on_click(
+                                cx.listener(|view, _, window, cx| view.menu_back(window, cx)),
+                            )),
                     );
             }
             Page::Main => {

@@ -450,6 +450,10 @@ pub struct SimLink {
     end: EndSlot,
     /// A remaining human chose to keep playing after the end.
     keep_playing: Arc<AtomicBool>,
+    /// The person leaves the seat of a drop-in network match (task 238).
+    vacate: Arc<AtomicBool>,
+    /// Seats the host of a drop-in network match asked the server to free (task 238).
+    free_seats: Arc<Mutex<Vec<u32>>>,
     /// The new-age dialog (task 133): the simulation thread opens it, the window closes it.
     age_dialog: Arc<Mutex<AgeDialogSlot>>,
     /// The live rankings, worked out once per game second (task 160).
@@ -493,6 +497,10 @@ pub struct EndNotice {
 pub struct NetInfo {
     /// Whether this seat is the host (sets the speed, asks the server to save).
     pub host: bool,
+    /// Whether the match is a drop-in one (task 238): the person may leave the seat.
+    pub drop_in: bool,
+    /// The other people's seats, which the host of a drop-in match may free (task 238).
+    pub others_seats: Vec<u32>,
     /// What the follower measured of its pacing and the person's orders (tests).
     #[cfg(test)]
     pub stats: Arc<Mutex<crate::net::play::NetStats>>,
@@ -633,6 +641,8 @@ impl SimLink {
             net: None,
             end: Arc::default(),
             keep_playing: Arc::default(),
+            vacate: Arc::default(),
+            free_seats: Arc::default(),
             age_dialog: Arc::default(),
             rankings: Arc::default(),
             diplomacy: Arc::default(),
@@ -734,6 +744,19 @@ impl SimLink {
     /// The person keeps playing after the end: the world goes on.
     pub fn keep_playing(&self) {
         self.keep_playing.store(true, Ordering::Release);
+    }
+
+    /// The person leaves the seat of a drop-in network match (task 238): the thread tells the
+    /// server, then stops.
+    pub fn vacate(&self) {
+        self.vacate.store(true, Ordering::Release);
+    }
+
+    /// The host of a drop-in network match asks the server to free a seat (task 238).
+    pub fn free_seat(&self, seat: u32) {
+        if let Ok(mut seats) = self.free_seats.lock() {
+            seats.push(seat);
+        }
     }
 
     /// The network match, if this is one.
@@ -925,6 +948,8 @@ impl SimThread {
             Game::Lead(_) => None,
             Game::Follow(net) => Some(Arc::new(NetInfo {
                 host: net.host(),
+                drop_in: net.drop_in(),
+                others_seats: net.others_seats(),
                 #[cfg(test)]
                 stats: net.stats(),
             })),
@@ -956,6 +981,8 @@ impl SimThread {
             net,
             end: Arc::default(),
             keep_playing: Arc::default(),
+            vacate: Arc::default(),
+            free_seats: Arc::default(),
             age_dialog: Arc::default(),
             rankings: Arc::default(),
             diplomacy: Arc::default(),
@@ -1393,6 +1420,23 @@ fn run(
             net.keep_playing();
             asked_to_keep_playing = true;
         }
+        if let Game::Follow(net) = &mut game
+            && link.vacate.swap(false, Ordering::AcqRel)
+        {
+            // The seat goes back to the server (task 238); the window closes the match.
+            net.vacate();
+            link.request_stop();
+        }
+        if let Game::Follow(net) = &game {
+            let asked = link
+                .free_seats
+                .lock()
+                .map(|mut seats| std::mem::take(&mut *seats))
+                .unwrap_or_default();
+            for seat in asked {
+                net.free_seat(seat);
+            }
+        }
         if let Game::Follow(net) = &mut game {
             // The clicks leave now, before this loop turn's steps.
             while let Ok(command) = inbox.try_recv() {
@@ -1765,6 +1809,12 @@ fn run(
         } else {
             thread::yield_now();
         }
+    }
+    // The window may have closed the match at once after the person left the seat.
+    if let Game::Follow(net) = &mut game
+        && link.vacate.swap(false, Ordering::AcqRel)
+    {
+        net.vacate();
     }
 }
 

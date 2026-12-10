@@ -22,16 +22,16 @@ pub mod url;
 
 pub use client::{
     ClientOptions, ClientReport, Connection, Credential, Follower, Incoming, Welcome, hello,
-    run_client,
+    hello_picking, run_client,
 };
 pub use listing::{PublicServer, fetch_public_servers};
 pub use protocol::{
-    Channel, ClientMessage, HASH_EVERY, Lobby, MapSpec, MatchSetup, PROTOCOL, RefuseReason,
-    SeatInfo, SeatKind, SeatState, ServerMessage, VERSION, WireCommand, WireEntry,
+    Channel, ClientMessage, FreeSeat, HASH_EVERY, Lobby, MapSpec, MatchSetup, PROTOCOL,
+    RefuseReason, SeatInfo, SeatKind, SeatState, ServerMessage, VERSION, WireCommand, WireEntry,
 };
 pub use server::{
-    AdminConfig, AdminSecret, DisconnectPolicy, Limits, Log, MatchPlan, Operator, Server,
-    ServerConfig, ServerHandle, Status,
+    AdminConfig, AdminSecret, DisconnectPolicy, Limits, Log, MatchPlan, Operator, SEAT_FREE_AFTER,
+    Server, ServerConfig, ServerHandle, Status,
 };
 pub use state::{KeyCounts, StateDb};
 pub use url::ServerUrl;

@@ -39,6 +39,8 @@ pub enum Phase {
     /// Starting the server or connecting.
     #[default]
     Connecting,
+    /// A drop-in server offers free seats (task 238): the person picks one.
+    PickSeat,
     /// In the lobby.
     Lobby,
     /// The server started the match: building and showing it.
@@ -76,6 +78,8 @@ pub struct LobbyState {
     pub log: Vec<String>,
     /// The races and nations a seat may choose: key and name.
     pub playable: Vec<(String, String)>,
+    /// A drop-in server's free seats while the person picks one (task 238).
+    pub free_seats: Vec<rom_net::FreeSeat>,
 }
 
 impl LobbyState {
@@ -105,6 +109,8 @@ pub enum LobbyCommand {
     Chat(String),
     /// Host: one more key to hand out.
     AddKey,
+    /// Take this free seat of a drop-in match (task 238).
+    PickSeat(u32),
     /// The window closed.
     Leave,
 }
@@ -241,6 +247,7 @@ pub fn plan_of(options: &Options, humans: u32) -> Result<MatchPlan, String> {
         cooperative_building: options.cooperative_building,
         teams: options.teams.clone(),
         fixed_teams: !options.team_switching,
+        drop_in: options.drop_in,
         age: options.age,
         script,
         humans,
@@ -277,6 +284,7 @@ pub fn server_config(
         wait: Duration::from_secs(u64::from(options.wait_seconds)),
         autosave: (options.autosave_minutes > 0)
             .then(|| Duration::from_secs(u64::from(options.autosave_minutes) * 60)),
+        seat_free_after: u64::from(options.seat_free_after) * 60 * 20,
         log,
         ..ServerConfig::default()
     })
@@ -368,8 +376,15 @@ fn run(
         s.url = url.clone();
         s.status = format!("Connecting to {url} …");
     });
-    let (connection, welcome) =
-        rom_net::hello(&url, &credential, &name).map_err(|e| words(&url, &e))?;
+    // A drop-in server (task 238) offers its free seats: the person picks one; the integrated
+    // host takes its own first seat.
+    let (connection, welcome) = rom_net::hello_picking(&url, &credential, &name, |link, seats| {
+        if hosting && seats.iter().any(|s| s.seat == 0) {
+            return Some(0);
+        }
+        pick_seat(state, inbox, link, seats)
+    })
+    .map_err(|e| words(&url, &e))?;
     if !hosting && let Err(error) = crate::launcher::remember_token(&url, &welcome.seat_token) {
         crate::edition::report!("could not remember the seat token: {error}");
     }
@@ -380,9 +395,13 @@ fn run(
         if welcome.host { ", host" } else { "" }
     );
     let under_way = matches!(welcome.lobby.phase.as_str(), "playing" | "finished");
+    let drop_in = welcome.lobby.settings.drop_in;
     update(state, |s| {
         s.phase = Phase::Lobby;
-        s.status = if under_way {
+        s.free_seats.clear();
+        s.status = if drop_in {
+            "Dropping in: the match opens as soon as its world is ready …".into()
+        } else if under_way {
             "The match is under way: joining it …".into()
         } else {
             "In the lobby".into()
@@ -417,6 +436,7 @@ fn run(
                     add_key(slots, state);
                     continue;
                 }
+                LobbyCommand::PickSeat(_) => continue,
                 LobbyCommand::Leave => {
                     connection.close();
                     return Ok(());
@@ -509,6 +529,55 @@ fn run(
         s.status = "Playing".into();
     });
     Ok(())
+}
+
+/// A drop-in server's seat pick (task 238): shows the free seats and waits for the person's
+/// choice, keeping the connection alive; `None` when the window closes. A scripted run picks
+/// the seat `ROM_NET_SEAT` names at once.
+fn pick_seat(
+    state: &Mutex<LobbyState>,
+    inbox: &Receiver<LobbyCommand>,
+    connection: &Connection,
+    seats: &[rom_net::FreeSeat],
+) -> Option<u32> {
+    update(state, |s| {
+        s.phase = Phase::PickSeat;
+        s.status = "The match is under way: pick a free seat".into();
+        s.free_seats = seats.to_vec();
+    });
+    let scripted = std::env::var("ROM_NET_SEAT")
+        .ok()
+        .and_then(|s| s.parse::<u32>().ok());
+    // A scripted run shows the pick a moment (`ROM_NET_PICK_SECONDS`), then takes its seat.
+    let shown = std::env::var("ROM_NET_PICK_SECONDS")
+        .ok()
+        .and_then(|s| s.parse::<f64>().ok())
+        .filter(|s| s.is_finite() && *s >= 0.0)
+        .map_or(Duration::ZERO, Duration::from_secs_f64);
+    let opened = Instant::now();
+    let mut last_ping = Instant::now();
+    loop {
+        if let Some(seat) = scripted.filter(|seat| seats.iter().any(|s| s.seat == *seat))
+            && opened.elapsed() >= shown
+        {
+            return Some(seat);
+        }
+        match inbox.recv_timeout(Duration::from_millis(100)) {
+            Ok(LobbyCommand::PickSeat(seat)) => {
+                update(state, |s| {
+                    s.phase = Phase::Connecting;
+                    s.status = format!("Taking seat {} …", seat + 1);
+                });
+                return Some(seat);
+            }
+            Ok(LobbyCommand::Leave) | Err(mpsc::RecvTimeoutError::Disconnected) => return None,
+            Ok(_) | Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+        if last_ping.elapsed() >= PING_EVERY {
+            last_ping = Instant::now();
+            connection.send(&ClientMessage::Ping { nonce: 0 });
+        }
+    }
 }
 
 /// The server's `Start`, as the session keeps it.

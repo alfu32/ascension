@@ -28,6 +28,10 @@ use crate::transport::{self, Out, Prefixed};
 pub use admin::{AdminConfig, AdminSecret, check_curfew, page_file as admin_page_file};
 pub use hub::Status;
 
+/// How long a seat's person must have been disconnected before the admin may free the seat
+/// (task 238): 30 game minutes, in ticks; it follows the game's speed.
+pub const SEAT_FREE_AFTER: u64 = 30 * 60 * 20;
+
 /// What happens to a person's seat when their connection drops during play.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DisconnectPolicy {
@@ -91,6 +95,9 @@ pub struct MatchPlan {
     pub teams: Vec<u32>,
     /// Whether the setup forbids switching teams during the match (task 196).
     pub fixed_teams: bool,
+    /// A drop-in match (task 238): no lobby; the match starts at once, computers play every
+    /// human seat nobody holds, and people take free seats at any moment.
+    pub drop_in: bool,
     /// Every player starts in the age of this ordinal.
     pub age: Option<i64>,
     /// Script setup lines (tests).
@@ -118,6 +125,7 @@ impl Default for MatchPlan {
             cooperative_building: false,
             teams: Vec::new(),
             fixed_teams: false,
+            drop_in: false,
             age: None,
             script: String::new(),
             humans: 2,
@@ -194,6 +202,9 @@ pub struct ServerConfig {
     pub autosave: Option<Duration>,
     /// Time between "everyone ready" and the start.
     pub countdown: Duration,
+    /// A drop-in match (task 238): game ticks a seat's person must have been disconnected
+    /// before the admin may free the seat ([`SEAT_FREE_AFTER`] by default).
+    pub seat_free_after: u64,
     /// Strict lockstep: the leader steps only when every connected person's client has said
     /// it stands at that tick (`Done`). Tests use it to make a networked match repeatable;
     /// real matches leave it off and the leader waits for no one.
@@ -221,6 +232,7 @@ impl Default for ServerConfig {
             takeover: Spec::default(),
             autosave: Some(Duration::from_secs(5 * 60)),
             countdown: Duration::from_secs(5),
+            seat_free_after: SEAT_FREE_AFTER,
             wait_for_clients: false,
             limits: Limits::default(),
             log: Arc::new(|_| {}),
@@ -265,6 +277,12 @@ pub(crate) enum Event {
         next: Box<NewMatch>,
         reply: Sender<Result<Option<String>, String>>,
     },
+    /// Free a drop-in match's seat whose person has been away long enough (the admin, task
+    /// 238); the reply says what was done, or why not.
+    FreeSeat {
+        seat: u32,
+        reply: Sender<Result<String, String>>,
+    },
     /// Replace the curfew roster (the admin page, task 188); the reply says whether a curfew
     /// is in force under the new roster.
     Curfew {
@@ -282,6 +300,7 @@ pub(crate) struct NewMatch {
     pub takeover: Spec,
     pub autosave: Option<Duration>,
     pub countdown: Duration,
+    pub seat_free_after: u64,
     /// Where the current match's state folder is set aside.
     pub archive_dir: PathBuf,
 }
@@ -406,6 +425,13 @@ impl ServerHandle {
         StateDb::open(&self.state_dir)?.key_counts()
     }
 
+    /// Frees a drop-in match's seat (the admin, task 238): allowed once its person has been
+    /// disconnected for the server's `seat_free_after`; refused before, with the time still to
+    /// wait. Returns what was done, in words.
+    pub fn free_seat(&self, seat: u32) -> Result<String, String> {
+        free_seat(&self.tx, seat)
+    }
+
     /// Whether the server has stopped (by `Operator::Stop`).
     pub fn is_finished(&self) -> bool {
         self.hub.as_ref().is_none_or(|h| h.is_finished())
@@ -453,6 +479,17 @@ impl Drop for ServerHandle {
             self.shut();
         }
     }
+}
+
+/// Asks the hub to free a seat and waits for its answer.
+pub(crate) fn free_seat(tx: &Sender<Event>, seat: u32) -> Result<String, String> {
+    let (reply, answer) = mpsc::channel();
+    if tx.send(Event::FreeSeat { seat, reply }).is_err() {
+        return Err("the server has stopped".into());
+    }
+    answer
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|_| "the server did not answer in time".to_owned())?
 }
 
 /// Accepts connections until stopped, one thread each.

@@ -44,6 +44,10 @@ pub enum ClientMessage {
         /// A seat token, to rejoin.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         seat_token: Option<String>,
+        /// A drop-in match (task 238): the free seat to take with the key, picked from the
+        /// server's [`ServerMessage::Seats`]; absent lets the server choose when only one is free.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seat: Option<u32>,
     },
     /// Lobby: the faction (race or nation) this seat plays, by key.
     Choose {
@@ -100,6 +104,15 @@ pub enum ClientMessage {
     NeedSnapshot,
     /// After the match's end, a remaining human keeps playing (task 117).
     KeepPlaying,
+    /// A drop-in match (task 238): give up this seat at once; a computer plays it and anyone may
+    /// take it. The seat token takes it back while nobody else has.
+    Vacate,
+    /// A drop-in match, host only (the integrated host is its admin, task 238): free a seat
+    /// whose person has been disconnected longer than the server's `seat_free_after`.
+    FreeSeat {
+        /// The seat, from 0.
+        seat: u32,
+    },
     /// Pause the match (anyone).
     Pause,
     /// Resume the match (anyone).
@@ -161,6 +174,12 @@ pub enum ServerMessage {
     },
     /// The lobby changed.
     Lobby(Lobby),
+    /// A drop-in match (task 238): the seats free to take; answer with a `Hello` naming one.
+    /// The key is not used until then.
+    Seats {
+        /// The free seats, in seat order.
+        seats: Vec<FreeSeat>,
+    },
     /// The match starts (or is under way, for a joiner): build it from `setup`.
     Start {
         /// Everything the match is built from.
@@ -286,6 +305,9 @@ pub enum RefuseReason {
     RulesMismatch,
     /// Every human seat is taken.
     MatchFull,
+    /// A drop-in match (task 238): the seat this token held was freed and someone else has
+    /// taken it; drop in with a key to take another free seat.
+    SeatTaken,
     /// Too many failed attempts from this address; try again later.
     TooManyAttempts,
     /// Neither key nor token, or a malformed message.
@@ -352,6 +374,34 @@ pub struct SeatInfo {
     /// The seat's team (task 195): 0 for none, otherwise 1 to [`rom_match::MAX_TEAMS`].
     #[serde(default, skip_serializing_if = "is_zero")]
     pub team: u32,
+    /// Game ticks its person has been disconnected (task 238), while a person holds the seat
+    /// and is not connected during play.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away_ticks: Option<u64>,
+    /// A drop-in match (task 238): anyone with a key may take the seat now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub free: bool,
+}
+
+/// A seat a person may take in a drop-in match (task 238), as the seat pick shows it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FreeSeat {
+    /// The seat, from 0.
+    pub seat: u32,
+    /// Its player in the match.
+    pub player: u32,
+    /// The faction's key.
+    pub faction: String,
+    /// The faction's name (race or nation).
+    pub race: String,
+    /// The player's age now: its name.
+    pub age: String,
+    /// The age's ordinal (the screens show it + 1).
+    pub age_ordinal: i64,
+    /// The player's score.
+    pub score: i64,
+    /// The player's cities.
+    pub cities: u32,
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -454,6 +504,11 @@ pub struct MatchSetup {
     /// switching allowed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub fixed_teams: bool,
+    /// A drop-in match (task 238): no lobby, the match starts at once and people take free
+    /// seats at any moment; absent is the lobby. The server's, not the world's: it builds
+    /// nothing differently.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub drop_in: bool,
     /// Every player starts in the age of this ordinal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub age: Option<i64>,
@@ -778,6 +833,7 @@ mod tests {
             name: "Ada".into(),
             key: Some("K".into()),
             seat_token: None,
+            seat: None,
         };
         let text = encode(&hello);
         assert!(text.starts_with("{\"type\":\"Hello\""), "{text}");
@@ -810,6 +866,7 @@ mod tests {
             cooperative_building: true,
             teams: vec![1, 0, 1],
             fixed_teams: true,
+            drop_in: false,
             age: Some(2),
             script: String::new(),
             ai: vec!["builder:tough".into()],
@@ -863,6 +920,20 @@ mod tests {
                 .is_err()
             );
         }
+        // Task 238: a drop-in match says so; the lobby's setup does not spell it, and it
+        // builds the same world.
+        assert!(!text.contains("drop_in"), "{text}");
+        let drop_in = MatchSetup {
+            drop_in: true,
+            ..setup.clone()
+        };
+        let drop_text = encode(&drop_in);
+        assert!(drop_text.contains("\"drop_in\":true"), "{drop_text}");
+        assert_eq!(
+            serde_json::from_str::<MatchSetup>(&drop_text).unwrap(),
+            drop_in
+        );
+        assert_eq!(drop_in.to_settings().unwrap(), setup.to_settings().unwrap());
         // Task 184: the roster is read and spelled as the setup spells it.
         assert_eq!(settings.curfew.text(), "mon-fri 22:00-07:00");
         assert!(

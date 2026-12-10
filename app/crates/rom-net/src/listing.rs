@@ -30,6 +30,10 @@ pub struct PublicServer {
     pub players: u64,
     /// `lobby`, `countdown`, `playing`, `finished`; `None` when not known.
     pub phase: Option<String>,
+    /// A drop-in match (task 238): no lobby; people take free seats at any moment.
+    pub drop_in: bool,
+    /// The seats free to take now (a drop-in match).
+    pub free_seats: u64,
 }
 
 impl PublicServer {
@@ -177,7 +181,7 @@ mod tests {
     #[test]
     fn a_listing_is_read_and_its_addresses_are_made() {
         let body = br#"{"servers":[
-            {"name":"main","title":"Ascension","version":"0.167.0","players":3,"phase":"playing","path":"/s/main/"},
+            {"name":"main","title":"Ascension","version":"0.167.0","players":3,"phase":"playing","drop_in":true,"free_seats":2,"path":"/s/main/"},
             {"name":"old","title":"","version":"0.160.0","players":0,"phase":null},
             {"name":"../x","title":"bad","version":"0.167.0"}
         ]}"#;
@@ -185,6 +189,9 @@ mod tests {
         assert_eq!(list.len(), 2, "a name that is not plain is left out");
         assert_eq!(list[0].players, 3);
         assert_eq!(list[1].phase, None);
+        // Task 238: a drop-in match and its free seats; a list without them has none.
+        assert!(list[0].drop_in && list[0].free_seats == 2);
+        assert!(!list[1].drop_in && list[1].free_seats == 0);
         let host = host_url("ascension.example.org").unwrap();
         assert_eq!(
             list[0].address(&host),

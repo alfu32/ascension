@@ -15,7 +15,7 @@ pub const USAGE: &str = "usage: rise-of-man [--bench <seconds>] [--screenshot <f
 [--model <model id>] [--parts] [--pose <idle|move|attack|work>] [--anim-time <seconds>] \
 [--gallery-manifest <file.json>] [--script <file>] \
 [--host <port>] [--remote-players <n>] [--connect <http(s)://url>] [--key <key>] [--token <token>] [--name <name>] [--serve] [--bind <address>] \
-[--on-disconnect <pause-then-computer|idle|computer>] [--wait-seconds <n>] [--autosave-minutes <n>]\n\n--style takes a map style key: map.one_world (Planet), map.solar (Solar), map.many_worlds (Cluster), map.sector (Sector), map.quadrant (Quadrant) or map.galaxy (Galaxy).\n--sphere N builds a universe with home face size N (64..=512).\n--single-planet preserves an isolated sphere (16..=512; default 192).\n\nNetwork: --host <port> plays here and lets --remote-players others join (the server listens on --bind, 0.0.0.0 from the launcher); --connect <url> joins a server with --key, or with --token to take the same seat again; --serve runs a server with a status window and no game, on --bind <address> and the --host port (default 7400).";
+[--on-disconnect <pause-then-computer|idle|computer>] [--wait-seconds <n>] [--autosave-minutes <n>] [--drop-in] [--seat-free-after <game minutes>]\n\n--style takes a map style key: map.one_world (Planet), map.solar (Solar), map.many_worlds (Cluster), map.sector (Sector), map.quadrant (Quadrant) or map.galaxy (Galaxy).\n--sphere N builds a universe with home face size N (64..=512).\n--single-planet preserves an isolated sphere (16..=512; default 192).\n\nNetwork: --host <port> plays here and lets --remote-players others join (the server listens on --bind, 0.0.0.0 from the launcher); --connect <url> joins a server with --key, or with --token to take the same seat again; --serve runs a server with a status window and no game, on --bind <address> and the --host port (default 7400).";
 
 /// [`USAGE`] with the edition's program name (task 207).
 pub fn usage() -> String {
@@ -236,6 +236,11 @@ pub struct Options {
     pub on_disconnect: DisconnectPolicy,
     /// Seconds a paused match waits for a dropped person before the policy acts.
     pub wait_seconds: u32,
+    /// A hosted or served drop-in match (task 238): no lobby, people take free seats at any
+    /// moment.
+    pub drop_in: bool,
+    /// Game minutes a drop-in seat's person must be away before the admin may free it.
+    pub seat_free_after: u32,
     /// Print the version and exit.
     pub version: bool,
     /// Print usage and exit.
@@ -353,6 +358,8 @@ impl Default for Options {
             bind: "127.0.0.1".into(),
             on_disconnect: DisconnectPolicy::default(),
             wait_seconds: 120,
+            drop_in: false,
+            seat_free_after: 30,
             version: false,
             help: false,
         }
@@ -838,6 +845,17 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
                     .filter(|n| (1..=86_400).contains(n))
                     .ok_or_else(|| format!("--wait-seconds expects 1 to 86400, got {text:?}"))?;
             }
+            "--drop-in" => options.drop_in = true,
+            "--seat-free-after" => {
+                let text = value("--seat-free-after")?;
+                options.seat_free_after = text
+                    .parse::<u32>()
+                    .ok()
+                    .filter(|n| (1..=10_080).contains(n))
+                    .ok_or_else(|| {
+                        format!("--seat-free-after expects 1 to 10080 game minutes, got {text:?}")
+                    })?;
+            }
             "-h" | "--help" => options.help = true,
             other => return Err(format!("unknown argument {other:?}")),
         }
@@ -915,6 +933,7 @@ pub fn match_arguments(arguments: &[String]) -> Vec<String> {
             "--start-markers",
             "--parts",
             "--serve",
+            "--drop-in",
             "--mute",
             "--help",
             "-h",
@@ -1105,6 +1124,11 @@ mod tests {
         .unwrap();
         assert_eq!(rejoin.token.as_deref(), Some("t"));
         assert!(parse(args(&["--serve", "--host", "7400"])).unwrap().serve);
+        // Task 238: a drop-in server and how long before an away person's seat may be freed.
+        let drop_in = parse(args(&["--serve", "--drop-in", "--seat-free-after", "45"])).unwrap();
+        assert!(drop_in.drop_in && drop_in.seat_free_after == 45);
+        assert_eq!(parse(args(&[])).unwrap().seat_free_after, 30);
+        assert!(parse(args(&["--seat-free-after", "0"])).is_err());
         let defaults = Options::default();
         assert_eq!(
             (

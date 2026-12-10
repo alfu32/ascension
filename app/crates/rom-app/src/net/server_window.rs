@@ -255,6 +255,18 @@ impl ServerView {
         }
     }
 
+    /// Frees a drop-in seat whose person has been away long enough (task 238); the answer goes
+    /// to the log.
+    fn free_seat(&self, seat: u32) {
+        if let Ok(mut s) = self.shared.lock() {
+            let outcome = s.handle.as_ref().map(|h| h.free_seat(seat));
+            match outcome {
+                Some(Ok(_)) | None => {}
+                Some(Err(why)) => s.log.push(format!("cannot free seat {}: {why}", seat + 1)),
+            }
+        }
+    }
+
     fn set_speed(&self, cx: &mut Context<Self>) {
         let text = self.speed.read(cx).value().trim().to_owned();
         match text.parse::<u32>() {
@@ -496,7 +508,14 @@ impl Render for ServerView {
                 .child(header("Name", 240.))
                 .child(header("Race or nation", 200.))
                 .child(header("State", 120.))
-                .child(header("Ready", 80.)),
+                .child(header(
+                    if status.as_ref().is_some_and(|s| s.drop_in) {
+                        "Away"
+                    } else {
+                        "Ready"
+                    },
+                    120.,
+                )),
         );
         if let Some(status) = &status {
             for seat in &status.seats {
@@ -537,12 +556,41 @@ impl Render for ServerView {
                                 .text_color(rgb(colour))
                                 .child(SharedString::from(state)),
                         )
-                        .child(
-                            div()
-                                .w(px(80.))
-                                .text_color(rgb(style::GOOD))
-                                .child(if seat.ready { "ready" } else { "" }),
-                        ),
+                        .when(!status.drop_in, |row| {
+                            row.child(
+                                div()
+                                    .w(px(120.))
+                                    .text_color(rgb(style::GOOD))
+                                    .child(if seat.ready { "ready" } else { "" }),
+                            )
+                        })
+                        // A drop-in match (task 238): how long the person has been away, and
+                        // Free once they may lose the seat.
+                        .when(status.drop_in, |row| {
+                            let away = match (seat.free, seat.away_ticks) {
+                                (true, _) => "free to take".to_owned(),
+                                (_, Some(ticks)) => format!("{} game min", ticks / 1_200),
+                                (_, None) => String::new(),
+                            };
+                            let index = seat.seat;
+                            let may = seat.away_ticks.is_some_and(|t| t >= status.seat_free_after);
+                            row.child(div().w(px(120.)).child(SharedString::from(away)))
+                                .when(may, |row| {
+                                    row.child(
+                                        style::button(
+                                            ("free-seat", index as usize),
+                                            "Free",
+                                            Look::Plain,
+                                            true,
+                                        )
+                                        .on_click(
+                                            cx.listener(move |view, _, _, _| {
+                                                view.free_seat(index);
+                                            }),
+                                        ),
+                                    )
+                                })
+                        }),
                 );
             }
         }

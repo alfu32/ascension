@@ -703,6 +703,7 @@ impl Admin {
             ("POST", "match/pause") => self.operator(Operator::Pause, "paused the match"),
             ("POST", "match/resume") => self.operator(Operator::Resume, "resumed the match"),
             ("POST", "match/save") => self.save_now(),
+            ("POST", "match/free-seat") => self.free_seat(&body),
             ("GET", "match/report") => self.report(),
             ("GET", "presets") => Ok(Reply::ok(
                 &json!({ "presets": options::presets(&self.settings.presets_file) }),
@@ -1008,6 +1009,27 @@ impl Admin {
         }
         self.log(done);
         Ok(Reply::ok(&json!({ "ok": true })))
+    }
+
+    /// Frees a drop-in match's seat whose person has been away long enough (task 238).
+    fn free_seat(&self, body: &Value) -> Result<Reply, Reply> {
+        let seat = body
+            .get("seat")
+            .and_then(Value::as_u64)
+            .and_then(|s| u32::try_from(s).ok())
+            .ok_or_else(|| Reply::error("400 Bad Request", "seat must be a seat number"))?;
+        let tx = self
+            .tx
+            .lock()
+            .map(|tx| tx.clone())
+            .map_err(|_| Reply::error("503 Service Unavailable", "the server is stopping"))?;
+        match super::free_seat(&tx, seat) {
+            Ok(text) => {
+                self.log(&format!("freed seat {seat}"));
+                Ok(Reply::ok(&json!({ "ok": true, "text": text })))
+            }
+            Err(message) => Err(Reply::error("409 Conflict", &message)),
+        }
     }
 
     fn save_now(&self) -> Result<Reply, Reply> {

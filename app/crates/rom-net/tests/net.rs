@@ -229,6 +229,7 @@ fn a_version_or_rules_mismatch_is_refused_with_both_named() {
             name: "Old".into(),
             key: Some(key.clone()),
             seat_token: None,
+            seat: None,
         });
         wait_for(&connection, |m| matches!(m, ServerMessage::Refused { .. })).expect("refused")
     };
@@ -747,4 +748,162 @@ fn the_lobby_carries_a_players_team_choice() {
     ada.send(&ClientMessage::Team { team: 9 });
     assert!(wait_for(&ada, |m| matches!(m, ServerMessage::Denied { .. })).is_some());
     server.stop();
+}
+
+/// Task 238: a drop-in server starts its match with nobody connected; people drop in at any
+/// moment, pick a free seat and keep it; the admin frees a seat only after its person has been
+/// away long enough; a vacated seat is taken back by its old token while still free; a full
+/// match refuses the next person.
+#[test]
+fn a_drop_in_match_starts_at_once_and_people_take_free_seats() {
+    let _one = one_at_a_time();
+    let mut config = config(
+        "drop-in",
+        MatchPlan {
+            drop_in: true,
+            ..plan(2, "map.solar")
+        },
+    );
+    config.on_disconnect = DisconnectPolicy::Computer;
+    config.seat_free_after = 200;
+    let state_dir = config.state_dir.clone();
+    let server = Server::start(config.clone()).unwrap();
+    // No lobby: the match plays with nobody connected.
+    let status = until(&server, "600 ticks with nobody", |s| s.tick >= 600);
+    assert_eq!(status.phase, "playing");
+    assert!(status.running && status.drop_in, "{status:?}");
+    assert_eq!(
+        (status.connections, status.free_seats),
+        (0, 2),
+        "{status:?}"
+    );
+    assert!(
+        status
+            .seats
+            .iter()
+            .all(|s| s.state == SeatState::Computer && s.free),
+        "{status:?}"
+    );
+    let keys = server.add_keys(5, false).unwrap();
+    let ahead = |n: u64| Some(server.status().tick + n);
+    // Ada drops in: two free seats are offered, she picks the second and plays in step.
+    let ada = spawn(ClientOptions {
+        seat: Some(1),
+        ticks: ahead(300),
+        ..client(&server, "Ada", Credential::Key(keys[0].clone()))
+    })
+    .join()
+    .unwrap();
+    assert_eq!(ada.offered, [0, 1], "{ada:?}");
+    assert_eq!(ada.seat, 1);
+    assert_eq!(ada.snapshots, 1, "a match under way comes as a snapshot");
+    assert!(ada.hashes.len() >= 2, "{ada:?}");
+    assert!(
+        ada.events.iter().any(|e| e.contains("Ada joins as")),
+        "{:?}",
+        ada.events
+    );
+    // She left: the seat stays hers, a computer plays it, and it is not offered.
+    let status = until(&server, "Ada's seat held", |s| {
+        s.seats[1].state == SeatState::Computer && s.seats[1].away_ticks.is_some()
+    });
+    assert!(
+        !status.seats[1].free && status.free_seats == 1,
+        "{status:?}"
+    );
+    assert_eq!(status.seats[1].name, "Ada");
+    // Too soon to free it: refused with the time still to wait.
+    let early = server.free_seat(1).unwrap_err();
+    assert!(early.contains("may be freed in"), "{early}");
+    until(&server, "Ada away long enough", |s| {
+        s.seats[1].away_ticks.is_some_and(|t| t >= 200)
+    });
+    let freed = server.free_seat(1).unwrap();
+    assert!(freed.contains("free to take"), "{freed}");
+    until(&server, "Ada's seat free", |s| {
+        s.seats[1].free && s.free_seats == 2 && s.seats[1].away_ticks.is_none()
+    });
+    // Bo takes the seat the admin freed; Ada's token no longer holds it.
+    let bo = spawn(ClientOptions {
+        seat: Some(1),
+        ticks: ahead(200),
+        ..client(&server, "Bo", Credential::Key(keys[1].clone()))
+    })
+    .join()
+    .unwrap();
+    assert_eq!(bo.seat, 1);
+    let refused = hello(
+        &server.local_url(),
+        &Credential::Token(ada.seat_token.clone()),
+        "Ada",
+    )
+    .err()
+    .expect("Ada's seat is Bo's now");
+    assert!(refused_for(&refused, RefuseReason::SeatTaken), "{refused}");
+    // Cy takes the one free seat (no pick) and leaves it at once.
+    let leave_at = server.status().tick + 150;
+    let cy = spawn(ClientOptions {
+        ticks: Some(leave_at + 1_000),
+        actions: vec![(leave_at, ClientMessage::Vacate)],
+        ..client(&server, "Cy", Credential::Key(keys[2].clone()))
+    })
+    .join()
+    .unwrap();
+    assert_eq!(cy.seat, 0);
+    assert!(cy.offered.is_empty(), "one free seat: no pick");
+    assert!(cy.ended.contains("you left your seat"), "{cy:?}");
+    let status = until(&server, "Cy's seat free", |s| s.seats[0].free);
+    assert_eq!(status.seats[0].state, SeatState::Computer);
+    // While still free, Cy's token takes it back; Cy leaves it again.
+    let again_at = server.status().tick + 150;
+    let back = spawn(ClientOptions {
+        ticks: Some(again_at + 1_000),
+        actions: vec![(again_at, ClientMessage::Vacate)],
+        ..client(&server, "Cy", Credential::Token(cy.seat_token.clone()))
+    })
+    .join()
+    .unwrap();
+    assert_eq!(back.seat, 0, "{back:?}");
+    assert!(back.ended.contains("you left your seat"), "{back:?}");
+    until(&server, "Cy's seat free again", |s| s.seats[0].free);
+    // Di takes it; from then on Cy's token is refused.
+    let di = spawn(ClientOptions {
+        ticks: ahead(200),
+        ..client(&server, "Di", Credential::Key(keys[3].clone()))
+    })
+    .join()
+    .unwrap();
+    assert_eq!(di.seat, 0);
+    let refused = hello(&server.local_url(), &Credential::Token(cy.seat_token), "Cy")
+        .err()
+        .expect("Cy's seat is Di's now");
+    assert!(refused_for(&refused, RefuseReason::SeatTaken), "{refused}");
+    // Every seat taken: the next person is refused, and the key stays unused.
+    let full = hello(&server.local_url(), &Credential::Key(keys[4].clone()), "Ed")
+        .err()
+        .expect("match full");
+    assert!(refused_for(&full, RefuseReason::MatchFull), "{full}");
+    assert!(full.to_string().contains("match full"), "{full}");
+    let status = until(&server, "every hash in", |s| s.hash_checks >= 6);
+    assert_eq!(status.free_seats, 0, "{status:?}");
+    assert_eq!(status.desyncs, 0, "{status:?}");
+    assert!(status.hash_checks >= 6, "{status:?}");
+    assert_eq!(server.key_counts().unwrap().unused, 1);
+    server.stop();
+    // A restart keeps the drop-in match, its seats and their tokens.
+    let resumed = Server::start(ServerConfig {
+        resume: true,
+        plan: plan(3, "map.many_worlds"),
+        ..config
+    })
+    .unwrap();
+    let status = resumed.status();
+    assert!(status.drop_in && status.phase == "playing", "{status:?}");
+    assert_eq!(
+        (status.seats[0].name.as_str(), status.seats[1].name.as_str()),
+        ("Di", "Bo")
+    );
+    assert_eq!(status.free_seats, 0);
+    resumed.stop();
+    assert!(state_dir.join("saves/autosave.rom").exists());
 }

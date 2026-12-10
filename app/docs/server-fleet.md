@@ -158,7 +158,9 @@ CPUQuota=${ASC_CPU_QUOTA}
 - **`ASC_VERSION`:** the instance's game version. Instances may run different versions side by
   side: a long match stays on its version while a new one starts on the newest.
 - **`ASC_PORT`:** from 7401–7499, allocated by the fleet.
-- **`ASC_MATCH_ARGS`, `ASC_CURFEW`:** the match options, as today.
+- **`ASC_MATCH_ARGS`, `ASC_CURFEW`:** the match options, as today (task 238 adds `--drop-in`, the one
+  flag without a value, and `--seat-free-after <game minutes>`; the console's new-instance form
+  offers both).
 - **`ASC_MEMORY_MAX`, `ASC_CPU_QUOTA`:** resource limits; defaults 2 GB and 100 % (one core).
 - **`ROM_ADMIN_TOKEN`:** the access token (section 5).
 
@@ -389,7 +391,7 @@ units).
 | --- | --- |
 | `/fleet/api/v1/…` | the console API (below) |
 | `/fleet/`, `console.js`, `console.css`, `admin.css`, `curfew.js`, `art/…` | the console page (task 190), open without a session; it asks for the sign-in. `curfew.js` is the admin page's curfew editor, shared (task 194) |
-| `GET /s/` | the public listing: `{servers: [{name, title, version, players, phase, path}]}` of the public, running instances |
+| `GET /s/` | the public listing: `{servers: [{name, title, version, players, phase, drop_in, free_seats, path}]}` of the public, running instances (`drop_in` and `free_seats`: task 238) |
 | `/s/<name>` | 301 to `/s/<name>/` |
 | `/s/<name>/admin`, `/s/<name>/admin/…` | the instance's manager (port + 100) |
 | `/s/<name>/…` (`ws`, `status`) | the instance's game server, HTTP or WebSocket, with no hop through the manager |

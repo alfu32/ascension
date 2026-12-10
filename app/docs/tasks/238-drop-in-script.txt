@@ -1,0 +1,24 @@
+# Task 238: docs/img/238-joined.png, a person dropping into a drop-in match under way. Run from
+# app/ after `cargo build --release --locked -p rom-app -p rom-cli`; loopback only; the server
+# is stopped with SIGTERM (it saves and stops), the game window ends itself (--screenshot).
+# The server starts its match at once with nobody connected (two human seats, played by
+# computers); after some game time Ada joins with a key and the seat pick: ROM_NET_SEAT=1 takes
+# the second seat after the pick has shown for ROM_NET_PICK_SECONDS. The picture is the game
+# window's own frame: her home planet in a match already under way (the clock and the city the
+# computer built before she came); the server log shows "Ada joins as …".
+# The seat pick itself is a GPUI window, which the game's --screenshot does not capture.
+T=${T:-$PWD/target/t238-run}
+rm -rf "$T" && mkdir -p "$T"
+target/release/rom serve --drop-in --port 7438 --state-dir "$T/server" \
+  --humans 2 --ai none --style Solar --seed 7 --speed 200 --keys 1 > "$T/server.log" 2>&1 &
+SERVER=$!
+until grep -q '^key: ' "$T/server.log"; do sleep 0.5; done
+sleep 15
+env -u WAYLAND_DISPLAY XDG_CONFIG_HOME="$T/ada" XDG_DATA_HOME="$T/ada" \
+  ROM_NET_SEAT=1 ROM_NET_PICK_SECONDS=2 \
+  systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 \
+  target/release/rise-of-man --connect http://127.0.0.1:7438/ \
+  --key "$(sed -n 's/^key: //p' "$T/server.log" | head -1)" --name Ada --size 1280x800 \
+  --screenshot docs/img/238-joined.png --after 6 > "$T/ada.log" 2>&1
+kill -TERM "$SERVER"
+wait "$SERVER"

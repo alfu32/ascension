@@ -127,6 +127,8 @@ controls! {
     ("on-disconnect", 5, "pause-then-computer", "When a person drops: pause-then-computer, idle (units stand idle) or computer (at once).", false),
     ("wait-seconds", 5, "120", "How long a paused match waits for a dropped person, 1–86400 seconds.", false),
     ("autosave-minutes", 5, "5", "Server autosave interval in game minutes; 0 turns it off.", false),
+    ("drop-in", 5, "false", "A hosted or served match without a lobby: it starts at once and people take free seats at any moment.", true),
+    ("seat-free-after", 5, "30", "Drop-in: game minutes a person must be away before the server may free their seat, 1–10080.", false),
     ("volume", 8, "100", "Master volume, 0–100 percent of the game's gentle mix.", false),
     ("music-volume", 8, "100", "The music: the launcher's, each age's theme and its interlude's fragments, 0–100 percent.", false),
     ("units-volume", 8, "100", "Units: their voices, shots, blows and movement, 0–100 percent.", false),
@@ -694,6 +696,8 @@ mod tests {
             ("bind", "0.0.0.0"),
             ("on-disconnect", "idle"),
             ("wait-seconds", "30"),
+            ("drop-in", "true"),
+            ("seat-free-after", "45"),
             ("autosave-minutes", "9"),
             ("volume", "60"),
             ("music-volume", "40"),
@@ -767,7 +771,7 @@ mod tests {
             );
         }
         assert!(CONTROLS.iter().any(|c| c.flag == "script"));
-        assert_eq!(CONTROLS.len(), 84);
+        assert_eq!(CONTROLS.len(), 86);
     }
 
     #[test]

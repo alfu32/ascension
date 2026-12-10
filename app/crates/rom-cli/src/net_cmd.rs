@@ -22,16 +22,17 @@ const SERVE_USAGE: &str = "usage: rom serve [--bind <addr>] [--port <n>] [--path
 [--home-size <n>] [--start-placement <separate|together>] [--city-area <on|off>] [--gather-rate <pct>] [--research-speed <pct>] [--curfew \"<roster>\"] [--age <ordinal>] [--humans <n>] \
 [--ai <profile:difficulty,...|none>] [--factions <key,key,...>] [--speed <percent>] \
 [--on-disconnect <pause-then-computer|idle|computer>] [--wait-seconds <n>] [--takeover <profile:difficulty>] \
-[--autosave-minutes <n>] [--countdown-seconds <n>] [--admin-password-file <file>] \
+[--autosave-minutes <n>] [--countdown-seconds <n>] [--drop-in] [--seat-free-after <game minutes>] \
+[--admin-password-file <file>] \
 [--admin-token-file <file>] [--admin-presets <file>] [--admin-archive-dir <dir>]";
 
 const KEYS_USAGE: &str = "usage: rom keys <add <n>|list> [--state-dir <dir>]";
 
 const CLIENT_USAGE: &str = "usage: rom client <url> (--key <key> | --token <token>) [--name <name>] \
-[--bot [<profile:difficulty>]] [--ticks <n>] [--faction <key>] [--not-ready] [--snapshot-dir <dir>]";
+[--bot [<profile:difficulty>]] [--ticks <n>] [--faction <key>] [--seat <n>] [--not-ready] [--snapshot-dir <dir>]";
 
-const CONSOLE_HELP: &str =
-    "commands: status | keys <n> | start | pause | resume | speed <percent> | save [name] | stop";
+const CONSOLE_HELP: &str = "commands: status | keys <n> | start | pause | resume | speed <percent> \
+| save [name] | free <seat> | stop";
 
 /// A map preset's name, or a map style key as given.
 fn style_key(text: &str) -> String {
@@ -56,6 +57,17 @@ fn specs(text: &str) -> Result<Vec<Spec>> {
         .collect::<std::result::Result<Vec<_>, _>>()?)
 }
 
+/// `--seat-free-after`: game minutes, 1 to a week, as ticks (task 238).
+fn seat_free_after(text: &str) -> Result<u64> {
+    let minutes: u64 = text.parse()?;
+    if !(1..=10_080).contains(&minutes) {
+        return Err(
+            format!("--seat-free-after takes 1 to 10080 game minutes, not {minutes}").into(),
+        );
+    }
+    Ok(minutes * 60 * 20)
+}
+
 /// Sets `flag` on SIGTERM (systemd) and SIGINT (Ctrl-C).
 fn on_signal(flag: &Arc<AtomicBool>) -> Result<()> {
     for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
@@ -69,11 +81,30 @@ fn summary(status: &Status) -> String {
     let seats: Vec<String> = status
         .seats
         .iter()
-        .map(|s| format!("{} {} {:?}", s.seat, s.name, s.state).to_lowercase())
+        .map(|s| {
+            let mut line = format!("{} {} {:?}", s.seat, s.name, s.state).to_lowercase();
+            // How long a drop-in seat's person has been away, and whether it is free (task 238).
+            if let Some(ticks) = s.away_ticks {
+                line.push_str(&format!(" away {} min", ticks / 1_200));
+            }
+            if s.free {
+                line.push_str(" free");
+            }
+            line
+        })
         .collect();
     format!(
-        "{} tick {} speed {} %{}{}{}; seats: {}; keys unused {} used {}; connections {}; hash checks {} desyncs {}",
+        "{}{} tick {} speed {} %{}{}{}; seats: {}; keys unused {} used {}; connections {}; hash checks {} desyncs {}",
         status.phase,
+        if status.drop_in {
+            format!(
+                " drop-in ({} free, seats freed after {} game min away)",
+                status.free_seats,
+                status.seat_free_after / 1_200
+            )
+        } else {
+            String::new()
+        },
         status.tick,
         status.speed,
         if status.running { ", running" } else { "" },
@@ -137,6 +168,11 @@ pub fn serve(mut args: impl Iterator<Item = String>) -> Result<()> {
             config.resume = true;
             continue;
         }
+        // No lobby: the match starts at once and people drop in at any moment (task 238).
+        if flag == "--drop-in" {
+            plan.drop_in = true;
+            continue;
+        }
         let value = args
             .next()
             .ok_or_else(|| format!("missing value for {flag}; {SERVE_USAGE}"))?;
@@ -187,6 +223,7 @@ pub fn serve(mut args: impl Iterator<Item = String>) -> Result<()> {
                 config.autosave = (minutes > 0).then(|| Duration::from_secs(minutes * 60));
             }
             "--countdown-seconds" => config.countdown = Duration::from_secs(value.parse()?),
+            "--seat-free-after" => config.seat_free_after = seat_free_after(&value)?,
             "--admin-password-file" => password_file = Some(PathBuf::from(value)),
             "--admin-token-file" => token_file = Some(PathBuf::from(value)),
             "--admin-presets" => presets_file = Some(PathBuf::from(value)),
@@ -301,6 +338,13 @@ pub fn serve(mut args: impl Iterator<Item = String>) -> Result<()> {
             ("save", name) => {
                 server.command(Operator::Save(name.map(str::to_owned)));
             }
+            ("free", Some(seat)) => match seat.parse() {
+                Ok(seat) => match server.free_seat(seat) {
+                    Ok(done) => println!("{done}"),
+                    Err(why) => println!("cannot free seat {seat}: {why}"),
+                },
+                Err(_) => println!("free <seat>"),
+            },
             ("stop", _) => {
                 server.stop();
                 return Ok(());
@@ -373,6 +417,7 @@ pub fn client(mut args: impl Iterator<Item = String>) -> Result<()> {
                     "--name" => options.name = value,
                     "--ticks" => options.ticks = Some(value.parse()?),
                     "--faction" => options.faction = Some(value),
+                    "--seat" => options.seat = Some(value.parse()?),
                     "--snapshot-dir" => options.snapshot_dir = PathBuf::from(value),
                     _ => return Err(format!("unknown argument: {flag}; {CLIENT_USAGE}").into()),
                 }
@@ -412,5 +457,8 @@ mod tests {
         assert_eq!(specs("none").unwrap(), Vec::new());
         assert_eq!(specs("builder:tough,balanced").unwrap().len(), 2);
         assert!(specs(":x").is_err());
+        assert_eq!(seat_free_after("30").unwrap(), 36_000);
+        assert!(seat_free_after("0").is_err());
+        assert!(seat_free_after("10081").is_err());
     }
 }

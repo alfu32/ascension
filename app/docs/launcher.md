@@ -177,9 +177,9 @@ forms below are unchanged in what they start.) The window opened on four large c
 | Choice | Starts | Form |
 | --- | --- | --- |
 | Play | a standalone game | your race or nation, computer opponents (0–7) and their difficulty, map style (Planet, Solar, Cluster, Sector, Quadrant, Galaxy), seed (blank = random), speed (task 186) |
-| Host a game | standalone with a server: you play, others join | the Play fields, remote players (1–7), port (7400), when a player drops, speed |
+| Host a game | standalone with a server: you play, others join | the Play fields, remote players (1–7), port (7400), when a player drops, speed, Joining: Lobby or Drop-in (task 238) |
 | Join a game | a client | server address (`http://` or `https://`), key, your name; **Rejoin** when a seat token is remembered for that address |
-| Run a server | a server, no game window | listen address, port, human seats, computer seats, difficulty, map style, seed, speed, when a player drops, autosave minutes |
+| Run a server | a server, no game window | listen address, port, human seats, computer seats, difficulty, map style, seed, speed, when a player drops, autosave minutes, Joining: Lobby or Drop-in (task 238) |
 
 Every form has **Back** (Escape), a final button that Enter presses, and **Open in
 Advanced …**, which loads the options the form stands for into the advanced launcher.
@@ -196,9 +196,9 @@ game writes one when it joins with a key, and the open launcher picks it up for 
 | Form | Options it gives (besides `--universe --style --seed --speed`) |
 | --- | --- |
 | Play | `--players N+1 --ai p:d,… [--factions race,…]` |
-| Host | `--players 1+R+N --ai … --host PORT --remote-players R --bind 0.0.0.0 --on-disconnect P` |
+| Host | `--players 1+R+N --ai … --host PORT --remote-players R --bind 0.0.0.0 --on-disconnect P [--drop-in]` |
 | Join | `--connect URL --key K [--name N]`; Rejoin: `--connect URL --token T [--name N]` |
-| Run a server | `--serve --players H+C --ai … --host PORT --bind ADDR --remote-players H --on-disconnect P --autosave-minutes M` |
+| Run a server | `--serve --players H+C --ai … --host PORT --bind ADDR --remote-players H --on-disconnect P --autosave-minutes M [--drop-in]` |
 
 The network options (task 87) are `--host <port>` (with `--serve`: the server's port),
 `--remote-players N` (1–8), `--connect <url>`, `--key`, `--token`, `--name`, `--serve`,

@@ -115,6 +115,7 @@ mod tests {
             cooperative_building: false,
             teams: vec![],
             fixed_teams: false,
+            drop_in: false,
             age: None,
             script: String::new(),
             ai: vec![],
