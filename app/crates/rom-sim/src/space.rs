@@ -330,10 +330,7 @@ impl World {
             }
             let outer = i64::from(bodies.iter().map(|b| b.orbit_radius).max().unwrap_or(0));
             // Sixteen tiles of margin, with the outermost orbit within 240 tiles.
-            let scale = (outer + 239) / 240;
-            let scale = scale.max(1);
-            let radius = ((outer + scale - 1) / scale).max(1);
-            let side = (2 * (radius + 16)) as u32;
+            let (scale, side) = crate::creation::plane_of(outer);
             self.insert_map(
                 space,
                 MapGrid::new(side, side, vec![terrain; (side * side) as usize])?,

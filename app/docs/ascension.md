@@ -121,6 +121,14 @@ The owner's rules are in `docs/ascended-play.md`, section 1. In short:
 - **Shown** in the diplomacy tab ("ascended · good", "ascended · evil", "ascended ·
   choosing") and in the residents' list of the celestial panel.
 
+## The good path (task 233)
+
+`docs/ascended-play.md`, section 2, with what the implementation fixed under "As built". The
+good alone brings bodies to life and paints them; the bodies it terraforms open the creation of
+planet bodies, the created bodies it brings to life open the creation of stars, and its fifth
+star wins. The counters show on the palette's buttons, in the diplomacy tab and in Empyrean's
+residents list; every player reads on the event line what is created and when a power opens.
+
 ## Descending
 
 An ascended player may descend at any moment, instantly (the order is applied at the next
@@ -169,6 +177,10 @@ replaces "the match without an end" of task 76.
   end. The ascension stays open to them.
 - **The first victory** is kept as before (a notice; defeats go on being checked, the winners
   too) and the report shows it.
+- **An ascended victory** (task 233, `docs/ascended-play.md` section 2). An ascended player of
+  the good that has created `ascended.good_star_n` = 5 stars wins the match
+  (`EndReason::AscendedVictory { player }`), in any match, with or without humans. Everyone gets
+  the end dialog and the report; every human not defeated may keep playing.
 
 The end is decided in the simulation after the victory checks of a tick, in integers and id
 order: `World::match_end()` returns `MatchEnd { tick, reason }`, kept as first reached, hashed

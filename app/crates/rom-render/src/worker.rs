@@ -145,8 +145,9 @@ struct Shared {
     planet: Mutex<Option<(Arc<PlanetScene>, OrbitSettings)>>,
     /// The loaded planet painted since (task 77): only what changed is re-baked.
     repaint: Mutex<Option<Arc<PlanetScene>>>,
-    /// Bodies whose view changed (a moon brought to life), replaced by id.
-    body_views: Mutex<Vec<crate::universe::BodyView>>,
+    /// Bodies whose view changed (a moon brought to life), replaced by id, and bodies, systems
+    /// and routes created (task 233), added.
+    universe_change: Mutex<crate::universe::UniverseChange>,
     /// A body the camera is asked to fly to (scripts).
     fly_body: Mutex<Option<u32>>,
     looks: Mutex<Arc<SceneLooks>>,
@@ -274,9 +275,10 @@ impl RenderBridge {
     }
 
     /// Changes how bodies are drawn in the system view, by id (a moon brought to life is drawn
-    /// as a small planet, task 77).
-    pub fn publish_body_views(&self, bodies: Vec<crate::universe::BodyView>) {
-        lock(&self.shared.body_views).extend(bodies);
+    /// as a small planet, task 77), and adds bodies, systems and routes an ascended player
+    /// created (task 233).
+    pub fn publish_universe_change(&self, change: crate::universe::UniverseChange) {
+        lock(&self.shared.universe_change).extend(change);
     }
 
     /// Flies the camera to a body of the universe and down to its globe, as a double click on it
@@ -704,7 +706,7 @@ impl Shared {
             terrain: Mutex::new(None),
             planet: Mutex::new(None),
             repaint: Mutex::new(None),
-            body_views: Mutex::new(Vec::new()),
+            universe_change: Mutex::new(Default::default()),
             fly_body: Mutex::new(None),
             looks: Mutex::new(Arc::new(SceneLooks::default())),
             universe: Mutex::new(None),
@@ -1028,20 +1030,16 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
         }
         // Bodies drawn anew wait until there is a universe to change.
         if zoom.is_some() || pending_universe.is_some() {
-            let changed_bodies = std::mem::take(&mut *lock(&shared.body_views));
-            if !changed_bodies.is_empty() {
+            let change = std::mem::take(&mut *lock(&shared.universe_change));
+            if !change.is_empty() {
                 if let Some(zoom_camera) = zoom.as_mut() {
-                    zoom_camera.replace_bodies(&changed_bodies);
+                    zoom_camera.merge(&change);
                     scene.replace_universe(&zoom_camera.scene_arc());
                 }
                 if let Some((universe, _)) = pending_universe.as_mut() {
-                    let mut replaced = (**universe).clone();
-                    for body in &changed_bodies {
-                        if let Some(index) = replaced.body_index(body.id) {
-                            replaced.bodies[index] = body.clone();
-                        }
-                    }
-                    *universe = Arc::new(replaced);
+                    let mut merged = (**universe).clone();
+                    merged.merge(&change);
+                    *universe = Arc::new(merged);
                 }
             }
         }

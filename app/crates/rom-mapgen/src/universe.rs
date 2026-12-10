@@ -54,7 +54,7 @@ const HOME_TRIALS: usize = 24;
 /// The two shortest routes of the poorest home system must reach this share of the richest one's.
 pub const FAIR_NEAR_PCT: i64 = 70;
 /// A route passes at least this far (map units) from every other system.
-const ROUTE_CLEARANCE: i64 = 40;
+const ROUTE_CLEARANCE: i64 = rom_geo::starmap::ROUTE_CLEARANCE;
 /// Fewest systems of the star cluster a home system stands in (task 163): until the galactic
 /// tier a player's ships jump only between the systems of its own cluster, so a home needs room
 /// around it. Counted along the routes inside the cluster.
@@ -281,26 +281,9 @@ fn isqrt(v: i64) -> i64 {
     (v.max(0) as u64).isqrt() as i64
 }
 
-/// Squared distance from `c` to the segment `ab`.
-fn segment_dist2(a: Point, b: Point, c: Point) -> i64 {
-    let len2 = dist2(a, b);
-    let (ab, ac) = (
-        [b.0 - a.0, b.1 - a.1, b.2 - a.2],
-        [c.0 - a.0, c.1 - a.1, c.2 - a.2],
-    );
-    let t = ab[0] * ac[0] + ab[1] * ac[1] + ab[2] * ac[2];
-    if len2 == 0 || t <= 0 {
-        dist2(a, c)
-    } else if t >= len2 {
-        dist2(b, c)
-    } else {
-        let x = [
-            i128::from(ab[1]) * i128::from(ac[2]) - i128::from(ab[2]) * i128::from(ac[1]),
-            i128::from(ab[2]) * i128::from(ac[0]) - i128::from(ab[0]) * i128::from(ac[2]),
-            i128::from(ab[0]) * i128::from(ac[1]) - i128::from(ab[1]) * i128::from(ac[0]),
-        ];
-        ((x[0] * x[0] + x[1] * x[1] + x[2] * x[2]) / i128::from(len2)) as i64
-    }
+/// A star-map point as `rom_geo`'s star-map helpers take it.
+fn map_point(p: Point) -> rom_geo::starmap::MapPoint {
+    [p.0, p.1, p.2]
 }
 
 fn knobs_ok(style: &MapStyle) -> bool {
@@ -750,9 +733,10 @@ fn named(star: &str, orbits: Vec<(Body, Option<usize>)>) -> Vec<(Body, Option<us
     list.into_iter().zip(places).collect()
 }
 
-/// May the route `a`-`b` join the map? It passes clear of every other system and, unless
-/// `lune` is false, no system lies nearer to both ends than they are to each other (the relative
-/// neighbourhood rule: only real neighbours are joined).
+/// May the route `a`-`b` join the map? It is new and follows the route rule
+/// ([`rom_geo::starmap::route_clear`]): it passes clear of every other system and, unless
+/// `lune` is false, joins real neighbours only. The simulation joins a created star by the same
+/// rule (task 233).
 fn can_add(
     edges: &BTreeSet<(u32, u32)>,
     pos: &[Point],
@@ -762,16 +746,13 @@ fn can_add(
     lune: bool,
 ) -> bool {
     let (pa, pb) = (pos[a as usize - 1], pos[b as usize - 1]);
-    let ab = dist2(pa, pb);
+    let others = pos
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i as u32 + 1 != a && *i as u32 + 1 != b)
+        .map(|(_, &p)| map_point(p));
     !edges.contains(&(a.min(b), a.max(b)))
-        && pos.iter().enumerate().all(|(i, &p)| {
-            let id = i as u32 + 1;
-            // The cheap neighbourhood test first: on a large map it refuses most candidates.
-            id == a
-                || id == b
-                || (!(lune && dist2(pa, p).max(dist2(pb, p)) < ab)
-                    && segment_dist2(pa, pb, p) >= clearance * clearance)
-        })
+        && rom_geo::starmap::route_clear(map_point(pa), map_point(pb), others, clearance, lune)
 }
 
 /// A spanning tree of the nearest pairs, then routes so every home system has two (with more
@@ -1870,14 +1851,26 @@ impl Universe {
         let dormant = self.dormant.get(&body).ok_or(MapGenError::InvalidRequest(
             "not a resource body with a dormant surface",
         ))?;
-        let surface = rom_geo::CubeSurface { n: dormant.n };
+        self.barren_planet(rules, dormant.n, dormant.terrain)
+    }
+
+    /// A planet of `n` tiles a face edge all `terrain` at `life.ground_height`, in this
+    /// universe's style: the dormant surface of a body, or of one an ascended player created
+    /// during the match (task 233), which the generated universe does not list.
+    pub fn barren_planet(
+        &self,
+        rules: &Rules,
+        n: u32,
+        terrain: DefId,
+    ) -> Result<SpherePlanet, MapGenError> {
+        let surface = rom_geo::CubeSurface { n };
         let height = rules
             .constant("life.ground_height")
             .unwrap_or(128)
             .clamp(0, 255) as u8;
         Ok(SpherePlanet {
             surface,
-            terrain: vec![dormant.terrain; surface.len()],
+            terrain: vec![terrain; surface.len()],
             height: vec![height; surface.len()],
             starts: Vec::new(),
             nodes: Vec::new(),
@@ -2257,16 +2250,7 @@ impl Universe {
 
 #[cfg(test)]
 mod tests {
-    use super::{roman, segment_dist2};
-
-    #[test]
-    fn distance_to_a_segment_in_3d() {
-        // Beside the middle, beyond either end, and on the segment.
-        assert_eq!(segment_dist2((0, 0, 0), (10, 0, 0), (5, 3, 4)), 25);
-        assert_eq!(segment_dist2((0, 0, 0), (10, 0, 0), (-3, 4, 0)), 25);
-        assert_eq!(segment_dist2((0, 0, 0), (10, 0, 0), (13, 0, 4)), 25);
-        assert_eq!(segment_dist2((0, 0, 0), (10, 0, 0), (4, 0, 0)), 0);
-    }
+    use super::roman;
 
     #[test]
     fn planets_take_roman_numerals() {

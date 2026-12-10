@@ -13,6 +13,7 @@ mod colony;
 mod combat;
 mod commands;
 mod construction;
+mod creation;
 mod curfew;
 mod diplomacy;
 mod drones;
@@ -80,6 +81,10 @@ pub use capture::CaptureCountdown;
 pub use city_names::{RENAME_CITY, clean_city_name};
 pub use combat::{BLAST_MEMORY_TICKS, Blast, Wreck};
 pub use construction::{diagonal_side, is_line_piece, snap_facing, turned_footprint, turned_size};
+pub use creation::{
+    CREATE_BODY, CREATE_STAR, CreatedBody, CreatedStar, CreationSnapshot, GoodProgress,
+    map_point_text, parse_map_point,
+};
 pub use diplomacy::{ACCEPT_TEAM, DECLINE_TEAM, LEAVE_TEAM, MAX_TEAMS, REQUEST_TEAM, TeamRequest};
 pub use drones::{Cloud, Joining, TURN_PER_TICK};
 pub use entity::{Entity, EntityId, Player, PlayerId};
@@ -414,6 +419,22 @@ pub enum SimError {
     PathChosen,
     #[error("choose as the avatar a land unit your faction could train")]
     NotAnAvatar,
+    /// Task 233: terraforming and creating are for an ascended player of the good.
+    #[error("only an ascended player of the good may do that")]
+    NotGood,
+    /// Task 233: the power is not open yet (bodies to terraform, created bodies to bring to
+    /// life).
+    #[error("that power is not open yet")]
+    PowerLocked,
+    /// Task 233: the power is cooling down.
+    #[error("that power is not ready again yet")]
+    PowerCooling,
+    /// Task 233: a planet body is created on a free orbit of a star system's plane.
+    #[error("choose a free orbit within a star system")]
+    NoFreeOrbit,
+    /// Task 233: a star is created at a point of the star map clear of every system.
+    #[error("choose a point of the star map clear of every system")]
+    NoRoomForStar,
     /// Only a resource body with a dormant surface can be brought to life (task 77).
     #[error("only a moon or asteroid not yet brought to life can be")]
     NoDormantSurface,
@@ -540,6 +561,8 @@ mod city_names_tests;
 mod cluster_jumps_tests;
 #[cfg(test)]
 mod cooperative_tests;
+#[cfg(test)]
+mod creation_tests;
 #[cfg(test)]
 mod fields_tests;
 #[cfg(test)]

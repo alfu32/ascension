@@ -81,14 +81,40 @@ impl Side {
     }
 }
 
-/// The path of an ascended player: the side it chose and its avatar on Empyrean. Later tasks
-/// keep their progression counters here (tasks 233, 234).
+/// The path of an ascended player: the side it chose, its avatar on Empyrean, and the good's
+/// progression (task 233): what it terraformed and created, and when its powers are ready
+/// again. The evil's counters follow in task 234.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AscendedPath {
     /// Good or evil, chosen once per ascension.
     pub side: Side,
     /// The avatar's entity while it lives; `None` in a world without Empyrean's surface.
     pub avatar: Option<EntityId>,
+    /// Bodies it brought to life on this path (task 233).
+    pub terraformed: u32,
+    /// Bodies it created and then brought to life (task 233).
+    pub created_living: u32,
+    /// Star systems it created (task 233).
+    pub stars: u32,
+    /// The tick from which it may create a planet body again (task 233).
+    pub body_ready: u64,
+    /// The tick from which it may create a star again (task 233).
+    pub star_ready: u64,
+}
+
+impl AscendedPath {
+    /// A path just chosen: nothing done yet, every power ready.
+    pub fn new(side: Side, avatar: Option<EntityId>) -> Self {
+        Self {
+            side,
+            avatar,
+            terraformed: 0,
+            created_living: 0,
+            stars: 0,
+            body_ready: 0,
+            star_ready: 0,
+        }
+    }
 }
 
 impl World {
@@ -297,7 +323,7 @@ impl World {
         };
         self.ascension
             .paths
-            .insert(player, AscendedPath { side, avatar });
+            .insert(player, AscendedPath::new(side, avatar));
         self.stats.orders_done += 1;
     }
 

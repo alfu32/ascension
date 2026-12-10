@@ -1,0 +1,63 @@
+# Task 233, a star created on the star map: as 233-body-script.txt, then four more planet bodies
+# on free orbits of the home system, one every cooldown (6 000 ticks), each brought to life, which
+# opens star creation; the person creates a star at the star-map point (650, 700, 620) (Create a
+# star, slot 3): "Nova I", joined by the route rule to Gamma Trianguli and Algol. The camera backs
+# out to the cluster view and tilts: Nova I stands at the right, its routes running to Gamma
+# Trianguli and up to Algol.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --view system,home \
+#     --size 1672x941 --script app/docs/tasks/233-star-script.txt --after 150 \
+#     --screenshot app/docs/img/233-created-star.png
+0 grant-age age.federation
+0 ascension-ready 1
+0 place 1 bld.library @12,0
+5 ascend 1
+6 speed 1000
+7460 speed 100
+7560 hud ascend-side 0
+7570 hud ascend-avatar 7
+7580 hud ascend-confirm 0
+7600 hud slot 1
+7602 orbit rock1
+7610 hud slot 1
+7612 orbit rock2
+7620 hud slot 1
+7622 orbit rock3
+7630 hud slot 1
+7632 orbit rock4
+7640 hud slot 1
+7642 orbit rock5
+7660 hud slot 2
+7662 plane 0,700
+7700 hud slot 1
+7702 orbit =129
+7710 speed 10000
+13760 speed 100
+13800 hud slot 2
+13802 plane 900,0
+13820 hud slot 1
+13822 orbit =130
+13840 speed 10000
+19910 speed 100
+19950 hud slot 2
+19952 plane 0,-1200
+19970 hud slot 1
+19972 orbit =131
+19990 speed 10000
+26060 speed 100
+26100 hud slot 2
+26102 plane -2300,0
+26120 hud slot 1
+26122 orbit =132
+26140 speed 10000
+32210 speed 100
+32250 hud slot 2
+32252 plane 0,2600
+32270 hud slot 1
+32272 orbit =133
+32290 speed 10000
+32360 speed 100
+32400 hud slot 3
+32402 starmap 650,700,620
+32420 cam wheel -14 836,470
+32440 cam drag 836,500 836,340
+32520 speed 1

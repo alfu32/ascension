@@ -918,14 +918,17 @@ impl ZoomCamera {
         Arc::clone(&self.scene)
     }
 
-    /// Replaces the bodies of the same ids (a moon brought to life is drawn as a planet, task
-    /// 77) and places the systems' bodies again; the camera stays where it is.
-    pub fn replace_bodies(&mut self, bodies: &[crate::universe::BodyView]) {
+    /// Takes in bodies drawn anew (a moon brought to life, task 77) and bodies, systems and
+    /// routes an ascended player created (task 233), and places the systems' bodies again; new
+    /// systems are laid out on the star map anew. The camera stays where it is.
+    pub fn merge(&mut self, change: &crate::universe::UniverseChange) {
         let mut scene = (*self.scene).clone();
-        for body in bodies {
-            if let Some(index) = scene.body_index(body.id) {
-                scene.bodies[index] = body.clone();
-            }
+        if scene.merge(change) {
+            let layout = GalaxyLayout::new(&scene);
+            self.scale = self.scale.with_ladder(layout.ladder);
+            self.sun = layout.sun;
+            self.layout = Arc::new(layout);
+            self.l = self.l.min(self.l_cap());
         }
         self.placed = scene
             .systems
@@ -3091,6 +3094,21 @@ impl ZoomCamera {
         }
         let rects: Vec<(f32, f32, f32)> = markers.iter().map(|m| m.1).collect();
         nearest_marker(&rects, (x, y)).map(|i| markers[i].0)
+    }
+
+    /// The true place on the star map (catalogue map units) under the pixel `(x, y)` of `view`
+    /// in the cluster view: where the ray meets the plane through the anchored cluster's
+    /// centre, taken back through the cluster's spread (task 233: where a star is created).
+    /// `None` below the cluster view, on the disk and from the Sun.
+    pub fn map_point_at(&self, view: &View, x: f32, y: f32) -> Option<[i32; 3]> {
+        if self.sky.is_some() || self.level() < Level::Cluster || self.disk() >= 0.5 {
+            return None;
+        }
+        let group = self.anchored_group();
+        let centre = self.layout.groups.get(group)?.centre;
+        let hit = plane_hit_at(view, x, y, centre[1])?;
+        let p = self.layout.map_point(group, hit)?;
+        Some(p.map(|c| c.round() as i32))
     }
 
     /// Handles a left press at `(x, y)` at `now_ms`: a double click on a planet or a system

@@ -194,7 +194,15 @@ pub fn living_scene(
     let living = world.living(body)?;
     let surface = world.surface(body)?;
     let rules = world.rules();
-    let mut planet = universe.dormant_planet(rules, body.0).ok()?;
+    // A body an ascended player created (task 233) is not in the generated universe.
+    let mut planet = match (universe.dormant_planet(rules, body.0), surface.topology()) {
+        (Ok(planet), _) => planet,
+        (Err(_), rom_sim::Topology::Cube(cube)) => {
+            let ground = surface.terrain().first().copied()?;
+            universe.barren_planet(rules, cube.n, ground).ok()?
+        }
+        _ => return None,
+    };
     if planet.terrain.len() != surface.tiles() {
         return None;
     }

@@ -679,6 +679,62 @@ fn surfaces(conn: &Connection) -> Result<Vec<SurfaceSnapshot>, SaveError> {
     Ok(by_body.into_values().collect())
 }
 
+/// What the good path made (task 233, format 38). An earlier save made nothing; its created
+/// bodies' dormant surface is the first dormant body's.
+fn creation(conn: &Connection) -> Result<rom_sim::CreationSnapshot, SaveError> {
+    let format: i64 = conn.query_row("SELECT format FROM match", [], |r| r.get(0))?;
+    let template_sql = if format >= 38 {
+        "SELECT n, terrain_id FROM body_template"
+    } else {
+        "SELECT n, terrain_id FROM body_dormant ORDER BY body_id LIMIT 1"
+    };
+    let template = query_vec(conn, template_sql, |r| {
+        Ok(DormantSurface {
+            n: uint(r, 0, "template size")?,
+            terrain: DefId(uint(r, 1, "template terrain")?),
+        })
+    })?
+    .into_iter()
+    .next();
+    if format < 38 {
+        return Ok(rom_sim::CreationSnapshot {
+            template,
+            ..Default::default()
+        });
+    }
+    Ok(rom_sim::CreationSnapshot {
+        template,
+        bodies: query_vec(
+            conn,
+            "SELECT body_id, player_id, tick FROM created_body ORDER BY body_id",
+            |r| {
+                Ok((
+                    BodyId(uint(r, 0, "created body")?),
+                    rom_sim::CreatedBody {
+                        by: PlayerId(uint(r, 1, "creator")?),
+                        tick: u(int(r, 2)?),
+                    },
+                ))
+            },
+        )?,
+        stars: query_vec(
+            conn,
+            "SELECT system_id, player_id, tick, kind, reach FROM created_star ORDER BY system_id",
+            |r| {
+                Ok((
+                    uint(r, 0, "created star")?,
+                    rom_sim::CreatedStar {
+                        by: PlayerId(uint(r, 1, "creator")?),
+                        tick: u(int(r, 2)?),
+                        kind: uint(r, 3, "star kind")?,
+                        reach: uint(r, 4, "star reach")?,
+                    },
+                ))
+            },
+        )?,
+    })
+}
+
 type TallyTables = (Vec<PlayerId>, Option<MatchEnd>, Vec<HistorySample>);
 
 /// The humans, the match end, the counters and the history (task 117, format 14).
@@ -688,12 +744,26 @@ fn tally(conn: &Connection, players: &mut [PlayerSnapshot]) -> Result<TallyTable
         "SELECT player_id FROM match_human ORDER BY player_id",
         |r| Ok(PlayerId(uint(r, 0, "human")?)),
     )?;
-    let end = query_vec(conn, "SELECT tick, reason, team FROM match_end", |r| {
+    // The winner of an ascended victory (task 233, format 38).
+    let format: i64 = conn.query_row("SELECT format FROM match", [], |r| r.get(0))?;
+    let sql = if format >= 38 {
+        "SELECT tick, reason, team, player FROM match_end"
+    } else {
+        "SELECT tick, reason, team, NULL FROM match_end"
+    };
+    let end = query_vec(conn, sql, |r| {
         Ok(MatchEnd {
             tick: u(int(r, 0)?),
-            reason: match (text(r, 1)?.as_str(), ouint::<u32>(r, 2, "end team")?) {
-                ("no_human_left", None) => EndReason::NoHumanLeft,
-                ("last_standing", Some(team)) => EndReason::LastStanding { team },
+            reason: match (
+                text(r, 1)?.as_str(),
+                ouint::<u32>(r, 2, "end team")?,
+                ouint::<u32>(r, 3, "end player")?,
+            ) {
+                ("no_human_left", None, None) => EndReason::NoHumanLeft,
+                ("last_standing", Some(team), None) => EndReason::LastStanding { team },
+                ("ascended_victory", None, Some(player)) => EndReason::AscendedVictory {
+                    player: PlayerId(player),
+                },
                 _ => return Err(bad("end reason")),
             },
         })
@@ -942,24 +1012,33 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
                     .push((def, end));
             }
         }
-        // The ascended players' sides and avatars (task 232, format 37); earlier saves have none.
+        // The ascended players' sides and avatars (task 232, format 37), with the good's
+        // progression (task 233, format 38); earlier saves have none.
         if format >= 37 {
-            for (player, side, avatar) in query_vec(
-                conn,
-                "SELECT player_id, side, avatar_entity_id FROM ascended_path ORDER BY player_id",
-                |r| {
-                    Ok((
-                        uint::<u32>(r, 0, "path player")?,
-                        rom_sim::Side::parse(&text(r, 1)?).ok_or(bad("side"))?,
-                        ouint::<u32>(r, 2, "avatar")?.map(EntityId),
-                    ))
-                },
-            )? {
+            let sql = if format >= 38 {
+                "SELECT player_id, side, avatar_entity_id, terraformed, created_living, stars, \
+                 body_ready_tick, star_ready_tick FROM ascended_path ORDER BY player_id"
+            } else {
+                "SELECT player_id, side, avatar_entity_id, 0, 0, 0, 0, 0 FROM ascended_path \
+                 ORDER BY player_id"
+            };
+            for (player, path) in query_vec(conn, sql, |r| {
+                let mut path = rom_sim::AscendedPath::new(
+                    rom_sim::Side::parse(&text(r, 1)?).ok_or(bad("side"))?,
+                    ouint::<u32>(r, 2, "avatar")?.map(EntityId),
+                );
+                path.terraformed = uint(r, 3, "terraformed")?;
+                path.created_living = uint(r, 4, "created living")?;
+                path.stars = uint(r, 5, "stars")?;
+                path.body_ready = u(int(r, 6)?);
+                path.star_ready = u(int(r, 7)?);
+                Ok((uint::<u32>(r, 0, "path player")?, path))
+            })? {
                 players
                     .iter_mut()
                     .find(|p| p.player.id.0 == player)
                     .ok_or(bad("path of an unknown player"))?
-                    .path = Some(rom_sim::AscendedPath { side, avatar });
+                    .path = Some(path);
             }
         }
     }
@@ -1697,6 +1776,7 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
                 ))
             },
         )?,
+        creation: creation(conn)?,
         neutralised: flags(conn, "neutralised")?,
         assimilating: flags(conn, "assimilating")?,
         sieges: query_vec(

@@ -42,6 +42,10 @@ pub struct UniverseHost {
     home_starts: BTreeMap<BodyId, SurfacePos>,
     /// Strokes of each living body as its scene shows them (task 77).
     painted: BTreeMap<BodyId, u64>,
+    /// Bodies and systems an ascended player created that the render thread was given (task
+    /// 233).
+    created_bodies: std::collections::BTreeSet<BodyId>,
+    created_systems: std::collections::BTreeSet<u32>,
     /// How the light that represents the sun moves over every planet shown.
     pub sun: rom_render::SunSettings,
 }
@@ -55,6 +59,8 @@ impl UniverseHost {
             scenes: BTreeMap::new(),
             home_starts: BTreeMap::new(),
             painted: BTreeMap::new(),
+            created_bodies: Default::default(),
+            created_systems: Default::default(),
             sun: rom_render::SunSettings::default(),
         }
     }
@@ -128,6 +134,8 @@ impl UniverseHost {
     /// small planet in the system view, and the planet shown is re-baked where it was painted.
     pub fn follow_life(&mut self, core: &MatchCore, bridge: &RenderBridge) {
         let world = core.world();
+        // Bodies and stars an ascended player created (task 233), before any is drawn living.
+        let mut change = self.follow_creation(world);
         let mut woke = Vec::new();
         for (body, living) in world.living_bodies() {
             let known = self.painted.get(&body).copied();
@@ -163,9 +171,78 @@ impl UniverseHost {
                 }
             }
         }
-        if !woke.is_empty() {
-            bridge.publish_body_views(woke);
+        change.bodies.extend(woke);
+        if !change.is_empty() {
+            bridge.publish_universe_change(change);
         }
+    }
+
+    /// The bodies, systems and routes created since the last look (task 233), as the star map
+    /// and the system view draw them: a created body as a small barren body, a created star
+    /// with its colour drawn from its kind.
+    fn follow_creation(&mut self, world: &World) -> rom_render::universe::UniverseChange {
+        use rom_render::universe::{BodyView, BodyViewKind, SystemView};
+        let mut change = rom_render::universe::UniverseChange::default();
+        for (system, made) in world.created_stars() {
+            if !self.created_systems.insert(system) {
+                continue;
+            }
+            let Some(info) = world.systems().iter().find(|s| s.id == system) else {
+                continue;
+            };
+            change.systems.push(SystemView {
+                id: system,
+                name: info.name.clone(),
+                x: info.x,
+                y: info.y,
+                z: info.z,
+                constellation: info.constellation.clone(),
+                star_colour: crate::universe_view::star_colour_of_kind(made.kind),
+                celestial: false,
+                cluster: info.cluster,
+                reach: made.reach,
+            });
+            change.routes.extend(
+                world
+                    .routes()
+                    .iter()
+                    .filter(|r| r.system_a == system || r.system_b == system)
+                    .map(|r| (r.system_a, r.system_b)),
+            );
+            if let Some(star) = world.space_of(system).and_then(|b| world.body(b)) {
+                change.bodies.push(BodyView {
+                    id: star.id.0,
+                    name: star.name.clone(),
+                    system,
+                    kind: BodyViewKind::Star,
+                    orbit_radius: 0,
+                    orbit_angle: 0,
+                    n_or_size: 1,
+                    home_race_colour: None,
+                    air: false,
+                });
+            }
+        }
+        for (body, _) in world.created_bodies() {
+            if !self.created_bodies.insert(body) {
+                continue;
+            }
+            let Some(info) = world.body(body) else {
+                continue;
+            };
+            change.bodies.push(BodyView {
+                id: body.0,
+                name: info.name.clone(),
+                system: info.system,
+                kind: BodyViewKind::Resource,
+                orbit_radius: info.orbit_radius,
+                orbit_angle: info.orbit_angle_mdeg,
+                n_or_size: 2,
+                home_race_colour: None,
+                air: false,
+            });
+        }
+        change
     }
 
     /// Visits `body` for the person when the world has no surface for it, and keeps its globe
@@ -1755,12 +1832,20 @@ fn note_end(game: &Game, saving: Option<&SaveSetup>, script: Option<&Script>, li
         end.tick,
         report.end_line(Some(me)).unwrap_or_default()
     );
-    let can_keep_playing = matches!(end.reason, rom_sim::EndReason::LastStanding { .. })
-        && world.is_human(me)
-        && matches!(
-            world.player_status(me),
-            Some(rom_sim::PlayerStatus::Playing | rom_sim::PlayerStatus::Won)
-        );
+    // After the last standing a remaining material human keeps playing; after an ascended
+    // victory (task 233) any human not defeated does.
+    let status = world.player_status(me);
+    let can_keep_playing = world.is_human(me)
+        && match end.reason {
+            rom_sim::EndReason::LastStanding { .. } => matches!(
+                status,
+                Some(rom_sim::PlayerStatus::Playing | rom_sim::PlayerStatus::Won)
+            ),
+            rom_sim::EndReason::AscendedVictory { .. } => {
+                status.is_some_and(|s| s != rom_sim::PlayerStatus::Defeated)
+            }
+            rom_sim::EndReason::NoHumanLeft => false,
+        };
     *slot = Some((
         Arc::new(EndNotice {
             report,
@@ -1999,7 +2084,8 @@ fn handle_pick(
 struct Memory {
     fog: FogPublisher,
     motions: Motions,
-    /// The bodies of each system, indexed on the first publish.
+    /// The bodies of each system, indexed on the first publish and again when bodies or
+    /// systems were created (task 233).
     systems: Option<SystemIndex>,
     /// Tick and time of the last visibility map sent.
     vision: Option<(u64, Instant)>,
@@ -2052,6 +2138,13 @@ fn publish(
     bridge.publish_snapshot(Arc::new(snapshot));
     if let Some(host) = host {
         let system = bridge.view_state().system.unwrap_or(host.home_system);
+        if memory
+            .systems
+            .as_ref()
+            .is_some_and(|i| !i.is_current(world))
+        {
+            memory.systems = None;
+        }
         let index = memory
             .systems
             .get_or_insert_with(|| SystemIndex::new(world));

@@ -350,13 +350,14 @@ fn write_tally(tx: &Transaction, s: &Snapshot) -> Result<(), SaveError> {
         tx.execute("INSERT INTO match_human VALUES (?)", params![player.0])?;
     }
     if let Some(end) = s.victory.end {
-        let (reason, team) = match end.reason {
-            EndReason::NoHumanLeft => ("no_human_left", None),
-            EndReason::LastStanding { team } => ("last_standing", Some(team)),
+        let (reason, team, player) = match end.reason {
+            EndReason::NoHumanLeft => ("no_human_left", None, None),
+            EndReason::LastStanding { team } => ("last_standing", Some(team), None),
+            EndReason::AscendedVictory { player } => ("ascended_victory", None, Some(player.0)),
         };
         tx.execute(
-            "INSERT INTO match_end VALUES (1,?,?,?)",
-            params![w(end.tick), reason, team],
+            "INSERT INTO match_end VALUES (1,?,?,?,?)",
+            params![w(end.tick), reason, team, player],
         )?;
     }
     for p in s.players.iter().filter(|p| p.player.id != PlayerId(0)) {
@@ -627,11 +628,21 @@ fn write_players(
                 params![id.0, def.0, w(*end)],
             )?;
         }
-        // The side and avatar of an ascended player (task 232, format 37).
+        // The side and avatar of an ascended player (task 232, format 37) and the good's
+        // progression (task 233, format 38).
         if let Some(path) = p.path {
             tx.execute(
-                "INSERT INTO ascended_path VALUES (?,?,?)",
-                params![id.0, path.side.key(), path.avatar.map(|a| a.0)],
+                "INSERT INTO ascended_path VALUES (?,?,?,?,?,?,?,?)",
+                params![
+                    id.0,
+                    path.side.key(),
+                    path.avatar.map(|a| a.0),
+                    path.terraformed,
+                    path.created_living,
+                    path.stars,
+                    w(path.body_ready),
+                    w(path.star_ready)
+                ],
             )?;
         }
         for (resource, amount) in &p.player.resources {
@@ -1017,6 +1028,25 @@ fn write_space(tx: &Transaction, s: &Snapshot) -> Result<(), SaveError> {
         tx.execute(
             "INSERT INTO body_dormant VALUES (?,?,?)",
             params![body.0, d.n, d.terrain.0],
+        )?;
+    }
+    // Task 233: what the good path made, and the dormant surface a created body gets.
+    if let Some(t) = s.creation.template {
+        tx.execute(
+            "INSERT INTO body_template VALUES (1,?,?)",
+            params![t.n, t.terrain.0],
+        )?;
+    }
+    for (body, c) in &s.creation.bodies {
+        tx.execute(
+            "INSERT INTO created_body VALUES (?,?,?)",
+            params![body.0, c.by.0, w(c.tick)],
+        )?;
+    }
+    for (system, c) in &s.creation.stars {
+        tx.execute(
+            "INSERT INTO created_star VALUES (?,?,?,?,?)",
+            params![system, c.by.0, w(c.tick), c.kind, c.reach],
         )?;
     }
     for (body, l) in &s.living {

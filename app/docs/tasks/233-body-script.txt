@@ -1,0 +1,36 @@
+# Task 233, a planet body created in a star system: player one starts with everything the library
+# offers and a library, and orders the Ascension at tick 5 (player two plays nothing). Once
+# ascended the person takes the good and an avatar, brings five rocks of its home system to life
+# (Bring life, slot 1), which opens planet creation; it creates a planet body on the free orbit
+# 700 system units south of the star (Create a planet body, slot 2) and brings it to life. The
+# camera flies to the new planet and backs out a little: its barren globe in the system, the
+# event line telling of it.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --view system,home \
+#     --size 1672x941 --script app/docs/tasks/233-body-script.txt --after 100 \
+#     --screenshot app/docs/img/233-created-planet.png
+0 grant-age age.federation
+0 ascension-ready 1
+0 place 1 bld.library @12,0
+5 ascend 1
+6 speed 1000
+7460 speed 100
+7560 hud ascend-side 0
+7570 hud ascend-avatar 7
+7580 hud ascend-confirm 0
+7600 hud slot 1
+7602 orbit rock1
+7610 hud slot 1
+7612 orbit rock2
+7620 hud slot 1
+7622 orbit rock3
+7630 hud slot 1
+7632 orbit rock4
+7640 hud slot 1
+7642 orbit rock5
+7660 hud slot 2
+7662 plane 0,700
+7700 hud slot 1
+7702 orbit =129
+7720 visit =129
+7900 cam wheel -3 836,470
+7980 speed 1

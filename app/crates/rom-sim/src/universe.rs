@@ -184,6 +184,9 @@ impl World {
                 ));
             }
         }
+        // Every resource body of a map shares one dormant surface; a body the good creates
+        // gets the same (task 233).
+        world.creation.template = dormant.values().next().copied();
         world.life.dormant = dormant;
         for (body, planet) in &planets {
             world.insert_surface(*body, planet.surface, planet.terrain.clone())?;

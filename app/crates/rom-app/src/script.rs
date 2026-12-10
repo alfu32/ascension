@@ -779,6 +779,49 @@ fn parse_line(
                 entity: None,
                 body: (command == "orbit").then_some(id),
                 system: (command == "travel").then_some(id),
+                map_point: None,
+                modifiers,
+            }
+        }
+        // Task 233: a right click at a point of the system's plane (`plane x,y`, system units
+        // east and south of the star) or of the star map (`starmap x,y,z`, catalogue map
+        // units), where the powers of the good create a planet body or a star.
+        "plane" => {
+            let (x, y) = pixel_pair(arg(0)?)?;
+            PickEvent::SpaceRightClick {
+                surface: SurfacePos {
+                    face: 0,
+                    x: (x * 1000.0).round() as i64,
+                    y: (y * 1000.0).round() as i64,
+                },
+                entity: None,
+                body: None,
+                system: None,
+                map_point: None,
+                modifiers,
+            }
+        }
+        "starmap" => {
+            let word = arg(0)?;
+            let point = rom_sim::parse_map_point(word)
+                .and_then(|[x, y, z]| {
+                    Some([
+                        i32::try_from(x).ok()?,
+                        i32::try_from(y).ok()?,
+                        i32::try_from(z).ok()?,
+                    ])
+                })
+                .ok_or_else(|| format!("starmap takes x,y,z in map units, got {word:?}"))?;
+            PickEvent::SpaceRightClick {
+                surface: SurfacePos {
+                    face: 0,
+                    x: 0,
+                    y: 0,
+                },
+                entity: None,
+                body: None,
+                system: None,
+                map_point: Some(point),
                 modifiers,
             }
         }

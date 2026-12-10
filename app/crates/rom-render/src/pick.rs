@@ -149,6 +149,8 @@ pub enum PickEvent {
         body: Option<u32>,
         /// The star system under the cursor, on the star map.
         system: Option<u32>,
+        /// The true place on the star map under the cursor, in the cluster view (task 233).
+        map_point: Option<[i32; 3]>,
         /// Modifiers held.
         modifiers: Modifiers,
     },

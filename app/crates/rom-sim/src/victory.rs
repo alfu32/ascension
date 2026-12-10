@@ -137,6 +137,12 @@ pub enum EndReason {
         /// The remaining team.
         team: u32,
     },
+    /// An ascended player won the match (task 233: the good created `ascended.good_star_n`
+    /// stars); the match ends for everyone.
+    AscendedVictory {
+        /// The winner.
+        player: PlayerId,
+    },
 }
 
 /// The end of a match: decided in the simulation at the tick it happens, kept afterwards.
@@ -504,11 +510,22 @@ impl World {
         self.check_end();
     }
 
-    /// Reaches the end of a match with people in it (task 117): when every human is
-    /// defeated, or when every other player is defeated or ascended and one team of humans
-    /// remains. Ascended humans are still in the match.
+    /// Reaches the end of a match: when an ascended player has won (task 233), in any match;
+    /// in a match with people in it (task 117) also when every human is defeated, or when every
+    /// other player is defeated or ascended and one team of humans remains. Ascended humans are
+    /// still in the match.
     fn check_end(&mut self) {
-        if self.victory.end.is_some() || self.victory.humans.is_empty() {
+        if self.victory.end.is_some() {
+            return;
+        }
+        if let Some(player) = self.ascended_victor() {
+            self.victory.end = Some(MatchEnd {
+                tick: self.tick,
+                reason: EndReason::AscendedVictory { player },
+            });
+            return;
+        }
+        if self.victory.humans.is_empty() {
             return;
         }
         let reason = if self

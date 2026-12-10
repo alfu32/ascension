@@ -32,14 +32,7 @@ impl SpaceFrame {
     /// The frame of a system.
     pub fn of(world: &World, system: u32) -> Option<Self> {
         let body = world.space_of(system)?;
-        let outer = world
-            .bodies()
-            .iter()
-            .filter(|b| b.system == system)
-            .map(|b| i64::from(b.orbit_radius))
-            .max()
-            .unwrap_or(0);
-        Self::build(world, body, outer)
+        Self::build(world, body, world.system_reach(system))
     }
 
     /// The frame of the system whose star is `body` and whose outermost orbit is `outer`.
@@ -75,6 +68,8 @@ impl SpaceFrame {
 #[derive(Clone, Debug, Default)]
 pub struct SystemIndex {
     entries: BTreeMap<u32, SystemEntry>,
+    /// How many systems and bodies the world had: an ascended player creates more (task 233).
+    counts: (usize, usize),
 }
 
 /// One system of a [`SystemIndex`].
@@ -107,11 +102,23 @@ impl SystemIndex {
             *furthest = (*furthest).max(i64::from(body.orbit_radius));
         }
         for (system, entry) in &mut entries {
-            entry.frame = entry
-                .star
-                .and_then(|star| SpaceFrame::build(world, star, outer.get(system).copied()?));
+            // A created star's plane is laid out for its reach (task 233).
+            let reach = world
+                .created_star(*system)
+                .map_or(0, |s| i64::from(s.reach));
+            entry.frame = entry.star.and_then(|star| {
+                SpaceFrame::build(world, star, outer.get(system).copied()?.max(reach))
+            });
         }
-        Self { entries }
+        Self {
+            entries,
+            counts: (world.systems().len(), world.bodies().len()),
+        }
+    }
+
+    /// Whether it still indexes every system and body of `world`.
+    pub fn is_current(&self, world: &World) -> bool {
+        self.counts == (world.systems().len(), world.bodies().len())
     }
 
     /// The bodies of `system` in body order.

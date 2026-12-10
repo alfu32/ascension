@@ -673,6 +673,10 @@ impl StateHash {
                     self.bytes(&[1]);
                     self.u32(team);
                 }
+                crate::EndReason::AscendedVictory { player } => {
+                    self.bytes(&[2]);
+                    self.u32(player.0);
+                }
             }
         }
         // Only once a player has ascended, so other worlds keep their hashes (task 76).
@@ -704,6 +708,12 @@ impl StateHash {
                     self.u32(player.0);
                     self.bytes(path.side.key().as_bytes());
                     self.u32(path.avatar.map_or(0, |id| id.0));
+                    // Task 233: the good's progression and cooldowns.
+                    self.u32(path.terraformed);
+                    self.u32(path.created_living);
+                    self.u32(path.stars);
+                    self.u64(path.body_ready);
+                    self.u64(path.star_ready);
                 }
             }
         }
@@ -951,6 +961,30 @@ impl StateHash {
                 self.u64(l.strokes);
                 self.u64(l.heights.len() as u64);
                 self.bytes(&l.heights);
+            }
+        }
+        // Task 233: only once the good has created something, so other worlds keep their
+        // hashes.
+        let made = &world.creation;
+        if !made.bodies.is_empty() || !made.stars.is_empty() {
+            self.bytes(b"creation");
+            if let Some(t) = made.template {
+                self.u32(t.n);
+                self.u32(t.terrain.0);
+            }
+            self.u64(made.bodies.len() as u64);
+            for (body, c) in &made.bodies {
+                self.u32(body.0);
+                self.u32(c.by.0);
+                self.u64(c.tick);
+            }
+            self.u64(made.stars.len() as u64);
+            for (system, c) in &made.stars {
+                self.u32(*system);
+                self.u32(c.by.0);
+                self.u64(c.tick);
+                self.u32(c.kind);
+                self.bytes(&c.reach.to_le_bytes());
             }
         }
     }
