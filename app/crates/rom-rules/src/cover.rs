@@ -6,7 +6,8 @@
 //! counts by what its upgrade line grows into (the final steps of its line), so infantry lines
 //! that pass through a wheeled step and come back to foot are walkers, and cavalry lines that
 //! end as vehicles are not. A building that trains nothing qualifies too. Cities, colonies,
-//! fortification lines and gather sites (the resource buildings) keep their own rules.
+//! and gather sites (the resource buildings) keep their own rules. Defences (fortification lines and
+//! minefields, task 237) stand in any cover.
 
 use crate::{DefId, EntityClass, EntityType, Layer, ProductionMode, Rules};
 use std::collections::{BTreeMap, BTreeSet};
@@ -70,11 +71,17 @@ pub(crate) fn derive_cover_terrains(rules: &Rules) -> BTreeMap<DefId, BTreeSet<D
     let own_rules = |et: &EntityType| {
         et.territory.as_ref().is_some_and(|t| t.is_city)
             || et.colony.is_some()
-            || et.fortification.is_some()
             || et.gather_site.is_some()
     };
+    // Task 237: a fortification (wall, gate, shield pylon) or a minefield trains nothing and
+    // stands in every cover terrain; the units that pass it are the ones the cover admits.
+    let defence = |et: &EntityType| et.fortification.is_some() || et.minefield.is_some();
     for et in rules.entity_types.values() {
         if et.class != EntityClass::Building || own_rules(et) {
+            continue;
+        }
+        if defence(et) {
+            result.insert(et.id, covers.clone());
             continue;
         }
         let line = steps_from(&successors, rules.line_root(et.id));

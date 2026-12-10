@@ -1,0 +1,25 @@
+# Task 237: a tower, a bunker and a minefield among the trees north-west of the city (seed 1).
+#   target/release/rise-of-man --seed 1 --single-planet --sun fixed --seasons winter --no-hud --age 1 --size 1600x900 --script app/docs/tasks/237-tower-script.txt --after 16 --screenshot app/docs/img/237-tower.png
+0 grant-age age.industrial
+0 place 1 bld.tower @-50,-40
+0 place 1 bld.tower @-46,-36
+0 place 1 bld.minefield @-55,-37
+0 place 1 bld.minefield @-55,-36
+0 place 1 bld.minefield @-55,-35
+0 place 1 bld.minefield @-54,-37
+0 place 1 bld.minefield @-54,-36
+0 place 1 bld.minefield @-54,-35
+0 place 1 bld.minefield @-53,-37
+0 place 1 bld.minefield @-53,-36
+0 place 1 bld.minefield @-53,-35
+0 place 1 bld.minefield @-52,-37
+0 place 1 bld.minefield @-52,-36
+0 place 1 bld.minefield @-52,-35
+0 place 1 bld.minefield @-51,-37
+0 place 1 bld.minefield @-51,-36
+0 place 1 bld.minefield @-51,-35
+0 place 1 unit.rifleman @-50,-34
+20 click army1
+40 cam focus
+60 escape
+80 cam wheel 5 800,450
