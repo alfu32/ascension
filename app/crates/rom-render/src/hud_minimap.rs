@@ -813,7 +813,12 @@ pub fn space_marks(
                     continue;
                 }
                 let tint = tint_of(system.id);
-                let rgb = tint.unwrap_or(system.star_colour);
+                // A destroyed system is a dim ember (task 234).
+                let rgb = if scene.is_dark(system.id) {
+                    [110, 26, 18]
+                } else {
+                    tint.unwrap_or(system.star_colour)
+                };
                 let size = if tint.is_some() { 5.0 } else { 3.0 };
                 let (x, y) = to_area(positions[i]);
                 // Seen from above; a system's height shows as its brightness: lower is dimmer.

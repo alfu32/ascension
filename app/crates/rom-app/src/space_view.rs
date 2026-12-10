@@ -112,13 +112,22 @@ impl SystemIndex {
         }
         Self {
             entries,
-            counts: (world.systems().len(), world.bodies().len()),
+            counts: Self::counts(world),
         }
     }
 
     /// Whether it still indexes every system and body of `world`.
     pub fn is_current(&self, world: &World) -> bool {
-        self.counts == (world.systems().len(), world.bodies().len())
+        self.counts == Self::counts(world)
+    }
+
+    /// Systems and bodies there have ever been: those standing and those destroyed (task 234),
+    /// as ids are never reused a creation and a destruction never cancel out.
+    fn counts(world: &World) -> (usize, usize) {
+        (
+            world.systems().len() + world.destroyed_systems().count(),
+            world.bodies().len() + world.destroyed_bodies().count(),
+        )
     }
 
     /// The bodies of `system` in body order.

@@ -62,6 +62,8 @@ pub struct World {
     pub(crate) life: crate::life::LifeState,
     /// What the good path made (task 233).
     pub(crate) creation: crate::creation::CreationState,
+    /// What the evil path destroyed (task 234).
+    pub(crate) destruction: crate::destruction::DestructionState,
     pub(crate) capture: crate::capture::CaptureState,
     /// First contacts and what each player knows of the others' capitals (task 130; hashed,
     /// saved); the surveys in it are derived.
@@ -369,6 +371,7 @@ impl World {
             ascension,
             life: crate::life::LifeState::default(),
             creation: crate::creation::CreationState::default(),
+            destruction: crate::destruction::DestructionState::default(),
             capture: crate::capture::CaptureState::default(),
             intel: crate::intel::IntelState::default(),
             tally: crate::tally::TallyState::default(),
@@ -951,6 +954,10 @@ impl World {
         ) {
             return self.submit_creation(command);
         }
+        // The evil's powers of destruction, applied at the next tick (task 234).
+        if crate::is_destruction(&command.kind) {
+            return self.submit_destruction(command);
+        }
         // An ascended player's avatar moves and fights (task 232).
         if !self.avatar_order(command.player, command.executor, &command.kind) {
             self.check_orders_open(command.player)?;
@@ -1159,6 +1166,14 @@ impl World {
         self.regenerate_energy();
         // Prices drift before this tick's trades, which then meet the drifted prices.
         self.drift_market();
+        // The evil's powers first, so no order of the tick reaches what they destroy (task 234).
+        if self
+            .pending
+            .iter()
+            .any(|(o, _)| crate::is_destruction(&o.kind))
+        {
+            self.apply_destructions();
+        }
         let mut applied = Vec::new();
         for (mut order, append) in std::mem::take(&mut self.pending) {
             if order.kind == "descend" {

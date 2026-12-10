@@ -1,0 +1,66 @@
+# Task 234, a star system going dark on the star map: as 234-planet-script.txt, then four more
+# bodies of the home system destroyed, one every cooldown (36 000 ticks): Beta Trianguli I moon b
+# and three bodies of the belt, which opens solar destruction; at tick 200 302 the person destroys
+# Gamma Trianguli, beside its home in the star cluster (Destroy a star system, slot 3), and the
+# camera backs out to the cluster.
+# There its star reddens into an ember with a spreading ring of its last light, labelled
+# "(destroyed)", its routes gone; the trace "System Gamma Trianguli destroyed by You" stands
+# beside it.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed \
+#     --size 1672x941 --script app/docs/tasks/234-system-script.txt --after 270 \
+#     --screenshot app/docs/img/234-system-dark.png
+0 grant-age age.federation
+0 ascension-ready 1
+0 place 1 bld.library @12,0
+0 place 2 bld.city @80,0
+0 place 2 bld.city @-80,0
+0 place 2 bld.city @0,80
+0 place 2 bld.city @0,-80
+0 place 2 bld.city @80,80
+5 ascend 1
+6 speed 1000
+7460 speed 100
+7560 hud ascend-side 1
+7570 hud ascend-avatar 7
+7580 hud ascend-confirm 0
+7600 hud slot 1
+7602 rclick @84,0
+7610 speed 10000
+19650 speed 100
+19700 hud slot 1
+19702 rclick @-84,0
+19710 speed 10000
+31750 speed 100
+31800 hud slot 1
+31802 rclick @4,84
+31810 speed 10000
+43850 speed 100
+43900 hud slot 1
+43902 rclick @4,-84
+43910 speed 10000
+55950 speed 100
+56000 hud slot 1
+56002 rclick @84,84
+56050 hud slot 2
+56052 orbit =2
+56060 speed 10000
+92050 speed 100
+92100 hud slot 2
+92102 orbit =4
+92110 speed 10000
+128100 speed 100
+128150 hud slot 2
+128152 orbit =5
+128160 speed 10000
+164150 speed 100
+164200 hud slot 2
+164202 orbit =6
+164210 speed 10000
+200200 speed 100
+200250 hud slot 2
+200252 orbit =7
+200300 hud slot 3
+200302 travel =8
+200310 cam wheel -30 836,470
+200330 speed 1000
+200900 speed 1

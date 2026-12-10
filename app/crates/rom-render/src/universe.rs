@@ -144,9 +144,50 @@ pub struct UniverseScene {
     pub figure: Vec<(u32, u32)>,
     /// The star clusters the systems belong to, by id.
     pub clusters: Vec<ClusterView>,
+    /// Star systems an ascended player of the evil destroyed (task 234), with the game tick it
+    /// happened: they stay on the star map, their star going dark, with no body and no route.
+    pub dark: Vec<(u32, u64)>,
+    /// Where destroyed bodies stood (task 234): a ring of debris that fades.
+    pub debris: Vec<Debris>,
 }
 
-/// Bodies, systems and routes that changed during a match (tasks 77 and 233), taken in by
+/// Game ticks a destroyed body's debris ring takes to fade (task 234): five game minutes.
+pub const DEBRIS_TICKS: u64 = 6000;
+/// Game ticks a destroyed system's star takes to go dark (task 234): two game minutes.
+pub const DARK_TICKS: u64 = 2400;
+
+/// The debris of a destroyed body (task 234), where it stood in its system's frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Debris {
+    /// Its system.
+    pub system: u32,
+    /// Where the body was drawn in the system frame.
+    pub pos: [f32; 3],
+    /// The body's drawn radius in system units.
+    pub radius: f32,
+    /// The game tick it was destroyed.
+    pub tick: u64,
+}
+
+impl Debris {
+    /// How far the ring has faded at game tick `tick`: 0 just destroyed, 1 gone.
+    pub fn faded(&self, tick: u64) -> f32 {
+        (tick.saturating_sub(self.tick) as f32 / DEBRIS_TICKS as f32).clamp(0.0, 1.0)
+    }
+}
+
+/// A body the evil destroyed (task 234), as [`UniverseChange`] carries it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BodyGone {
+    /// The body's id.
+    pub id: u32,
+    /// The game tick it was destroyed.
+    pub tick: u64,
+    /// Whether it leaves a debris ring: destroyed by itself, not with its system.
+    pub debris: bool,
+}
+
+/// Bodies, systems and routes that changed during a match (tasks 77, 233 and 234), taken in by
 /// [`UniverseScene::merge`].
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct UniverseChange {
@@ -156,12 +197,20 @@ pub struct UniverseChange {
     pub systems: Vec<SystemView>,
     /// Routes added, as pairs of system ids.
     pub routes: Vec<(u32, u32)>,
+    /// Bodies destroyed (task 234): taken out of the scene.
+    pub gone: Vec<BodyGone>,
+    /// Systems destroyed and the tick (task 234): they go dark and lose their routes.
+    pub dark: Vec<(u32, u64)>,
 }
 
 impl UniverseChange {
     /// Whether it changes nothing.
     pub fn is_empty(&self) -> bool {
-        self.bodies.is_empty() && self.systems.is_empty() && self.routes.is_empty()
+        self.bodies.is_empty()
+            && self.systems.is_empty()
+            && self.routes.is_empty()
+            && self.gone.is_empty()
+            && self.dark.is_empty()
     }
 
     /// Adds `later` after it.
@@ -169,6 +218,8 @@ impl UniverseChange {
         self.bodies.extend(later.bodies);
         self.systems.extend(later.systems);
         self.routes.extend(later.routes);
+        self.gone.extend(later.gone);
+        self.dark.extend(later.dark);
     }
 }
 
@@ -249,7 +300,51 @@ impl UniverseScene {
                 moved = true;
             }
         }
+        // Task 234: destroyed bodies leave the scene, a debris ring where they stood; destroyed
+        // systems go dark and their routes close.
+        for gone in &change.gone {
+            let Some(index) = self.body_index(gone.id) else {
+                continue;
+            };
+            if gone.debris {
+                let system = self.bodies[index].system;
+                if let Some(placed) = self
+                    .place_system(system)
+                    .into_iter()
+                    .find(|p| p.body == index)
+                {
+                    self.debris.push(Debris {
+                        system,
+                        pos: placed.pos,
+                        radius: placed.radius,
+                        tick: gone.tick,
+                    });
+                }
+            }
+            self.bodies.remove(index);
+        }
+        for &(system, tick) in &change.dark {
+            if self.is_dark(system) || self.system_index(system).is_none() {
+                continue;
+            }
+            self.dark.push((system, tick));
+            self.bodies.retain(|b| b.system != system);
+            let before = self.routes.len();
+            self.routes.retain(|&(a, b)| a != system && b != system);
+            self.figure.retain(|&(a, b)| a != system && b != system);
+            moved |= self.routes.len() != before;
+        }
         moved
+    }
+
+    /// The tick system `id` was destroyed, if it was (task 234).
+    pub fn dark_since(&self, id: u32) -> Option<u64> {
+        self.dark.iter().find(|(s, _)| *s == id).map(|(_, t)| *t)
+    }
+
+    /// Whether system `id` was destroyed (task 234).
+    pub fn is_dark(&self, id: u32) -> bool {
+        self.dark_since(id).is_some()
     }
 
     /// The bodies of `system` placed in its frame: orbit radii are compressed so the outermost
@@ -678,6 +773,8 @@ pub(crate) fn sample_scene() -> UniverseScene {
         routes: vec![(1, 2), (1, 3)],
         figure: vec![],
         clusters: vec![],
+        dark: Vec::new(),
+        debris: Vec::new(),
     }
 }
 

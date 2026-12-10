@@ -3342,6 +3342,15 @@ INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.create_star_coo
 INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.orbit_clearance',3000,'milli-tiles','task 233: a created body''s orbit keeps this far, in tiles of the system''s plane, from the star and every other orbit');
 INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.star_spacing',60,'map units','task 233: a created star stands this far from every system (the catalogue''s least spacing, task 161)');
 INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.star_reach',12000,'system units','task 233: the outermost orbit a created system''s plane is laid out for: where its created bodies may circle');
+INSERT INTO order_kind(key,needs,target,note) VALUES ('destroy_city','','entity','an ascended player of the evil destroys a city of a player it is not allied with: everything in the city''s area, buildings to ruins; no executor, no cost');
+INSERT INTO order_kind(key,needs,target,note) VALUES ('destroy_planet','','entity','an ascended player of the evil destroys a planet or resource body (target: its marker): everything on it and in its orbit, claims too; no executor, no cost');
+INSERT INTO order_kind(key,needs,target,note) VALUES ('destroy_star','','point','an ascended player of the evil destroys a star system (target: a point of its plane): every body, ship and route of it; no executor, no cost');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.evil_city_n',5,'cities','task 234: cities the evil destroys before it may destroy planets');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.evil_planet_n',5,'bodies','task 234: planets or resource bodies the evil destroys before it may destroy star systems');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.evil_star_n',5,'systems','task 234: star systems the evil destroys to win the match');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.destroy_city_cooldown',12000,'ticks','task 234: wait after destroying a city before the next (10 game minutes)');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.destroy_planet_cooldown',36000,'ticks','task 234: wait after destroying a planet before the next (30 game minutes)');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.destroy_star_cooldown',72000,'ticks','task 234: wait after destroying a star system before the next (one game hour)');
 INSERT INTO def(kind,key,name) VALUES ('entity_type','unit.ship_of_the_line','Men-of-War');
 INSERT INTO entity_type(id,class,ui_group,hp,armor,armor_class_id,los,pop_cost,build_ticks,ramp_mode,upgrades_from_id,first_age_id) VALUES ((SELECT id FROM def WHERE key='unit.ship_of_the_line'),'unit','line_ship',960,2,(SELECT id FROM armor_class WHERE key='hull'),12000,1,250,'per_type',(SELECT id FROM def WHERE key='unit.carrack'),(SELECT id FROM def WHERE key='age.enlightenment'));
 INSERT INTO def_tag(def_id,tag_id) VALUES ((SELECT id FROM def WHERE key='unit.ship_of_the_line'),(SELECT id FROM tag WHERE key='mechanical'));

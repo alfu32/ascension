@@ -714,6 +714,13 @@ impl StateHash {
                     self.u32(path.stars);
                     self.u64(path.body_ready);
                     self.u64(path.star_ready);
+                    // Task 234: the evil's progression and cooldowns.
+                    self.u32(path.cities_destroyed);
+                    self.u32(path.planets_destroyed);
+                    self.u32(path.systems_destroyed);
+                    self.u64(path.city_ready);
+                    self.u64(path.planet_ready);
+                    self.u64(path.system_ready);
                 }
             }
         }
@@ -985,6 +992,44 @@ impl StateHash {
                 self.u64(c.tick);
                 self.u32(c.kind);
                 self.bytes(&c.reach.to_le_bytes());
+            }
+        }
+        // Task 234: only once the evil has destroyed something, so other worlds keep their
+        // hashes.
+        let d = &world.destruction;
+        if !d.cities.is_empty() || !d.bodies.is_empty() || !d.systems.is_empty() {
+            self.bytes(b"destruction");
+            self.u64(d.cities.len() as u64);
+            for (city, c) in &d.cities {
+                self.u32(city.0);
+                self.u32(c.by.0);
+                self.u32(c.owner.0);
+                self.bytes(c.name.as_bytes());
+                self.pos(c.pos);
+                self.u64(c.tick);
+            }
+            self.u64(d.bodies.len() as u64);
+            for (body, b) in &d.bodies {
+                self.u32(body.0);
+                self.u32(b.by.0);
+                self.u64(b.tick);
+                self.u32(b.system);
+                self.bytes(b.kind.key().as_bytes());
+                self.bytes(b.name.as_bytes());
+                self.bytes(&b.orbit_radius.to_le_bytes());
+                self.bytes(&b.orbit_angle_mdeg.to_le_bytes());
+                self.bytes(&[u8::from(b.target)]);
+            }
+            self.u64(d.systems.len() as u64);
+            for (system, s) in &d.systems {
+                self.u32(*system);
+                self.u32(s.by.0);
+                self.u64(s.tick);
+                self.bytes(s.name.as_bytes());
+                for c in [s.x, s.y, s.z] {
+                    self.bytes(&c.to_le_bytes());
+                }
+                self.u32(s.cluster.unwrap_or(u32::MAX));
             }
         }
     }

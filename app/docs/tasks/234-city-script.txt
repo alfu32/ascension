@@ -1,0 +1,23 @@
+# Task 234, a city destroyed: player one starts with everything the library offers and a library,
+# and orders the Ascension at tick 5; player two (it plays nothing) is given a city 80 tiles east
+# of player one's. Once ascended the person takes the evil and an avatar, presses Destroy a city
+# (slot 1) and right-clicks the ground of player two's city: its buildings fall to ruins, its
+# people die. The camera looks at the place from above while the ruins settle; the event line
+# tells of it.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed \
+#     --size 1672x941 --script app/docs/tasks/234-city-script.txt --after 120 \
+#     --screenshot app/docs/img/234-destroyed-city.png
+0 grant-age age.federation
+0 ascension-ready 1
+0 place 1 bld.library @12,0
+0 place 2 bld.city @80,0
+5 ascend 1
+6 speed 1000
+7460 speed 100
+7560 hud ascend-side 1
+7570 hud ascend-avatar 7
+7580 hud ascend-confirm 0
+7590 look @80,0
+7600 hud slot 1
+7602 rclick @84,0
+7700 speed 1

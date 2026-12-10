@@ -96,6 +96,12 @@ const HALO_BELOW_PIXELS: f32 = 6.0;
 const HALO_PIXELS: f32 = 22.0;
 /// The ring that fills while a ship charges its jump.
 const CHARGE_RING: [u8; 3] = [255, 196, 64];
+/// The colour a destroyed system's star fades to (task 234).
+const EMBER_RGB: [u8; 3] = [110, 26, 18];
+/// The colour of a destroyed body's debris ring (task 234).
+const DEBRIS_RGB: [u8; 3] = [214, 160, 118];
+/// Fragments drawn along a debris ring (task 234).
+const DEBRIS_FRAGMENTS: u32 = 28;
 /// A jump inhibitor holding a system: its mark on the star map and its boundary in the system.
 const HOLD_ENEMY: [u8; 3] = [255, 92, 72];
 /// Widest a system's halo and core are drawn on screen, in pixels: a star the camera flies
@@ -456,10 +462,16 @@ impl Scene {
     }
 
     /// Takes the universe the zoom camera now shows after bodies changed (a moon brought to
-    /// life, task 77) or bodies, systems and routes were created (task 233): bodies placed again,
-    /// and what follows the systems worked out again when there are new ones.
+    /// life, task 77), bodies, systems and routes were created (task 233) or destroyed (task
+    /// 234): bodies placed again, and what follows the systems worked out again when there are
+    /// new ones or routes changed.
     pub(crate) fn replace_universe(&mut self, universe: &Arc<UniverseScene>) {
         if let Some(space) = &mut self.space {
+            // Bodies may have left the scene (task 234): the home planet is kept by id.
+            space.home_body = space
+                .home_body
+                .and_then(|i| space.universe.bodies.get(i))
+                .and_then(|b| universe.body_index(b.id));
             space.placed = universe
                 .systems
                 .iter()
@@ -1053,6 +1065,55 @@ impl Scene {
                         size * scale,
                         colour,
                         (strength * alpha * pass.detail) as u8,
+                    );
+                }
+            }
+            // Where a destroyed body stood (task 234): a ring of debris with its fragments
+            // scattered along it, spreading and fading.
+            let here = universe.systems.get(pass.index).map(|s| s.id);
+            for debris in universe.debris.iter().filter(|d| Some(d.system) == here) {
+                let f = debris.faded(state.snapshot.tick);
+                if f >= 1.0 || !keeps(debris.pos) {
+                    continue;
+                }
+                let per_pixel = view.per_pixel(debris.pos, height);
+                let r = (debris.radius * 1.6).max(per_pixel * 14.0) * (1.0 + 0.6 * f);
+                let alpha = 230.0 * (1.0 - f) * pass.detail;
+                for (k, scale) in [0.8_f32, 1.0, 1.3].into_iter().enumerate() {
+                    let a = (alpha / (k as f32 + 1.0)) as u8;
+                    draw_ring(
+                        &mut world,
+                        debris.pos,
+                        r * scale,
+                        Color::new(DEBRIS_RGB[0], DEBRIS_RGB[1], DEBRIS_RGB[2], a),
+                        &keeps,
+                    );
+                }
+                space
+                    .shader
+                    .set_shader_value(tint_at, colour3([150, 128, 112]));
+                space.shader.set_shader_value(emissive_at, 0.15_f32);
+                space
+                    .shader
+                    .set_shader_value(alpha_at, (1.0 - f) * pass.detail);
+                let fragment = (debris.radius * 0.14).max(per_pixel * 1.8);
+                for n in 0..DEBRIS_FRAGMENTS {
+                    // Golden-angle steps scatter the fragments evenly but not regularly.
+                    let turn = n as f32 * 2.399_963;
+                    let spread = 0.75 + 0.5 * (n as f32 * 0.618_034).fract();
+                    let at = [
+                        debris.pos[0] + r * spread * turn.cos(),
+                        debris.pos[1] + r * 0.08 * (turn * 3.0).sin(),
+                        debris.pos[2] + r * spread * turn.sin(),
+                    ];
+                    world.draw_mesh(
+                        &space.sphere,
+                        space.material.clone(),
+                        ball(
+                            at,
+                            fragment * (0.6 + 0.8 * (n as f32 * 0.414).fract()),
+                            [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                        ),
                     );
                 }
             }
@@ -1833,6 +1894,7 @@ impl Scene {
             }
             let grow = view.distance() * 0.1;
             let k = one.system_place.per_unit;
+            let tick = self.space_state.snapshot.tick;
             // Far systems first, so the near ones are drawn over them.
             let mut order: Vec<usize> = (0..universe.systems.len()).collect();
             order.sort_by(|&a, &b| {
@@ -1895,6 +1957,28 @@ impl Scene {
                 let near = depth(pos);
                 let halo_alpha = halo_alpha * seen * swell * near * shown;
                 let core_alpha = 255.0 * seen * swell * (0.5 + 0.5 * near) * shown;
+                // A destroyed system's star goes dark (task 234): it reddens and shrinks to a
+                // faint ember, its white core gone.
+                let (halo, halo_size, core_size, halo_alpha, core_alpha) =
+                    match universe.dark_since(system.id) {
+                        Some(since) => {
+                            let d = (tick.saturating_sub(since) as f32
+                                / crate::universe::DARK_TICKS as f32)
+                                .clamp(0.0, 1.0);
+                            let ember = [0, 1, 2].map(|c| {
+                                let (from, to) = (f32::from(halo[c]), f32::from(EMBER_RGB[c]));
+                                (from + (to - from) * d).round() as u8
+                            });
+                            (
+                                ember,
+                                halo_size * (1.0 - 0.6 * d),
+                                core_size * (1.0 - 0.8 * d),
+                                halo_alpha * (1.0 - 0.7 * d),
+                                core_alpha * (1.0 - d),
+                            )
+                        }
+                        None => (halo, halo_size, core_size, halo_alpha, core_alpha),
+                    };
                 if halo_alpha < 1.0 {
                     continue;
                 }
@@ -2079,6 +2163,29 @@ impl Scene {
                             .extend(face(annulus(at, radius, width, rgba, 48), at));
                     }
                 }
+                // A system going dark (task 234): a ring of its last light spreads and fades.
+                let tick = self.space_state.snapshot.tick;
+                for &(id, since) in &universe.dark {
+                    let Some(index) = universe.system_index(id) else {
+                        continue;
+                    };
+                    let d = tick.saturating_sub(since) as f32 / crate::universe::DARK_TICKS as f32;
+                    if d >= 1.0 || opacity(index) < 0.5 {
+                        continue;
+                    }
+                    let at = space.map_positions[index];
+                    let alpha = (230.0 * (1.0 - d)) as u8;
+                    overlay.tris.extend(face(
+                        annulus(
+                            at,
+                            icon * (2.5 + 9.0 * d),
+                            icon * (0.2 + 0.5 * (1.0 - d)),
+                            [255, 120, 60, alpha],
+                            48,
+                        ),
+                        at,
+                    ));
+                }
                 if let Some(SpaceHover::Target(Target::System(index))) = self.space_state.hover
                     && let Some(&at) = space.map_positions.get(index)
                 {
@@ -2178,7 +2285,9 @@ impl Scene {
                     opacity,
                 ));
             }
+            let dark = universe.is_dark(system.id);
             let rgb = match (home, known) {
+                _ if dark => [170, 80, 64],
                 (_, false) => [130, 140, 155],
                 (Some(tint), true) => tint,
                 (None, true) => [200, 215, 235],
@@ -2205,7 +2314,9 @@ impl Scene {
             }
             space.labels.push(SpaceLabel {
                 icon: None,
-                text: if known || zoom.sky_active() || system.celestial {
+                text: if dark {
+                    format!("{} (destroyed)", system.name)
+                } else if known || zoom.sky_active() || system.celestial {
                     system.name.clone()
                 } else {
                     format!("{} (unexplored)", system.name)

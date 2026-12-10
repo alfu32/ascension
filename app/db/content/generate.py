@@ -1329,6 +1329,24 @@ def ascension(row, tech):
         ('ascended.star_reach', 12000, 'system units', "task 233: the outermost orbit a created system's plane is laid out for: where its created bodies may circle"),
     ]:
         row('game_constant', key=key, value=value, unit=unit, note=note)
+    # Task 234 (docs/ascended-play.md, section 3): the evil destroys cities, then planets, then
+    # star systems; its fifth system wins the match. The powers are orders applied at the next
+    # tick, with long cooldowns; they never touch the galactic centre or Empyrean.
+    row('order_kind', key='destroy_city', needs='', target='entity',
+        note="an ascended player of the evil destroys a city of a player it is not allied with: everything in the city's area, buildings to ruins; no executor, no cost")
+    row('order_kind', key='destroy_planet', needs='', target='entity',
+        note="an ascended player of the evil destroys a planet or resource body (target: its marker): everything on it and in its orbit, claims too; no executor, no cost")
+    row('order_kind', key='destroy_star', needs='', target='point',
+        note="an ascended player of the evil destroys a star system (target: a point of its plane): every body, ship and route of it; no executor, no cost")
+    for key, value, unit, note in [
+        ('ascended.evil_city_n', 5, 'cities', 'task 234: cities the evil destroys before it may destroy planets'),
+        ('ascended.evil_planet_n', 5, 'bodies', 'task 234: planets or resource bodies the evil destroys before it may destroy star systems'),
+        ('ascended.evil_star_n', 5, 'systems', 'task 234: star systems the evil destroys to win the match'),
+        ('ascended.destroy_city_cooldown', 12000, 'ticks', 'task 234: wait after destroying a city before the next (10 game minutes)'),
+        ('ascended.destroy_planet_cooldown', 36000, 'ticks', 'task 234: wait after destroying a planet before the next (30 game minutes)'),
+        ('ascended.destroy_star_cooldown', 72000, 'ticks', 'task 234: wait after destroying a star system before the next (one game hour)'),
+    ]:
+        row('game_constant', key=key, value=value, unit=unit, note=note)
 
 
 # Task 92 (owner, 2026-11-18; docs/unit-series.md section 6): buildings upgraded in place, like

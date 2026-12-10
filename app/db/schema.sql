@@ -1459,7 +1459,15 @@ CREATE TABLE ascended_path (
   created_living   INTEGER NOT NULL DEFAULT 0 CHECK (created_living >= 0),
   stars            INTEGER NOT NULL DEFAULT 0 CHECK (stars >= 0),
   body_ready_tick  INTEGER NOT NULL DEFAULT 0,
-  star_ready_tick  INTEGER NOT NULL DEFAULT 0
+  star_ready_tick  INTEGER NOT NULL DEFAULT 0,
+  -- Task 234 (format 39): the evil's progression (cities, planets and star systems destroyed)
+  -- and the ticks its powers are ready again.
+  cities_destroyed  INTEGER NOT NULL DEFAULT 0 CHECK (cities_destroyed >= 0),
+  planets_destroyed INTEGER NOT NULL DEFAULT 0 CHECK (planets_destroyed >= 0),
+  systems_destroyed INTEGER NOT NULL DEFAULT 0 CHECK (systems_destroyed >= 0),
+  city_ready_tick   INTEGER NOT NULL DEFAULT 0,
+  planet_ready_tick INTEGER NOT NULL DEFAULT 0,
+  system_ready_tick INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 
 -- What the good path made (task 233, format 38): the planet bodies and the star systems
@@ -1484,6 +1492,39 @@ CREATE TABLE body_template (
   id         INTEGER PRIMARY KEY CHECK (id = 1),
   n          INTEGER NOT NULL CHECK (n >= 4),
   terrain_id INTEGER NOT NULL REFERENCES terrain(id)
+) STRICT;
+
+-- What the evil path destroyed (task 234, format 39). The cities, bodies and systems themselves
+-- are gone from `entity`, `body`, `star_system`, `route` and `surface`, so these rows reference
+-- none of them. A body lost with its system has `target` 0; ids are never given again.
+CREATE TABLE destroyed_city (
+  entity_id INTEGER PRIMARY KEY,         -- the city's id
+  player_id INTEGER NOT NULL,            -- the ascended player that destroyed it
+  owner_id  INTEGER NOT NULL,            -- whose city it was
+  name      TEXT NOT NULL,
+  x INTEGER NOT NULL, y INTEGER NOT NULL, face INTEGER NOT NULL, body_id INTEGER NOT NULL,
+  tick      INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE destroyed_body (
+  body_id          INTEGER PRIMARY KEY,
+  player_id        INTEGER NOT NULL,
+  tick             INTEGER NOT NULL,
+  system_id        INTEGER NOT NULL,
+  kind             TEXT NOT NULL CHECK (kind IN ('star','habitable','resource')),
+  name             TEXT NOT NULL,
+  orbit_radius     INTEGER NOT NULL,
+  orbit_angle_mdeg INTEGER NOT NULL,
+  target           INTEGER NOT NULL CHECK (target IN (0,1))
+) STRICT;
+
+CREATE TABLE destroyed_system (
+  system_id  INTEGER PRIMARY KEY,
+  player_id  INTEGER NOT NULL,
+  tick       INTEGER NOT NULL,
+  name       TEXT NOT NULL,
+  x INTEGER NOT NULL, y INTEGER NOT NULL, z INTEGER NOT NULL,
+  cluster_id INTEGER
 ) STRICT;
 
 -- Timed effects in force on a player (task 221, format 34): the definition whose modifier rows

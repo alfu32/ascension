@@ -2040,3 +2040,162 @@ fn the_good_path_saved_mid_creation() {
     assert_eq!(w.created_stars().count(), 1);
     check("ascended_victory", &rules, w, 10, |_| {});
 }
+
+/// Task 234: the evil path saved between its powers (format 39): a city destroyed, then a
+/// planet, then a star system, which wins; each saved and loaded with its counters, cooldowns,
+/// records and the universe without what is gone.
+#[test]
+fn the_evil_path_saved_mid_destruction() {
+    use rom_rules::BodyKind;
+    use rom_sim::{
+        BodyInfo, EndReason, EntityId, PlanetSurface, RouteInfo, SystemInfo, UniverseSetup,
+    };
+    let rules = rules_with(
+        "UPDATE tech SET research_ticks=20 WHERE kind='age';
+         UPDATE game_constant SET value=1 WHERE key IN ('ascended.evil_city_n','ascended.evil_planet_n','ascended.evil_star_n');
+         UPDATE game_constant SET value=30 WHERE key LIKE 'ascended.destroy_%_cooldown';",
+    );
+    let plain = rules.id_of("ter.plain").unwrap();
+    let ore = rules.id_of("node.ore_asteroid").unwrap();
+    let last = rules.ages.values().max_by_key(|a| a.ordinal).unwrap().id;
+    let body = |id: u32, system: u32, kind: BodyKind, orbit: i32| BodyInfo {
+        id: BodyId(id),
+        system,
+        kind,
+        name: format!("Body {id}"),
+        orbit_radius: orbit,
+        orbit_angle_mdeg: id as i32 * 50_000,
+        n: (kind == BodyKind::Habitable).then_some(32),
+        home_race: None,
+        node_type: (kind == BodyKind::Resource).then_some(ore),
+    };
+    let system = |id: u32, x: i32| SystemInfo {
+        id,
+        name: format!("System {id}"),
+        x,
+        y: 0,
+        z: 0,
+        constellation: String::new(),
+        cluster: None,
+    };
+    let setup = UniverseSetup {
+        systems: vec![system(1, 0), system(2, 400)],
+        bodies: vec![
+            body(1, 1, BodyKind::Star, 0),
+            body(2, 1, BodyKind::Habitable, 6000),
+            body(3, 1, BodyKind::Resource, 9000),
+            body(4, 2, BodyKind::Star, 0),
+            body(5, 2, BodyKind::Resource, 3000),
+        ],
+        routes: vec![RouteInfo {
+            system_a: 1,
+            system_b: 2,
+            length: 400,
+        }],
+        planets: BTreeMap::from([(
+            HOME,
+            PlanetSurface {
+                surface: CubeSurface { n: 32 },
+                terrain: vec![plain; 6 * 32 * 32],
+                nodes: Vec::new(),
+            },
+        )]),
+        figure: Vec::new(),
+        dormant: BTreeMap::new(),
+    };
+    let players = (1..=2)
+        .map(|n| Player {
+            id: PlayerId(n),
+            team: n,
+            faction: rules.id_of("nation.romans").unwrap(),
+            age: last,
+            resources: rules.resources.keys().map(|r| (*r, 100_000)).collect(),
+            techs: if n == 1 {
+                rules
+                    .ascension_requirements()
+                    .into_iter()
+                    .map(|t| (t, 1))
+                    .collect()
+            } else {
+                BTreeMap::new()
+            },
+        })
+        .collect();
+    let homes = BTreeMap::from([(P1, HOME), (P2, HOME)]);
+    let mut w = World::from_universe(rules.clone(), setup, 9, players, homes).unwrap();
+    w.place_for_setup(id(&w, "bld.city"), P1, at(HOME, 8_500, 8_500))
+        .unwrap();
+    let library = w
+        .place_for_setup(id(&w, "bld.library"), P1, at(HOME, 16_000, 8_000))
+        .unwrap();
+    // Player two: a city on each of two faces, so one is left after the first is destroyed.
+    let doomed = w
+        .place_for_setup(id(&w, "bld.city"), P2, at(HOME, 24_500, 24_500))
+        .unwrap();
+    w.place_for_setup(id(&w, "bld.city"), P2, Pos::on(HOME, 3, 16_500, 16_500))
+        .unwrap();
+    w.submit(Command {
+        subject: Some(id(&w, "tech.ascension")),
+        ..command(&w, library, "research")
+    })
+    .unwrap();
+    run_until(&mut w, 20_000, |w| w.is_ascended(P1));
+    let ascended = |kind: &str| Command {
+        player: P1,
+        executor: EntityId(0),
+        kind: kind.into(),
+        subject: None,
+        target_entity: None,
+        target_pos: None,
+        queue: false,
+        text: None,
+        facing: None,
+    };
+    w.submit(ascended(rom_sim::ASCEND_EVIL)).unwrap();
+    w.step();
+    w.submit(Command {
+        target_entity: Some(doomed),
+        ..ascended(rom_sim::DESTROY_CITY)
+    })
+    .unwrap();
+    w.step();
+    assert_eq!(w.ascended_path(P1).unwrap().cities_destroyed, 1);
+    assert!(w.entity(doomed).is_none());
+    let rock = BodyId(3);
+    let marker = w.body_marker(rock).unwrap();
+    let destroy_rock = move |w: &mut World| {
+        w.submit(Command {
+            target_entity: Some(marker),
+            ..ascended(rom_sim::DESTROY_PLANET)
+        })
+        .unwrap();
+    };
+    // Saved while the planet power cools down; after the load the rock goes in both worlds.
+    let copy = World::restore(rules.clone(), w.snapshot()).unwrap();
+    check("evil_city", &rules, copy, 40, |_| {});
+    for _ in 0..30 {
+        w.step();
+    }
+    let copy = World::restore(rules.clone(), w.snapshot()).unwrap();
+    check("evil_planet", &rules, copy, 20, destroy_rock);
+    destroy_rock(&mut w);
+    w.step();
+    assert!(w.is_destroyed(rock));
+    for _ in 0..30 {
+        w.step();
+    }
+    let star = w.space_of(2).unwrap();
+    w.submit(Command {
+        target_pos: Some(Pos::on(star, 0, 1_000, 1_000)),
+        ..ascended(rom_sim::DESTROY_STAR)
+    })
+    .unwrap();
+    w.step();
+    assert_eq!(
+        w.match_end().map(|e| e.reason),
+        Some(EndReason::AscendedVictory { player: P1 })
+    );
+    assert_eq!(w.destroyed_systems().count(), 1);
+    assert!(w.systems().iter().all(|s| s.id != 2));
+    check("evil_victory", &rules, w, 10, |_| {});
+}

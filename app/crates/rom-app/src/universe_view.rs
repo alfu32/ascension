@@ -123,6 +123,9 @@ pub fn to_universe_scene(
                 })
                 .collect()
         },
+        // What the evil destroyed is taken in during the match (task 234).
+        dark: Vec::new(),
+        debris: Vec::new(),
     }
 }
 

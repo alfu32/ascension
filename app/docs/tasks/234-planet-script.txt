@@ -1,0 +1,45 @@
+# Task 234, a planet's debris ring: player one ascends as in 234-city-script.txt; player two (it
+# plays nothing) is given five cities about player one's home planet, 80 tiles from player one's
+# city. The person takes the evil and destroys them one every cooldown (12 000 ticks), which opens
+# planetary destruction; at tick 56 052 it destroys Beta Trianguli I moon, the moon of its home
+# planet (Destroy a planet, slot 2): the moon leaves the system and a ring of debris spreads where
+# it stood, beside the home planet in the system view.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed \
+#     --size 1672x941 --script app/docs/tasks/234-planet-script.txt --after 120 \
+#     --screenshot app/docs/img/234-debris-ring.png
+0 grant-age age.federation
+0 ascension-ready 1
+0 place 1 bld.library @12,0
+0 place 2 bld.city @80,0
+0 place 2 bld.city @-80,0
+0 place 2 bld.city @0,80
+0 place 2 bld.city @0,-80
+0 place 2 bld.city @80,80
+5 ascend 1
+6 speed 1000
+7460 speed 100
+7560 hud ascend-side 1
+7570 hud ascend-avatar 7
+7580 hud ascend-confirm 0
+7600 hud slot 1
+7602 rclick @84,0
+7610 speed 10000
+19650 speed 100
+19700 hud slot 1
+19702 rclick @-84,0
+19710 speed 10000
+31750 speed 100
+31800 hud slot 1
+31802 rclick @4,84
+31810 speed 10000
+43850 speed 100
+43900 hud slot 1
+43902 rclick @4,-84
+43910 speed 10000
+55950 speed 100
+56000 hud slot 1
+56002 rclick @84,84
+56020 cam wheel -12 836,470
+56050 hud slot 2
+56052 orbit =2
+56200 speed 1

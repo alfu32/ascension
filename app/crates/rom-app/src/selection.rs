@@ -227,6 +227,12 @@ enum Action {
     /// An ascended player of the good picks a point of the star map to create a star at (task
     /// 233).
     CreateStar,
+    /// An ascended player of the evil picks a city of another player to destroy (task 234).
+    DestroyCity,
+    /// An ascended player of the evil picks a planet or a resource body to destroy (task 234).
+    DestroyPlanet,
+    /// An ascended player of the evil picks a star system to destroy (task 234).
+    DestroyStar,
     /// The formation of the selection's group orders, and the selection forms up (task 143).
     Formation(DefId),
     /// The selected own city becomes the capital after the move's wait (task 221).
@@ -437,6 +443,9 @@ pub struct Controller {
     body_pick: bool,
     /// The next right click on the star map creates a star there (task 233).
     star_pick: bool,
+    /// The power of the evil in hand (task 234): the next right click on a city, a body or a
+    /// star system destroys it.
+    ruin_pick: Option<Action>,
     /// Clicks on the ground of the planet shown paint with this brush (task 77).
     brush: Option<DefId>,
     /// The brush stroke under way: the left button is held on the ground (task 150).
@@ -1188,6 +1197,7 @@ impl Controller {
                 self.life_pick = false;
                 self.body_pick = false;
                 self.star_pick = false;
+                self.ruin_pick = None;
                 self.brush = None;
                 self.stroke = None;
                 self.attack_move = false;
@@ -1491,6 +1501,100 @@ impl Controller {
             }
         }
         true
+    }
+
+    /// Uses the power of the evil in hand (task 234) on what was right-clicked: the city of the
+    /// building `entity` or whose area holds the ground `at`, the body `body` (its marker) or
+    /// the planet of `at`, or the star system `system` (or that of the body). Says why it
+    /// cannot.
+    fn ruin(
+        &mut self,
+        world: &mut OrderSink<'_>,
+        entity: Option<u32>,
+        at: Option<Pos>,
+        body: Option<u32>,
+        system: Option<u32>,
+    ) {
+        let body = body.or(at.map(|p| p.body.0));
+        let Some(power) = self.ruin_pick else {
+            return;
+        };
+        let (kind, target_entity, target_pos) = match power {
+            Action::DestroyCity => {
+                // A city, or the city a building of it belongs to.
+                let me = self.me();
+                let city = entity
+                    .map(EntityId)
+                    .and_then(|id| {
+                        let e = world.entity(id)?;
+                        if world.is_city_type(e.type_id) {
+                            Some(id)
+                        } else {
+                            e.city_id
+                        }
+                    })
+                    .or_else(|| {
+                        let at = at?;
+                        world
+                            .players()
+                            .filter(|p| p.id != me && p.id != PlayerId(0))
+                            .find_map(|p| world.city_covering(p.id, at))
+                    });
+                let Some(city) = city else {
+                    self.say(world, "Right-click a city of another player on its planet");
+                    return;
+                };
+                (rom_sim::DESTROY_CITY, Some(city), None)
+            }
+            Action::DestroyPlanet => {
+                let Some(marker) = body.and_then(|b| world.body_marker(BodyId(b))) else {
+                    self.say(
+                        world,
+                        "Right-click a planet or a resource body in a star system",
+                    );
+                    return;
+                };
+                (rom_sim::DESTROY_PLANET, Some(marker), None)
+            }
+            _ => {
+                let system = system.or_else(|| {
+                    body.and_then(|b| world.body(BodyId(b)))
+                        .map(|info| info.system)
+                });
+                let at = system
+                    .and_then(|s| world.space_of(s))
+                    .and_then(|star| world.body_position(star));
+                let Some(at) = at else {
+                    self.say(
+                        world,
+                        "Right-click a star system on the star map or in its view",
+                    );
+                    return;
+                };
+                (rom_sim::DESTROY_STAR, None, Some(at))
+            }
+        };
+        let command = Command {
+            player: self.me(),
+            executor: EntityId(0),
+            kind: kind.into(),
+            subject: None,
+            target_entity,
+            target_pos,
+            queue: false,
+            text: None,
+            facing: None,
+        };
+        match world.submit(command) {
+            Ok(_) => {
+                self.ruin_pick = None;
+                self.ordered = true;
+            }
+            Err(error) => {
+                let text = rejection_message(world, self.me(), &error, None);
+                self.say(world, text);
+            }
+        }
     }
 
     /// Brings the moon or asteroid `body` to life (task 77), or says why it cannot.
@@ -1999,6 +2103,11 @@ impl Controller {
         entity: Option<u32>,
         mods: Modifiers,
     ) {
+        // A power of the evil in hand (task 234): the city or the planet clicked.
+        if self.ruin_pick.is_some() {
+            self.ruin(world, entity, Some(target), None, None);
+            return;
+        }
         // While a line is dragged a right click drops a gate there (task 147b).
         if self.drop_gate(world, Some(target)) {
             return;
@@ -2412,6 +2521,10 @@ impl Controller {
         mods: Modifiers,
     ) {
         let me = self.me();
+        if self.ruin_pick.is_some() {
+            self.ruin(world, entity, None, body, system);
+            return;
+        }
         if self.life_pick
             && let Some(body) = body
         {
@@ -2894,6 +3007,14 @@ impl Controller {
                     (1, Action::BringLife),
                     (2, Action::CreateBody),
                     (3, Action::CreateStar),
+                ]
+            } else if world.side(me) == Some(rom_sim::Side::Evil) {
+                // The powers of the evil (task 234).
+                vec![
+                    (0, Action::Descend),
+                    (1, Action::DestroyCity),
+                    (2, Action::DestroyPlanet),
+                    (3, Action::DestroyStar),
                 ]
             } else {
                 vec![(0, Action::Descend), (1, Action::BringLife)]
@@ -3511,6 +3632,62 @@ impl Controller {
                     }
                 }
             }
+            Action::DestroyCity | Action::DestroyPlanet | Action::DestroyStar => {
+                let (name, icon, effect) = match action {
+                    Action::DestroyCity => (
+                        "Destroy a city of another player",
+                        "icons/cmd_attack",
+                        "Everything in the city is lost; ruins stay",
+                    ),
+                    Action::DestroyPlanet => (
+                        "Destroy a planet or a resource body",
+                        "icons/cmd_attack_ground",
+                        "Opens when you have destroyed enough cities; everything on the body is \
+                         lost",
+                    ),
+                    _ => (
+                        "Destroy a star system",
+                        "icons/tech_ascension",
+                        "Opens when you have destroyed enough planets; the last system wins the \
+                         match",
+                    ),
+                };
+                (button.name, button.icon) = (name.into(), icon.into());
+                button.effects = vec![effect.to_owned()];
+                button.armed = self.ruin_pick == Some(action);
+                if let Some(g) = world.evil_progress(me) {
+                    let (open, ready) = match action {
+                        Action::DestroyCity => {
+                            button.price = format!("Cities {}/{}", g.cities, g.cities_needed);
+                            (true, g.city_ready)
+                        }
+                        Action::DestroyPlanet => {
+                            button.price = format!("Planets {}/{}", g.planets, g.planets_needed);
+                            (g.planets_open(), g.planet_ready)
+                        }
+                        _ => {
+                            button.price = format!("Systems {}/{}", g.systems, g.systems_needed);
+                            (g.systems_open(), g.system_ready)
+                        }
+                    };
+                    if !open {
+                        button.state = ButtonState::Locked {
+                            reason: evil_locked(&g),
+                        };
+                    } else if ready > world.tick() {
+                        button.state = ButtonState::Locked {
+                            reason: format!(
+                                "Ready again in {}",
+                                crate::ascension_view::clock(world, ready - world.tick())
+                            ),
+                        };
+                    }
+                } else {
+                    button.state = ButtonState::Locked {
+                        reason: rejection_message(world, me, &SimError::NotEvil, None),
+                    };
+                }
+            }
             Action::Brush(def) => {
                 button.name = brush_label(rules, def);
                 button.icon = brush_icon(rules, def);
@@ -3635,6 +3812,24 @@ impl Controller {
         }
         let rules = world.rules().clone();
         match action {
+            Action::DestroyCity | Action::DestroyPlanet | Action::DestroyStar => {
+                self.ruin_pick = if self.ruin_pick == Some(action) {
+                    None
+                } else {
+                    Some(action)
+                };
+                self.descend_pick = false;
+                if self.ruin_pick.is_some() {
+                    let text = match action {
+                        Action::DestroyCity => "Right-click a city of another player to destroy it",
+                        Action::DestroyPlanet => {
+                            "Right-click a planet or a resource body in a star system to destroy it"
+                        }
+                        _ => "Right-click a star system to destroy it",
+                    };
+                    self.say(world, text);
+                }
+            }
             Action::CreateBody => {
                 self.body_pick = !self.body_pick;
                 self.star_pick = false;
@@ -3685,6 +3880,7 @@ impl Controller {
             }
             Action::Descend => {
                 self.descend_pick = !self.descend_pick;
+                self.ruin_pick = None;
                 if self.descend_pick {
                     self.say(
                         world,
@@ -5219,6 +5415,25 @@ fn power_locked(g: &rom_sim::GoodProgress, body: bool) -> String {
     }
 }
 
+/// Why a power of the evil is not open yet (task 234): the counter it waits for.
+fn evil_locked(g: &rom_sim::EvilProgress) -> String {
+    if g.planets_open() {
+        format!(
+            "Destroy {} more planets first ({}/{})",
+            g.planets_needed.saturating_sub(g.planets),
+            g.planets,
+            g.planets_needed
+        )
+    } else {
+        format!(
+            "Destroy {} more cities first ({}/{})",
+            g.cities_needed.saturating_sub(g.cities),
+            g.cities,
+            g.cities_needed
+        )
+    }
+}
+
 fn rejection_message(
     world: &World,
     me: PlayerId,
@@ -5263,11 +5478,23 @@ fn rejection_message(
         SimError::NotGood => {
             "Only an ascended player of the good terraforms and creates".into()
         }
-        SimError::PowerLocked => match world.good_progress(me) {
-            Some(g) if g.bodies_open() => power_locked(&g, false),
-            Some(g) => power_locked(&g, true),
-            None => error.to_string(),
+        SimError::PowerLocked => match (world.good_progress(me), world.evil_progress(me)) {
+            (Some(g), _) if g.bodies_open() => power_locked(&g, false),
+            (Some(g), _) => power_locked(&g, true),
+            (None, Some(g)) => evil_locked(&g),
+            (None, None) => error.to_string(),
         },
+        SimError::NotEvil => "Only an ascended player of the evil destroys".into(),
+        SimError::NotAForeignCity => "Choose a city of another player".into(),
+        SimError::AlliedTarget => "An ally is there: the evil spares its allies".into(),
+        SimError::NotDestructible => {
+            "The galactic centre, its black hole, Empyrean and the stars themselves cannot be \
+             destroyed this way"
+                .into()
+        }
+        SimError::PowerCooling if world.evil_progress(me).is_some() => {
+            "Not ready again yet: one power at a time, each with its wait".into()
+        }
         SimError::PowerCooling => match world.good_progress(me) {
             Some(g) => {
                 let ready = if g.stars_open() && g.star_ready > world.tick() {

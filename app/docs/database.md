@@ -4650,3 +4650,34 @@ lint views stay empty and the seed loads.
   `e41549c617306c5c`; the ascension scenario unchanged, `6fd4f254055bd794`. The playthrough
   has no universe and descends before any side is chosen, so no path, counter or creation is
   hashed.
+
+## Ascended play: the evil path (task 234)
+
+Owner, chat 2026-12-09 (`docs/ascended-play.md`, section 3). Deliberate schema change; both
+lint views stay empty and the seed loads.
+
+- **`order_kind` rows** `destroy_city` (target `entity`: the city), `destroy_planet` (target
+  `entity`: the body's marker in its system's plane) and `destroy_star` (target `point`: a point
+  of the system's plane). No executor, no cost. They are checked when given and applied at the
+  start of the next tick in submission order, so the journal, the network and a replay carry
+  them like any order.
+- **`game_constant` rows:** `ascended.evil_city_n` = 5, `ascended.evil_planet_n` = 5,
+  `ascended.evil_star_n` = 5, `ascended.destroy_city_cooldown` = 12 000 ticks,
+  `ascended.destroy_planet_cooldown` = 36 000 ticks, `ascended.destroy_star_cooldown` =
+  72 000 ticks.
+- **Save format 39:**
+  - `ascended_path` gains `cities_destroyed`, `planets_destroyed`, `systems_destroyed`,
+    `city_ready_tick`, `planet_ready_tick` and `system_ready_tick` (all default 0);
+  - `destroyed_city(entity_id, player_id, owner_id, name, x, y, face, body_id, tick)`,
+    `destroyed_body(body_id, player_id, tick, system_id, kind, name, orbit_radius,
+    orbit_angle_mdeg, target)` and `destroyed_system(system_id, player_id, tick, name, x, y, z,
+    cluster_id)`: what was destroyed, by whom and when. The things themselves are gone from
+    `entity`, `body`, `star_system`, `route` and `surface`, so these tables have no foreign keys;
+    `target` is 0 for a body lost with its system. They keep ids from being given again and let
+    the event lines, the star map and the system view show what was destroyed.
+  Formats 13 to 38 load with nothing destroyed and the counters at zero.
+- **State hash.** The evil's counters are hashed with the path (only once a side is chosen);
+  what was destroyed is hashed only once something was. Matches without a chosen path or a
+  destruction keep their hashes.
+- **Measured** (`rom` release build, rules from this branch): playthrough seed 1 unchanged, hash
+  `e41549c617306c5c`; the ascension scenario unchanged, `6fd4f254055bd794`.
