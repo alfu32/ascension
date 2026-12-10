@@ -532,6 +532,22 @@ pub struct PickContext<'a> {
     pub now_ms: u64,
 }
 
+/// Whether a panel drawn over the world covers canvas pixel (`x`, `y`): the ascension dialog,
+/// the diplomacy panel or the assistant's panel. A press there belongs to the HUD, not the world.
+fn over_panel(layout: &HudLayout, hud: &HudSnapshot, x: f32, y: f32) -> bool {
+    hud.ascend_dialog
+        .as_ref()
+        .is_some_and(|d| crate::hud::ascend_layout(layout, d).panel.contains(x, y))
+        || hud
+            .diplomacy_panel
+            .as_ref()
+            .is_some_and(|p| crate::hud::diplomacy_layout(layout, p).panel.contains(x, y))
+        || hud
+            .assist
+            .as_ref()
+            .is_some_and(|p| crate::hud::assist_layout(layout, p).panel.contains(x, y))
+}
+
 /// The HUD element at canvas pixel (`x`, `y`), if the HUD covers it.
 pub fn hud_target(
     layout: &HudLayout,
@@ -1070,7 +1086,7 @@ impl PickController {
     }
 
     fn over_hud(&self, ctx: &PickContext, x: f32, y: f32) -> bool {
-        ctx.hud_visible && ctx.layout.contains_hud(x, y)
+        ctx.hud_visible && (ctx.layout.contains_hud(x, y) || over_panel(&ctx.layout, ctx.hud, x, y))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2094,5 +2110,72 @@ mod tests {
             !ctx.entities_in_rect(Rect::new(0.0, 0.0, 1280.0, 800.0))
                 .contains(&3)
         );
+    }
+
+    #[test]
+    fn a_press_on_the_ascension_dialog_reaches_its_buttons() {
+        let choice = |label: &str| crate::hud::HudAscendChoice {
+            label: label.into(),
+            detail: String::new(),
+            chosen: false,
+        };
+        let dialog = crate::hud::HudAscendDialog {
+            title: "THE ASCENSION".into(),
+            text: String::new(),
+            sides: vec![choice("GOOD"), choice("EVIL")],
+            avatars_heading: String::new(),
+            avatars: vec![choice("a"), choice("b"), choice("c")],
+            confirm: "ASCEND".into(),
+            ready: true,
+            hint: String::new(),
+        };
+        let cam = camera();
+        let hud = HudSnapshot {
+            ascend_dialog: Some(dialog.clone()),
+            ..HudSnapshot::default()
+        };
+        let ctx = context(&[], &hud, &cam);
+        let at = crate::hud::ascend_layout(&layout(), &dialog);
+        // The dialog lies over the world, outside the HUD's frame.
+        assert!(!layout().contains_hud(at.sides[1].centre().0, at.sides[1].centre().1));
+        let mut controller = PickController::default();
+        let mut camera = cam;
+        for (rect, region, index) in [
+            (at.sides[1], HudRegionKind::AscendSide, 1),
+            (at.avatars[2], HudRegionKind::AscendAvatar, 2),
+            (at.confirm, HudRegionKind::AscendConfirm, 0),
+        ] {
+            let (x, y) = rect.centre();
+            let down = controller.handle(
+                InputEvent::ButtonDown {
+                    button: PointerButton::Left,
+                    x,
+                    y,
+                    mods: Modifiers::default(),
+                },
+                &ctx,
+                &mut camera,
+            );
+            assert_eq!(
+                down,
+                vec![PickEvent::HudClick {
+                    region,
+                    index,
+                    button: PointerButton::Left,
+                    modifiers: Modifiers::default(),
+                }]
+            );
+            let up = controller.handle(
+                InputEvent::ButtonUp {
+                    button: PointerButton::Left,
+                    x,
+                    y,
+                    mods: Modifiers::default(),
+                },
+                &ctx,
+                &mut camera,
+            );
+            assert!(up.is_empty(), "no world click under the dialog");
+        }
     }
 }
