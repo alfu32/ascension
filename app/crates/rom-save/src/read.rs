@@ -807,7 +807,8 @@ fn destruction(conn: &Connection) -> Result<rom_sim::DestructionSnapshot, SaveEr
     })
 }
 
-/// The stellarators and their links (task 235, format 40). An earlier save has none.
+/// The stellarators, their links and the address books (task 235, format 40). An earlier save
+/// has none.
 fn stellarators(conn: &Connection) -> Result<rom_sim::StellaratorSnapshot, SaveError> {
     let format: i64 = conn.query_row("SELECT format FROM match", [], |r| r.get(0))?;
     if format < 40 {
@@ -829,18 +830,29 @@ fn stellarators(conn: &Connection) -> Result<rom_sim::StellaratorSnapshot, SaveE
         )?,
         links: query_vec(
             conn,
-            "SELECT from_id, to_id, player_id, dial_tick, open_tick, close_tick \
+            "SELECT from_id, to_id, address, player_id, dial_tick, open_tick, close_tick \
              FROM stellarator_link ORDER BY from_id",
             |r| {
                 Ok((
                     EntityId(uint(r, 0, "dialing stellarator")?),
                     rom_sim::StellaratorLink {
-                        to: EntityId(uint(r, 1, "receiving stellarator")?),
-                        player: PlayerId(uint(r, 2, "link player")?),
-                        dialed: u(int(r, 3)?),
-                        opens: u(int(r, 4)?),
-                        closes: u(int(r, 5)?),
+                        to: ouint(r, 1, "receiving stellarator")?.map(EntityId),
+                        address: rom_sim::StellaratorAddress(uint(r, 2, "stellarator address")?),
+                        player: PlayerId(uint(r, 3, "link player")?),
+                        dialed: u(int(r, 4)?),
+                        opens: u(int(r, 5)?),
+                        closes: u(int(r, 6)?),
                     },
+                ))
+            },
+        )?,
+        book: query_vec(
+            conn,
+            "SELECT player_id, address FROM stellarator_address ORDER BY player_id, address",
+            |r| {
+                Ok((
+                    PlayerId(uint(r, 0, "address book player")?),
+                    rom_sim::StellaratorAddress(uint(r, 1, "stellarator address")?),
                 ))
             },
         )?,

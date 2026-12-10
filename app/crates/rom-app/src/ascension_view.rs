@@ -1271,11 +1271,58 @@ mod tests {
         });
         let at = world.entity(ring).unwrap().pos;
         other.handle(&mut world, click(at, Some(ring.0)));
-        let book = other.hud_palette(&world).expect("the address book");
-        assert_eq!(book.page_name, "Address book");
-        assert_eq!(book.tab_notes[1], "No other stellarator to dial yet");
-        assert_eq!(book.buttons.len(), 1);
-        assert_eq!(book.buttons[0].state.reason(), "No link is open here");
+        let pad = other.hud_palette(&world).expect("the dial pad");
+        assert_eq!(pad.page_name, "Dial pad 0-B · ___");
+        assert_eq!(pad.pages, 4);
+        assert_eq!(pad.buttons.len(), 15);
+        assert_eq!(pad.buttons[0].state.reason(), "No link is open here");
+        assert!(!pad.buttons[1].state.enabled());
+        assert_eq!(pad.buttons[3].name, "0");
+        // Its own system's address, typed on the keyboard (a slip erased): the only
+        // stellarator there is the one dialing, so none answers.
+        let address = world.stellarator_address(ring).expect("an address");
+        let key = |ch: char| PickEvent::Hotkey {
+            ch,
+            modifiers: Modifiers::default(),
+        };
+        other.handle(&mut world, key('q'));
+        other.handle(&mut world, key(crate::selection::DELETE_KEY));
+        for ch in address.to_string().chars() {
+            other.handle(&mut world, key(ch.to_ascii_lowercase()));
+        }
+        let pad = other.hud_palette(&world).expect("the dial pad");
+        assert_eq!(pad.page_name, format!("Dial pad 0-B · {address}"));
+        assert_eq!(pad.buttons[1].name, format!("Dial {address}"));
+        other.handle(
+            &mut world,
+            PickEvent::HudClick {
+                region: HudRegionKind::CommandSlot,
+                index: 1,
+                button: PointerButton::Left,
+                modifiers: Modifiers::default(),
+            },
+        );
+        world.step();
+        let lines = mine.update(&world);
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.contains(&format!("dialed {address}"))),
+            "{lines:?}"
+        );
+        for _ in 0..world.stellarator_dial_ticks() {
+            world.step();
+        }
+        let lines = mine.update(&world);
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.starts_with(&format!("No stellarator answered at {address}"))),
+            "{lines:?}"
+        );
+        // Nothing answered, so nothing was found; the ascended player sees every address.
+        assert!(world.stellarator_book(PlayerId(2)).is_empty());
+        assert_eq!(world.stellarator_book(PLAYER).len(), 1);
     }
 
     #[test]

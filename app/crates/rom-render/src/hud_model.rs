@@ -394,6 +394,9 @@ pub enum IconMark {
         /// Size among the brushes that paint the same: 1 small, 2 wide, 3 huge.
         size: u8,
     },
+    /// A stellarator's dial pad (task 235): up to three symbols (ASCII, 0 for none) written on
+    /// the button, large in its middle when it has no icon, else along its bottom.
+    Symbols([u8; 3]),
 }
 
 /// One command button.

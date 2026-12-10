@@ -1,10 +1,10 @@
 # Task 235, an open stellarator link: the scene of 235-dialing-script.txt (player two ascends,
 # takes the good and places two stellarators on player one's planet, 30 tiles east of player one's
-# city and 40 tiles south of that, facing south; the person dials the second from the first and
-# sends a column of tanks, robots and troopers into the first). The link opens 100 ticks after
-# the dial; the column has gone through. The camera looks at the first stellarator: every section
-# of its knot glows and the opening is lensed, bending the land behind it, with ripples running
-# over it like water.
+# city and 40 tiles south of that, facing south; the person dials their own system's address
+# (Atria, 7T9) from the first, the second answers, and sends a column of tanks, robots and
+# troopers into the first). The link opens 100 ticks after the dial; the column has gone through.
+# The camera looks at the first stellarator: every section of its knot glows and the opening is
+# lensed, bending the land behind it, with ripples running over it like water.
 #   rise-of-man --universe --seed 1 --players 3 --ai none --sun fixed \
 #     --size 1672x941 --script app/docs/tasks/235-link-script.txt --after 95 \
 #     --screenshot app/docs/img/235-link.png
@@ -26,7 +26,10 @@
 9140 look @30,3
 9142 cam wheel 2
 9150 click stellarator1
-9152 hud slot 1
-9154 box-near stellarator1 22
+9151 key 7
+9152 key t
+9153 key 9
+9154 hud slot 1
+9155 box-near stellarator1 22
 9156 rclick stellarator1
 9300 speed 1

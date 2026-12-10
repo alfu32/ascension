@@ -1,19 +1,78 @@
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
-//! Stellarators as the person sees and uses them (task 235): the address book a selected
-//! stellarator shows (every other one, by planet and place, to dial), the button that closes
-//! the link it dials, the orders behind them, the rings at work drawn on the shown surface, and
-//! the lines that tell of links opened and closed.
+//! Stellarators as the person sees and uses them (task 235): the dial pad a selected
+//! stellarator shows (an address typed on the keyboard or with its symbol buttons, then Dial),
+//! the player's address book (the addresses it found, or every one with the Stellarator Survey,
+//! each redialled with one click), the button that closes the link it dials, the orders behind
+//! them, the rings at work drawn on the shown surface, and the lines that tell of links dialed,
+//! opened, unanswered and closed.
 
-use rom_render::{ButtonState, HudButton, HudStellarator};
-use rom_sim::{BodyId, Command, EntityId, PlayerId, Pos, SimError, World};
+use rom_render::{ButtonState, HudButton, HudStellarator, IconMark};
+use rom_sim::{BodyId, Command, EntityId, PlayerId, Pos, SimError, StellaratorAddress, World};
 use std::collections::BTreeMap;
 
-/// The address book's entries per page (the first slot closes the link).
-pub const PER_PAGE: usize = 14;
+/// The palette slots before the symbols or the address book: close, dial, erase.
+pub const FIXED_SLOTS: usize = 3;
+/// Symbols or address book entries per page.
+pub const PER_PAGE: usize = 12;
+/// The address symbols, in order.
+pub const SYMBOLS: &[u8; 36] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+/// Pages of the dial pad's symbols, before the address book's.
+pub const PAD_PAGES: usize = SYMBOLS.len() / PER_PAGE;
 
-/// A stellarator's address: the planet it stands on and the place, by the nearest named city
-/// on that planet, or by its face and tile.
-pub fn address(world: &World, ring: EntityId) -> String {
+/// The address typed into the dial pad of the stellarator inspected.
+#[derive(Debug, Default)]
+pub struct DialPad {
+    ring: Option<EntityId>,
+    typed: String,
+}
+
+impl DialPad {
+    /// What is typed for `ring`: empty for another stellarator than the last one typed at.
+    pub fn typed(&self, ring: EntityId) -> &str {
+        if self.ring == Some(ring) {
+            &self.typed
+        } else {
+            ""
+        }
+    }
+
+    /// Types symbol `ch` (0-9, A-Z, either case) at `ring`; a fourth starts a new address.
+    /// False for any other character.
+    pub fn push(&mut self, ring: EntityId, ch: char) -> bool {
+        if !ch.is_ascii_alphanumeric() {
+            return false;
+        }
+        let ch = ch.to_ascii_uppercase();
+        if self.ring != Some(ring) || self.typed.len() >= 3 {
+            self.ring = Some(ring);
+            self.typed.clear();
+        }
+        self.typed.push(ch);
+        true
+    }
+
+    /// Erases the last symbol typed at `ring`.
+    pub fn erase(&mut self, ring: EntityId) {
+        if self.ring == Some(ring) {
+            self.typed.pop();
+        }
+    }
+
+    /// The address typed at `ring`, once it has its three symbols.
+    pub fn address(&self, ring: EntityId) -> Option<StellaratorAddress> {
+        StellaratorAddress::parse(self.typed(ring))
+    }
+
+    /// The typed address as shown: missing symbols as underscores.
+    pub fn shown(&self, ring: EntityId) -> String {
+        let typed = self.typed(ring);
+        format!("{typed}{}", "_".repeat(3usize.saturating_sub(typed.len())))
+    }
+}
+
+/// A stellarator's place: the planet it stands on and the place, by the nearest named city on
+/// that planet, or by its face and tile.
+pub fn place(world: &World, ring: EntityId) -> String {
     let Some(pos) = world.entity(ring).map(|e| e.pos) else {
         return "gone".to_owned();
     };
@@ -39,19 +98,19 @@ pub fn address(world: &World, ring: EntityId) -> String {
     }
 }
 
-/// The other stellarators, in id order: the address book of `ring`.
-pub fn others(world: &World, ring: EntityId) -> Vec<EntityId> {
+/// The name of star system `system`; "this world" in a world of one surface.
+pub fn system_name(world: &World, system: u32) -> String {
     world
-        .stellarators()
-        .map(|(id, _)| id)
-        .filter(|id| *id != ring)
-        .collect()
+        .systems()
+        .iter()
+        .find(|s| s.id == system)
+        .map_or_else(|| "this world".to_owned(), |s| s.name.clone())
 }
 
-/// The order that dials from `from` to `to`.
-pub fn dial_order(me: PlayerId, from: EntityId, to: EntityId) -> Command {
+/// The order that dials `address` from `from`.
+pub fn dial_order(me: PlayerId, from: EntityId, address: StellaratorAddress) -> Command {
     Command {
-        target_entity: Some(to),
+        text: Some(address.to_string()),
         ..order(me, from, rom_sim::DIAL_STELLARATOR)
     }
 }
@@ -84,22 +143,67 @@ fn order(me: PlayerId, executor: EntityId, kind: &str) -> Command {
     }
 }
 
-/// The button that dials from `from` to `to`.
-pub fn dial_button(world: &World, me: PlayerId, from: EntityId, to: EntityId, b: &mut HudButton) {
-    b.name = format!("Dial {}", address(world, to));
+/// The button that dials the address typed at `from`, or `address` from the address book
+/// (star system `system`).
+pub fn dial_button(
+    world: &World,
+    me: PlayerId,
+    from: EntityId,
+    address: Option<(StellaratorAddress, Option<u32>)>,
+    b: &mut HudButton,
+) {
     b.icon = "icons/cmd_rally".into();
     b.effects = vec![
-        "Opens a link: units ordered into this stellarator come out at that one".to_owned(),
+        "Opens a link to a stellarator of that star system, if one answers: units ordered into \
+         this stellarator then come out there"
+            .to_owned(),
         format!(
             "It stays open for {} at most",
             crate::ascension_view::clock(world, world.stellarator_link_ticks())
         ),
     ];
-    if let Err(error) = world.dial_check(me, from, to) {
+    if let Some((address, _)) = address {
+        b.mark = IconMark::Symbols(address.symbols().map(|c| c as u8));
+    }
+    match address {
+        Some((address, Some(system))) => {
+            b.name = format!("Dial {address}");
+            b.price = system_name(world, system);
+        }
+        Some((address, None)) => b.name = format!("Dial {address}"),
+        None => {
+            b.name = "Dial".into();
+            b.state = ButtonState::Locked {
+                reason: "Type an address of three symbols, 0-9 and A-Z".into(),
+            };
+            return;
+        }
+    }
+    if let Err(error) = world.dial_check(me, from) {
         b.state = ButtonState::Locked {
             reason: message(&error),
         };
     }
+}
+
+/// The button that types symbol `n` (0-9, then A-Z) into the dial pad.
+pub fn symbol_button(n: usize, b: &mut HudButton) {
+    let symbol = SYMBOLS[n % SYMBOLS.len()];
+    b.name = char::from(symbol).to_string();
+    // No picture: the symbol itself fills the button.
+    b.icon = String::new();
+    b.mark = IconMark::Symbols([symbol, 0, 0]);
+    let symbol = char::from(symbol);
+    b.effects = vec![format!(
+        "Types {symbol} into the address (or press {symbol})"
+    )];
+}
+
+/// The button that erases the last symbol typed.
+pub fn erase_button(b: &mut HudButton) {
+    b.name = "Erase".into();
+    b.icon = "icons/cmd_cancel".into();
+    b.effects = vec!["Erases the last symbol of the address (or press Delete)".to_owned()];
 }
 
 /// The button that closes the link `from` dials.
@@ -108,11 +212,14 @@ pub fn close_button(world: &World, me: PlayerId, from: EntityId, b: &mut HudButt
     b.icon = "icons/cmd_cancel".into();
     if let Some(link) = world.stellarator_link(from) {
         let left = link.link.closes.saturating_sub(world.tick());
-        b.price = format!(
-            "To {} · closes in {}",
-            address(world, link.peer),
-            crate::ascension_view::clock(world, left)
-        );
+        b.price = match link.peer {
+            Some(peer) => format!(
+                "To {} · closes in {}",
+                place(world, peer),
+                crate::ascension_view::clock(world, left)
+            ),
+            None => format!("Dialing {}", link.link.address),
+        };
     }
     if let Err(error) = world.close_check(me, from) {
         b.state = ButtonState::Locked {
@@ -127,7 +234,8 @@ pub fn message(error: &SimError) -> String {
         SimError::NoStellaratorSite => {
             "Choose open land of a habitable planet, or of a body brought to life".into()
         }
-        SimError::NotAStellarator => "Choose another stellarator".into(),
+        SimError::NotAStellarator => "Choose a stellarator".into(),
+        SimError::NoAddress => "Type an address of three symbols, 0-9 and A-Z".into(),
         SimError::StellaratorBusy => {
             "That stellarator is linked already: wait until its link closes".into()
         }
@@ -186,23 +294,27 @@ pub fn hud_stellarators(world: &World, body: BodyId) -> Vec<HudStellarator> {
         .collect()
 }
 
-/// The links at the last look, to tell what changed: dialing ring → (receiving ring, player,
-/// open).
+/// A link at the last look: the stellarator that answered (none while dialing), the address
+/// dialed, its player, whether it was open and the tick it opens.
+type Watched = (Option<EntityId>, StellaratorAddress, PlayerId, bool, u64);
+
+/// The links at the last look, to tell what changed, by the dialing stellarator.
 #[derive(Debug, Default)]
 pub struct LinkWatch {
-    links: BTreeMap<EntityId, (EntityId, PlayerId, bool)>,
+    links: BTreeMap<EntityId, Watched>,
     rings: Vec<EntityId>,
     started: bool,
 }
 
 impl LinkWatch {
-    /// The lines of stellarators placed and of links dialed, opened and closed since the last
-    /// look, as `me` is told them: every player hears of each, since any player may use them.
+    /// The lines of stellarators placed and of links dialed, opened, unanswered and closed since
+    /// the last look, as `me` is told them: every player hears of each, since any player may
+    /// use them.
     pub fn lines(&mut self, world: &World, me: PlayerId) -> Vec<String> {
         let tick = world.tick();
-        let links: BTreeMap<EntityId, (EntityId, PlayerId, bool)> = world
+        let links: BTreeMap<EntityId, Watched> = world
             .stellarator_links()
-            .map(|(from, l)| (from, (l.to, l.player, l.is_open(tick))))
+            .map(|(from, l)| (from, (l.to, l.address, l.player, l.is_open(tick), l.opens)))
             .collect();
         let rings: Vec<EntityId> = world.stellarators().map(|(id, _)| id).collect();
         let mut out = Vec::new();
@@ -220,34 +332,49 @@ impl LinkWatch {
                     .find(|(id, _)| id == ring)
                     .map(|(_, p)| p.by);
                 let placed = by.map_or_else(String::new, |by| format!(" by {}", who(by)));
+                let address = world
+                    .stellarator_address(*ring)
+                    .map_or_else(String::new, |a| format!(" (address {a})"));
                 out.push(format!(
-                    "A stellarator was placed{placed} at {}",
-                    address(world, *ring)
+                    "A stellarator was placed{placed} at {}{address}",
+                    place(world, *ring)
                 ));
             }
-            for (from, (to, player, open)) in &links {
-                match self.links.get(from) {
-                    None => out.push(format!(
-                        "{} dialed from {} to {}",
+            for (from, (to, address, player, open, _)) in &links {
+                match (self.links.get(from), to) {
+                    (None, _) => out.push(format!(
+                        "{} dialed {address} from {}",
                         who(*player),
-                        address(world, *from),
-                        address(world, *to)
+                        place(world, *from)
                     )),
-                    Some((_, _, false)) if *open => out.push(format!(
+                    (Some((_, _, _, false, _)), Some(to)) if *open => out.push(format!(
                         "A stellarator link is open from {} to {}",
-                        address(world, *from),
-                        address(world, *to)
+                        place(world, *from),
+                        place(world, *to)
                     )),
                     _ => {}
                 }
             }
-            for (from, (to, _, _)) in &self.links {
-                if !links.contains_key(from) {
-                    out.push(format!(
+            for (from, (to, address, player, _, opens)) in &self.links {
+                if links.contains_key(from) {
+                    continue;
+                }
+                match to {
+                    Some(to) => out.push(format!(
                         "The stellarator link from {} to {} has closed",
-                        address(world, *from),
-                        address(world, *to)
-                    ));
+                        place(world, *from),
+                        place(world, *to)
+                    )),
+                    // Gone at the end of dialing without a stellarator chosen: none answered.
+                    None if tick >= *opens => out.push(format!(
+                        "No stellarator answered at {address} ({} dialed from {})",
+                        who(*player),
+                        place(world, *from)
+                    )),
+                    None => out.push(format!(
+                        "The dial of {address} from {} was closed",
+                        place(world, *from)
+                    )),
                 }
             }
         }

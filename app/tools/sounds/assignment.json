@@ -632,6 +632,14 @@
    "bld.star_fort.select"
   ]
  },
+ "bld.stellarator": {
+  "active": [
+   "bld.jump_detector.active"
+  ],
+  "select": [
+   "bld.jump_detector.select"
+  ]
+ },
  "bld.stone_wall": {
   "active": [
    "bld.stone_wall.active"

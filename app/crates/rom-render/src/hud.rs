@@ -1613,7 +1613,9 @@ impl HudPainter {
                     icon,
                 )
             };
-            self.picture(&b.icon, b.model, dest);
+            if !b.icon.is_empty() || b.model.is_some() {
+                self.picture(&b.icon, b.model, dest);
+            }
             if b.mark == IconMark::Upgrade {
                 self.art(
                     "chrome/mark_upgrade",
@@ -1636,6 +1638,27 @@ impl HudPainter {
             }
             if let IconMark::Brush { swatch, size } = b.mark {
                 self.brush_mark(swatch, size, r);
+            }
+            // A dial pad's symbol fills its button; an address is written along the bottom.
+            if let IconMark::Symbols(symbols) = b.mark {
+                let text: String = symbols
+                    .iter()
+                    .filter(|c| **c != 0)
+                    .map(|c| char::from(*c))
+                    .collect();
+                let colour = if b.state.enabled() { GOLD } else { MUTED };
+                if b.icon.is_empty() {
+                    self.text_scaled(&text, r, (TextSize::Large, 1.75), Align::Centre, colour);
+                } else {
+                    let band = Rect::new(
+                        r.x + 3.0 * s,
+                        r.bottom() - 16.0 * s,
+                        r.w - 6.0 * s,
+                        13.0 * s,
+                    );
+                    self.solid(band, [6, 9, 14, 170]);
+                    self.text(&text, band, TextSize::Small, Align::Centre, colour);
+                }
             }
             // A market button names its trade in its top right corner and the price of the
             // moment along its bottom.

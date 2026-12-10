@@ -1,14 +1,15 @@
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! Task 235: the stellarator. An ascended player of the good places two stellarators on the
-//! home planet and one on a planet of the next system; a material player dials, sends a unit
-//! through and sees it come out beside the far one at once; the refused cases; the link closing
-//! by itself after its time and by its player. Run twice with equal state hashes, and restored
-//! from a snapshot in the middle of a link.
+//! home planet and one on a planet of the next system; a material player dials the far system's
+//! address, sends a unit through and sees it come out beside the far one at once; the refused
+//! cases; the link closing by itself after its time and by its player; a dial with no answer; the
+//! address book and the survey. Run twice with equal state hashes, and restored from a snapshot in
+//! the middle of a dial and of a link.
 
 use crate::{
     BodyId, BodyInfo, CLOSE_STELLARATOR, Command, DIAL_STELLARATOR, EntityId, GO_THROUGH,
     OrderStatus, PLACE_STELLARATOR, PlanetSurface, Player, PlayerId, PlayerStatus, Pos, RouteInfo,
-    Side, SimError, SystemInfo, UniverseSetup, World,
+    Side, SimError, StellaratorAddress, SystemInfo, UniverseSetup, World,
 };
 use rom_geo::CubeSurface;
 use rom_rules::{BodyKind, Rules, build_rules_db};
@@ -23,6 +24,9 @@ const N: u32 = 24;
 /// Shortened for the test (the seed's numbers are checked apart).
 const COOLDOWN: u64 = 40;
 const DIAL: u64 = 20;
+/// The home system's address (at the extent's low corner) and the far one's (x at its top).
+const HOME_ADDRESS: &str = "000";
+const FAR_ADDRESS: &str = "Z00";
 
 fn rules() -> Arc<Rules> {
     let db = build_rules_db(
@@ -144,13 +148,17 @@ fn place(w: &mut World, player: PlayerId, at: Pos) -> Result<EntityId, SimError>
     Ok(w.stellarators().last().unwrap().0)
 }
 
-fn dial(w: &mut World, player: PlayerId, from: EntityId, to: EntityId) -> Result<(), SimError> {
+fn dial(w: &mut World, player: PlayerId, from: EntityId, address: &str) -> Result<(), SimError> {
     w.submit(Command {
         executor: from,
-        target_entity: Some(to),
+        text: Some(address.into()),
         ..command(player, DIAL_STELLARATOR)
     })
     .map(|_| ())
+}
+
+fn address(text: &str) -> StellaratorAddress {
+    StellaratorAddress::parse(text).unwrap()
 }
 
 fn close(w: &mut World, player: PlayerId, from: EntityId) -> Result<(), SimError> {
@@ -218,7 +226,7 @@ fn placed(w: &mut World) -> [EntityId; 3] {
     [a, b, c]
 }
 
-/// Dialing from the home planet to the far one, the refused uses, and a unit sent through.
+/// Dialing the far system from the home planet, the refused uses, and a unit sent through.
 fn travel(w: &mut World, [a, b, c]: [EntityId; 3]) {
     let [first, second] = units(w, P2)[..] else {
         panic!("two spearmen");
@@ -230,18 +238,29 @@ fn travel(w: &mut World, [a, b, c]: [EntityId; 3]) {
         .unwrap();
     // Sent towards an idle stellarator, a unit goes there and gives up: it has no link.
     go_through(w, second, c).unwrap();
-    // Any player dials; the receiving side is busy and cannot dial out.
-    assert_eq!(dial(w, P2, a, a), Err(SimError::NotAStellarator));
-    assert_eq!(dial(w, P2, a, first), Err(SimError::NotAStellarator));
-    dial(w, P2, a, b).unwrap();
+    // Any player dials an address of three symbols from a stellarator.
+    assert_eq!(dial(w, P2, a, "Z0"), Err(SimError::NoAddress));
+    assert_eq!(dial(w, P2, a, "Z0!"), Err(SimError::NoAddress));
+    assert_eq!(
+        dial(w, P2, first, FAR_ADDRESS),
+        Err(SimError::NotAStellarator)
+    );
+    dial(w, P2, a, &FAR_ADDRESS.to_lowercase()).unwrap();
     let link = w.stellarator_link(a).unwrap();
-    assert!(link.dialing && link.peer == b && link.link.player == P2);
+    assert!(link.dialing && link.peer.is_none() && link.link.player == P2);
+    assert_eq!(link.link.address, address(FAR_ADDRESS));
     assert_eq!(link.link.opens, w.tick() + DIAL);
+    assert_eq!(dial(w, P3, a, HOME_ADDRESS), Err(SimError::StellaratorBusy));
+    assert!(w.stellarator_book(P2).is_empty());
+    wait(w, DIAL);
+    // The far system's only stellarator answered.
+    let link = w.stellarator_link(a).unwrap();
+    assert!(link.dialing && link.peer == Some(b) && link.link.is_open(w.tick()));
     let back = w.stellarator_link(b).unwrap();
-    assert!(!back.dialing && back.peer == a);
-    assert_eq!(dial(w, P3, c, b), Err(SimError::StellaratorBusy));
-    assert_eq!(dial(w, P3, b, c), Err(SimError::StellaratorBusy));
-    assert_eq!(dial(w, P3, c, a), Err(SimError::StellaratorBusy));
+    assert!(!back.dialing && back.peer == Some(a));
+    assert_eq!(w.stellarator_book(P2), vec![(address(FAR_ADDRESS), 2)]);
+    assert!(w.stellarator_book(P3).is_empty());
+    assert_eq!(dial(w, P3, b, HOME_ADDRESS), Err(SimError::StellaratorBusy));
     // Only the player that dialed closes it, from the dialing side.
     assert_eq!(close(w, P3, a), Err(SimError::NotYourLink));
     assert_eq!(close(w, P2, b), Err(SimError::NotYourLink));
@@ -257,16 +276,15 @@ fn travel(w: &mut World, [a, b, c]: [EntityId; 3]) {
     assert_eq!(attack.map(|_| ()), Err(SimError::InvalidAttackTarget));
     go_through(w, first, a).unwrap();
     // The unit walks up to the stellarator, then comes out beside the far one.
-    let mut arrived = None;
+    let mut arrived = false;
     for _ in 0..600 {
         w.step();
         if w.entity(first).unwrap().pos.body == FAR {
-            arrived = Some(w.tick());
+            arrived = true;
             break;
         }
     }
-    let arrived = arrived.expect("through the stellarator");
-    assert!(arrived >= link.link.opens);
+    assert!(arrived, "through the stellarator");
     let out = w.entity(first).unwrap().pos;
     let ring = w.entity(b).unwrap().pos;
     let geo = w.geo(FAR);
@@ -286,7 +304,9 @@ fn travel(w: &mut World, [a, b, c]: [EntityId; 3]) {
     assert_eq!(w.entity(second).unwrap().pos.body, HOME);
 }
 
-/// The link closes by itself after its time; another opens, and its player closes it.
+/// The link closes by itself after its time; the far side dials home and one of the two home
+/// stellarators answers, and its player closes it; an address with no stellarator gives no
+/// answer; a player dials its own system's other stellarator.
 fn closing(w: &mut World, [a, b, c]: [EntityId; 3]) {
     let closes = w.stellarator_link(a).unwrap().link.closes;
     assert_eq!(closes - w.stellarator_link(a).unwrap().link.opens, 6_000);
@@ -295,17 +315,31 @@ fn closing(w: &mut World, [a, b, c]: [EntityId; 3]) {
     assert!(w.stellarator_link(a).is_some());
     w.step();
     assert!(w.stellarator_link(a).is_none() && w.stellarator_link(b).is_none());
-    dial(w, P3, b, c).unwrap();
-    w.step();
+    dial(w, P3, b, HOME_ADDRESS).unwrap();
+    wait(w, DIAL);
+    let peer = w.stellarator_link(b).and_then(|l| l.peer).unwrap();
+    assert!(peer == a || peer == c);
     assert_eq!(
-        w.stellarator_link(c).map(|l| (l.peer, l.dialing)),
-        Some((b, false))
+        w.stellarator_link(peer).map(|l| (l.peer, l.dialing)),
+        Some((Some(b), false))
     );
     close(w, P3, b).unwrap();
-    assert!(w.stellarator_link(b).is_none() && w.stellarator_link(c).is_none());
-    // Now idle again, the far side dials home.
-    dial(w, P3, b, a).unwrap();
+    assert!(w.stellarator_link(b).is_none() && w.stellarator_link(peer).is_none());
+    // Nothing stands at ZZZ: the dial ends with no answer and the stellarator is idle again.
+    dial(w, P3, b, "ZZZ").unwrap();
+    wait(w, DIAL - 1);
+    assert!(w.stellarator_link(b).is_some());
     w.step();
+    assert!(w.stellarator_link(b).is_none());
+    assert_eq!(w.stellarator_book(P3), vec![(address(HOME_ADDRESS), 1)]);
+    // Its own system: from one home stellarator to the other.
+    dial(w, P2, c, HOME_ADDRESS).unwrap();
+    wait(w, DIAL);
+    assert_eq!(w.stellarator_link(c).and_then(|l| l.peer), Some(a));
+    assert_eq!(
+        w.stellarator_book(P2),
+        vec![(address(HOME_ADDRESS), 1), (address(FAR_ADDRESS), 2)]
+    );
 }
 
 #[test]
@@ -357,15 +391,22 @@ fn stellarators_place_dial_carry_and_close_deterministically() {
 fn a_restored_world_keeps_its_link_and_travellers() {
     let mut w = world();
     let rings = placed(&mut w);
-    let [a, b, _] = rings;
-    dial(&mut w, P2, a, b).unwrap();
+    let [a, _, _] = rings;
+    dial(&mut w, P2, a, FAR_ADDRESS).unwrap();
     for unit in units(&w, P2) {
         go_through(&mut w, unit, a).unwrap();
     }
     wait(&mut w, 5);
+    // Restored while it dials (no stellarator chosen yet) and once the link is open.
     let mut restored = World::restore(Arc::clone(&w.rules), w.snapshot()).unwrap();
     assert_eq!(restored.hash(), w.hash());
     assert_eq!(restored.stellarator_link(a), w.stellarator_link(a));
+    wait(&mut w, DIAL);
+    wait(&mut restored, DIAL);
+    assert_eq!(restored.hash(), w.hash());
+    let mut restored = World::restore(Arc::clone(&w.rules), w.snapshot()).unwrap();
+    assert_eq!(restored.hash(), w.hash());
+    assert_eq!(restored.stellarator_book(P2), w.stellarator_book(P2));
     wait(&mut w, 600);
     wait(&mut restored, 600);
     assert_eq!(restored.hash(), w.hash());
@@ -383,13 +424,13 @@ fn a_restored_world_keeps_its_link_and_travellers() {
 #[test]
 fn a_unit_waits_while_the_stellarator_dials() {
     let mut w = world();
-    let [a, b, _] = placed(&mut w);
+    let [a, _, _] = placed(&mut w);
     let spearman = w.rules.id_of("unit.spearman").unwrap();
     // A unit right beside the stellarator, sent through as dialing begins: it waits there.
     let unit = w
         .spawn(spearman, P2, Pos::on(HOME, 0, 7_500, 12_500))
         .unwrap();
-    dial(&mut w, P2, a, b).unwrap();
+    dial(&mut w, P2, a, FAR_ADDRESS).unwrap();
     let opens = w.stellarator_link(a).unwrap().link.opens;
     go_through(&mut w, unit, a).unwrap();
     wait(&mut w, DIAL - 2);
@@ -408,11 +449,70 @@ fn a_unit_waits_while_the_stellarator_dials() {
 fn a_stellarator_on_a_destroyed_planet_is_forgotten() {
     let mut w = world();
     let [a, b, _] = placed(&mut w);
-    dial(&mut w, P2, a, b).unwrap();
+    dial(&mut w, P2, a, FAR_ADDRESS).unwrap();
+    wait(&mut w, DIAL);
     // Taken out with its planet (as the evil's power does), the far one and its link go.
     w.despawn(b).unwrap();
     w.step();
     assert!(!w.is_stellarator(b));
     assert!(w.stellarator_link(a).is_none());
     assert_eq!(w.stellarators().count(), 2);
+}
+
+#[test]
+fn addresses_are_quantised_positions_and_unique() {
+    assert_eq!(address("000").0, 0);
+    assert_eq!(address("zzz").0, crate::ADDRESS_COUNT - 1);
+    assert_eq!(address("1A0").to_string(), "1A0");
+    assert_eq!(address("1A0").0, 1296 + 10 * 36);
+    assert!(StellaratorAddress::parse("0000").is_none());
+    let mut w = world();
+    let book = |w: &World| w.stellarator_addresses().into_iter().collect::<Vec<_>>();
+    assert_eq!(
+        book(&w),
+        vec![(1, address(HOME_ADDRESS)), (2, address(FAR_ADDRESS))]
+    );
+    // Two systems on one code: the lower id keeps it, the other takes the next free one.
+    w.universe.systems[1].x = 0;
+    assert_eq!(book(&w), vec![(1, address("000")), (2, address("001"))]);
+}
+
+#[test]
+fn every_stellarator_of_a_system_may_answer() {
+    let mut w = world();
+    let [a, b, c] = placed(&mut w);
+    let mut answered = std::collections::BTreeSet::new();
+    for _ in 0..16 {
+        dial(&mut w, P3, b, HOME_ADDRESS).unwrap();
+        wait(&mut w, DIAL);
+        answered.insert(w.stellarator_link(b).and_then(|l| l.peer).unwrap());
+        close(&mut w, P3, b).unwrap();
+    }
+    assert_eq!(answered, [a, c].into_iter().collect());
+    // A busy stellarator does not answer: with one home stellarator dialing, the other does.
+    dial(&mut w, P2, a, "ZZZ").unwrap();
+    dial(&mut w, P3, b, HOME_ADDRESS).unwrap();
+    wait(&mut w, DIAL);
+    assert_eq!(w.stellarator_link(b).and_then(|l| l.peer), Some(c));
+}
+
+#[test]
+fn the_survey_and_ascension_show_every_address_with_a_stellarator() {
+    let mut w = world();
+    assert!(w.stellarator_book(P1).is_empty());
+    let [_, b, _] = placed(&mut w);
+    // The ascended player has every technology; the others find addresses by dialing.
+    assert_eq!(
+        w.stellarator_book(P1),
+        vec![(address(HOME_ADDRESS), 1), (address(FAR_ADDRESS), 2)]
+    );
+    assert!(w.stellarator_book(P3).is_empty());
+    let survey = w.rules.id_of("tech.stellarator_survey").unwrap();
+    w.players.get_mut(&P3).unwrap().techs.insert(survey, 1);
+    assert!(w.stellarator_surveyed(P3));
+    assert_eq!(w.stellarator_book(P3).len(), 2);
+    // With the far stellarator gone, its system has none and leaves the surveyed book.
+    w.despawn(b).unwrap();
+    w.step();
+    assert_eq!(w.stellarator_book(P3), vec![(address(HOME_ADDRESS), 1)]);
 }

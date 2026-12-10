@@ -13,17 +13,18 @@ use crate::hud::HudSnapshot;
 use std::f32::consts::TAU;
 
 /// The knot of the model: a (`P`, `Q`) torus knot of radius `R` winding `A` round its core, the
-/// core's centre `H` tiles up, in the model's upright x-y plane; its coil is `TUBE` thick.
+/// core's centre `H` tiles up, in the model's upright x-y plane; its coil is a band of
+/// rectangular section, `WIDE` across the vessel's surface and `TALL` away from it (halves).
 const R: f32 = 3.45;
 const A: f32 = 0.35;
 const H: f32 = 2.0;
 const P: f32 = 3.0;
 const Q: f32 = 10.0;
-const TUBE: f32 = 0.2;
-/// Sections of the knot lit one after another while it dials, and steps and sides of each.
+const WIDE: f32 = 0.24;
+const TALL: f32 = 0.14;
+/// Sections of the knot lit one after another while it dials, and steps of each.
 pub(crate) const SECTIONS: usize = 30;
 const STEPS: usize = 6;
-const SIDES: usize = 5;
 /// Rings and segments of the lens across the opening.
 const LENS_RINGS: usize = 8;
 const LENS_AROUND: usize = 40;
@@ -39,6 +40,20 @@ pub(crate) fn knot(t: f32) -> [f32; 3] {
     let (phi, theta) = (P * t, Q * t);
     let r = R + A * theta.cos();
     [r * phi.cos(), H + r * phi.sin(), A * theta.sin()]
+}
+
+/// The knot's section at `t`: its centre, the direction across the vessel's surface (the
+/// band's width) and the direction away from the vessel (its height), in the model's frame.
+pub(crate) fn section(t: f32) -> ([f32; 3], [f32; 3], [f32; 3]) {
+    let centre = knot(t);
+    let (a, b) = (knot(t - 0.0005), knot(t + 0.0005));
+    let tangent = normalise(std::array::from_fn(|i| b[i] - a[i]));
+    let phi = P * t * TAU;
+    let core = [R * phi.cos(), H + R * phi.sin(), 0.0];
+    let out: [f32; 3] = std::array::from_fn(|i| centre[i] - core[i]);
+    let along = (0..3).map(|i| out[i] * tangent[i]).sum::<f32>();
+    let up = normalise(std::array::from_fn(|i| out[i] - along * tangent[i]));
+    (centre, cross(tangent, up), up)
 }
 
 /// How many sections of the knot are lit at `dial` per mille of the dialing, and how far the
@@ -164,45 +179,34 @@ fn coil(out: &mut OverlayGeometry, frame: &ModelFrame, ring: &HudStellarator, cl
         };
         // A lit sleeve over the coil, seen over its own colour whatever the light, and a soft
         // glow round it.
-        tube(
-            &mut out.glass,
-            frame,
-            section,
-            TUBE * 1.3,
-            rgba(rgb, brightness),
-        );
-        tube(
+        sleeve(&mut out.glass, frame, section, 1.3, rgba(rgb, brightness));
+        sleeve(
             &mut out.glow,
             frame,
             section,
-            TUBE * 2.2,
+            2.2,
             rgba(rgb, 0.35 * brightness),
         );
     }
 }
 
-/// A sleeve of `radius` tiles round one section of the coil.
-fn tube(out: &mut Vec<Tri3>, frame: &ModelFrame, section: usize, radius: f32, colour: [u8; 4]) {
+/// A sleeve of the coil's rectangular section, `scale` times its size, round one section of it.
+fn sleeve(out: &mut Vec<Tri3>, frame: &ModelFrame, part: usize, scale: f32, colour: [u8; 4]) {
+    let (wide, tall) = (WIDE * scale, TALL * scale);
     let ring_at = |step: usize| {
-        let t = (section * STEPS + step) as f32 / (SECTIONS * STEPS) as f32;
-        let (a, b) = (knot(t - 0.0005), knot(t + 0.0005));
-        let centre = knot(t);
-        let tangent = normalise(std::array::from_fn(|i| b[i] - a[i]));
-        let n1 = normalise(cross(tangent, [0.0, 0.0, 1.0]));
-        let n2 = cross(tangent, n1);
-        std::array::from_fn::<[f32; 3], SIDES, _>(|k| {
-            let angle = k as f32 / SIDES as f32 * TAU;
-            let (s, c) = angle.sin_cos();
+        let t = (part * STEPS + step) as f32 / (SECTIONS * STEPS) as f32;
+        let (centre, across, up) = section(t);
+        [(-1.0, 1.0), (1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)].map(|(a, b): (f32, f32)| {
             frame.at(std::array::from_fn(|i| {
-                centre[i] + radius * (c * n1[i] + s * n2[i])
+                centre[i] + a * wide * across[i] + b * tall * up[i]
             }))
         })
     };
     let mut last = ring_at(0);
     for step in 1..=STEPS {
         let next = ring_at(step);
-        for k in 0..SIDES {
-            let k1 = (k + 1) % SIDES;
+        for k in 0..4 {
+            let k1 = (k + 1) % 4;
             out.push(Tri3 {
                 v: [last[k], next[k], next[k1]],
                 colour,
@@ -297,10 +301,14 @@ mod tests {
         // The clear opening of the seed (2.9 tiles round a centre 2 tiles up) lies inside the
         // coil, and the coil inside the 8 by 8 footprint.
         for i in 0..2000 {
-            let p = knot(i as f32 / 2000.0);
-            let from_centre = (p[0] * p[0] + (p[1] - H) * (p[1] - H)).sqrt();
-            assert!(from_centre - TUBE >= 2.9 - 1e-3, "{p:?}");
-            assert!(p[0].abs() + TUBE <= 4.0 + 1e-3, "{p:?}");
+            let (centre, across, up) = section(i as f32 / 2000.0);
+            for (a, b) in [(-1.0, 1.0), (1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
+                let p: [f32; 3] =
+                    std::array::from_fn(|k| centre[k] + a * WIDE * across[k] + b * TALL * up[k]);
+                let from_centre = (p[0] * p[0] + (p[1] - H) * (p[1] - H)).sqrt();
+                assert!(from_centre >= 2.9, "{p:?}");
+                assert!(p[0].abs() <= 4.0, "{p:?}");
+            }
         }
     }
 

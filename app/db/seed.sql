@@ -3352,7 +3352,7 @@ INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.destroy_city_co
 INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.destroy_planet_cooldown',36000,'ticks','task 234: wait after destroying a planet before the next (30 game minutes)');
 INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.destroy_star_cooldown',72000,'ticks','task 234: wait after destroying a star system before the next (one game hour)');
 INSERT INTO order_kind(key,needs,target,note) VALUES ('place_stellarator','','point','an ascended player of the good places a stellarator, belonging to no one, on open land of a planet with a surface (facing as a construction); no executor, no cost');
-INSERT INTO order_kind(key,needs,target,note) VALUES ('dial_stellarator','','entity','any player dials from an idle stellarator (the executor, belonging to no one) to another idle one (the target): after stellarator.dial_ticks the link opens and is that player''s');
+INSERT INTO order_kind(key,needs,target,note) VALUES ('dial_stellarator','','none','any player dials a star system''s address (the text: three symbols 0-9A-Z) from an idle stellarator (the executor, belonging to no one): after stellarator.dial_ticks the link opens, that player''s, to an idle stellarator of that system chosen at random, or nothing answers');
 INSERT INTO order_kind(key,needs,target,note) VALUES ('close_stellarator','','none','the player whose link it is closes it from the dialing stellarator (the executor); applied at once');
 INSERT INTO order_kind(key,needs,target,line,note) VALUES ('go_through','movement','entity','move','a unit walks to a stellarator dialing out and steps through: it comes out at the far ring on free tiles at once; spacecraft cannot');
 INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.stellarator_cooldown',6000,'ticks','task 235: wait after placing a stellarator before the next');
@@ -4168,6 +4168,11 @@ INSERT INTO order_kind(key,needs,target,note) VALUES ('move_capital','','none','
 INSERT INTO def(kind,key,name) VALUES ('entity_type','bld.stellarator','Stellarator');
 INSERT INTO entity_type(id,class,ui_group,hp,armor,armor_class_id,los,footprint_w,footprint_h) VALUES ((SELECT id FROM def WHERE key='bld.stellarator'),'building','wonder',10000,10,(SELECT id FROM armor_class WHERE key='structure'),0,8,8);
 INSERT INTO et_stellarator(entity_type_id,opening_radius,opening_height) VALUES ((SELECT id FROM def WHERE key='bld.stellarator'),2900,2000);
+INSERT INTO def(kind,key,name) VALUES ('tech','tech.stellarator_survey','Stellarator Survey');
+INSERT INTO tech(id,kind,track,level,research_ticks) VALUES ((SELECT id FROM def WHERE key='tech.stellarator_survey'),'upgrade','',0,950);
+INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='tech.stellarator_survey'),(SELECT id FROM def WHERE key='res.wealth'),14000,0);
+INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='tech.stellarator_survey'),(SELECT id FROM def WHERE key='res.knowledge'),7000,0);
+INSERT INTO tech_effect(tech_id,effect,rule_key) VALUES ((SELECT id FROM def WHERE key='tech.stellarator_survey'),'enable_rule','stellarator_survey');
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.military.1'),'research','research',1,0);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.civic.1'),'research','research',2,0);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.commerce.1'),'research','research',3,0);
@@ -4367,6 +4372,7 @@ INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_ro
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.age.federation'),'research','research_5',0,1);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.spaceport'),(SELECT id FROM def WHERE key='tech.automated_route_survey'),'research','research',1,1);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.jump_detector'),(SELECT id FROM def WHERE key='tech.total_network'),'research','research',0,0);
+INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.spaceport'),(SELECT id FROM def WHERE key='tech.stellarator_survey'),'research','research',2,1);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.ascension'),'research','projects',2,0);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.barracks'),(SELECT id FROM def WHERE key='tech.mine_detectors'),'research','research_2',0,2);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.city'),(SELECT id FROM def WHERE key='tech.missile_shield'),'research','research',2,0);
@@ -5110,6 +5116,7 @@ INSERT INTO prerequisite(def_id,requires_def_id,alt_group) VALUES ((SELECT id FR
 INSERT INTO prerequisite(def_id,requires_def_id,alt_group) VALUES ((SELECT id FROM def WHERE key='unit.communication_satellite'),(SELECT id FROM def WHERE key='age.information'),0);
 INSERT INTO prerequisite(def_id,requires_def_id,alt_group) VALUES ((SELECT id FROM def WHERE key='unit.navigation_satellite'),(SELECT id FROM def WHERE key='age.information'),0);
 INSERT INTO prerequisite(def_id,requires_def_id,alt_group) VALUES ((SELECT id FROM def WHERE key='unit.deep_space_probe'),(SELECT id FROM def WHERE key='age.information'),0);
+INSERT INTO prerequisite(def_id,requires_def_id,alt_group) VALUES ((SELECT id FROM def WHERE key='tech.stellarator_survey'),(SELECT id FROM def WHERE key='age.galactic'),0);
 INSERT INTO constellation(id,abbr,name,genitive) VALUES (1,'And','Andromeda','Andromedae');
 INSERT INTO constellation(id,abbr,name,genitive) VALUES (2,'Ant','Antlia','Antliae');
 INSERT INTO constellation(id,abbr,name,genitive) VALUES (3,'Aps','Apus','Apodis');
@@ -7162,6 +7169,8 @@ WITH v(k,e,s,f,g) AS (VALUES
  ('bld.star_fort','fire',0,'bld.star_fort.fire',100),
  ('bld.star_fort','research_done',0,'bld.star_fort.research_done',100),
  ('bld.star_fort','select',0,'bld.star_fort.select',100),
+ ('bld.stellarator','active',0,'bld.jump_detector.active',100),
+ ('bld.stellarator','select',0,'bld.jump_detector.select',100),
  ('bld.stone_wall','active',0,'bld.stone_wall.active',100),
  ('bld.stone_wall','build_done',0,'bld.stone_wall.build_done',100),
  ('bld.stone_wall','select',0,'bld.stone_wall.select',100),

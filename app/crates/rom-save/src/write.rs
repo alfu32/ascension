@@ -1096,7 +1096,7 @@ fn write_space(tx: &Transaction, s: &Snapshot) -> Result<(), SaveError> {
             params![system, d.by.0, w(d.tick), d.name, d.x, d.y, d.z, d.cluster],
         )?;
     }
-    // Task 235: the stellarators and their links.
+    // Task 235: the stellarators, their links and the address books.
     for (ring, placed) in &s.stellarators.rings {
         tx.execute(
             "INSERT INTO stellarator VALUES (?,?,?)",
@@ -1105,15 +1105,22 @@ fn write_space(tx: &Transaction, s: &Snapshot) -> Result<(), SaveError> {
     }
     for (from, l) in &s.stellarators.links {
         tx.execute(
-            "INSERT INTO stellarator_link VALUES (?,?,?,?,?,?)",
+            "INSERT INTO stellarator_link VALUES (?,?,?,?,?,?,?)",
             params![
                 from.0,
-                l.to.0,
+                l.to.map(|to| to.0),
+                l.address.0,
                 l.player.0,
                 w(l.dialed),
                 w(l.opens),
                 w(l.closes)
             ],
+        )?;
+    }
+    for (player, address) in &s.stellarators.book {
+        tx.execute(
+            "INSERT INTO stellarator_address VALUES (?,?)",
+            params![player.0, address.0],
         )?;
     }
     for (body, l) in &s.living {

@@ -44,7 +44,7 @@ pub const FORMAT: i64 = 40;
 /// created and the counters at zero, the created bodies' dormant surface the first dormant
 /// body's); formats 13 to 38 had no evil path (task 234: they load with nothing destroyed and
 /// the evil's counters at zero); formats 13 to 39 had no stellarator (task 235: they load with
-/// none, no link and the good's stellarator ready).
+/// none, no link, empty address books and the good's stellarator ready).
 /// Files written before format 25 (task 162: each star system's cluster) are refused: the
 /// conversions above apply to such files only once they carry its columns.
 pub const OLDEST_FORMAT: i64 = 13;

@@ -229,8 +229,14 @@ enum Action {
     CreateStar,
     /// An ascended player of the good places a stellarator (task 235).
     PlaceStellarator,
-    /// The inspected stellarator dials the one given (task 235).
-    Dial(EntityId),
+    /// The inspected stellarator dials the address typed on its dial pad (task 235).
+    DialTyped,
+    /// The inspected stellarator dials an address of the address book (task 235).
+    Redial(rom_sim::StellaratorAddress),
+    /// Types a symbol (0-9, then A-Z) into the dial pad (task 235).
+    DialSymbol(usize),
+    /// Erases the last symbol typed into the dial pad (task 235).
+    DialErase,
     /// The inspected stellarator closes the link it dials (task 235).
     CloseLink,
     /// An ascended player of the evil picks a city of another player to destroy (task 234).
@@ -500,6 +506,8 @@ pub struct Controller {
     formation: Option<DefId>,
     /// The unit under direct control (task 200), if any.
     direct: crate::direct::DirectControl,
+    /// The address typed into a stellarator's dial pad (task 235).
+    dial_pad: crate::stellarator_view::DialPad,
 }
 
 /// The person's player, player one unless the session says otherwise.
@@ -1127,6 +1135,21 @@ impl Controller {
                 _ => {}
             }
             return;
+        }
+        // A stellarator's dial pad shown, the keyboard types the address (task 235): 0-9 and A-Z,
+        // Delete erases.
+        if let PickEvent::Hotkey { ch, modifiers } = &event
+            && !modifiers.ctrl
+            && !modifiers.alt
+            && let Some(ring) = self.dialing_ring(world)
+        {
+            if *ch == DELETE_KEY {
+                self.dial_pad.erase(ring);
+                return;
+            }
+            if self.dial_pad.push(ring, *ch) {
+                return;
+            }
         }
         match event {
             PickEvent::Steer(_) => {}
@@ -2249,7 +2272,7 @@ impl Controller {
             if world.stellarator_link(ring).is_none() {
                 self.say(
                     world,
-                    "Dial another stellarator from this one to send them through",
+                    "Dial an address from this stellarator to send them through",
                 );
             }
         }
@@ -2995,42 +3018,67 @@ impl Controller {
 
     // ----- palette -------------------------------------------------------------------------
 
-    /// The address book of stellarator `ring` (task 235): the button that closes the link it
-    /// dials, then every other stellarator to dial, by planet and place, a page at a time.
-    fn address_book(&self, world: &World, ring: EntityId) -> (HudPalette, Vec<(usize, Action)>) {
-        let others = crate::stellarator_view::others(world, ring);
-        let pages = others
-            .len()
-            .div_ceil(crate::stellarator_view::PER_PAGE)
-            .max(1);
+    /// The dial pad of stellarator `ring` (task 235): the buttons that close the link it dials,
+    /// dial the address typed and erase a symbol, then a page at a time the symbols 0-9 and A-Z,
+    /// then the player's address book, each entry dialled with one click.
+    fn dial_pad(&self, world: &World, ring: EntityId) -> (HudPalette, Vec<(usize, Action)>) {
+        use crate::stellarator_view::{FIXED_SLOTS, PAD_PAGES, PER_PAGE};
+        let book = world.stellarator_book(self.me());
+        let book_pages = book.len().div_ceil(PER_PAGE).max(1);
+        let pages = PAD_PAGES + book_pages;
         let page = self.page.unwrap_or(0).min(pages - 1);
+        let shown = self.dial_pad.shown(ring);
+        let page_name = if page < PAD_PAGES {
+            let first = char::from(crate::stellarator_view::SYMBOLS[page * PER_PAGE]);
+            let last = char::from(crate::stellarator_view::SYMBOLS[page * PER_PAGE + PER_PAGE - 1]);
+            format!("Dial pad {first}-{last} · {shown}")
+        } else {
+            format!("Address book · {shown}")
+        };
         let mut palette = HudPalette {
             tab: PaletteTab::Order,
             tabs: [false, true, false, false],
             pages,
             page,
-            page_name: "Address book".into(),
+            page_name,
             ..HudPalette::default()
         };
-        palette.tab_notes[1] = if others.is_empty() {
-            "No other stellarator to dial yet".into()
+        palette.tab_notes[1] = if book.is_empty() {
+            "Type a star system's address, three symbols 0-9 and A-Z, and dial it; addresses \
+             that answer go into your address book"
+                .into()
         } else {
-            "Dial another stellarator; units sent into this one then come out there".into()
+            "Type an address and dial it, or dial one from your address book".into()
         };
-        let mut actions = vec![(0, Action::CloseLink)];
-        actions.extend(
-            others
-                .iter()
-                .skip(page * crate::stellarator_view::PER_PAGE)
-                .take(crate::stellarator_view::PER_PAGE)
-                .enumerate()
-                .map(|(n, id)| (n + 1, Action::Dial(*id))),
-        );
+        let mut actions = vec![
+            (0, Action::CloseLink),
+            (1, Action::DialTyped),
+            (2, Action::DialErase),
+        ];
+        if page < PAD_PAGES {
+            actions.extend(
+                (0..PER_PAGE).map(|n| (FIXED_SLOTS + n, Action::DialSymbol(page * PER_PAGE + n))),
+            );
+        } else {
+            actions.extend(
+                book.iter()
+                    .skip((page - PAD_PAGES) * PER_PAGE)
+                    .take(PER_PAGE)
+                    .enumerate()
+                    .map(|(n, (address, _))| (FIXED_SLOTS + n, Action::Redial(*address))),
+            );
+        }
         palette.buttons = actions
             .iter()
             .map(|(slot, action)| self.button(world, world.rules(), *slot, *action, &[]))
             .collect();
         (palette, actions)
+    }
+
+    /// The stellarator whose dial pad the palette shows: one inspected with nothing selected.
+    fn dialing_ring(&self, world: &World) -> Option<EntityId> {
+        self.foreign
+            .filter(|id| self.selection.is_empty() && world.is_stellarator(*id))
     }
 
     /// The palette of the current selection, with the action behind each slot.
@@ -3042,11 +3090,9 @@ impl Controller {
 
     fn palette(&self, world: &World) -> Option<(HudPalette, Vec<(usize, Action)>)> {
         let me = self.me();
-        // A stellarator inspected shows its address book (task 235), to any player.
-        if self.selection.is_empty()
-            && let Some(ring) = self.foreign.filter(|id| world.is_stellarator(*id))
-        {
-            return Some(self.address_book(world, ring));
+        // A stellarator inspected shows its dial pad (task 235), to any player.
+        if let Some(ring) = self.dialing_ring(world) {
+            return Some(self.dial_pad(world, ring));
         }
         // An ascended player commands nothing material: it may descend (task 76), bring moons
         // and asteroids to life and paint the planets it brought to life (task 77). Its avatar
@@ -3815,8 +3861,8 @@ impl Controller {
                 button.icon = "icons/tech_ascension".into();
                 button.armed = self.placement.as_ref().is_some_and(|p| p.power);
                 button.effects = vec![
-                    "A knotted ring on open land: any player may dial another and send units \
-                     through at once"
+                    "A knotted ring on open land: any player may dial a star system's address \
+                     from it and send units through at once"
                         .to_owned(),
                 ];
                 if let Some(g) = world.good_progress(me)
@@ -3830,11 +3876,32 @@ impl Controller {
                     };
                 }
             }
-            Action::Dial(to) => {
+            Action::DialTyped => {
                 if let Some(from) = self.foreign {
-                    crate::stellarator_view::dial_button(world, me, from, to, &mut button);
+                    let typed = self.dial_pad.address(from).map(|a| (a, None));
+                    crate::stellarator_view::dial_button(world, me, from, typed, &mut button);
+                    // What is typed so far, the missing symbols as underscores.
+                    let shown = self.dial_pad.shown(from);
+                    let mut symbols = [0u8; 3];
+                    for (slot, b) in symbols.iter_mut().zip(shown.bytes()) {
+                        *slot = b;
+                    }
+                    button.mark = rom_render::IconMark::Symbols(symbols);
                 }
             }
+            Action::Redial(address) => {
+                if let Some(from) = self.foreign {
+                    let system = world
+                        .stellarator_book(me)
+                        .into_iter()
+                        .find(|(a, _)| *a == address)
+                        .map(|(_, s)| s);
+                    let entry = Some((address, system));
+                    crate::stellarator_view::dial_button(world, me, from, entry, &mut button);
+                }
+            }
+            Action::DialSymbol(n) => crate::stellarator_view::symbol_button(n, &mut button),
+            Action::DialErase => crate::stellarator_view::erase_button(&mut button),
             Action::CloseLink => {
                 if let Some(from) = self.foreign {
                     crate::stellarator_view::close_button(world, me, from, &mut button);
@@ -4121,18 +4188,34 @@ impl Controller {
                     );
                 }
             }
-            Action::Dial(to) => {
-                if let Some(from) = self.foreign {
+            Action::DialTyped | Action::Redial(_) => {
+                let from = self.foreign;
+                let address = match action {
+                    Action::Redial(address) => Some(address),
+                    _ => from.and_then(|f| self.dial_pad.address(f)),
+                };
+                if let (Some(from), Some(address)) = (from, address) {
                     let me = self.me();
-                    if self.send(world, crate::stellarator_view::dial_order(me, from, to)) {
+                    let order = crate::stellarator_view::dial_order(me, from, address);
+                    if self.send(world, order) {
                         let wait = world.stellarator_dial_ticks();
                         let text = format!(
-                            "Dialing {}: open in {}",
-                            crate::stellarator_view::address(world, to),
+                            "Dialing {address}: a stellarator there answers in {}, if one is idle",
                             crate::ascension_view::clock(world, wait)
                         );
                         self.say(world, text);
                     }
+                }
+            }
+            Action::DialSymbol(n) => {
+                if let Some(ring) = self.foreign {
+                    let symbol = crate::stellarator_view::SYMBOLS[n % 36];
+                    self.dial_pad.push(ring, char::from(symbol));
+                }
+            }
+            Action::DialErase => {
+                if let Some(ring) = self.foreign {
+                    self.dial_pad.erase(ring);
                 }
             }
             Action::CloseLink => {

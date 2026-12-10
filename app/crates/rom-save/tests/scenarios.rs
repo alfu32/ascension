@@ -2200,8 +2200,9 @@ fn the_evil_path_saved_mid_destruction() {
     check("evil_victory", &rules, w, 10, |_| {});
 }
 
-/// Task 235: stellarators saved while a link dials and while it is open with a traveller on
-/// its way (format 40): the placements, the link, its timers and the good's wait come back.
+/// Task 235: stellarators saved while a link dials (no stellarator chosen yet) and while it is
+/// open with a traveller on its way (format 40): the placements, the link, its address and
+/// timers, the dialing player's address book and the good's wait come back.
 #[test]
 fn stellarators_saved_mid_link() {
     use rom_sim::{EntityId, PlanetSurface, RouteInfo, SystemInfo, UniverseSetup};
@@ -2314,10 +2315,13 @@ fn stellarators_saved_mid_link() {
     .unwrap();
     let rings: Vec<EntityId> = w.stellarators().map(|(r, _)| r).collect();
     assert_eq!(rings.len(), 2);
+    // One system, so its address reaches the other stellarator of the planet.
+    let address = w.stellarator_address(rings[0]).unwrap();
+    assert_eq!(address.to_string(), "000");
     w.submit(Command {
         player: P2,
         executor: rings[0],
-        target_entity: Some(rings[1]),
+        text: Some(address.to_string()),
         ..ascended(rom_sim::DIAL_STELLARATOR)
     })
     .unwrap();
@@ -2334,6 +2338,7 @@ fn stellarators_saved_mid_link() {
         w.step();
     }
     assert!(w.stellarator_link(rings[0]).unwrap().link.is_open(w.tick()));
+    assert_eq!(w.stellarator_book(P2), vec![(address, 1)]);
     let copy = World::restore(rules.clone(), w.snapshot()).unwrap();
     check("stellarator_open", &rules, copy, 200, |_| {});
     run_until(&mut w, 400, |w| {

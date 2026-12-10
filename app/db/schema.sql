@@ -1484,9 +1484,10 @@ CREATE TABLE ascended_path (
 ) STRICT;
 
 -- The stellarators (task 235, format 40): each one's `entity` row is an ordinary building of the
--- neutral player; this row says who placed it and when. A link runs from the dialing stellarator
--- to the receiving one, belongs to the player that dialed, opens at `open_tick` and closes by
--- itself at `close_tick`.
+-- neutral player; this row says who placed it and when. A link runs from the dialing stellarator,
+-- belongs to the player that dialed `address` (a star system's address, 0 to 36^3 - 1: three
+-- symbols 0-9A-Z), and opens at `open_tick` to the stellarator `to_id` of that system the
+-- simulation chose; `to_id` is NULL while it dials. It closes by itself at `close_tick`.
 CREATE TABLE stellarator (
   entity_id  INTEGER PRIMARY KEY,
   player_id  INTEGER NOT NULL,
@@ -1495,12 +1496,21 @@ CREATE TABLE stellarator (
 
 CREATE TABLE stellarator_link (
   from_id    INTEGER PRIMARY KEY REFERENCES stellarator(entity_id),
-  to_id      INTEGER NOT NULL UNIQUE REFERENCES stellarator(entity_id),
+  to_id      INTEGER UNIQUE REFERENCES stellarator(entity_id),
+  address    INTEGER NOT NULL CHECK (address >= 0 AND address < 46656),
   player_id  INTEGER NOT NULL,
   dial_tick  INTEGER NOT NULL,
   open_tick  INTEGER NOT NULL,
   close_tick INTEGER NOT NULL,
-  CHECK (from_id <> to_id AND dial_tick <= open_tick AND open_tick <= close_tick)
+  CHECK ((to_id IS NULL OR from_id <> to_id) AND dial_tick <= open_tick AND open_tick <= close_tick)
+) STRICT;
+
+-- The addresses each player has found by a link that opened (task 235, format 40): its address
+-- book, besides every address the Stellarator Survey shows.
+CREATE TABLE stellarator_address (
+  player_id  INTEGER NOT NULL,
+  address    INTEGER NOT NULL CHECK (address >= 0 AND address < 46656),
+  PRIMARY KEY (player_id, address)
 ) STRICT;
 
 -- What the good path made (task 233, format 38): the planet bodies and the star systems

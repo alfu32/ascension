@@ -4,9 +4,10 @@
 # 30 tiles east of player one's city, and when its power is ready again (6 000 ticks) a second one
 # 40 tiles south of that, both facing south.
 # Player one (the person) has a column of tanks, robots and troopers south of the first. The
-# person selects the first stellarator, dials the second from its address book (slot 1) and sends
-# the column into it with a right click. The camera looks at the first while its knot lights up
-# section by section.
+# person selects the first stellarator, types the address of its own star system (Atria, 7T9) on
+# the keyboard, presses Dial (slot 1) and sends the column into it with a right click; the second
+# stellarator, the only other one in the system, will answer. The camera looks at the first while
+# its knot lights up section by section.
 #   rise-of-man --universe --seed 1 --players 3 --ai none --sun fixed \
 #     --size 1672x941 --script app/docs/tasks/235-dialing-script.txt --after 90 \
 #     --screenshot app/docs/img/235-dialing.png
@@ -28,7 +29,10 @@
 9140 look @30,3
 9142 cam wheel 2
 9150 click stellarator1
-9152 hud slot 1
-9154 box-near stellarator1 22
+9151 key 7
+9152 key t
+9153 key 9
+9154 hud slot 1
+9155 box-near stellarator1 22
 9156 rclick stellarator1
 9200 speed 1

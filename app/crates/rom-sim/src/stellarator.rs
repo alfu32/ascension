@@ -4,16 +4,24 @@
 //! of any planet with a surface. It belongs to no one and nothing harms it; every player may use
 //! every stellarator.
 //!
-//! Dialing opens a link from an idle stellarator to another idle one: the link belongs to the
-//! player that dialed, opens `stellarator.dial_ticks` later, and closes by itself
-//! `stellarator.link_days` revolutions (`world.day_ticks`) after it opened; only that player
-//! closes it sooner. The receiving stellarator is active while the link stands and cannot dial
-//! out. While the link is open, units ordered through the dialing stellarator (`go_through`) come
-//! out beside the receiving one, in front of it, on the first free tiles, with no travel time.
-//! Travel is one way; spacecraft cannot pass.
+//! Every star system has an address, three symbols 0-9A-Z: its star-map position quantised to 36
+//! steps per axis over the extent of the match's own systems ([`World::stellarator_addresses`]).
+//! A player dials an address from an idle stellarator; `stellarator.dial_ticks` later the link
+//! opens to an idle stellarator of that system chosen by the simulation's random generator (its
+//! own system's other stellarators included), or nothing answers and the dial fails. The link
+//! belongs to the player that dialed and closes by itself `stellarator.link_days` revolutions
+//! (`world.day_ticks`) after it opened; only that player closes it sooner. The receiving
+//! stellarator is active while the link stands and cannot dial out. While the link is open, units
+//! ordered through the dialing stellarator (`go_through`) come out beside the receiving one, in
+//! front of it, on the first free tiles, with no travel time. Travel is one way; spacecraft cannot
+//! pass.
+//!
+//! A link that opens writes its address into the dialing player's address book; the Stellarator
+//! Survey (rule `stellarator_survey`) and ascension show every address that has a stellarator.
 //!
 //! Placing, dialing and closing are orders without an executor queue, applied when given (as a
-//! creation); travel is a unit's order. Placements and links are state, saved and hashed.
+//! creation); travel is a unit's order. Placements, links and address books are state, saved and
+//! hashed.
 
 use crate::construction::footprint;
 use crate::{Command, EntityId, Order, OrderId, OrderStatus, PlayerId, Pos, SimError, World};
@@ -22,7 +30,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// The order kind that places a stellarator (task 235): the target is a point of a planet.
 pub const PLACE_STELLARATOR: &str = "place_stellarator";
-/// The order kind that dials from a stellarator (the executor) to another (the target).
+/// The order kind that dials an address (the text) from a stellarator (the executor).
 pub const DIAL_STELLARATOR: &str = "dial_stellarator";
 /// The order kind that closes the link of a dialing stellarator (the executor).
 pub const CLOSE_STELLARATOR: &str = "close_stellarator";
@@ -38,6 +46,48 @@ const DAY_TICKS: i64 = 6_000;
 /// beyond it the nearest free tile further out.
 const EXIT_REACH: i64 = 3_000;
 const EXIT_FAR: i64 = 12_000;
+/// The rule a technology enables to show every address that has a stellarator.
+pub const RULE_STELLARATOR_SURVEY: &str = "stellarator_survey";
+/// The address symbols, in order.
+const SYMBOLS: &[u8; 36] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+/// Steps per axis of an address.
+const STEPS: i64 = 36;
+/// How many addresses there are: 36^3.
+pub const ADDRESS_COUNT: u16 = 46_656;
+
+/// A star system's stellarator address: three symbols 0-9A-Z (x, y, z), held as
+/// `x * 1296 + y * 36 + z`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct StellaratorAddress(pub u16);
+
+impl StellaratorAddress {
+    /// Reads three symbols 0-9A-Z (lower case taken as upper); `None` for anything else.
+    pub fn parse(text: &str) -> Option<Self> {
+        let bytes = text.as_bytes();
+        if bytes.len() != 3 {
+            return None;
+        }
+        let mut code = 0u16;
+        for b in bytes {
+            let digit = SYMBOLS.iter().position(|s| *s == b.to_ascii_uppercase())?;
+            code = code * 36 + digit as u16;
+        }
+        Some(Self(code))
+    }
+
+    /// Its three symbols.
+    pub fn symbols(self) -> [char; 3] {
+        let code = usize::from(self.0 % ADDRESS_COUNT);
+        [code / 1296, code / 36 % 36, code % 36].map(|d| char::from(SYMBOLS[d]))
+    }
+}
+
+impl std::fmt::Display for StellaratorAddress {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let [x, y, z] = self.symbols();
+        write!(f, "{x}{y}{z}")
+    }
+}
 
 /// Whether `kind` is placed, dialed or closed at once, without an executor queue.
 pub fn is_stellarator_order(kind: &str) -> bool {
@@ -59,8 +109,10 @@ pub struct PlacedStellarator {
 /// A link from a dialing stellarator to a receiving one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StellaratorLink {
-    /// The receiving stellarator.
-    pub to: EntityId,
+    /// The receiving stellarator, chosen when the link opens; `None` while it dials.
+    pub to: Option<EntityId>,
+    /// The address dialed.
+    pub address: StellaratorAddress,
     /// The player that dialed: the link is its own.
     pub player: PlayerId,
     /// The tick dialing began.
@@ -72,17 +124,17 @@ pub struct StellaratorLink {
 }
 
 impl StellaratorLink {
-    /// Whether the link is open at `tick` (dialing is over).
+    /// Whether the link is open at `tick`: dialing is over and a stellarator answered.
     pub fn is_open(&self, tick: u64) -> bool {
-        tick >= self.opens
+        tick >= self.opens && self.to.is_some()
     }
 }
 
 /// A stellarator's part in a link, for views.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RingLink {
-    /// The stellarator at the other end.
-    pub peer: EntityId,
+    /// The stellarator at the other end; `None` while dialing.
+    pub peer: Option<EntityId>,
     /// Whether this one dials (travellers leave from it); false when it receives.
     pub dialing: bool,
     /// The link itself.
@@ -96,6 +148,8 @@ pub(crate) struct StellaratorState {
     pub rings: BTreeMap<EntityId, PlacedStellarator>,
     /// The links, by the dialing stellarator.
     pub links: BTreeMap<EntityId, StellaratorLink>,
+    /// The addresses each player found by a link that opened.
+    pub book: BTreeMap<PlayerId, BTreeSet<StellaratorAddress>>,
 }
 
 /// The stellarators in a [`crate::Snapshot`].
@@ -105,6 +159,8 @@ pub struct StellaratorSnapshot {
     pub rings: Vec<(EntityId, PlacedStellarator)>,
     /// The links, by the dialing stellarator in id order.
     pub links: Vec<(EntityId, StellaratorLink)>,
+    /// The addresses players found, by player then address.
+    pub book: Vec<(PlayerId, StellaratorAddress)>,
 }
 
 /// `(cos, sin)` × 1000 of the multiples of 45 degrees.
@@ -168,9 +224,9 @@ impl World {
         self.stellarators
             .links
             .iter()
-            .find(|(_, l)| l.to == ring)
+            .find(|(_, l)| l.to == Some(ring))
             .map(|(from, link)| RingLink {
-                peer: *from,
+                peer: Some(*from),
                 dialing: false,
                 link: *link,
             })
@@ -229,23 +285,125 @@ impl World {
         )
     }
 
-    /// Checks that `player` may dial from stellarator `from` to stellarator `to` now: a player
-    /// still in the match, two different stellarators, both idle (neither dialing nor
-    /// receiving).
-    pub fn dial_check(
-        &self,
-        player: PlayerId,
-        from: EntityId,
-        to: EntityId,
-    ) -> Result<(), SimError> {
+    /// Checks that `player` may dial from stellarator `from` now: a player still in the match
+    /// and an idle stellarator (neither dialing nor receiving). Any address may be dialed; one
+    /// with no idle stellarator gives no answer.
+    pub fn dial_check(&self, player: PlayerId, from: EntityId) -> Result<(), SimError> {
         self.stellarator_user(player)?;
-        if !self.is_stellarator(from) || !self.is_stellarator(to) || from == to {
+        if !self.is_stellarator(from) {
             return Err(SimError::NotAStellarator);
         }
-        if self.stellarator_link(from).is_some() || self.stellarator_link(to).is_some() {
+        if self.stellarator_link(from).is_some() {
             return Err(SimError::StellaratorBusy);
         }
         Ok(())
+    }
+
+    /// Every star system's address, by system id: the match's systems, created and destroyed
+    /// ones included (a destroyed system keeps its address, so no other changes). A system's
+    /// star-map position is quantised to 36 steps per axis over the extent of the systems the
+    /// match began with (created stars clamped into it); when two systems fall on one code, the
+    /// one of the lower id keeps it and the other takes the next free code above it (wrapping
+    /// after ZZZ). A world of one surface and no universe has one system, 0, at `000`.
+    pub fn stellarator_addresses(&self) -> BTreeMap<u32, StellaratorAddress> {
+        let mut systems: Vec<(u32, [i64; 3], bool)> = self
+            .systems()
+            .iter()
+            .map(|s| {
+                (
+                    s.id,
+                    [s.x, s.y, s.z].map(i64::from),
+                    self.created_star(s.id).is_some(),
+                )
+            })
+            .chain(self.destroyed_systems().map(|(id, s)| {
+                (
+                    id,
+                    [s.x, s.y, s.z].map(i64::from),
+                    self.created_star(id).is_some(),
+                )
+            }))
+            .collect();
+        systems.sort_unstable_by_key(|s| s.0);
+        if systems.is_empty() {
+            return BTreeMap::from([(0, StellaratorAddress(0))]);
+        }
+        // Only the systems the match began with set the extent, when there are any.
+        let any_original = systems.iter().any(|s| !s.2);
+        let mut low = [i64::MAX; 3];
+        let mut high = [i64::MIN; 3];
+        for (_, p, created) in &systems {
+            if *created && any_original {
+                continue;
+            }
+            for axis in 0..3 {
+                low[axis] = low[axis].min(p[axis]);
+                high[axis] = high[axis].max(p[axis]);
+            }
+        }
+        let mut taken = BTreeSet::new();
+        let mut out = BTreeMap::new();
+        for (id, p, _) in systems {
+            let step = |axis: usize| {
+                let span = (high[axis] - low[axis] + 1).max(1);
+                ((p[axis] - low[axis]).saturating_mul(STEPS) / span).clamp(0, STEPS - 1) as u16
+            };
+            let mut code = (step(0) * 36 + step(1)) * 36 + step(2);
+            while !taken.insert(code) {
+                code = (code + 1) % ADDRESS_COUNT;
+            }
+            out.insert(id, StellaratorAddress(code));
+        }
+        out
+    }
+
+    /// The star system stellarator (or any entity on a body) `ring` stands in: 0 in a world of
+    /// one surface.
+    fn system_of_entity(&self, ring: EntityId) -> Option<u32> {
+        let body = self.entity(ring)?.pos.body;
+        if self.universe.bodies.is_empty() {
+            return Some(0);
+        }
+        self.body(body).map(|b| b.system)
+    }
+
+    /// The address of the star system stellarator `ring` stands in.
+    pub fn stellarator_address(&self, ring: EntityId) -> Option<StellaratorAddress> {
+        let system = self.system_of_entity(ring)?;
+        self.stellarator_addresses().get(&system).copied()
+    }
+
+    /// Whether `player` sees every address that has a stellarator: by the Stellarator Survey,
+    /// or as an ascended player (who has every technology).
+    pub fn stellarator_surveyed(&self, player: PlayerId) -> bool {
+        self.is_ascended(player) || self.rule_enabled(player, RULE_STELLARATOR_SURVEY)
+    }
+
+    /// `player`'s address book: the addresses it found by a link that opened, and with the
+    /// survey every address with a stellarator, each with its star system (still standing), by
+    /// address.
+    pub fn stellarator_book(&self, player: PlayerId) -> Vec<(StellaratorAddress, u32)> {
+        let addresses = self.stellarator_addresses();
+        let live: BTreeSet<u32> = if self.universe.systems.is_empty() {
+            BTreeSet::from([0])
+        } else {
+            self.systems().iter().map(|s| s.id).collect()
+        };
+        let mut book: BTreeMap<StellaratorAddress, u32> = BTreeMap::new();
+        let found = self.stellarators.book.get(&player);
+        for (system, address) in &addresses {
+            let known = found.is_some_and(|f| f.contains(address))
+                || (self.stellarator_surveyed(player)
+                    && self
+                        .stellarators
+                        .rings
+                        .keys()
+                        .any(|r| self.system_of_entity(*r) == Some(*system)));
+            if known && live.contains(system) {
+                book.insert(*address, *system);
+            }
+        }
+        book.into_iter().collect()
     }
 
     /// Checks that `player` may close the link stellarator `from` dials now: its own.
@@ -278,7 +436,9 @@ impl World {
         if !self.rules.order_kinds.contains_key(&command.kind) {
             return Err(SimError::UnknownKind(command.kind));
         }
-        if command.subject.is_some() || command.text.is_some() {
+        if command.subject.is_some()
+            || (command.text.is_some() != (command.kind == DIAL_STELLARATOR))
+        {
             return Err(SimError::WrongTargetShape);
         }
         let next = self
@@ -296,14 +456,20 @@ impl World {
                 let pos = self.stellarator_site(command.player, at, facing)?;
                 self.place_stellarator(command.player, pos, facing)?;
             }
-            (DIAL_STELLARATOR, from, Some(to), None) => {
-                self.dial_check(command.player, from, to)?;
+            (DIAL_STELLARATOR, from, None, None) => {
+                let address = command
+                    .text
+                    .as_deref()
+                    .and_then(StellaratorAddress::parse)
+                    .ok_or(SimError::NoAddress)?;
+                self.dial_check(command.player, from)?;
                 let dialed = self.tick;
                 let opens = dialed.saturating_add(self.stellarator_dial_ticks());
                 self.stellarators.links.insert(
                     from,
                     StellaratorLink {
-                        to,
+                        to: None,
+                        address,
                         player: command.player,
                         dialed,
                         opens,
@@ -346,7 +512,9 @@ impl World {
     }
 
     /// At the start of a tick: forgets stellarators that are gone (with a destroyed planet) and
-    /// their links, and closes the links whose time is up.
+    /// their links, closes the links whose time is up, and ends the dials whose time is up: each
+    /// opens to an idle stellarator of the dialed system (not the dialing one) the random
+    /// generator chooses, in the dialing stellarators' id order, or ends with no answer.
     pub(crate) fn advance_stellarators(&mut self) {
         let gone: Vec<EntityId> = self
             .stellarators
@@ -361,8 +529,64 @@ impl World {
         let tick = self.tick;
         let rings = &self.stellarators.rings;
         self.stellarators.links.retain(|from, l| {
-            rings.contains_key(from) && rings.contains_key(&l.to) && tick < l.closes
+            rings.contains_key(from)
+                && l.to.is_none_or(|to| rings.contains_key(&to))
+                && tick < l.closes
         });
+        let due: Vec<(EntityId, StellaratorLink)> = self
+            .stellarators
+            .links
+            .iter()
+            // Chosen in the last tick of dialing, so the link stands open from `opens` on.
+            .filter(|(_, l)| l.to.is_none() && tick.saturating_add(1) >= l.opens)
+            .map(|(from, l)| (*from, *l))
+            .collect();
+        if due.is_empty() {
+            return;
+        }
+        let addresses = self.stellarator_addresses();
+        for (from, link) in due {
+            let busy: BTreeSet<EntityId> = self
+                .stellarators
+                .links
+                .iter()
+                .flat_map(|(f, l)| [Some(*f), l.to])
+                .flatten()
+                .collect();
+            let idle: Vec<EntityId> = self
+                .stellarators
+                .rings
+                .keys()
+                .copied()
+                .filter(|r| *r != from && !busy.contains(r))
+                .filter(|r| {
+                    self.system_of_entity(*r)
+                        .and_then(|s| addresses.get(&s))
+                        .is_some_and(|a| *a == link.address)
+                })
+                .collect();
+            let chosen = match idle.len() {
+                0 => None,
+                1 => Some(idle[0]),
+                n => Some(idle[self.rng.range(0, n as u32) as usize]),
+            };
+            match chosen {
+                Some(to) => {
+                    if let Some(l) = self.stellarators.links.get_mut(&from) {
+                        l.to = Some(to);
+                    }
+                    self.stellarators
+                        .book
+                        .entry(link.player)
+                        .or_default()
+                        .insert(link.address);
+                }
+                // No answer: the stellarator is idle again.
+                None => {
+                    self.stellarators.links.remove(&from);
+                }
+            }
+        }
     }
 
     /// Checks a `go_through` order at submission: the target is a stellarator that does not
@@ -421,8 +645,12 @@ impl World {
         }
         let tick = self.tick;
         match self.stellarators.links.get(&ring_id).copied() {
-            Some(link) if link.is_open(tick) => {
-                if self.pass_through(id, link.to) {
+            Some(StellaratorLink {
+                to: Some(to),
+                opens,
+                ..
+            }) if tick >= opens => {
+                if self.pass_through(id, to) {
                     order.movement = None;
                     order.status = OrderStatus::Done;
                 } else {
@@ -499,6 +727,12 @@ impl World {
         StellaratorSnapshot {
             rings: self.stellarators().collect(),
             links: self.stellarator_links().collect(),
+            book: self
+                .stellarators
+                .book
+                .iter()
+                .flat_map(|(p, a)| a.iter().map(|a| (*p, *a)))
+                .collect(),
         }
     }
 
@@ -519,18 +753,27 @@ impl World {
         let mut busy = BTreeSet::new();
         for (from, link) in &snapshot.links {
             if !rings.contains_key(from)
-                || !rings.contains_key(&link.to)
+                || link.to.is_some_and(|to| !rings.contains_key(&to))
                 || !busy.insert(*from)
-                || !busy.insert(link.to)
+                || link.to.is_some_and(|to| !busy.insert(to))
+                || link.address.0 >= ADDRESS_COUNT
             {
                 return Err(bad(
                     "a stellarator link between unknown or busy stellarators",
                 ));
             }
         }
+        if snapshot.book.iter().any(|(_, a)| a.0 >= ADDRESS_COUNT) {
+            return Err(bad("a stellarator address out of range"));
+        }
+        let mut book: BTreeMap<PlayerId, BTreeSet<StellaratorAddress>> = BTreeMap::new();
+        for (player, address) in snapshot.book {
+            book.entry(player).or_default().insert(address);
+        }
         self.stellarators = StellaratorState {
             rings,
             links: snapshot.links.into_iter().collect(),
+            book,
         };
         Ok(())
     }

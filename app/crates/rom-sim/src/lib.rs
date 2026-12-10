@@ -124,8 +124,9 @@ pub use snapshot::*;
 pub use space::{BodyClaim, BodyYield, Orbit, OrbitalShot, Transit};
 pub use stains::{BUILDING_STAIN_PERMILLE, STAIN_FLOOR, Stain, UNIT_STAIN_PERMILLE};
 pub use stellarator::{
-    CLOSE_STELLARATOR, DIAL_STELLARATOR, GO_THROUGH, PLACE_STELLARATOR, PlacedStellarator,
-    RingLink, StellaratorLink, StellaratorSnapshot, is_stellarator_order,
+    ADDRESS_COUNT, CLOSE_STELLARATOR, DIAL_STELLARATOR, GO_THROUGH, PLACE_STELLARATOR,
+    PlacedStellarator, RULE_STELLARATOR_SURVEY, RingLink, StellaratorAddress, StellaratorLink,
+    StellaratorSnapshot, is_stellarator_order,
 };
 pub use succession::{CAPITAL_LOSS_TAG, CAPITAL_MOVE_PRICE, CapitalMove, MOVE_CAPITAL};
 pub use surface::Surface;
@@ -451,9 +452,12 @@ pub enum SimError {
     /// Task 235: the order needs a stellarator.
     #[error("that is not a stellarator")]
     NotAStellarator,
-    /// Task 235: dialing needs two idle stellarators.
+    /// Task 235: dialing needs an idle stellarator.
     #[error("that stellarator is dialing or receiving")]
     StellaratorBusy,
+    /// Task 235: an address is three symbols 0-9A-Z.
+    #[error("an address is three symbols, 0-9 and A-Z")]
+    NoAddress,
     /// Task 235: only the player whose link it is closes it, from the dialing side.
     #[error("only the player that dialed closes the link, from the dialing side")]
     NotYourLink,
