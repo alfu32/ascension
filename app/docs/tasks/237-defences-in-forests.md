@@ -47,3 +47,23 @@ and gather sites still refuse forest; screenshots (game window only): a wall wit
 through a forest, a tower and a minefield among the trees.
 
 Owner, chat 2026-12-09; issue #237. After task 233 (both rom-sim and rom-render); before 234.
+
+## What was done
+
+- `rom-rules/src/cover.rs`: a type with an `et_fortification` or `et_minefield` row (walls,
+  gates, shield pylons, the minefield) now stands in every cover terrain; they train nothing, so
+  the units that pass are whatever the cover admits. Cities, colonies and gather sites still
+  keep their own rules (`judged_for_cover` stays false for them). No key is read.
+- Towers, bunkers, forts and fortresses already qualified through task 172's rule (a weapon,
+  training nothing or foot/air units only); no change was needed, the test checks the tower.
+- `rom-sim`: wall lines, gates and mines go through `footprint_ground`, so no change; a line
+  dragged through a forest lays its segments on forest tiles, and a gate sits in it like on open
+  ground. Gates lift only the movement block, the forest speed applies as to any foot unit.
+- Trees: the tiles stay forest underneath; `built_over` already hides the trees on the tiles of
+  every building on the ground in `rom-render` (walls and mines too), so a wall through a forest
+  reads as a cut line and a mine leaves a clearing for its marker. Timber: a wall or tower
+  covering a tile removes it from a camp's count while built over; a mine does not (as before).
+- Computer players: their site picking is unchanged; nothing new.
+- Tests: `cover_terrain_follows_what_a_building_trains` (rom-rules), and
+  `walls_gates_towers_and_minefields_stand_in_the_forest` (rom-sim, run twice, equal hashes).
+- Screenshots: `docs/img/237-wall.png`, `docs/img/237-tower.png`; scripts beside this card.

@@ -336,3 +336,65 @@ fn trees_under_a_building_give_no_timber_while_built_over() {
     };
     assert_eq!(run(), run());
 }
+
+/// Task 237: a wall line with a gate across a forest, a tower and a minefield in it, a foot
+/// unit through the gate and a mine set off. Returns the state hash.
+fn defences_in_forest() -> u64 {
+    let mut w = world("age.industrial", &["tech.military.1"], forest_belt);
+    let forest = id(&w, "ter.forest");
+    let palisade = id(&w, "bld.palisade");
+    let gate = id(&w, "bld.palisade_gate");
+    // A line across the forest, a gate in it, laid on forest tiles.
+    let sites = w
+        .line_sites(P1, palisade, &[at(30, 24), at(30, 40)], &[at(30, 32)])
+        .unwrap();
+    assert!(sites.len() > 10);
+    for site in &sites {
+        assert_eq!(w.terrain_at(site.pos), Some(forest));
+        assert_eq!(site.check, Ok(()), "{:?}", site.pos);
+        w.place_for_setup(site.subject, P1, site.pos).unwrap();
+    }
+    assert!(
+        sites.iter().any(|s| s.subject == gate),
+        "a gate in the line"
+    );
+    // A tower and a mine among the trees; the city and a camp still refuse the forest.
+    let tower = setup(&mut w, "bld.tower", P1, 28, 20);
+    assert_eq!(terrain(&w, w.entity(tower).unwrap().pos), "ter.forest");
+    setup(&mut w, "bld.minefield", P1, 34, 32);
+    for key in ["bld.city", "bld.woodcutter_camp", "bld.farm"] {
+        assert!(
+            w.check_placement(P1, id(&w, key), at(38, 30)).is_err(),
+            "{key} refuses the forest"
+        );
+    }
+    // The wall stops a unit and the gate lets a foot unit of its owner through.
+    let own = setup(&mut w, "unit.rifleman", P1, 26, 32);
+    assert!(arrives(&mut w, own, 33, 32, 1_500), "through the gate");
+    let blocked = setup(&mut w, "unit.rifleman", P2, 26, 36);
+    w.submit(Command {
+        player: P2,
+        target_pos: Some(at(33, 36)),
+        ..command(blocked, "move")
+    })
+    .unwrap();
+    ticks(&mut w, 100);
+    assert!(w.entity(blocked).unwrap().pos.x < 30_000, "the wall holds");
+    // An enemy walking onto the mine sets it off.
+    let enemy = setup(&mut w, "unit.rifleman", P2, 34, 28);
+    w.submit(Command {
+        player: P2,
+        target_pos: Some(at(34, 36)),
+        ..command(enemy, "move")
+    })
+    .unwrap();
+    ticks(&mut w, 300);
+    let e = w.entity(enemy).unwrap();
+    assert!(e.hp < e.max_hp, "the mine was set off");
+    w.hash()
+}
+
+#[test]
+fn walls_gates_towers_and_minefields_stand_in_the_forest() {
+    assert_eq!(defences_in_forest(), defences_in_forest());
+}

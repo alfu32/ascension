@@ -2250,6 +2250,16 @@ fn cover_terrain_follows_what_a_building_trains() {
     ] {
         assert!(in_forest(key), "{key} stands in the forest");
     }
+    // Task 237: walls, gates and the minefield stand in the forest.
+    for key in [
+        "bld.palisade",
+        "bld.palisade_gate",
+        "bld.stone_wall",
+        "bld.wall_gate",
+        "bld.minefield",
+    ] {
+        assert!(in_forest(key), "{key} stands in the forest");
+    }
     // Vehicles (the stable's cavalry lines end as vehicles and the stable becomes the vehicle
     // plant), ships, starships, cities, walls and resource buildings.
     for key in [
@@ -2262,8 +2272,6 @@ fn cover_terrain_follows_what_a_building_trains() {
         "bld.spaceport",
         "bld.city",
         "bld.auto_colony",
-        "bld.palisade",
-        "bld.wall_gate",
         "bld.woodcutter_camp",
         "bld.farm",
         "bld.mine",
@@ -2276,12 +2284,7 @@ fn cover_terrain_follows_what_a_building_trains() {
     for key in ["bld.stable", "bld.vehicle_plant", "bld.dock"] {
         assert!(rules.judged_for_cover(id(key)), "{key}");
     }
-    for key in [
-        "bld.city",
-        "bld.palisade",
-        "bld.woodcutter_camp",
-        "bld.university",
-    ] {
+    for key in ["bld.city", "bld.woodcutter_camp", "bld.university"] {
         assert!(!rules.judged_for_cover(id(key)), "{key}");
     }
     // No other terrain is cover: mountains are entered by nobody, ice feeds no gather site.
