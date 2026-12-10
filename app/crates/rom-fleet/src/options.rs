@@ -108,6 +108,7 @@ pub fn match_args(options: &Value) -> Result<MatchArgs, FleetError> {
         ("home_size", "--home-size", 64, 512),
         ("gather_rate", "--gather-rate", 1, 1000),
         ("research_speed", "--research-speed", 1, 1000),
+        ("seat_free_after", "--seat-free-after", 1, 10_080),
     ] {
         if let Some(n) = number(options, name, low, high)? {
             push(flag, n.to_string());
@@ -171,6 +172,12 @@ pub fn match_args(options: &Value) -> Result<MatchArgs, FleetError> {
     if let Some(t) = options.get("takeover").filter(|v| !v.is_null()) {
         push("--takeover", computer(t, "takeover")?);
     }
+    // A drop-in match (task 238): a flag without a value.
+    match options.get("drop_in") {
+        None | Some(Value::Null | Value::Bool(false)) => {}
+        Some(Value::Bool(true)) => args.push(DROP_IN.into()),
+        Some(_) => return Err(bad("drop_in")),
+    }
     let curfew = match options.get("curfew") {
         None | Some(Value::Null) => String::new(),
         Some(v) => check_roster(v.as_str().ok_or_else(|| bad("curfew"))?)?,
@@ -178,10 +185,13 @@ pub fn match_args(options: &Value) -> Result<MatchArgs, FleetError> {
     Ok(MatchArgs { args, curfew })
 }
 
+/// The one flag the fleet writes without a value (task 238).
+const DROP_IN: &str = "--drop-in";
+
 /// Reads `ASC_MATCH_ARGS` back into a list (the values never hold spaces) and checks that it
-/// is only flags the fleet writes, each with a plain value.
+/// is only flags the fleet writes, each with a plain value (`--drop-in` has none).
 pub fn split_args(text: &str) -> Result<Vec<String>, FleetError> {
-    const FLAGS: [&str; 16] = [
+    const FLAGS: [&str; 17] = [
         "--style",
         "--seed",
         "--humans",
@@ -193,6 +203,7 @@ pub fn split_args(text: &str) -> Result<Vec<String>, FleetError> {
         "--home-size",
         "--gather-rate",
         "--research-speed",
+        "--seat-free-after",
         "--start-placement",
         "--on-disconnect",
         "--city-area",
@@ -200,15 +211,21 @@ pub fn split_args(text: &str) -> Result<Vec<String>, FleetError> {
         "--factions",
     ];
     let words: Vec<String> = text.split_whitespace().map(str::to_owned).collect();
-    if !words.len().is_multiple_of(2) {
-        return Err(bad("ASC_MATCH_ARGS"));
-    }
-    for pair in words.chunks(2) {
-        let flag_ok = FLAGS.contains(&pair[0].as_str()) || pair[0] == "--takeover";
-        let value_ok = pair[1]
+    let mut rest = words.iter();
+    let mut drop_in = false;
+    while let Some(flag) = rest.next() {
+        if flag == DROP_IN && !drop_in {
+            drop_in = true;
+            continue;
+        }
+        let Some(value) = rest.next() else {
+            return Err(bad("ASC_MATCH_ARGS"));
+        };
+        let flag_ok = FLAGS.contains(&flag.as_str()) || flag == "--takeover";
+        let value_ok = value
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b':' | b','))
-            && !pair[1].starts_with('-');
+            && !value.starts_with('-');
         if !flag_ok || !value_ok {
             return Err(bad("ASC_MATCH_ARGS"));
         }
@@ -233,12 +250,15 @@ mod tests {
             "home_size": null,
             "curfew": "Mon-Fri 22:00-07:00",
             "takeover": {"profile": "balanced", "difficulty": "moderate"},
+            "drop_in": true,
+            "seat_free_after": 45,
         }))
         .unwrap();
         assert_eq!(
             m.args.join(" "),
-            "--style map.solar --seed 9 --humans 2 --on-disconnect idle \
-             --ai balanced:easiest --factions ,nation.romans --takeover balanced:moderate"
+            "--style map.solar --seed 9 --humans 2 --seat-free-after 45 --on-disconnect idle \
+             --ai balanced:easiest --factions ,nation.romans --takeover balanced:moderate \
+             --drop-in"
         );
         assert_eq!(m.curfew, "mon-fri 22:00-07:00");
         assert_eq!(split_args(&m.args.join(" ")).unwrap(), m.args);
@@ -256,6 +276,8 @@ mod tests {
             json!({"factions": ["--path"]}),
             json!({"curfew": "mon 22:00-07:00\"; rm"}),
             json!({"curfew": "every day"}),
+            json!({"drop_in": "yes"}),
+            json!({"seat_free_after": 0}),
             json!([1]),
         ] {
             assert!(match_args(&bad).is_err(), "{bad}");
@@ -263,5 +285,11 @@ mod tests {
         assert!(split_args("--path /x").is_err());
         assert!(split_args("--seed").is_err());
         assert!(split_args("--seed --resume").is_err());
+        assert!(split_args("--drop-in --drop-in").is_err());
+        assert!(split_args("--seed --drop-in 3").is_err());
+        assert_eq!(
+            split_args("--drop-in --seed 3").unwrap(),
+            ["--drop-in", "--seed", "3"]
+        );
     }
 }

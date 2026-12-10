@@ -34,6 +34,11 @@ const TEAM_SWITCHING: [&str; 2] = ["allowed", "forbidden"];
 fn switching_key(fixed_teams: bool) -> &'static str {
     TEAM_SWITCHING[usize::from(fixed_teams)]
 }
+/// Game minutes before the admin may free an away person's seat (task 238): least, most and
+/// the default.
+const SEAT_FREE_MINUTES: (u64, u64, u64) = (1, 10_080, 30);
+/// Ticks in a game minute.
+const TICKS_PER_MINUTE: u64 = 60 * 20;
 /// A universe home planet's face size (rom-match `content.rs`).
 const HOME_SIZE: (u32, u32) = (64, 512);
 
@@ -94,6 +99,10 @@ pub(crate) struct MatchOptions {
     /// Whether players may switch teams during the match (task 196): `allowed` or `forbidden`.
     pub team_switching: String,
     pub takeover: Computer,
+    /// A drop-in match (task 238): no lobby; people take free seats at any moment.
+    pub drop_in: bool,
+    /// Game minutes a seat's person must have been away before the admin may free the seat.
+    pub seat_free_after: u64,
 }
 
 impl Default for MatchOptions {
@@ -122,6 +131,8 @@ impl Default for MatchOptions {
                 profile: "balanced".into(),
                 difficulty: "moderate".into(),
             },
+            drop_in: false,
+            seat_free_after: SEAT_FREE_MINUTES.2,
         }
     }
 }
@@ -161,6 +172,8 @@ impl MatchOptions {
             teams: plan.teams.clone(),
             team_switching: switching_key(plan.fixed_teams).into(),
             takeover: Computer::of(&config.takeover),
+            drop_in: plan.drop_in,
+            seat_free_after: config.seat_free_after / TICKS_PER_MINUTE,
         }
     }
 }
@@ -197,6 +210,7 @@ impl MatchOptions {
             factions: Vec::new(),
             teams: setup.teams,
             team_switching: switching_key(setup.fixed_teams).into(),
+            drop_in: setup.drop_in,
             ..launch
         })
     }
@@ -266,6 +280,10 @@ pub(crate) fn choices(rules: &Rules) -> Value {
         "seats": MAX_SEATS,
         "teams": rom_match::MAX_TEAMS,
         "team_switching": TEAM_SWITCHING,
+        "drop_in": [false, true],
+        "seat_free_after": {
+            "min": SEAT_FREE_MINUTES.0, "max": SEAT_FREE_MINUTES.1, "default": SEAT_FREE_MINUTES.2,
+        },
     })
 }
 
@@ -397,6 +415,13 @@ pub(crate) fn checked(raw: &MatchOptions, rules: &Rules) -> Result<MatchOptions,
         )?
         .into(),
         takeover: known_computer(rules, &raw.takeover, "takeover")?,
+        drop_in: raw.drop_in,
+        seat_free_after: within(
+            "seat_free_after",
+            raw.seat_free_after,
+            SEAT_FREE_MINUTES.0,
+            SEAT_FREE_MINUTES.1,
+        )?,
     })
 }
 
@@ -442,6 +467,7 @@ pub(crate) fn new_match(o: &MatchOptions, rules: &Rules, archive_dir: &Path) -> 
             cooperative_building: false,
             teams: o.teams.clone(),
             fixed_teams: o.team_switching == "forbidden",
+            drop_in: o.drop_in,
             age: (Some(o.age) != first_age).then_some(o.age),
             script: String::new(),
             humans: o.humans,
@@ -454,6 +480,7 @@ pub(crate) fn new_match(o: &MatchOptions, rules: &Rules, archive_dir: &Path) -> 
         takeover: o.takeover.spec(),
         autosave: (o.autosave_minutes > 0).then(|| Duration::from_secs(o.autosave_minutes * 60)),
         countdown: Duration::from_secs(o.countdown_seconds),
+        seat_free_after: o.seat_free_after * TICKS_PER_MINUTE,
         archive_dir: archive_dir.to_owned(),
     }
 }
@@ -606,6 +633,10 @@ pub(crate) fn resume_settings(config: &mut ServerConfig) {
     config.autosave =
         (o.autosave_minutes > 0).then(|| Duration::from_secs(o.autosave_minutes.min(120) * 60));
     config.countdown = Duration::from_secs(o.countdown_seconds.min(60));
+    config.seat_free_after = o
+        .seat_free_after
+        .clamp(SEAT_FREE_MINUTES.0, SEAT_FREE_MINUTES.1)
+        * TICKS_PER_MINUTE;
     (config.log)(&format!(
         "resuming \"{}\" with the server settings it was set up with",
         info.name

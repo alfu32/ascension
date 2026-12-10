@@ -31,7 +31,7 @@
     style: "map.many_worlds", seed: 7, humans: 2, computers: [{ profile: "balanced", difficulty: "easiest" }],
     age: 0, speed: 100, start_placement: "separate", on_disconnect: "pause-then-computer",
     wait_seconds: 120, autosave_minutes: 5, countdown_seconds: 5, curfew: "", city_area: "on",
-    gather_rate: 100, research_speed: 100, home_size: "",
+    gather_rate: 100, research_speed: 100, home_size: "", drop_in: false, seat_free_after: 30,
   });
 
   const state = {
@@ -367,6 +367,7 @@
     if (o.gather_rate != null && o.gather_rate !== 100) parts.push(`gathering ${o.gather_rate} %`);
     if (o.research_speed != null && o.research_speed !== 100) parts.push(`research ${o.research_speed} %`);
     if (o.curfew) parts.push(`curfew ${o.curfew} UTC`);
+    if (o.drop_in) parts.push("drop-in");
     return parts.filter(Boolean).join(" · ");
   }
 
@@ -530,7 +531,7 @@
       el("td", {}, managerPill(i)),
       el("td", {}, gamePill(i)),
       el("td", { class: "num" }, players ?? "—"),
-      el("td", {}, i.live?.phase || "—"),
+      el("td", {}, i.live?.phase ? `${i.live.phase}${i.live.drop_in ? ` · drop-in, ${i.live.free_seats} free` : ""}` : "—"),
       el("td", { class: "num", title: live.tick != null ? `tick ${live.tick}` : "" }, i.live ? gameTime(live.tick) : "—"),
       el("td", { class: "num" }, percent(s.cpuPct), el("small", { class: "asc-muted" }, ` / ${i.cpuQuota} %`)),
       el("td", {}, meter(s.rss, i.memoryMax, `${bytes(s.rss)} / ${bytes(i.memoryMax)}`)),
@@ -755,7 +756,10 @@
           DROP.map(([k, t]) => el("option", { value: k, selected: k === o.on_disconnect }, t)))),
         field("Wait for a dropped person (s)", numberInput("opt-wait", "wait_seconds", 10, 3600)),
         field("Autosave every (min)", numberInput("opt-autosave", "autosave_minutes", 0, 120), "0 turns autosaves off."),
-        field("Countdown (s)", numberInput("opt-countdown", "countdown_seconds", 0, 60))),
+        field("Countdown (s)", numberInput("opt-countdown", "countdown_seconds", 0, 60)),
+        group("Lobby or drop-in", segments("Lobby or drop-in", [[false, "Lobby"], [true, "Drop-in"]], Boolean(o.drop_in), (v) => setOption("drop_in", v)),
+          o.drop_in ? "No lobby: the match starts at once and people take free seats at any moment." : "People gather in the lobby; the match starts when all are ready."),
+        field("Free a seat after (game min)", numberInput("opt-free", "seat_free_after", 1, 10080), "Drop-in: how long a person must be away before the instance page may free their seat.")),
       group("Computer players", el("div", { class: "fleet-computers" },
         computers.map((x, index) => el("div", { class: "fleet-computer" },
           el("span", {}, `Computer ${index + 1}`),

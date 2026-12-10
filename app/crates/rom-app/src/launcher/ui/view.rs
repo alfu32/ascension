@@ -538,6 +538,37 @@ impl Launcher {
         .into_any_element()
     }
 
+    /// A hosted or served match's lobby, or none (task 238): a drop-in match starts at once and
+    /// people take free seats at any moment.
+    fn drop_in_field(&self, cx: &mut Context<Self>) -> AnyElement {
+        let current = match self.config.simple.get("drop_in") {
+            "on" => "on",
+            _ => "off",
+        };
+        let sentence = if current == "on" {
+            "No lobby: the match starts at once, computers play the free seats and people take \
+             them at any moment. A taken seat stays taken."
+        } else {
+            "People gather in the lobby; the match starts when all are ready."
+        };
+        let items = vec![
+            ("off".to_owned(), "Lobby".to_owned()),
+            ("on".to_owned(), "Drop-in".to_owned()),
+        ];
+        style::field(
+            "Joining",
+            Some(sentence.into()),
+            self.segmented(
+                "drop-in",
+                items,
+                current,
+                Rc::new(|this, key, _, cx| this.simple_change("drop_in", key.to_owned(), cx)),
+                cx,
+            ),
+        )
+        .into_any_element()
+    }
+
     /// A hosted or served match's wait for a dropped player and its autosave interval (task
     /// 183), side by side.
     fn network_times(&self) -> AnyElement {
@@ -1049,7 +1080,8 @@ impl Launcher {
                                 )),
                         )
                         .child(self.drop_field(cx))
-                        .child(self.network_times());
+                        .child(self.network_times())
+                        .child(self.drop_in_field(cx));
                 }
             }
             Mode::Serve => {
@@ -1089,7 +1121,8 @@ impl Launcher {
                     .child(difficulty(self, cx))
                     .child(self.teams_field(mode, cx))
                     .child(self.drop_field(cx))
-                    .child(self.network_times());
+                    .child(self.network_times())
+                    .child(self.drop_in_field(cx));
             }
             Mode::Join => {
                 column = column

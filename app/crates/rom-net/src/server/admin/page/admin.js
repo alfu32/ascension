@@ -187,6 +187,7 @@
     const teams = (o.teams || []).map((t, i) => (t ? `seat ${i + 1} team ${t}` : null)).filter(Boolean);
     if (teams.length) parts.push(`teams: ${teams.join(", ")}`);
     if (o.team_switching === "forbidden") parts.push("no team switching");
+    if (o.drop_in) parts.push(`drop-in, seats freed after ${o.seat_free_after} game min away`);
     const t = o.takeover;
     if (t && (t.profile !== "balanced" || t.difficulty !== "moderate")) {
       parts.push(`takeover: ${nameOf(c.profiles, t.profile) || t.profile} ${(nameOf(c.difficulties, t.difficulty) || t.difficulty).toLowerCase()}`);
@@ -557,7 +558,13 @@
           field("Wait for them (s)", number("wait", "wait_seconds", 10, 3600, "narrow"), "10–3600; then the takeover."),
           group("Who takes over", el("div", { class: "asc-actions nowrap" }, specSelects(takeover, (spec) => setField("takeover", spec), "Takeover", "takeover")), "The computer that plays a dropped person's side.", "span"),
           field("Autosave every (min)", number("autosave", "autosave_minutes", 0, 120, "narrow"), "Game minutes; 0 saves only on stop."),
-          field("Countdown (s)", number("countdown", "countdown_seconds", 0, 60, "narrow"), "Before the match starts, once all are ready."))));
+          field("Countdown (s)", number("countdown", "countdown_seconds", 0, 60, "narrow"), "Before the match starts, once all are ready."),
+          group("Drop-in", el("button", {
+            type: "button", role: "switch", "aria-checked": form.drop_in ? "true" : "false", class: "asc-toggle",
+            onclick: () => setField("drop_in", !form.drop_in),
+          }, el("img", { src: `art/chrome/${form.drop_in ? "toggle_on" : "toggle_off"}.svg`, alt: "" }), form.drop_in ? "No lobby" : "Lobby"),
+          form.drop_in ? "The match starts at once; computers play the free seats and people take them at any moment. A taken seat stays taken." : "People gather in the lobby; the match starts when all are ready.", "span"),
+          field("Free a seat after (game min)", number("seat-free", "seat_free_after", 1, 10080, "narrow"), "Drop-in: how long a person must be away before you may free their seat."))));
 
     return el("section", { class: "asc-panel asc-wide", "aria-labelledby": "asc-setup-title" },
       el("div", { class: "asc-editor-head" },
@@ -659,11 +666,20 @@
     return el("section", { class: "asc-panel" }, heading("population", "Seats"),
       el("p", { class: "asc-muted" }, `Phase ${status.phase} · tick ${status.tick} · speed ${status.speed} % · when someone drops: ${DROP[status.on_disconnect]?.[0] || status.on_disconnect} · hash checks ${status.hash_checks} · snapshots sent ${status.snapshots_sent}${status.last_save ? ` · last save ${status.last_save}` : ""}`),
       el("div", { class: "asc-table-wrap" }, el("table", { class: "asc-table" },
-        el("thead", {}, el("tr", {}, ["Seat", "Name", "Faction", "Team", "Kind", "State", "Ready"].map((h) => el("th", {}, h)))),
+        el("thead", {}, el("tr", {}, ["Seat", "Name", "Faction", "Team", "Kind", "State", status.drop_in ? "Away" : "Ready", status.drop_in ? "" : null].filter((h) => h !== null).map((h) => el("th", {}, h)))),
         el("tbody", {}, status.seats.map((seat) => el("tr", {},
-          el("td", {}, `${seat.seat}${seat.host ? " (host)" : ""}`), el("td", {}, seat.name), el("td", {}, nameOf(factions, seat.faction) || seat.faction),
+          el("td", {}, `${seat.seat}${seat.host ? " (host)" : ""}`), el("td", {}, seat.free ? "free to take" : seat.name), el("td", {}, nameOf(factions, seat.faction) || seat.faction),
           el("td", {}, seat.team ? `Team ${seat.team}` : "—"),
-          el("td", {}, seat.kind), el("td", {}, el("span", { class: `asc-pill ${seat.state}` }, seat.state)), el("td", {}, seat.ready ? "yes" : "—")))))),
+          el("td", {}, seat.kind), el("td", {}, el("span", { class: `asc-pill ${seat.state}` }, seat.state)),
+          status.drop_in ? [
+            el("td", {}, seat.away_ticks != null ? `${gameTime(seat.away_ticks)} game time` : "—"),
+            el("td", {}, seat.away_ticks != null ? el("button", {
+              class: "asc-button small", type: "button", disabled: state.busy,
+              title: seat.away_ticks >= status.seat_free_after ? `Free ${seat.name}'s seat: a computer plays it and anyone may take it` : `${seat.name} may lose the seat after ${gameTime(status.seat_free_after)} away`,
+              onclick: () => { if (window.confirm(`Free ${seat.name}'s seat? A computer plays it and anyone with a key may take it; ${seat.name} takes it back only while it is still free.`)) action("match/free-seat", { seat: seat.seat }, (data) => { state.notice = data.text; }); },
+            }, "Free seat") : null),
+          ] : el("td", {}, seat.ready ? "yes" : "—")))))),
+      status.drop_in ? el("p", { class: "asc-muted" }, `Drop-in: ${status.free_seats} free ${status.free_seats === 1 ? "seat" : "seats"}. A taken seat stays taken; you may free it once its person has been away for ${gameTime(status.seat_free_after)} of game time.`) : null,
       status.waiting_for?.length ? el("p", { class: "asc-muted" }, `Waiting for: ${status.waiting_for.join(", ")}`) : null,
       status.phase === "finished" ? [
         el("h3", { class: "asc-heading asc-spaced" }, "Match finished"),

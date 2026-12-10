@@ -95,6 +95,10 @@ pub struct Live {
     pub tick: u64,
     /// The game's version.
     pub version: String,
+    /// A drop-in match (task 238): people take free seats at any moment.
+    pub drop_in: bool,
+    /// The seats free to take now.
+    pub free_seats: u64,
 }
 
 /// The fleet.

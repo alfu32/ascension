@@ -100,6 +100,8 @@ pub(super) const FIELDS: &[(&str, &str)] = &[
     ("drop", "pause-then-computer"),
     // Seconds a paused match waits for a dropped person (task 183's presets wait 300).
     ("wait", "120"),
+    // Host and Run a server: a drop-in match, no lobby (task 238): off or on.
+    ("drop_in", "off"),
     // Host and Run a server.
     ("remote", "1"),
     ("port", "7400"),
@@ -434,8 +436,14 @@ impl Simple {
         Ok(form)
     }
 
-    /// A hosted or served match's wait for a dropped person and its autosave interval.
+    /// A hosted or served match's wait for a dropped person and its autosave interval, and
+    /// whether it is a drop-in match (task 238).
     fn network_times_into(&self, form: &mut Form) -> Result<(), String> {
+        match self.get("drop_in") {
+            "on" => form.set("drop-in", "true"),
+            "off" => {}
+            _ => return Err("Joining: lobby or drop-in".into()),
+        }
         form.set(
             "wait-seconds",
             self.number("wait", "Wait for a dropped player", 1, 86_400)?

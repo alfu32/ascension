@@ -134,7 +134,8 @@ impl LobbyView {
             || state.lobby != self.state.lobby
             || state.chat.len() != self.state.chat.len()
             || state.keys.len() != self.state.keys.len()
-            || state.log.len() != self.state.log.len();
+            || state.log.len() != self.state.log.len()
+            || state.free_seats != self.state.free_seats;
         self.state = state;
         if changed || self.copied.is_some() {
             cx.notify();
@@ -312,6 +313,73 @@ impl LobbyView {
             );
         }
         table.into_any_element()
+    }
+
+    /// A drop-in server's free seats (task 238): each one's race or nation, age, score and
+    /// cities, and a button that takes it.
+    fn seat_pick(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let header = |text: &str, width: f32| {
+            div()
+                .w(px(width))
+                .text_size(px(11.))
+                .font_weight(gpui::FontWeight::BOLD)
+                .text_color(rgb(style::MUTED))
+                .child(SharedString::from(text.to_uppercase()))
+        };
+        let cell = |text: String, width: f32| {
+            div()
+                .w(px(width))
+                .text_size(px(14.))
+                .child(SharedString::from(text))
+        };
+        let mut table = div().flex().flex_col().gap_1().child(
+            div()
+                .flex()
+                .gap_2()
+                .child(header("Seat", 50.))
+                .child(header("Race or nation", 220.))
+                .child(header("Age", 220.))
+                .child(header("Score", 90.))
+                .child(header("Cities", 70.)),
+        );
+        for (index, seat) in self.state.free_seats.iter().enumerate() {
+            let pick = seat.seat;
+            table = table.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .py(px(6.))
+                    .border_t_1()
+                    .border_color(rgb(style::LINE))
+                    .text_color(rgb(style::TEXT))
+                    .child(cell(format!("{}", seat.seat + 1), 50.))
+                    .child(cell(seat.race.clone(), 220.))
+                    .child(cell(
+                        format!("{}. {}", seat.age_ordinal + 1, seat.age),
+                        220.,
+                    ))
+                    .child(cell(seat.score.to_string(), 90.))
+                    .child(cell(seat.cities.to_string(), 70.))
+                    .child(
+                        style::button(("take-seat", index), "Take this seat", Look::Gold, true)
+                            .on_click(cx.listener(move |view, _, _, _| {
+                                view.session.send(LobbyCommand::PickSeat(pick));
+                            })),
+                    ),
+            );
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .child(style::heading("Free seats"))
+            .child(style::hint(
+                "A computer has played each of these seats until now. The seat you take stays \
+                 yours, also while you are away; you may leave it from the game menu.",
+            ))
+            .child(table)
+            .into_any_element()
     }
 
     fn own_choice(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
@@ -553,6 +621,9 @@ impl Render for LobbyView {
             .and_then(|l| l.countdown)
             .map(|s| format!("The match starts in {s} s"));
         let status = countdown.unwrap_or_else(|| state.status.clone());
+        // A drop-in server has no lobby (task 238): the seat pick, then the match.
+        let drop_in = state.phase == Phase::PickSeat
+            || state.lobby.as_ref().is_some_and(|l| l.settings.drop_in);
         let mut page = div()
             .flex()
             .flex_col()
@@ -563,7 +634,7 @@ impl Render for LobbyView {
                     .flex()
                     .items_end()
                     .gap(px(16.))
-                    .child(style::title("Lobby"))
+                    .child(style::title(if drop_in { "Drop in" } else { "Lobby" }))
                     .child(style::hint(SharedString::from(format!(
                         "{} · {}",
                         crate::args::window_title(),
@@ -627,6 +698,13 @@ impl Render for LobbyView {
                         ),
                     ),
             );
+        } else if state.phase == Phase::PickSeat {
+            let pick = self.seat_pick(cx);
+            page = page.child(style::panel().child(div().relative().child(pick)));
+        } else if drop_in {
+            page = page.child(style::panel().child(div().relative().child(style::hint(
+                "No lobby: the match is under way and opens as soon as its world is ready.",
+            ))));
         } else {
             let own = self.own_choice(cx);
             let host = self.host_panel(cx);

@@ -20,8 +20,8 @@ use super::{DisconnectPolicy, Event, MatchPlan, NewMatch, Operator, ServerConfig
 use crate::NetError;
 use crate::keys;
 use crate::protocol::{
-    CHAT_LIMIT, Channel, ClientMessage, HASH_EVERY, Lobby, MatchSetup, PROTOCOL, RefuseReason,
-    SeatInfo, SeatKind, SeatPlayer, SeatState, ServerMessage, VERSION, encode, turn,
+    CHAT_LIMIT, Channel, ClientMessage, FreeSeat, HASH_EVERY, Lobby, MatchSetup, PROTOCOL,
+    RefuseReason, SeatInfo, SeatKind, SeatPlayer, SeatState, ServerMessage, VERSION, encode, turn,
 };
 use crate::state::{KeyCheck, KeyCounts, MatchRow, SeatRow, StateDb};
 use crate::transport::Out;
@@ -95,6 +95,15 @@ pub struct Status {
     /// The players ranked by the match report, once the match has ended.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ranking: Vec<serde_json::Value>,
+    /// A drop-in match (task 238): no lobby; people take free seats at any moment.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub drop_in: bool,
+    /// The seats anyone with a key may take now (a drop-in match).
+    #[serde(default)]
+    pub free_seats: u32,
+    /// Game ticks a seat's person must have been away before the admin may free the seat.
+    #[serde(default)]
+    pub seat_free_after: u64,
 }
 
 /// The person holding a human seat.
@@ -118,6 +127,11 @@ struct Seat {
     ready: bool,
     state: SeatState,
     wait_until: Option<Instant>,
+    /// The leader's tick when its person's connection dropped during play (task 238).
+    away_since: Option<u64>,
+    /// A drop-in match (task 238): who gave the seat up or had it freed. Their token takes it
+    /// back while nobody holds it; once someone does, it tells them the seat was taken.
+    former: Option<Person>,
 }
 
 impl Seat {
@@ -154,6 +168,13 @@ struct Conn {
 struct Failures {
     count: u32,
     blocked_until: Option<Instant>,
+}
+
+/// What a `Hello` brings: a key or a seat token, and the seat picked in a drop-in match.
+struct Credential {
+    key: Option<String>,
+    token: Option<String>,
+    pick: Option<u32>,
 }
 
 /// An input waiting for the next tick.
@@ -280,6 +301,7 @@ fn setup_of(
             teams
         },
         fixed_teams: plan.fixed_teams,
+        drop_in: plan.drop_in,
         age: plan.age,
         script: plan.script.clone(),
         ai: plan.ai.iter().map(Spec::to_string).collect(),
@@ -323,6 +345,7 @@ impl Hub {
                 cooperative_building: false,
                 teams: Vec::new(),
                 fixed_teams: false,
+                drop_in: false,
                 age: None,
                 script: String::new(),
                 ai: Vec::new(),
@@ -363,6 +386,10 @@ impl Hub {
             }
             hub.plan()?;
         }
+        // A drop-in match has no lobby (task 238): it starts as soon as it is set up.
+        if hub.setup.drop_in && hub.core.is_none() {
+            hub.begin();
+        }
         hub.publish();
         Ok(hub)
     }
@@ -394,6 +421,8 @@ impl Hub {
                         SeatState::Computer
                     },
                     wait_until: None,
+                    away_since: None,
+                    former: None,
                 }
             })
             .collect();
@@ -402,11 +431,16 @@ impl Hub {
         log(
             &self.config,
             &format!(
-                "new match: seed {}, {} human seat(s), {} computer(s), style {}{}{}",
+                "new match: seed {}, {} human seat(s), {} computer(s), style {}{}{}{}",
                 plan.seed,
                 plan.humans,
                 plan.ai.len(),
                 plan.style.as_deref().unwrap_or("(default)"),
+                if plan.drop_in {
+                    ", drop-in (no lobby)"
+                } else {
+                    ""
+                },
                 if plan.curfew.is_empty() {
                     String::new()
                 } else {
@@ -451,6 +485,12 @@ impl Hub {
                 ready: false,
                 state: SeatState::Computer,
                 wait_until: None,
+                away_since: row.away_since,
+                former: row.former_digest.as_ref().map(|digest| Person {
+                    token_digest: digest.clone(),
+                    name: row.former_name.clone(),
+                    host: row.former_host,
+                }),
             })
             .collect();
         if !row.started {
@@ -517,6 +557,14 @@ impl Hub {
                 faction: seat.faction.clone(),
                 human: seat.human,
                 spec: seat.spec.to_string(),
+                away_since: seat.away_since,
+                former_digest: seat.former.as_ref().map(|p| p.token_digest.clone()),
+                former_name: seat
+                    .former
+                    .as_ref()
+                    .map(|p| p.name.clone())
+                    .unwrap_or_default(),
+                former_host: seat.former.as_ref().is_some_and(|p| p.host),
             })
             .collect()
     }
@@ -858,6 +906,7 @@ impl Hub {
                     let was_running = self.running();
                     self.dropped(seat);
                     self.after_change(was_running);
+                    self.store_or_log();
                     self.lobby_changed();
                 }
             }
@@ -869,6 +918,10 @@ impl Hub {
             }
             Event::Curfew { roster, reply } => {
                 let outcome = self.change_curfew(roster);
+                let _ = reply.send(outcome);
+            }
+            Event::FreeSeat { seat, reply } => {
+                let outcome = self.free_seat(seat, "the server");
                 let _ = reply.send(outcome);
             }
         }
@@ -948,6 +1001,7 @@ impl Hub {
         config.takeover = next.takeover;
         config.autosave = next.autosave;
         config.countdown = next.countdown;
+        config.seat_free_after = next.seat_free_after;
         setup_of(&self.rules, &config.plan, &config.takeover).map_err(|e| e.to_string())?;
         if std::fs::create_dir_all(&next.archive_dir).is_err() {
             log(
@@ -1023,11 +1077,24 @@ impl Hub {
             name,
             key,
             seat_token,
+            seat: pick,
         } = message
         {
             if seat.is_none() {
-                self.hello(id, protocol, &version, &rules, &name, key, seat_token);
+                let credential = Credential {
+                    key,
+                    token: seat_token,
+                    pick,
+                };
+                self.hello(id, protocol, &version, &rules, &name, credential);
             }
+            return;
+        }
+        // A person choosing a seat (task 238) keeps the connection alive.
+        if seat.is_none()
+            && let ClientMessage::Ping { nonce } = message
+        {
+            send(&self.conns, id, &ServerMessage::Pong { nonce });
             return;
         }
         let Some(seat) = seat else {
@@ -1162,6 +1229,22 @@ impl Hub {
                     denied(self, "KeepPlaying", reason);
                 }
             }
+            ClientMessage::Vacate => {
+                if let Err(reason) = self.vacate(id, seat) {
+                    denied(self, "Vacate", &reason);
+                }
+            }
+            ClientMessage::FreeSeat { seat: other } => {
+                if !host {
+                    denied(self, "FreeSeat", "only the host frees a seat");
+                } else {
+                    let by = self.seats[index].name();
+                    match self.free_seat(other, &by) {
+                        Ok(text) => send(&self.conns, id, &ServerMessage::Notice { text }),
+                        Err(reason) => denied(self, "FreeSeat", &reason),
+                    }
+                }
+            }
             ClientMessage::Pause => {
                 if playing {
                     self.pause(self.seats[index].name());
@@ -1233,7 +1316,6 @@ impl Hub {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn hello(
         &mut self,
         id: u64,
@@ -1241,9 +1323,9 @@ impl Hub {
         version: &str,
         rules: &str,
         name: &str,
-        key: Option<String>,
-        token: Option<String>,
+        credential: Credential,
     ) {
+        let Credential { key, token, pick } = credential;
         if protocol != PROTOCOL {
             let detail = format!("different protocol: server {PROTOCOL}, you {protocol}");
             return self.refuse(id, RefuseReason::ProtocolMismatch, detail);
@@ -1271,11 +1353,21 @@ impl Hub {
         let name = clean_name(name);
         if let Some(token) = token {
             let digest = keys::digest(&token);
-            let Some(index) = self
-                .seats
-                .iter()
-                .position(|s| s.person.as_ref().is_some_and(|p| p.token_digest == digest))
-            else {
+            let held = |p: &Option<Person>| p.as_ref().is_some_and(|p| p.token_digest == digest);
+            let Some(index) = self.seats.iter().position(|s| held(&s.person)) else {
+                // A drop-in seat its person gave up or had freed (task 238): theirs again
+                // while nobody holds it, else taken.
+                if let Some(index) = self.seats.iter().position(|s| held(&s.former)) {
+                    if self.seats[index].person.is_none() {
+                        return self.reclaim(id, index, token, name);
+                    }
+                    let taker = self.seats[index].name();
+                    let detail = format!(
+                        "the seat you held is {taker}'s now; drop in with a key to take another \
+                         free seat"
+                    );
+                    return self.refuse(id, RefuseReason::SeatTaken, detail);
+                }
                 self.fail(ip);
                 let detail = "this seat token belongs to no seat of this server's match".into();
                 return self.refuse(id, RefuseReason::UnknownToken, detail);
@@ -1323,13 +1415,33 @@ impl Hub {
                 return self.refuse(id, RefuseReason::BadHello, detail);
             }
         };
-        let Some(index) = self
-            .seats
-            .iter()
-            .position(|s| s.human && s.person.is_none())
-        else {
-            let detail = "every seat is taken".into();
-            return self.refuse(id, RefuseReason::MatchFull, detail);
+        let drop_in = self.setup.drop_in && self.phase == Phase::Playing;
+        let index = if drop_in {
+            // A drop-in match (task 238): the person picks one of the free seats; with one,
+            // the pick is skipped. The key is used only once a seat is taken.
+            let free = self.free_seats();
+            let only = (free.len() == 1).then(|| free[0].seat);
+            match pick.filter(|s| free.iter().any(|f| f.seat == *s)).or(only) {
+                Some(seat) if pick.is_none_or(|p| p == seat) => seat as usize,
+                _ if free.is_empty() => {
+                    let detail = "match full: no seat is free to take".into();
+                    return self.refuse(id, RefuseReason::MatchFull, detail);
+                }
+                _ => {
+                    send(&self.conns, id, &ServerMessage::Seats { seats: free });
+                    return;
+                }
+            }
+        } else {
+            let Some(index) = self
+                .seats
+                .iter()
+                .position(|s| s.human && s.person.is_none())
+            else {
+                let detail = "every seat is taken".into();
+                return self.refuse(id, RefuseReason::MatchFull, detail);
+            };
+            index
         };
         match self.db.use_key(&key) {
             Ok(true) => {}
@@ -1360,8 +1472,196 @@ impl Hub {
             host,
         });
         self.seats[index].ready = false;
+        self.seats[index].away_since = None;
         self.failures.remove(&ip);
         self.admit(id, index as u32, token);
+        if drop_in {
+            self.announce_join(index);
+        }
+    }
+
+    /// A drop-in seat taken back by the token of the person who gave it up or had it freed
+    /// (task 238).
+    fn reclaim(&mut self, id: u64, index: usize, token: String, name: String) {
+        let ip = self.conns[&id].ip;
+        let mut person = self.seats[index].former.take();
+        if let Some(person) = person.as_mut()
+            && !name.is_empty()
+        {
+            person.name = name;
+        }
+        self.seats[index].person = person;
+        self.seats[index].away_since = None;
+        self.failures.remove(&ip);
+        self.admit(id, index as u32, token);
+        self.announce_join(index);
+    }
+
+    /// Tells everyone a person dropped in: "<name> joins as <race>".
+    fn announce_join(&mut self, index: usize) {
+        let text = format!("{} joins as {}", self.seats[index].name(), self.race(index));
+        log(&self.config, &text);
+        self.broadcast(&ServerMessage::Notice { text });
+    }
+
+    /// The name of a seat's faction (its race or nation), as the world has it.
+    fn race(&self, index: usize) -> String {
+        let player = self.seats[index].player();
+        let faction = self
+            .core
+            .as_ref()
+            .and_then(|core| core.world().players().find(|p| p.id == player))
+            .map(|p| p.faction)
+            .or_else(|| self.rules.id_of(&self.seats[index].faction));
+        faction.map_or_else(
+            || self.seats[index].faction.clone(),
+            |id| self.rules.def(id).name.clone(),
+        )
+    }
+
+    /// The leader's tick (0 before the match is built).
+    fn tick(&self) -> u64 {
+        self.core.as_ref().map_or(0, |c| c.world().tick())
+    }
+
+    /// Whether anyone with a key may take the seat now: a drop-in match under way, a human
+    /// seat nobody holds, its player neither defeated nor ascended (task 238).
+    fn is_free(&self, index: usize) -> bool {
+        let seat = &self.seats[index];
+        self.setup.drop_in
+            && self.phase == Phase::Playing
+            && seat.human
+            && seat.person.is_none()
+            && self.core.as_ref().is_some_and(|core| {
+                core.world().player_status(seat.player()) == Some(rom_sim::PlayerStatus::Playing)
+            })
+    }
+
+    /// The seats free to take, as the seat pick shows them.
+    fn free_seats(&self) -> Vec<FreeSeat> {
+        let Some(core) = self.core.as_ref() else {
+            return Vec::new();
+        };
+        let world = core.world();
+        (0..self.seats.len())
+            .filter(|index| self.is_free(*index))
+            .map(|index| {
+                let player = self.seats[index].player();
+                let age = world.players().find(|p| p.id == player).map(|p| p.age);
+                FreeSeat {
+                    seat: index as u32,
+                    player: player.0,
+                    faction: self.seats[index].faction.clone(),
+                    race: self.race(index),
+                    age: age.map_or_else(String::new, |id| self.rules.def(id).name.clone()),
+                    age_ordinal: age
+                        .and_then(|id| self.rules.ages.get(&id))
+                        .map_or(0, |a| a.ordinal),
+                    score: world.score(player),
+                    cities: world.cities(player).len() as u32,
+                }
+            })
+            .collect()
+    }
+
+    /// Game ticks a seat's person has been disconnected during play, if they are.
+    fn away_ticks(&self, seat: &Seat) -> Option<u64> {
+        if self.phase != Phase::Playing || seat.person.is_none() || seat.conn.is_some() {
+            return None;
+        }
+        seat.away_since.map(|t| self.tick().saturating_sub(t))
+    }
+
+    /// A drop-in seat's person gives it up at once (task 238): a computer plays it, anyone may
+    /// take it, and their token takes it back while nobody has.
+    fn vacate(&mut self, id: u64, seat: u32) -> Result<(), String> {
+        let index = seat as usize;
+        if !self.setup.drop_in {
+            return Err("only a drop-in match lets a player leave the seat".into());
+        }
+        if self.phase != Phase::Playing {
+            return Err("the match is not under way".into());
+        }
+        let was_running = self.running();
+        let name = self.seats[index].name();
+        let race = self.race(index);
+        self.seats[index].former = self.seats[index].person.take();
+        self.seats[index].conn = None;
+        self.seats[index].away_since = None;
+        self.seats[index].ready = false;
+        send(
+            &self.conns,
+            id,
+            &ServerMessage::Bye {
+                reason: "you left your seat; it is free to take".into(),
+            },
+        );
+        close(&self.conns, id, "left the seat");
+        if let Some(conn) = self.conns.get_mut(&id) {
+            conn.seat = None;
+            conn.following = false;
+        }
+        if self.seats[index].state != SeatState::Computer {
+            self.take_over(seat);
+        }
+        let text = format!("{name} left the seat: {race} is free to take");
+        log(&self.config, &text);
+        self.broadcast(&ServerMessage::Notice { text });
+        self.after_change(was_running);
+        self.store_or_log();
+        self.lobby_changed();
+        Ok(())
+    }
+
+    /// The admin frees a drop-in seat whose person has been disconnected for at least
+    /// `seat_free_after` game ticks (task 238); before that it is refused with the time still
+    /// to wait. A computer plays the seat and anyone may take it; the person's token takes it
+    /// back while nobody has.
+    fn free_seat(&mut self, seat: u32, by: &str) -> Result<String, String> {
+        let index = seat as usize;
+        if !self.setup.drop_in {
+            return Err("only a drop-in match frees seats".into());
+        }
+        if self.phase != Phase::Playing {
+            return Err("the match is not under way".into());
+        }
+        let Some(held) = self.seats.get(index) else {
+            return Err(format!("there is no seat {seat}"));
+        };
+        if held.person.is_none() {
+            return Err(format!("nobody holds seat {seat}"));
+        }
+        let name = held.name();
+        if held.conn.is_some() {
+            return Err(format!("{name} is connected: seat {seat} stays theirs"));
+        }
+        let away = self.away_ticks(held).unwrap_or(0);
+        let after = self.config.seat_free_after;
+        if away < after {
+            return Err(format!(
+                "{name} has been away for {}; seat {seat} may be freed in {} more",
+                game_minutes(away),
+                game_minutes(after - away)
+            ));
+        }
+        let was_running = self.running();
+        let race = self.race(index);
+        self.seats[index].former = self.seats[index].person.take();
+        self.seats[index].away_since = None;
+        self.seats[index].ready = false;
+        if self.seats[index].state != SeatState::Computer {
+            self.take_over(seat);
+        }
+        let text = format!(
+            "{by} freed {name}'s seat after {} away: {race} is free to take",
+            game_minutes(away)
+        );
+        log(&self.config, &text);
+        self.broadcast(&ServerMessage::Notice { text: text.clone() });
+        self.after_change(was_running);
+        self.store_or_log();
+        self.lobby_changed();
+        Ok(text)
     }
 
     /// Seats an admitted connection and, during play, brings it into the match.
@@ -1414,6 +1714,7 @@ impl Hub {
         }
         self.seats[index].state = SeatState::Connected;
         self.seats[index].wait_until = None;
+        self.seats[index].away_since = None;
         let snapshot = self.resumed || core.world().tick() > 0;
         send(&self.conns, id, &self.start_message(snapshot));
         if snapshot {
@@ -1456,35 +1757,46 @@ impl Hub {
                 self.seats[index].ready = false;
                 self.check_countdown();
             }
-            Phase::Playing => match self.config.on_disconnect {
-                DisconnectPolicy::PauseThenComputer => {
-                    self.seats[index].state = SeatState::Waiting;
-                    self.seats[index].wait_until = Some(Instant::now() + self.config.wait);
-                    log(
-                        &self.config,
-                        &format!(
-                            "waiting up to {} s for {}",
-                            wait_seconds(self.config.wait),
-                            self.seats[index].name()
-                        ),
-                    );
-                    self.broadcast(&ServerMessage::Seat {
-                        seat,
-                        state: SeatState::Waiting,
-                        wait_seconds: Some(wait_seconds(self.config.wait)),
-                    });
-                }
-                DisconnectPolicy::Idle => {
-                    self.seats[index].state = SeatState::Idle;
-                    self.broadcast(&ServerMessage::Seat {
-                        seat,
-                        state: SeatState::Idle,
-                        wait_seconds: None,
-                    });
-                }
-                DisconnectPolicy::Computer => self.take_over(seat),
-            },
+            Phase::Playing if self.seats[index].person.is_none() => {}
+            Phase::Playing => {
+                let tick = self.tick();
+                self.seats[index].away_since.get_or_insert(tick);
+                self.drop_policy(seat);
+            }
             Phase::Stopped => {}
+        }
+    }
+
+    /// What the disconnect policy does to a seat whose person dropped during play.
+    fn drop_policy(&mut self, seat: u32) {
+        let index = seat as usize;
+        match self.config.on_disconnect {
+            DisconnectPolicy::PauseThenComputer => {
+                self.seats[index].state = SeatState::Waiting;
+                self.seats[index].wait_until = Some(Instant::now() + self.config.wait);
+                log(
+                    &self.config,
+                    &format!(
+                        "waiting up to {} s for {}",
+                        wait_seconds(self.config.wait),
+                        self.seats[index].name()
+                    ),
+                );
+                self.broadcast(&ServerMessage::Seat {
+                    seat,
+                    state: SeatState::Waiting,
+                    wait_seconds: Some(wait_seconds(self.config.wait)),
+                });
+            }
+            DisconnectPolicy::Idle => {
+                self.seats[index].state = SeatState::Idle;
+                self.broadcast(&ServerMessage::Seat {
+                    seat,
+                    state: SeatState::Idle,
+                    wait_seconds: None,
+                });
+            }
+            DisconnectPolicy::Computer => self.take_over(seat),
         }
     }
 
@@ -1578,6 +1890,8 @@ impl Hub {
                 .get(seat.index as usize)
                 .copied()
                 .unwrap_or(0),
+            away_ticks: self.away_ticks(seat),
+            free: self.is_free(seat.index as usize),
             ..seat_info(seat)
         }
     }
@@ -1997,6 +2311,9 @@ impl Hub {
                 .as_ref()
                 .map(|(_, ranking)| ranking.clone())
                 .unwrap_or_default(),
+            drop_in: self.setup.drop_in,
+            free_seats: (0..self.seats.len()).filter(|i| self.is_free(*i)).count() as u32,
+            seat_free_after: self.config.seat_free_after,
         };
         if let Ok(mut shared) = self.status.lock() {
             *shared = status;
@@ -2020,6 +2337,20 @@ fn seat_info(seat: &Seat) -> SeatInfo {
         state: seat.state,
         host: seat.person.as_ref().is_some_and(|p| p.host),
         team: 0,
+        away_ticks: None,
+        free: false,
+    }
+}
+
+/// Game time of `ticks` in words: "12 game minutes".
+fn game_minutes(ticks: u64) -> String {
+    let minutes = ticks / (60 * 20);
+    if minutes == 0 {
+        format!("{} game seconds", ticks / 20)
+    } else if minutes == 1 {
+        "1 game minute".into()
+    } else {
+        format!("{minutes} game minutes")
     }
 }
 

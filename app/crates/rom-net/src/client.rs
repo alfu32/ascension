@@ -24,8 +24,8 @@ use tungstenite::Message;
 use tungstenite::protocol::WebSocketConfig;
 
 use crate::protocol::{
-    ClientMessage, HASH_EVERY, Lobby, MatchSetup, PROTOCOL, ServerMessage, VERSION, WireCommand,
-    decode_server, encode,
+    ClientMessage, FreeSeat, HASH_EVERY, Lobby, MatchSetup, PROTOCOL, ServerMessage, VERSION,
+    WireCommand, decode_server, encode,
 };
 use crate::transport::{self, Out};
 use crate::url::ServerUrl;
@@ -169,6 +169,11 @@ pub struct Welcome {
 
 /// The `Hello` this build sends.
 pub fn hello_message(credential: &Credential, name: &str) -> ClientMessage {
+    hello_for_seat(credential, name, None)
+}
+
+/// The `Hello` that takes `seat` in a drop-in match (task 238); `None` lets the server choose.
+pub fn hello_for_seat(credential: &Credential, name: &str, seat: Option<u32>) -> ClientMessage {
     let (key, seat_token) = match credential {
         Credential::Key(key) => (Some(key.clone()), None),
         Credential::Token(token) => (None, Some(token.clone())),
@@ -180,18 +185,35 @@ pub fn hello_message(credential: &Credential, name: &str) -> ClientMessage {
         name: name.into(),
         key,
         seat_token,
+        seat,
     }
 }
 
 /// Connects and says hello; returns the connection and the welcome, or why we were refused.
+/// A drop-in server that offers several free seats (task 238) gives us the first.
 pub fn hello(
     url: &str,
     credential: &Credential,
     name: &str,
 ) -> Result<(Connection, Welcome), NetError> {
+    hello_picking(url, credential, name, |_, seats| {
+        seats.first().map(|s| s.seat)
+    })
+}
+
+/// [`hello`], with `pick` choosing among the free seats a drop-in server offers (task 238):
+/// it gets the connection (to keep it alive while a person chooses) and the seats, and returns
+/// the seat to take, or `None` to give up. The server offers the seats again when the one picked
+/// was taken meanwhile.
+pub fn hello_picking(
+    url: &str,
+    credential: &Credential,
+    name: &str,
+    mut pick: impl FnMut(&Connection, &[FreeSeat]) -> Option<u32>,
+) -> Result<(Connection, Welcome), NetError> {
     let connection = Connection::open(url)?;
     connection.send(&hello_message(credential, name));
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut deadline = Instant::now() + Duration::from_secs(30);
     loop {
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
@@ -215,6 +237,13 @@ pub fn hello(
                 }
                 ServerMessage::Refused { reason, detail } => {
                     return Err(NetError::Refused { reason, detail });
+                }
+                ServerMessage::Seats { seats } => {
+                    let Some(seat) = pick(&connection, &seats) else {
+                        return Err(NetError::Protocol("no seat was picked".into()));
+                    };
+                    connection.send(&hello_for_seat(credential, name, Some(seat)));
+                    deadline = Instant::now() + Duration::from_secs(30);
                 }
                 _ => {}
             },
@@ -335,6 +364,9 @@ pub struct ClientOptions {
     pub bot: Option<Spec>,
     /// The faction to choose in the lobby.
     pub faction: Option<String>,
+    /// The seat to take in a drop-in match (task 238); the first free one when `None` or when
+    /// it is not free.
+    pub seat: Option<u32>,
     /// Say ready in the lobby.
     pub ready: bool,
     /// Leave once the world reaches this tick.
@@ -360,6 +392,7 @@ impl ClientOptions {
             name: String::new(),
             bot: None,
             faction: None,
+            seat: None,
             ready: true,
             ticks: None,
             snapshot_dir: std::env::temp_dir(),
@@ -400,6 +433,8 @@ pub struct ClientReport {
     pub ended: String,
     /// The tick the follower's world reached the match's end at (task 117), if it did.
     pub end_tick: Option<u64>,
+    /// The free seats a drop-in server offered to pick from (task 238), if it did.
+    pub offered: Vec<u32>,
 }
 
 /// Our computer player.
@@ -416,7 +451,28 @@ pub fn run_client(options: ClientOptions) -> Result<ClientReport, NetError> {
             log(line);
         }
     };
-    let (connection, welcome) = hello(&options.url, &options.credential, &options.name)?;
+    let mut offered = Vec::new();
+    let (connection, welcome) = hello_picking(
+        &options.url,
+        &options.credential,
+        &options.name,
+        |_, seats| {
+            offered = seats.iter().map(|s| s.seat).collect();
+            say(&format!(
+                "free seats: {}",
+                seats
+                    .iter()
+                    .map(|s| format!("{} ({}, {})", s.seat, s.race, s.age))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+            seats
+                .iter()
+                .find(|s| Some(s.seat) == options.seat)
+                .or(seats.first())
+                .map(|s| s.seat)
+        },
+    )?;
     say(&format!(
         "joined: seat {} (player {}){}; seat token {}",
         welcome.seat,
@@ -428,6 +484,7 @@ pub fn run_client(options: ClientOptions) -> Result<ClientReport, NetError> {
         seat: welcome.seat,
         seat_token: welcome.seat_token.clone(),
         host: welcome.host,
+        offered,
         ..ClientReport::default()
     };
     if !matches!(welcome.lobby.phase.as_str(), "playing" | "finished") {
@@ -573,7 +630,9 @@ pub fn run_client(options: ClientOptions) -> Result<ClientReport, NetError> {
                     say(&format!("the server says goodbye: {reason}"));
                     break reason;
                 }
-                ServerMessage::Pong { .. } | ServerMessage::Lobby(_) => {}
+                ServerMessage::Pong { .. }
+                | ServerMessage::Lobby(_)
+                | ServerMessage::Seats { .. } => {}
                 other => {
                     let line = describe(&other);
                     say(&line);

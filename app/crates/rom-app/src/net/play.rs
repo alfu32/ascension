@@ -694,7 +694,7 @@ impl NetPlay {
                 // Another connection took this seat (the person joined again elsewhere): no
                 // rejoining, or the two would take it from each other. A server that stops
                 // (a restart) is rejoined when it is back.
-                if reason.contains("another connection") {
+                if reason.contains("another connection") || reason.contains("left your seat") {
                     self.notice(format!("The server let us go: {reason}"));
                     self.ended = Some(reason);
                 } else {
@@ -703,6 +703,7 @@ impl NetPlay {
             }
             ServerMessage::Welcome { .. }
             | ServerMessage::Refused { .. }
+            | ServerMessage::Seats { .. }
             | ServerMessage::Snapshot { .. } => {}
         }
     }
@@ -964,6 +965,32 @@ impl NetPlay {
     /// After the match's end, this remaining human keeps playing (task 117).
     pub fn keep_playing(&self) {
         self.send(&ClientMessage::KeepPlaying);
+    }
+
+    /// Whether the match is a drop-in one (task 238): the person may leave the seat.
+    pub fn drop_in(&self) -> bool {
+        self.follower.setup().drop_in
+    }
+
+    /// The other people's seats, which the host of a drop-in match may free (task 238).
+    pub fn others_seats(&self) -> Vec<u32> {
+        self.seats
+            .iter()
+            .filter(|s| s.kind == rom_net::SeatKind::Human && s.seat != self.seat)
+            .map(|s| s.seat)
+            .collect()
+    }
+
+    /// The host asks the server to free a seat whose person has been away long enough (task
+    /// 238); the server's notice or refusal shows on the event line.
+    pub fn free_seat(&self, seat: u32) {
+        self.send(&ClientMessage::FreeSeat { seat });
+    }
+
+    /// The person leaves the drop-in seat at once (task 238); the server lets us go.
+    pub fn vacate(&mut self) {
+        self.send(&ClientMessage::Vacate);
+        self.ended = Some("you left your seat".into());
     }
 
     /// Whether someone paused the match.
