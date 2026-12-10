@@ -1,9 +1,10 @@
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The ascension (task 76). A computer player starts the ascension project once everything at
 //! its library is researched and it either faces defeat (the military manager's own measure)
-//! or has nothing left to gain (no material rival is left); ascended, it descends again after
-//! `ascension.ai_descend_ticks`, on open land of the habitable planet farthest from its
-//! enemies' cities.
+//! or has nothing left to gain (no material rival is left); ascended, it plays its path
+//! (`crate::ascended`, task 236) and descends again after `ascension.ai_descend_ticks` once no
+//! power of its path has anything left to do, on open land of the habitable planet farthest
+//! from its enemies' cities.
 
 use crate::{memory::Memory, plan::Plan, view::operational};
 use rom_rules::ProductionMode;
@@ -136,10 +137,11 @@ pub fn descend(world: &World, me: PlayerId) -> Option<Command> {
     })
 }
 
-/// The side and avatar of a computer player that has just ascended (task 232; task 236 refines
-/// it): evil while a material enemy is left (it ascended facing defeat), good when none is
-/// (it ascended with nothing left to gain); as its avatar the strongest land unit it may take,
-/// by hit points times the damage its weapons deal a game second (the lower id on a tie).
+/// The side and avatar of a computer player that has just ascended (tasks 232 and 236): evil
+/// while a material enemy is left (it ascended facing defeat), good when none is (it ascended
+/// with nothing left to gain); as its avatar the strongest land unit it may take, an armed one
+/// before any unarmed, by hit points times the damage its weapons deal a game second (the
+/// lower id on a tie).
 pub fn choose_path(world: &World, me: PlayerId) -> Option<Command> {
     if !world.choosing_path(me) {
         return None;
@@ -171,12 +173,13 @@ pub fn choose_path(world: &World, me: PlayerId) -> Option<Command> {
             .sum();
         i128::from(et.hp.max(0)) * dps
     };
+    let armed = |id: rom_rules::DefId| !rules.entity_types[&id].weapons.is_empty();
     let avatar = if world.empyrean().is_some() {
         Some(
             world
                 .avatar_choices(me)
                 .into_iter()
-                .max_by_key(|id| (strength(*id), std::cmp::Reverse(*id)))?,
+                .max_by_key(|id| (armed(*id), strength(*id), std::cmp::Reverse(*id)))?,
         )
     } else {
         None

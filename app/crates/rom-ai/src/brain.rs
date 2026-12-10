@@ -374,11 +374,12 @@ impl Brain {
         let minute = minute_of(world.rules());
         let last_thought = self.begin_thought(tick, minute);
         let d = &self.difficulty;
-        // An ascended player has nothing material to run; it descends after a while and starts
-        // again from its opening book (task 76). The match goes on after a victory.
+        // An ascended player has nothing material to run: it plays its path (task 236), and
+        // descends once no power of it has anything left to do and starts again from its
+        // opening book (task 76). The match goes on after a victory.
         match world.player_status(self.player) {
             Some(rom_sim::PlayerStatus::Ascended) => {
-                // Descending is an order like any other.
+                // Every power, avatar order and the descent is an order like any other.
                 if self.memory.credit < minute {
                     return Vec::new();
                 }
@@ -389,13 +390,34 @@ impl Brain {
                     credit: m.credit,
                     credit_tick: m.credit_tick,
                     stats: m.stats,
+                    // The avatar's post on Empyrean (a rally point of one).
+                    rally: m.rally,
                     ..Memory::default()
                 };
-                // First its side and avatar (task 232), then, in time, the descent.
-                let orders: Vec<Command> = crate::ascension::choose_path(world, self.player)
-                    .or_else(|| crate::ascension::descend(world, self.player))
-                    .into_iter()
-                    .collect();
+                // First its side and avatar (task 232), then its path, then, in time, the
+                // descent.
+                let mut orders: Vec<Command> =
+                    match crate::ascension::choose_path(world, self.player) {
+                        Some(choice) => vec![choice],
+                        None => {
+                            let mut rng = SimRng::new(self.memory.rng);
+                            let slip =
+                                d.mistake_pct > 0 && i64::from(rng.range(0, 100)) < d.mistake_pct;
+                            self.memory.rng = rng.state();
+                            let decision = crate::ascended::think(
+                                world,
+                                self.player,
+                                &mut self.memory.rally,
+                                slip,
+                            );
+                            let mut orders = decision.orders;
+                            if !decision.has_power {
+                                orders.extend(crate::ascension::descend(world, self.player));
+                            }
+                            orders
+                        }
+                    };
+                orders.truncate((self.memory.credit / minute).max(0) as usize);
                 self.memory.credit -= orders.len() as i64 * minute;
                 self.memory.stats.orders += orders.len() as u64;
                 return orders;
@@ -533,6 +555,9 @@ impl Brain {
         militia::command(&mut plan, memory, d, &hurt);
         // A besieged capital moves to a safer, large city (task 221).
         crate::capital::command(&mut plan);
+        // Stellarators take armies where the way is long (task 236); units walking to one are
+        // left to it.
+        crate::rings::command(&mut plan, memory, &self.weights);
         // Under attack, with intruders to answer once the reaction time has passed, or with
         // an army on the march, the armies take their orders first: a wave sent off a few
         // units a thought arrives piecemeal and is lost, and a slow mind with a few orders a
