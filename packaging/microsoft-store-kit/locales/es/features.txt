@@ -7,4 +7,8 @@ Jugadores de la computadora con cuatro personalidades y seis dificultades, que a
 Equipos elegidos en la configuración y construcción cooperativa entre compañeros
 Juego en línea: servidores públicos en el lanzador, claves de un solo uso, servidores dedicados y toque de queda para partidas largas
 Ajustes para partidas lentas, de una velada larga a una semana
-Asciende, da vida a lunas yermas y pinta nuevos mundos
+Asciende a un planeta junto al agujero negro: los buenos transforman mundos y crean planetas y estrellas, los malvados destruyen ciudades, planetas y sistemas estelares
+Estaciones, nieve, colores de otoño, nubes y sus sombras (solo estéticas)
+Control directo de un soldado, tanque, avión o nave espacial
+Estelaradores: marca la dirección de un sistema estelar y cruza en tiempo normal
+Únete a una partida en línea en cualquier momento, sin sala de espera

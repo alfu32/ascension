@@ -4,10 +4,14 @@ Yuvarlak bir gezegende şehirler kurun, yiyecek, kereste ve metal toplayın, paz
 
 Ordunuzu koglar ve çıkarma gemileriyle denizden geçirin, boğazları yüzerek aşın, jetpaklerle surların üstünden atlayın ve askerleri yörüngeden iniş kapsülleriyle indirin. Kalkış motorlu binalar kaybedilen bir savaştan uçup kaçar: gezegenin üzerinden, yıldız sisteminin içinden ve son çağlarda başka yıldızlara.
 
+Bir askerin, tankın, uçağın veya uzay gemisinin doğrudan kontrolünü alın ve kendiniz savaşın ya da uçun.
+
 Füzyon Çağı'ndan itibaren görüş, ana gezegeninizden yıldız sisteminize, ardından onun yıldız kümesine ve tüm galaksiye açılır. Yıldız gemilerinizle kaynak dünyalarını sahiplenin, koloniler kurun ve sistemler arasında atlayın; ancak bir düşman engelleyicisi filonuzu kendi sisteminin kenarında tutabilir.
 
-Sabit bir son yok: her şeyi araştırmış bir oyuncu, rakipleri onu önce durdurmazsa yükselebilir ve ardından çorak uydulara hayat verebilir.
+Gezegenlerde mevsimler vardır: yumuşak kar sınırlı kar, sonbahar renkleri ve dökülmüş yapraklar, bulutlar ve gölgeleri, şehirlerde kış ışıkları. Bunlar yalnızca görünüş içindir ve oyunu asla değiştirmez.
 
-Zorluk düzeylerine göre insan temposunda hareket eden ve sizin gibi başka dünyaları keşfeden bilgisayar oyuncularına karşı oynayın. Ya da arkadaşlarınızla oynayın: kurulumda takımları seçin, maç izin veriyorsa takım arkadaşlarınızın topraklarında inşa edin, kendi ağınızda oyun barındırın, başlatıcıda listelenen herkese açık bir sunucuya katılın ya da kendi yönetim sayfası olan özel bir sunucu çalıştırın. Uzun çevrim içi oyunlar kimsenin saldıramadığı haftalık bir sokağa çıkma yasağı belirleyebilir; yavaş ön ayarlar ise bir maçı bir akşamdan bir haftaya kadar uzatır.
+Sabit bir son yok: her şeyi araştırmış bir oyuncu, rakipleri onu önce durdurmazsa yükselebilir ve ardından kara deliğin yanındaki bir gezegende avatar olarak yaşar. İyiler dünyaları dönüştürür, sonra gezegenler ve yıldızlar yaratır; beş yeni yıldız maçı kazandırır. Kötüler şehirleri, gezegenleri ve yıldız sistemlerini yok eder; beş yok edilmiş yıldız sistemi kazandırır. İyiler ayrıca stellaratörler kurar: bir yıldız sisteminin adresini çevirin ve normal zamanda içinden geçin.
+
+Zorluk düzeylerine göre insan temposunda hareket eden ve sizin gibi başka dünyaları keşfeden bilgisayar oyuncularına karşı oynayın. Ya da arkadaşlarınızla oynayın: kurulumda takımları seçin, maç izin veriyorsa takım arkadaşlarınızın topraklarında inşa edin, kendi ağınızda oyun barındırın, başlatıcıda listelenen herkese açık bir sunucuya katılın ya da kendi yönetim sayfası olan özel bir sunucu çalıştırın. Uzun çevrim içi oyunlar kimsenin saldıramadığı haftalık bir sokağa çıkma yasağı belirleyebilir; yavaş ön ayarlar ise bir maçı bir akşamdan bir haftaya kadar uzatır. Devam eden bir çevrimiçi oyuna da istediğiniz an, bekleme odası olmadan katılabilirsiniz.
 
 Arayüz İngilizcedir.

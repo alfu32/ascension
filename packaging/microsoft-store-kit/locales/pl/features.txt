@@ -7,4 +7,8 @@ Gracze komputerowi o czterech osobowościach i sześciu poziomach trudności, dz
 Drużyny wybierane w ustawieniach i wspólne budowanie członków drużyny
 Gra online: publiczne serwery w programie uruchamiającym, jednorazowe klucze, własne serwery i godzina policyjna dla długich gier
 Ustawienia powolnych gier, od długiego wieczoru do tygodnia
-Dokonaj wniebowstąpienia, tchnij życie w jałowe księżyce i maluj nowe światy
+Wniebowstąp na planetę obok czarnej dziury: dobrzy przekształcają światy i tworzą planety i gwiazdy, źli niszczą miasta, planety i układy gwiezdne
+Pory roku, śnieg, jesienne kolory, chmury i ich cienie (tylko wygląd)
+Bezpośrednia kontrola nad żołnierzem, czołgiem, samolotem lub statkiem kosmicznym
+Stellaratory: wybierz adres układu gwiezdnego i przejdź w normalnym czasie
+Dołącz do gry online w dowolnej chwili, bez poczekalni

@@ -7,4 +7,8 @@ Mga computer player na may apat na personalidad at anim na antas ng hirap, na ku
 Mga koponang pinipili sa setup, at sama-samang pagtatayo ng magkakakampi
 Online na laro: mga pampublikong server sa launcher, isang-gamit na susi, dedicated server at curfew para sa mahahabang laro
 Mga preset para sa mabagal na laro, mula sa mahabang gabi hanggang isang linggo
-Umakyat, bigyang-buhay ang mga tigang na buwan at magpinta ng mga bagong mundo
+Umakyat sa isang planeta sa tabi ng black hole: ang mabubuti ay bumabago ng mundo at lumilikha ng planeta at bituin, ang masasama ay sumisira ng lungsod, planeta at sistema ng bituin
+Mga panahon, niyebe, kulay ng taglagas, ulap at anino nito (pampaganda lamang)
+Direktang kontrol sa sundalo, tangke, eroplano o sasakyang pangkalawakan
+Mga stellarator: i-dial ang address ng sistema ng bituin at tumawid sa normal na oras
+Sumali sa online na laro anumang oras, walang waiting lobby

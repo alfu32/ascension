@@ -7,4 +7,8 @@ Jucători controlați de computer cu patru personalități și șase niveluri de
 Echipe alese la configurare și construcție în cooperare între coechipieri
 Joc online: servere publice în lansator, chei de unică folosință, servere dedicate și oră de stingere pentru jocurile lungi
 Presetări pentru jocuri lente, de la o seară lungă la o săptămână
-Ascensionează, adu viață pe luni sterpe și pictează lumi noi
+Ascensionează pe o planetă de lângă gaura neagră: cei buni transformă lumi și creează planete și stele, cei răi distrug orașe, planete și sisteme stelare
+Anotimpuri, zăpadă, culori de toamnă, nori și umbrele lor (doar aspect)
+Control direct al unui soldat, tanc, avion sau nave spațiale
+Stelaratoare: formează adresa unui sistem stelar și treci prin el în timp normal
+Alătură-te oricând unei partide online, fără sală de așteptare

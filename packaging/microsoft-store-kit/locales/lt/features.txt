@@ -7,4 +7,8 @@ Kompiuterio žaidėjai su keturiais charakteriais ir šešiais sunkumo lygiais, 
 Nustatymuose pasirenkamos komandos ir bendros komandos draugų statybos
 Žaidimas internetu: vieši serveriai paleidyklėje, vienkartiniai raktai, nuosavi serveriai ir komendanto valanda ilgiems žaidimams
 Lėtų žaidimų nustatymai, nuo ilgo vakaro iki savaitės
-Pakilkite, įkvėpkite gyvybę negyviems mėnuliams ir pieškite naujus pasaulius
+Pakilkite į planetą šalia juodosios skylės: geradariai pertvarko pasaulius ir kuria planetas bei žvaigždes, blogieji naikina miestus, planetas ir žvaigždžių sistemas
+Metų laikai, sniegas, rudens spalvos, debesys ir jų šešėliai (tik išvaizda)
+Tiesioginis kareivio, tanko, lėktuvo ar erdvėlaivio valdymas
+Steliaratoriai: surinkite žvaigždžių sistemos adresą ir praeikite įprastu laiku
+Prisijunkite prie žaidimo internetu bet kada, be laukimo salės

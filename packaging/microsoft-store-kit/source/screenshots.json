@@ -2,14 +2,14 @@
   "note": "Desktop screenshots in listing order (Partner Center takes at most ten). Each is scaled to 1920 pixels wide, whole, from the source capture in app/docs/img. The other languages' captions are in localized-copy.json, in the same order.",
   "screenshots": [
     {"file": "01-city-and-dogfight.png", "source": "app/docs/img/orbital-dogfight.png", "caption": "A city of the space ages on its round home planet, with aircraft fighting overhead"},
-    {"file": "02-ancient-capital.png", "source": "app/docs/img/184-curfew-on.png", "caption": "An ancient capital on its round planet, during the curfew of a long online game"},
+    {"file": "02-town-snow.png", "source": "app/docs/img/222-town-snow.png", "caption": "A snowbound town of the Industrial Age under a winter sky"},
     {"file": "03-cog-at-sea.png", "source": "app/docs/img/167-cog-leaving.png", "caption": "A medieval cog carries soldiers to another shore"},
-    {"file": "04-swimming.png", "source": "app/docs/img/168-strait.png", "caption": "Citizens swim across a strait in the Industrial Age"},
+    {"file": "04-jet-pilot.png", "source": "app/docs/img/211-jet-pilot.png", "caption": "Piloting a jet fighter in first person over a city"},
     {"file": "05-shield-line.png", "source": "app/docs/img/156-up.png", "caption": "A shield line holds attackers back in the Spacefaring Age"},
-    {"file": "06-drop-pods.png", "source": "app/docs/img/174-pods-landed.png", "caption": "Troops dropped from orbit step out of their pods"},
+    {"file": "06-debris-ring.png", "source": "app/docs/img/234-debris-ring.png", "caption": "A planet destroyed by an ascended player leaves a ring of debris beside a living world"},
     {"file": "07-lift-off.png", "source": "app/docs/img/170b-orbit.png", "caption": "A barracks lifts off on its engines, bound for another planet"},
-    {"file": "08-galaxy.png", "source": "app/docs/img/162-galaxy-view.png", "caption": "The galaxy view: every star cluster on the galactic disk"},
-    {"file": "09-celestial-home.png", "source": "app/docs/img/ascension-celestial.png", "caption": "After the Ascension: the celestial home beside the black hole"},
+    {"file": "08-stellarator.png", "source": "app/docs/img/235-link.png", "caption": "A stellarator opens a link to another star system"},
+    {"file": "09-destroyed-city.png", "source": "app/docs/img/234-destroyed-city.png", "caption": "A city destroyed by an ascended player burns among its ruins"},
     {"file": "10-launcher.png", "source": "app/docs/img/183-presets.png", "caption": "Quick matches, galactic wars and slow games from an evening to a week"}
   ]
 }

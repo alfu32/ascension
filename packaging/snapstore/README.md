@@ -57,7 +57,7 @@ listing page), says:
 | Categories | up to two | Games, Entertainment |
 | Description | Markdown: bold, italics, lists (`* item`), URLs, code; no headings | bold, lists, one URL |
 | Icon | JPEG or PNG, 1:1, at most 512 x 512 | PNG, 512 x 512, 97 kB |
-| Screenshots | up to 5; GIF, JPEG or PNG; 480 x 480 to 3840 x 2160; aspect ratio between 1:2 and 2:1; 2 MB each | 4 PNG, 1280 to 1882 wide, the largest 1.3 MB |
+| Screenshots | up to 5; GIF, JPEG or PNG; 480 x 480 to 3840 x 2160; aspect ratio between 1:2 and 2:1; 2 MB each | 4 PNG, 1280 to 1881 wide, the largest 1.5 MB |
 | Banner | JPEG or PNG, exactly 3:1, 720 x 240 to 4320 x 1440 (1920 x 640 or more recommended), 2 MB; named `banner.png`/`.jpg` | PNG, 1920 x 640, 145 kB |
 | Banner icon | optional, `banner-icon.png`/`.jpg`, shown over the left of the banner | not used |
 | Slots | the banner and a banner icon count towards the five screenshots | banner + 4 |
@@ -73,10 +73,10 @@ gives the banner's name, ratio and sizes, the five-image limit shared with the b
 
 | # | File | Source | What it shows |
 | --- | --- | --- | --- |
-| 1 | `01-city-and-dogfight.png` | `app/docs/img/orbital-dogfight.png` | A city of the space ages on its round home planet, with aircraft fighting overhead |
-| 2 | `02-shield-line.png` | `app/docs/img/156-up.png` | A shield line holds attackers back in the Spacefaring Age |
-| 3 | `03-galaxy.png` | `app/docs/img/162-galaxy-view.png` | The galaxy view: every star cluster on the galactic disk |
-| 4 | `04-launcher.png` | `app/docs/img/183-presets.png` | Quick matches, galactic wars and slow games from an evening to a week |
+| 1 | `01-town-snow.png` | `app/docs/img/222-town-snow.png` | A snowbound town of the Industrial Age under a winter sky |
+| 2 | `02-jet-pilot.png` | `app/docs/img/211-jet-pilot.png` | Piloting a jet fighter in first person over a city |
+| 3 | `03-debris-ring.png` | `app/docs/img/234-debris-ring.png` | A planet destroyed by an ascended player leaves a ring of debris beside a living world |
+| 4 | `04-stellarator.png` | `app/docs/img/235-link.png` | A stellarator opens a link to another star system |
 
 The store shows screenshots without captions. The snap is the free edition: the fleet, sold
 separately (`app/docs/editions.md`), is not advertised.

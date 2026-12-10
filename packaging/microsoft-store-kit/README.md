@@ -8,8 +8,9 @@ Import listings). It holds one CSV, `listingData-9NMRFVFPS745-ascension.csv`, te
 screenshots and four Store logos. The CSV has one column per language, the same 38 locale
 columns as the Partner Center export, every one filled with Ascension's title, short and long
 description, features, search terms, hardware notes, release notes and screenshot captions;
-the `default` column carries the US English copy. The copy describes the game as of 0.170
-(fifteen ages, teams, cooperative building, the curfew, public servers, slow presets); the
+the `default` column carries the US English copy. The copy describes the game as of 0.204
+(fifteen ages, teams, cooperative building, the curfew, public servers, slow presets, seasons,
+piloting, ascended play with its good and evil paths, stellarators, drop-in games); the
 fleet, sold separately (`app/docs/editions.md`), is not advertised. Screenshot paths are written as `microsoft-store/<file>.png`,
 relative to the selected folder.
 
@@ -62,14 +63,14 @@ softens them slightly. New captures at 1920 x 1080 would look sharper.
 | # | File | Source | Caption |
 | --- | --- | --- | --- |
 | 1 | `01-city-and-dogfight.png` | `orbital-dogfight.png` | A city of the space ages on its round home planet, with aircraft fighting overhead |
-| 2 | `02-ancient-capital.png` | `184-curfew-on.png` | An ancient capital on its round planet, during the curfew of a long online game |
+| 2 | `02-town-snow.png` | `222-town-snow.png` | A snowbound town of the Industrial Age under a winter sky |
 | 3 | `03-cog-at-sea.png` | `167-cog-leaving.png` | A medieval cog carries soldiers to another shore |
-| 4 | `04-swimming.png` | `168-strait.png` | Citizens swim across a strait in the Industrial Age |
+| 4 | `04-jet-pilot.png` | `211-jet-pilot.png` | Piloting a jet fighter in first person over a city |
 | 5 | `05-shield-line.png` | `156-up.png` | A shield line holds attackers back in the Spacefaring Age |
-| 6 | `06-drop-pods.png` | `174-pods-landed.png` | Troops dropped from orbit step out of their pods |
+| 6 | `06-debris-ring.png` | `234-debris-ring.png` | A planet destroyed by an ascended player leaves a ring of debris beside a living world |
 | 7 | `07-lift-off.png` | `170b-orbit.png` | A barracks lifts off on its engines, bound for another planet |
-| 8 | `08-galaxy.png` | `162-galaxy-view.png` | The galaxy view: every star cluster on the galactic disk |
-| 9 | `09-celestial-home.png` | `ascension-celestial.png` | After the Ascension: the celestial home beside the black hole |
+| 8 | `08-stellarator.png` | `235-link.png` | A stellarator opens a link to another star system |
+| 9 | `09-destroyed-city.png` | `234-destroyed-city.png` | A city destroyed by an ascended player burns among its ruins |
 | 10 | `10-launcher.png` | `183-presets.png` | Quick matches, galactic wars and slow games from an evening to a week |
 
 ## Partner Center requirements used

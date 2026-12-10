@@ -7,4 +7,8 @@ Arvutimängijad nelja iseloomu ja kuue raskusastmega, kes tegutsevad inimlikus t
 Seadistamisel valitud meeskonnad ja meeskonnakaaslaste ühine ehitamine
 Võrgumäng: avalikud serverid käivitis, ühekordsed võtmed, pühendatud serverid ja komandanditund pikkade mängude jaoks
 Aeglaste mängude eelseadistused pikast õhtust nädalani
-Tõuse üles, ärata elutud kuud ellu ja maali uusi maailmu
+Tõuse üles planeedile musta augu kõrval: head kujundavad maailmu ümber ning loovad planeete ja tähti, kurjad hävitavad linnu, planeete ja tähesüsteeme
+Aastaajad, lumi, sügisvärvid, pilved ja nende varjud (ainult välimus)
+Otsene juhtimine: sõdur, tank, lennuk või kosmoselaev
+Stellaraatorid: vali tähesüsteemi aadress ja astu läbi tavalises ajas
+Liitu võrgumänguga igal ajal, ilma ootesaalita
