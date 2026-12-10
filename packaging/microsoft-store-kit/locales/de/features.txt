@@ -7,4 +7,8 @@ Computerspieler mit vier Persönlichkeiten und sechs Schwierigkeitsgraden, die i
 Teams bei der Einrichtung und gemeinsames Bauen unter Teammitgliedern
 Onlinespiel: öffentliche Server im Launcher, Einmalschlüssel, dedizierte Server und eine Sperrstunde für lange Spiele
 Voreinstellungen für langsame Spiele, von einem langen Abend bis zu einer Woche
-Aufsteigen, dann öden Monden Leben einhauchen und neue Welten malen
+Aufsteigen auf einen Planeten am Schwarzen Loch: die Guten gestalten Welten um und erschaffen Planeten und Sterne, die Bösen zerstören Städte, Planeten und Sternensysteme
+Jahreszeiten, Schnee, Herbstfarben, Wolken und ihre Schatten (nur fürs Auge)
+Direkte Steuerung eines Soldaten, Panzers, Flugzeugs oder Raumschiffs
+Stellaratoren: Adresse eines Sternensystems wählen und in normaler Zeit hindurchtreten
+Jederzeit in ein Online-Spiel einsteigen, ohne Warteraum

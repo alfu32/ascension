@@ -7,4 +7,8 @@ Datora spēlētāji ar četriem raksturiem un sešām grūtības pakāpēm, kas 
 Iestatījumos izvēlētas komandas un komandas biedru kopīga būvniecība
 Tiešsaistes spēle: publiski serveri palaidējā, vienreizējas atslēgas, savi serveri un komandantstunda garām spēlēm
 Lēnu spēļu iestatījumi, no gara vakara līdz nedēļai
-Paceļieties, iedvesiet dzīvību neauglīgiem pavadoņiem un gleznojiet jaunas pasaules
+Paceļieties uz planētu pie melnā cauruma: labie pārveido pasaules un rada planētas un zvaigznes, ļaunie iznīcina pilsētas, planētas un zvaigžņu sistēmas
+Gadalaiki, sniegs, rudens krāsas, mākoņi un to ēnas (tikai izskats)
+Tieša karavīra, tanka, lidmašīnas vai kosmosa kuģa vadība
+Stellaratori: sastādiet zvaigžņu sistēmas adresi un izejiet cauri ierastajā laikā
+Pievienojieties tiešsaistes spēlei jebkurā laikā, bez uzgaidāmās zāles

@@ -63,13 +63,37 @@ star system.
 </tr>
 </table>
 
+### Seasons and weather
+
+Every planet has a year, and winter and summer are opposite in its two hemispheres. Snow lies by
+latitude, height and season, with a soft snow line, on the ground, on trees and in patches on
+roofs; plants turn to autumn colours and brown as they go dormant, with fallen leaves under the
+trees; a moving layer of clouds drifts over the land and casts its shadows; and in winter some
+buildings wear strings of lights that flicker at dusk. The clock shows the season where you are
+looking. The seasons and the weather are presentation only: they are drawn at every zoom, from a
+single street to the whole globe, can be switched off in the launcher, and never change a rule
+of the game.
+
+<table>
+<tr>
+<td><img src="app/docs/img/222-town-snow.png" alt="A town of red brick houses under snow"></td>
+<td><img src="app/docs/img/222-globe-north-winter.png" alt="A globe in northern winter, with snow down to the coasts"></td>
+</tr>
+<tr>
+<td align="center">A town under snow</td>
+<td align="center">Northern winter on the globe</td>
+</tr>
+</table>
+
 ### Cities, resources and the market
 
 Citizens gather **food**, **timber** and **metal**; temples and markets bring **wealth**;
 libraries and universities turn **knowledge** into technology (more than two hundred of them). Later ages add
 **oil** and **energy**. Cities claim the land around them, houses raise the population cap,
 and the market buys and sells resources in lots, at prices that move with your own trading. Caravans and
-merchant fleets earn wealth on trade routes, at home and, later, between star systems.
+merchant fleets earn wealth on trade routes, at home and, later, between star systems; routes
+grow with the number of your cities, and caravans find their own way. If a capital is lost, the
+title passes to your largest city.
 
 <table>
 <tr>
@@ -106,8 +130,11 @@ to 1 %). A game can last two hours or a week; the launcher has presets from a lo
 | 10 | Spacefaring | the whole fleet, and the home star system its own; jetpacks, shield walls, buildings that lift off; the blocs unite as humanity |
 | 11 | Starfaring | the jump to the other stars of your cluster; orbital drops; buildings that cross the system |
 | 12 | Abundance | everything costs nothing, building still takes time; jumps to the other clusters |
-| 13 | Galactic War | rival human empires at war across the stars; buildings that jump to other stars |
+| 13 | Galactic War | rival human empires at war across the stars; buildings that jump to other stars; stellarator survey |
 | 14 | Galactic Federation | the last age: humanity's federation, and the way to the Ascension |
+
+The last three advances cost food and knowledge, and each pays back with a strong bonus: more
+income in the Age of Galactic War, faster research and tougher units in the Galactic Federation.
 
 ### Nations, blocs, humanity
 
@@ -122,7 +149,8 @@ the other races. In the Automation Age the nations of one continent merge into a
 More than a hundred unit types, from slingers and archers to musket lines, tanks, drones,
 orbital batteries and battleships. Units fight in formation, see only as far as their
 optics allow, leave the marks of battle on the ground, and every unit that outranges its
-target has a counter within reach.
+target has a counter within reach. Drone operators strike from 32 tiles away, so keep aircraft or
+a fast raid ready for them.
 
 <table>
 <tr>
@@ -143,13 +171,34 @@ target has a counter within reach.
 </tr>
 </table>
 
+### Take the controls
+
+Any soldier, tank, aircraft or spaceship can be fought or flown by hand. Take direct control of
+a unit and the camera follows it, in first person or from behind: steer with the pointer and the
+keys, fire at the reticle, and hand the unit back with one key. Aircraft take off and land where
+you choose, a spaceship holds station beside a planet or a moon in its sights, and everything else
+you own carries on under its orders.
+
+<table>
+<tr>
+<td><img src="app/docs/img/211-jet-pilot.png" alt="The view from a jet fighter's cockpit above a city"></td>
+<td><img src="app/docs/img/211-jet-chase.png" alt="A jet fighter seen from behind, climbing away from a city"></td>
+</tr>
+<tr>
+<td align="center">In the cockpit of a jet fighter</td>
+<td align="center">The chase camera</td>
+</tr>
+</table>
+
 ### Walls, gates and shields
 
 Drag a line on the ground to build a wall: a palisade, then stone walls, defensive lines with
 trenches and tank traps, and from the Spacefaring Age shield emitters, whose energy wall stops
 enemies while it has power. Press G while dragging to put a gate in the line; gates let your
 own side through. Minefields hide from the enemy. Any building can be turned before you place
-it (R), and a gate snaps into a finished wall.
+it (R), and a gate snaps into a finished wall. Walls, gates, palisades, shield pylons, towers
+and minefields can also be built inside a forest: a wall dragged through the woods lays its
+segments on the forest tiles and cuts a line through the canopy.
 
 <table>
 <tr>
@@ -159,6 +208,14 @@ it (R), and a gate snaps into a finished wall.
 <tr>
 <td align="center">A stone wall and its gate</td>
 <td align="center">A shield line in the Spacefaring Age</td>
+</tr>
+<tr>
+<td><img src="app/docs/img/237-tower.png" alt="Two watchtowers rising above a dense forest"></td>
+<td></td>
+</tr>
+<tr>
+<td align="center">Towers in the forest</td>
+<td></td>
 </tr>
 </table>
 
@@ -244,26 +301,60 @@ Computer players use the same orders as people and nothing else. Four personalit
 (Balanced, Boom and Build, Rush and Raid, Fortress) at six difficulties from Easiest to
 Toughest, each acting at a human pace: Easiest reacts in 8–10 seconds and takes its time
 before building or researching, a little slower than a beginner; Toughest reacts as fast as
-the quickest human hands. They scout other worlds, invade them by landing or orbital drop, carry armies over
+the quickest human hands. They scout other worlds, found automated colonies there, invade them by landing or orbital drop, carry armies over
 the sea and swim across straits. A match can also be watched while computers play every seat.
 
 ### Ascension, and bringing worlds to life
 
 Matches have no fixed end. A player who has researched everything at the library may begin
 the **Ascension**: every rival is told, and has until it completes to defeat that player.
-Ascended players leave their possessions behind, live at a celestial home beside the black
-hole at the centre of the galaxy, travel freely, may descend again with a new city, and can
-**bring life to barren moons and asteroids**: paint their land, oceans, forests, mountains and
-deposits, at no cost.
+An ascended player leaves their possessions behind and lives at a celestial home beside the
+black hole at the centre of the galaxy, on a planet with its own geography and climate. There
+the player is one **avatar**, a land unit type picked at the Ascension, played from above or in
+first person. The planet heals it, only other ascended beings can harm it, and a player whose
+avatar dies is defeated. Descending to a new city stays possible.
+
+The ascended choose a side, once.
+
+- **The good** bring barren worlds to life and paint them (**terraform**). Five worlds
+  terraformed open the power to **create planets**; five of those brought to life open the power
+  to **create stars**; five stars created win the match.
+- **The evil** cannot create, but destroy. They **destroy cities** (everything in the city's
+  area); five cities open the power to **destroy planets**, home worlds included, which leave a
+  ring of debris; five planets open the power to **destroy star systems**; five systems destroyed
+  win the match. Every power has a long cooldown, and everyone is told when one is used.
+- **Stellarators.** The good also place stellarators on living planets: a knotted ring that
+  nobody owns and nobody can attack. Select one, dial the three-symbol address of a star system
+  on its dial pad, and when that system has a gate the link opens; land units and aircraft step
+  through and come out at the far ring, in normal time. The address book keeps every address
+  you have reached, and a late research fills it with every gate.
+
+An ascended win ends the match for everyone.
 
 <table>
 <tr>
 <td><img src="app/docs/img/ascension-celestial.png" alt="The celestial home beside the black hole"></td>
-<td><img src="app/docs/img/114-paint.png" alt="An ascended player painting a world"></td>
+<td><img src="app/docs/img/233-created-planet.png" alt="A planet the good has created, in its new star system"></td>
 </tr>
 <tr>
 <td align="center">The celestial home</td>
-<td align="center">Painting a world</td>
+<td align="center">A created planet</td>
+</tr>
+<tr>
+<td><img src="app/docs/img/234-destroyed-city.png" alt="A city burning among its ruins after being destroyed"></td>
+<td><img src="app/docs/img/234-debris-ring.png" alt="A destroyed planet's ring of debris beside a living world"></td>
+</tr>
+<tr>
+<td align="center">A destroyed city</td>
+<td align="center">A destroyed planet becomes a ring of debris</td>
+</tr>
+<tr>
+<td><img src="app/docs/img/235-link.png" alt="A stellarator with an open link to another star system"></td>
+<td><img src="app/docs/img/235-dialpad.png" alt="The dial pad of a stellarator"></td>
+</tr>
+<tr>
+<td align="center">A stellarator with its link open</td>
+<td align="center">Dialing a star system's address</td>
 </tr>
 </table>
 
@@ -274,6 +365,12 @@ game, or run a dedicated server (`rom serve`) on a small machine behind https. E
 machine runs the same deterministic simulation in lockstep; if a connection drops, a
 computer player holds the seat until the person returns. Chat goes to everyone or to allies
 only.
+
+**Drop-in games.** A server or host can start a match with no lobby: the match begins at once with
+computers in the free seats and keeps running with nobody connected. Anyone with a key can join at
+any moment and pick a free seat (its race, age, score and cities are shown); the computer hands it
+over and everyone sees who joined. A taken seat stays taken, a player may leave their seat from the
+menu, and the admin may free the seat of a player who has been away for 30 game minutes.
 
 **Curfew.** Long games can set a weekly curfew in UTC, for example `mon-fri 22:00-07:00;
 sat,sun 00:00-10:00`. During it no player can attack another; everything else goes on. A
@@ -418,6 +515,13 @@ Store listing kit in `packaging/snapstore/`.
 | `app/docs/hud.md` | in-match HUD design: style, layout rectangles, how it is produced |
 | `app/docs/network.md` | network play: lockstep, keys, the server |
 | `app/docs/ascension.md`, `app/docs/bringing-life.md` | the Ascension and painting worlds |
+| `app/docs/ascended-play.md` | ascended play: avatars, the good and the evil path, stellarators |
+| `app/docs/climate-model.md` | the climate model: seasons, snow, clouds and weather (presentation only) |
+| `app/docs/direct-control.md` | taking direct control of a unit |
+| `app/docs/computer-player.md` | what `rom-ai` builds: how computer players run a civilisation |
+| `app/docs/launcher.md` | the launcher: presets, scripts, the game's look |
+| `app/docs/ages-story.md`, `app/docs/music.md`, `app/docs/sound.md` | the story of the ages, the music and the sound |
+| `app/docs/hd-seams.md` | hooks for another edition built on these crates |
 | `app/docs/tasks/STATUS.md` | task ledger: what is running, merged or blocked |
 
 ## Licence

@@ -7,4 +7,8 @@ Computerspillere med fire personligheder og seks sværhedsgrader, der handler i 
 Hold valgt ved opsætningen og fælles byggeri mellem holdkammerater
 Onlinespil: offentlige servere i startprogrammet, engangsnøgler, dedikerede servere og udgangsforbud til lange spil
 Forudindstillinger til langsomme spil, fra en lang aften til en uge
-Ascender, giv så liv til golde måner og mal nye verdener
+Ascender til en planet ved det sorte hul: de gode omformer verdener og skaber planeter og stjerner, de onde ødelægger byer, planeter og stjernesystemer
+Årstider, sne, efterårsfarver, skyer og deres skygger (kun til pynt)
+Direkte kontrol over en soldat, kampvogn, fly eller rumskib
+Stellaratorer: slå et stjernesystems adresse op og gå igennem i normal tid
+Spring ind i et onlinespil når som helst, uden venteværelse

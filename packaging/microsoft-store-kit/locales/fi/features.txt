@@ -7,4 +7,8 @@ Tietokonepelaajat, joilla on neljä luonnetta ja kuusi vaikeustasoa ja jotka toi
 Asetuksissa valittavat joukkueet ja joukkuetovereiden yhteinen rakentaminen
 Verkkopeli: julkiset palvelimet käynnistimessä, kertakäyttöiset avaimet, omat palvelimet ja ulkonaliikkumiskielto pitkiin peleihin
 Hitaiden pelien esiasetukset pitkästä illasta viikkoon
-Ylenny, herätä elottomat kuut eloon ja maalaa uusia maailmoja
+Ylenny planeetalle mustan aukon viereen: hyvät muokkaavat maailmoja ja luovat planeettoja ja tähtiä, pahat tuhoavat kaupunkeja, planeettoja ja tähtijärjestelmiä
+Vuodenajat, lumi, syksyn värit, pilvet ja niiden varjot (vain ulkoasua)
+Suora ohjaus: sotilas, panssarivaunu, lentokone tai avaruusalus
+Stellaraattorit: valitse tähtijärjestelmän osoite ja astu läpi normaalissa ajassa
+Liity verkkopeliin milloin tahansa, ilman odotushuonetta

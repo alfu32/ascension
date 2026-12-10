@@ -7,4 +7,8 @@ Computer players with four personalities and six difficulties, acting at a human
 Teams chosen at setup, and cooperative building between teammates
 Online play: public servers in the launcher, one-time keys, dedicated servers and a curfew for long games
 Slow-game presets, from a long evening to a week
-Ascend, then bring barren moons to life and paint new worlds
+Ascend to a planet beside the black hole: the good terraform worlds and create planets and stars, the evil destroy cities, planets and star systems
+Seasons, snow, autumn colours, clouds and their shadows (looks only)
+Direct control of a soldier, tank, aircraft or spaceship
+Stellarators: dial a star system's address and step through in normal time
+Drop into an online game at any moment, with no waiting lobby

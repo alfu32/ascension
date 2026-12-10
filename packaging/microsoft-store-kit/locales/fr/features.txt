@@ -7,4 +7,8 @@ Joueurs ordinateur à quatre personnalités et six difficultés, qui agissent à
 Équipes choisies à la configuration, et construction coopérative entre coéquipiers
 Jeu en ligne : serveurs publics dans le lanceur, clés à usage unique, serveurs dédiés et couvre-feu pour les longues parties
 Préréglages pour parties lentes, d'une longue soirée à une semaine
-Accomplissez l'Ascension, puis donnez vie à des lunes stériles et peignez de nouveaux mondes
+Accomplissez l'Ascension vers une planète près du trou noir : les bons transforment des mondes et créent planètes et étoiles, les méchants détruisent villes, planètes et systèmes stellaires
+Saisons, neige, couleurs d'automne, nuages et leurs ombres (aspect seulement)
+Contrôle direct d'un soldat, d'un char, d'un avion ou d'un vaisseau spatial
+Stellarators : composez l'adresse d'un système stellaire et traversez en temps normal
+Rejoignez une partie en ligne à tout moment, sans salle d'attente

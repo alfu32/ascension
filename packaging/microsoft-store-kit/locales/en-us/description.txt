@@ -4,10 +4,14 @@ Found cities on a round planet, gather food, timber and metal, trade at the mark
 
 Carry your army across the sea in cogs and landing ships, swim across straits, jump over walls with jetpacks and drop troops from orbit in pods. Buildings with lift-off engines fly away from a lost fight: across the planet, through the star system and, in the last ages, to other stars.
 
+Take direct control of a soldier, a tank, an aircraft or a spaceship and fight or fly it yourself.
+
 From the Fusion Age the view opens from your home planet to your star system, then to its star cluster and the whole galaxy. Claim resource worlds with your starships, found colonies and jump between systems, unless an enemy inhibitor holds your fleet at the edge of its system.
 
-There is no fixed end: a player who has researched everything may ascend, if rivals do not stop them first, and then bring barren moons to life.
+Planets have seasons: snow with a soft snow line, autumn colours and fallen leaves, clouds and their shadows, and winter lights in towns. They are for looks only and never change the game.
 
-Play against computer players that act at a human pace for their difficulty and explore other worlds as you do. Or play with friends: choose teams at setup, build in your teammates' territory if the match allows it, host a game on your network, join a public server listed in the launcher, or run a dedicated server with its own admin page. Long online games can set a weekly curfew during which nobody can attack, and slow presets stretch a match from an evening to a week.
+There is no fixed end: a player who has researched everything may ascend, if rivals do not stop them first, and then lives as an avatar on a planet beside the black hole. The good terraform worlds, then create planets and stars; five new stars win the match. The evil destroy cities, planets and star systems; five star systems destroyed win it. The good also place stellarators: dial a star system's address and step through, in normal time.
+
+Play against computer players that act at a human pace for their difficulty and explore other worlds as you do. Or play with friends: choose teams at setup, build in your teammates' territory if the match allows it, host a game on your network, join a public server listed in the launcher, or run a dedicated server with its own admin page. Long online games can set a weekly curfew during which nobody can attack, and slow presets stretch a match from an evening to a week. You can also drop into a running online game at any moment, with no waiting lobby.
 
 The interface is in English.
