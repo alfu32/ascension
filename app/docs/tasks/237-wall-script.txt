@@ -1,38 +1,39 @@
-# Task 237: a palisade across the forest north-west of the city (seed 1, single planet) with a
-# gate in it and foot units at its foot; the trees under the wall are hidden, so it reads as a
-# cut line. Run:
+# Task 237: a palisade with a gate laid north-south through the forest north-west of the city
+# (seed 1, single planet): it starts on open ground, enters the forest and runs several tiles
+# deep, the trees under it hidden so it reads as a cut line through the canopy, the gate in the
+# forest part. Riflemen stand at its mouth. Run:
 #   target/release/rise-of-man --seed 1 --single-planet --sun fixed --seasons winter --no-hud --age 1 --size 1600x900 --script app/docs/tasks/237-wall-script.txt --after 16 --screenshot app/docs/img/237-wall.png
 0 grant-age age.industrial
-0 place 1 bld.palisade @-58,-35
-0 place 1 bld.palisade @-57,-35
-0 place 1 bld.palisade @-56,-35
-0 place 1 bld.palisade @-55,-35
-0 place 1 bld.palisade @-54,-35
-0 place 1 bld.palisade @-53,-35
-0 place 1 bld.palisade @-52,-35
-0 place 1 bld.palisade_gate @-50,-35
-0 place 1 bld.palisade @-48,-35
-0 place 1 bld.palisade @-47,-35
-0 place 1 bld.palisade @-46,-35
-0 place 1 bld.palisade @-45,-35
-0 place 1 bld.palisade @-44,-35
-0 place 1 bld.palisade @-43,-35
-0 place 1 bld.palisade @-42,-35
-0 place 1 bld.palisade @-44,-34
-0 place 1 bld.palisade @-44,-35
-0 place 1 bld.palisade @-44,-36
-0 place 1 bld.palisade @-44,-37
-0 place 1 bld.palisade @-44,-38
-0 place 1 bld.palisade @-44,-39
-0 place 1 bld.palisade @-44,-40
-0 place 1 bld.palisade @-44,-41
-0 place 1 bld.palisade @-44,-42
-0 place 1 bld.palisade @-44,-43
-0 place 1 unit.rifleman @-52,-33
-0 place 1 unit.rifleman @-50,-33
-0 place 1 unit.citizen @-48,-33
+0 place 1 bld.palisade @-50,-34
+0 place 1 bld.palisade @-50,-35
+0 place 1 bld.palisade @-50,-36
+0 place 1 bld.palisade @-50,-37
+0 place 1 bld.palisade @-50,-38
+0 place 1 bld.palisade @-50,-39
+0 place 1 bld.palisade @-50,-40
+0 place 1 bld.palisade @-50,-41
+0 place 1 bld.palisade @-50,-42
+0 place 1 bld.palisade @-50,-43
+0 place 1 bld.palisade @-50,-44
+0 place 1 bld.palisade @-50,-45
+0 place 1 bld.palisade @-50,-46
+0 place 1 bld.palisade @-50,-47
+0 place 1 bld.palisade_gate @-50,-48
+0 place 1 bld.palisade @-50,-49
+0 place 1 bld.palisade @-50,-50
+0 place 1 bld.palisade @-50,-51
+0 place 1 bld.palisade @-50,-52
+0 place 1 bld.palisade @-50,-53
+0 place 1 bld.palisade @-50,-54
+0 place 1 bld.palisade @-50,-55
+0 place 1 bld.palisade @-50,-56
+0 place 1 bld.palisade @-50,-57
+0 place 1 bld.palisade @-50,-58
+0 place 1 bld.palisade @-50,-59
+0 place 1 unit.rifleman @-51,-35
+0 place 1 unit.rifleman @-49,-35
+0 place 1 unit.citizen @-50,-36
 20 click army1
 40 cam focus
 60 escape
-80 cam wheel 7 800,450
-100 cam drag 800,450 800,330
+80 cam wheel 3 800,450
