@@ -78,7 +78,8 @@ impl World {
                 }
                 "move" | "construct" | "repair" | "harvest" | "attack" | "attack_move" | "heal"
                 | "orbit" | "travel" | "launch" | "carry" | "trade" | "enter" | "land" | "lift"
-                | "unload" | "explore" | "patrol" | "guard" | "attack_ground" | "jump" | "drop" => {
+                | "unload" | "explore" | "patrol" | "guard" | "attack_ground" | "jump" | "drop"
+                | "go_through" => {
                     if worked {
                         self.entities[id.0 as usize]
                             .as_mut()
@@ -116,6 +117,8 @@ impl World {
                         self.advance_carry(id, &mut order);
                     } else if order.kind == "trade" {
                         self.advance_trade(id, &mut order);
+                    } else if order.kind == crate::GO_THROUGH {
+                        self.advance_go_through(id, &mut order);
                     } else if order.kind == "orbit" {
                         self.advance_orbit(id, &mut order);
                     } else if order.kind == "travel" {

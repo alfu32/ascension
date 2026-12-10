@@ -807,6 +807,58 @@ fn destruction(conn: &Connection) -> Result<rom_sim::DestructionSnapshot, SaveEr
     })
 }
 
+/// The stellarators, their links and the address books (task 235, format 40). An earlier save
+/// has none.
+fn stellarators(conn: &Connection) -> Result<rom_sim::StellaratorSnapshot, SaveError> {
+    let format: i64 = conn.query_row("SELECT format FROM match", [], |r| r.get(0))?;
+    if format < 40 {
+        return Ok(rom_sim::StellaratorSnapshot::default());
+    }
+    Ok(rom_sim::StellaratorSnapshot {
+        rings: query_vec(
+            conn,
+            "SELECT entity_id, player_id, tick FROM stellarator ORDER BY entity_id",
+            |r| {
+                Ok((
+                    EntityId(uint(r, 0, "stellarator")?),
+                    rom_sim::PlacedStellarator {
+                        by: PlayerId(uint(r, 1, "stellarator placer")?),
+                        tick: u(int(r, 2)?),
+                    },
+                ))
+            },
+        )?,
+        links: query_vec(
+            conn,
+            "SELECT from_id, to_id, address, player_id, dial_tick, open_tick, close_tick \
+             FROM stellarator_link ORDER BY from_id",
+            |r| {
+                Ok((
+                    EntityId(uint(r, 0, "dialing stellarator")?),
+                    rom_sim::StellaratorLink {
+                        to: ouint(r, 1, "receiving stellarator")?.map(EntityId),
+                        address: rom_sim::StellaratorAddress(uint(r, 2, "stellarator address")?),
+                        player: PlayerId(uint(r, 3, "link player")?),
+                        dialed: u(int(r, 4)?),
+                        opens: u(int(r, 5)?),
+                        closes: u(int(r, 6)?),
+                    },
+                ))
+            },
+        )?,
+        book: query_vec(
+            conn,
+            "SELECT player_id, address FROM stellarator_address ORDER BY player_id, address",
+            |r| {
+                Ok((
+                    PlayerId(uint(r, 0, "address book player")?),
+                    rom_sim::StellaratorAddress(uint(r, 1, "stellarator address")?),
+                ))
+            },
+        )?,
+    })
+}
+
 type TallyTables = (Vec<PlayerId>, Option<MatchEnd>, Vec<HistorySample>);
 
 /// The humans, the match end, the counters and the history (task 117, format 14).
@@ -1088,17 +1140,22 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
         // progression (task 233, format 38) and the evil's (task 234, format 39); earlier
         // saves have none.
         if format >= 37 {
-            let sql = if format >= 39 {
+            let sql = if format >= 40 {
                 "SELECT player_id, side, avatar_entity_id, terraformed, created_living, stars, \
                  body_ready_tick, star_ready_tick, cities_destroyed, planets_destroyed, \
-                 systems_destroyed, city_ready_tick, planet_ready_tick, system_ready_tick \
+                 systems_destroyed, city_ready_tick, planet_ready_tick, system_ready_tick, \
+                 stellarator_ready_tick FROM ascended_path ORDER BY player_id"
+            } else if format >= 39 {
+                "SELECT player_id, side, avatar_entity_id, terraformed, created_living, stars, \
+                 body_ready_tick, star_ready_tick, cities_destroyed, planets_destroyed, \
+                 systems_destroyed, city_ready_tick, planet_ready_tick, system_ready_tick, 0 \
                  FROM ascended_path ORDER BY player_id"
             } else if format >= 38 {
                 "SELECT player_id, side, avatar_entity_id, terraformed, created_living, stars, \
-                 body_ready_tick, star_ready_tick, 0, 0, 0, 0, 0, 0 FROM ascended_path \
+                 body_ready_tick, star_ready_tick, 0, 0, 0, 0, 0, 0, 0 FROM ascended_path \
                  ORDER BY player_id"
             } else {
-                "SELECT player_id, side, avatar_entity_id, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 \
+                "SELECT player_id, side, avatar_entity_id, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 \
                  FROM ascended_path ORDER BY player_id"
             };
             for (player, path) in query_vec(conn, sql, |r| {
@@ -1117,6 +1174,7 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
                 path.city_ready = u(int(r, 11)?);
                 path.planet_ready = u(int(r, 12)?);
                 path.system_ready = u(int(r, 13)?);
+                path.stellarator_ready = u(int(r, 14)?);
                 Ok((uint::<u32>(r, 0, "path player")?, path))
             })? {
                 players
@@ -1863,6 +1921,7 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
         )?,
         creation: creation(conn)?,
         destruction: destruction(conn)?,
+        stellarators: stellarators(conn)?,
         neutralised: flags(conn, "neutralised")?,
         assimilating: flags(conn, "assimilating")?,
         sieges: query_vec(

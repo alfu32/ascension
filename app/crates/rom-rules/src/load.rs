@@ -384,6 +384,7 @@ fn load_entity_type(conn: &Connection) -> Result<Vec<EntityType>, RulesError> {
             detector: None,
             fortification: None,
             minefield: None,
+            stellarator: None,
             shield: None,
             field_emitter: None,
             orbiter: None,
@@ -684,6 +685,19 @@ fn load_et_minefield(conn: &Connection) -> Result<Vec<Minefield>, RulesError> {
                 entity_type_id: DefId(row.get("entity_type_id")?),
                 damage: row.get("damage")?,
                 damage_class_id: row.get("damage_class_id")?,
+            })
+        },
+    )
+}
+fn load_et_stellarator(conn: &Connection) -> Result<Vec<Stellarator>, RulesError> {
+    read(
+        conn,
+        "SELECT * FROM et_stellarator ORDER BY entity_type_id",
+        |row| {
+            Ok(Stellarator {
+                entity_type_id: DefId(row.get("entity_type_id")?),
+                opening_radius: row.get("opening_radius")?,
+                opening_height: row.get("opening_height")?,
             })
         },
     )
@@ -1665,6 +1679,10 @@ impl Rules {
         for row in load_et_minefield(conn)? {
             let entity = entity_mut(&mut rules, row.entity_type_id, "et_minefield")?;
             entity.minefield = Some(row);
+        }
+        for row in load_et_stellarator(conn)? {
+            let entity = entity_mut(&mut rules, row.entity_type_id, "et_stellarator")?;
+            entity.stellarator = Some(row);
         }
         for row in load_et_shield(conn)? {
             let entity = entity_mut(&mut rules, row.entity_type_id, "et_shield")?;

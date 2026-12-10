@@ -107,7 +107,9 @@ pub use models::{
 pub use orbit::{
     HOME_DISTANCE, MIN_DISTANCE, OrbitCamera, OrbitController, Pose, dir_from_lon_lat, lon_lat_of,
 };
-pub use overlay::{Line3, OverlayGeometry, Tri3, build_overlays, build_overlays_on};
+pub use overlay::{
+    LensTri, Line3, OverlayGeometry, StellaratorInView, Tri3, build_overlays, build_overlays_on,
+};
 pub use pixels::rgba_to_bgra_flipped;
 pub use pointer::{HudFlash, HudPointer, OrderBadge, PICK_SLACK, Side};
 pub use projectiles::{
@@ -146,9 +148,9 @@ pub use hud::{
 pub use hud_model::{
     AlertMark, ButtonState, HudAlert, HudBlast, HudButton, HudCapital, HudCard, HudCityName,
     HudCityRadius, HudField, HudLineSite, HudMarker, HudPalette, HudPaletteGroup, HudPatrol,
-    HudPlacement, HudQueue, HudQueueItem, HudRename, HudShield, HudShieldHit, HudStain, HudTile,
-    HudTradeRoute, HudWealth, HudWreck, IconMark, MarkerKind, PaletteTab, ResearchCell,
-    ResearchOverview, ResearchTrack, SLOT_KEYS, slot_of_key,
+    HudPlacement, HudQueue, HudQueueItem, HudRename, HudShield, HudShieldHit, HudStain,
+    HudStellarator, HudTile, HudTradeRoute, HudWealth, HudWreck, IconMark, MarkerKind, PaletteTab,
+    ResearchCell, ResearchOverview, ResearchTrack, SLOT_KEYS, slot_of_key,
 };
 pub use pick::{
     Ground, HudRegionKind, HudTarget, PickContext, PickController, PickEvent, View, flat_surface,

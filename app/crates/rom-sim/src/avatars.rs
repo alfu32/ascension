@@ -112,6 +112,8 @@ pub struct AscendedPath {
     pub planet_ready: u64,
     /// The tick from which it may destroy a star system again (task 234).
     pub system_ready: u64,
+    /// The tick from which it may place a stellarator again (task 235).
+    pub stellarator_ready: u64,
 }
 
 impl AscendedPath {
@@ -131,6 +133,7 @@ impl AscendedPath {
             city_ready: 0,
             planet_ready: 0,
             system_ready: 0,
+            stellarator_ready: 0,
         }
     }
 }
@@ -452,7 +455,8 @@ impl World {
     /// ascended player owns, its own avatar (ascended beings are killed only by ascended
     /// beings).
     pub(crate) fn may_wound(&self, attacker: PlayerId, target: EntityId) -> bool {
-        !self.is_avatar(target) || self.is_ascended(attacker)
+        // Nothing harms a stellarator (task 235).
+        !self.is_stellarator(target) && (!self.is_avatar(target) || self.is_ascended(attacker))
     }
 
     /// Notes an avatar that lost its last hit points, with whoever killed it; the player is

@@ -459,6 +459,17 @@ CREATE TABLE et_minefield (
   damage_class_id INTEGER NOT NULL REFERENCES damage_class(id)
 ) STRICT;
 
+-- Task 235: a stellarator (docs/ascended-play.md, section 4): a neutral building an ascended player
+-- of the good places by an order (it is never constructed or trained, so lint_unproducible leaves it
+-- out); any player dials it to another, and units sent through come out at the far one at once.
+-- Nothing harms it. The opening, a clear circle of `opening_radius` milli-tiles about a centre
+-- `opening_height` milli-tiles above the ground, is where an open link is drawn.
+CREATE TABLE et_stellarator (
+  entity_type_id INTEGER PRIMARY KEY REFERENCES entity_type(id),
+  opening_radius INTEGER NOT NULL CHECK (opening_radius > 0),
+  opening_height INTEGER NOT NULL CHECK (opening_height >= 0)
+) STRICT;
+
 -- Task 157: a building its owner's researches may give a shield. What the shield does comes from
 -- entity stats of the building that modifiers raise: `intercept.<damage class key>` (percent of
 -- the projectiles of that class, thrown at whatever of its owner's it covers, that it shoots
@@ -1467,7 +1478,39 @@ CREATE TABLE ascended_path (
   systems_destroyed INTEGER NOT NULL DEFAULT 0 CHECK (systems_destroyed >= 0),
   city_ready_tick   INTEGER NOT NULL DEFAULT 0,
   planet_ready_tick INTEGER NOT NULL DEFAULT 0,
-  system_ready_tick INTEGER NOT NULL DEFAULT 0
+  system_ready_tick INTEGER NOT NULL DEFAULT 0,
+  -- Task 235 (format 40): the tick the good may place a stellarator again.
+  stellarator_ready_tick INTEGER NOT NULL DEFAULT 0
+) STRICT;
+
+-- The stellarators (task 235, format 40): each one's `entity` row is an ordinary building of the
+-- neutral player; this row says who placed it and when. A link runs from the dialing stellarator,
+-- belongs to the player that dialed `address` (a star system's address, 0 to 36^3 - 1: three
+-- symbols 0-9A-Z), and opens at `open_tick` to the stellarator `to_id` of that system the
+-- simulation chose; `to_id` is NULL while it dials. It closes by itself at `close_tick`.
+CREATE TABLE stellarator (
+  entity_id  INTEGER PRIMARY KEY,
+  player_id  INTEGER NOT NULL,
+  tick       INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE stellarator_link (
+  from_id    INTEGER PRIMARY KEY REFERENCES stellarator(entity_id),
+  to_id      INTEGER UNIQUE REFERENCES stellarator(entity_id),
+  address    INTEGER NOT NULL CHECK (address >= 0 AND address < 46656),
+  player_id  INTEGER NOT NULL,
+  dial_tick  INTEGER NOT NULL,
+  open_tick  INTEGER NOT NULL,
+  close_tick INTEGER NOT NULL,
+  CHECK ((to_id IS NULL OR from_id <> to_id) AND dial_tick <= open_tick AND open_tick <= close_tick)
+) STRICT;
+
+-- The addresses each player has found by a link that opened (task 235, format 40): its address
+-- book, besides every address the Stellarator Survey shows.
+CREATE TABLE stellarator_address (
+  player_id  INTEGER NOT NULL,
+  address    INTEGER NOT NULL CHECK (address >= 0 AND address < 46656),
+  PRIMARY KEY (player_id, address)
 ) STRICT;
 
 -- What the good path made (task 233, format 38): the planet bodies and the star systems
@@ -2036,7 +2079,8 @@ WHERE e.class IN ('unit','building')
   AND e.id NOT IN (SELECT product_def_id FROM production)
   AND e.id NOT IN (SELECT target_def_id FROM tech_effect WHERE effect IN ('upgrade_type','spawn') AND target_def_id IS NOT NULL)
   AND e.id NOT IN (SELECT effect_def_id FROM ability WHERE effect_def_id IS NOT NULL)
-  AND e.id NOT IN (SELECT militia_type_id FROM et_call_up);
+  AND e.id NOT IN (SELECT militia_type_id FROM et_call_up)
+  AND e.id NOT IN (SELECT entity_type_id FROM et_stellarator);
 
 -- Command-panel contents per producer.
 CREATE VIEW v_production AS

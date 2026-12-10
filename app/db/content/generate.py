@@ -835,6 +835,7 @@ def generate():
     late_food(tech, need, modifier)
     space_centre(definition, row, tag, need, produce, cost)
     capital_succession(definition, row, tag)
+    stellarator(definition, row, tech)
     research = [r for r in research if r[3] not in transport_research]
     # Library grid: one row per age, the advance in column 0 and the tracks in 1-4,
     # three ages per page. Other research is listed by the age it needs.
@@ -1278,6 +1279,40 @@ CELESTIAL_DISTANCE_PCT = 150
 CELESTIAL_PLANET_ORBIT = 6000           # system units from the black hole
 
 
+# Task 235 (docs/ascended-play.md, section 4): the stellarator. Its square footprint is the
+# smallest whose opening clears the widest land or air unit's model (the bomber, 4.0 tiles across
+# and 2.2 high) and the tallest (the laser battery, 3.9 high): a clear circle 2.9 tiles in radius
+# about a centre 2.0 tiles up, inside a knot reaching 4.0 tiles from it.
+STELLARATOR_COOLDOWN = 6000
+STELLARATOR_LINK_DAYS = 2
+STELLARATOR_DIAL_TICKS = 100
+STELLARATOR_FOOTPRINT = 8
+STELLARATOR_OPENING_RADIUS = 2900       # milli-tiles
+STELLARATOR_OPENING_HEIGHT = 2000       # milli-tiles, the opening's centre above the ground
+STELLARATOR_SURVEY_AGE = 'galactic'     # the age of the automated route survey
+
+
+def stellarator(definition, row, tech):
+    """Task 235: the stellarator, a neutral building only the good places (no production row,
+    no cost); `et_stellarator` marks it and gives its opening. Written after every other
+    definition so earlier ids stay. And the spaceport research that finds every stellarator's
+    address (owner, issue #235: an upgrade searches the gates and makes the address book), in the
+    age and at the price of the automated route survey."""
+    definition('entity_type', 'bld.stellarator', 'Stellarator')
+    row('entity_type', id=Ref('bld.stellarator'), **{'class': 'building'}, ui_group='wonder', hp=10000,
+        armor=10, armor_class_id=Ref('structure', 'armor_class'), los=0,
+        footprint_w=STELLARATOR_FOOTPRINT, footprint_h=STELLARATOR_FOOTPRINT,
+        # Its age is the last, where players ascend (every building has one: its looks by era).
+        first_age_id=Ref('age.' + AGES[-1]))
+    row('et_stellarator', entity_type_id=Ref('bld.stellarator'),
+        opening_radius=STELLARATOR_OPENING_RADIUS, opening_height=STELLARATOR_OPENING_HEIGHT)
+    age = AGES.index(STELLARATOR_SURVEY_AGE)
+    tech('tech.stellarator_survey', 'Stellarator Survey', age, 'spaceport', 300 + age * 50,
+         {'wealth': 100 * (age + 1), 'knowledge': 50 * (age + 1)})
+    row('tech_effect', tech_id=Ref('tech.stellarator_survey'), effect='enable_rule',
+        rule_key='stellarator_survey')
+
+
 def ascension(row, tech):
     """Task 76: the ascension project at the library, the descent order, the bodies of the
     celestial home and their rule values."""
@@ -1345,6 +1380,24 @@ def ascension(row, tech):
         ('ascended.destroy_city_cooldown', 12000, 'ticks', 'task 234: wait after destroying a city before the next (10 game minutes)'),
         ('ascended.destroy_planet_cooldown', 36000, 'ticks', 'task 234: wait after destroying a planet before the next (30 game minutes)'),
         ('ascended.destroy_star_cooldown', 72000, 'ticks', 'task 234: wait after destroying a star system before the next (one game hour)'),
+    ]:
+        row('game_constant', key=key, value=value, unit=unit, note=note)
+    # Task 235 (docs/ascended-play.md, section 4): the good places stellarators, neutral rings any
+    # player dials a star system's address to open a link to a stellarator there; units sent
+    # through come out at the far ring at once.
+    # The building itself is defined last (`stellarator`), so earlier ids stay.
+    row('order_kind', key='place_stellarator', needs='', target='point',
+        note='an ascended player of the good places a stellarator, belonging to no one, on open land of a planet with a surface (facing as a construction); no executor, no cost')
+    row('order_kind', key='dial_stellarator', needs='', target='none',
+        note='any player dials a star system\'s address (the text: three symbols 0-9A-Z) from an idle stellarator (the executor, belonging to no one): after stellarator.dial_ticks the link opens, that player\'s, to an idle stellarator of that system chosen at random, or nothing answers')
+    row('order_kind', key='close_stellarator', needs='', target='none',
+        note='the player whose link it is closes it from the dialing stellarator (the executor); applied at once')
+    row('order_kind', key='go_through', needs='movement', target='entity', line='move',
+        note='a unit walks to a stellarator dialing out and steps through: it comes out at the far ring on free tiles at once; spacecraft cannot')
+    for key, value, unit, note in [
+        ('ascended.stellarator_cooldown', STELLARATOR_COOLDOWN, 'ticks', 'task 235: wait after placing a stellarator before the next'),
+        ('stellarator.link_days', STELLARATOR_LINK_DAYS, 'days', 'task 235: a link closes by itself this many revolutions (world.day_ticks) after it opened'),
+        ('stellarator.dial_ticks', STELLARATOR_DIAL_TICKS, 'ticks', "task 235: dialing lights the knot's sections one after another this long before the link opens"),
     ]:
         row('game_constant', key=key, value=value, unit=unit, note=note)
 

@@ -1625,7 +1625,7 @@ impl Scene {
                 overlay
                     .tris
                     .retain(|t| t.colour[3] > 0 && keeps(centroid(t)));
-                super::draw_overlay(&mut world, &overlay);
+                super::draw_overlay(&mut world, &overlay, true);
             }
             // The strikes' flashes: an orange burst and a white core, additive.
             if !strike_flashes.is_empty() {
@@ -2234,7 +2234,7 @@ impl Scene {
                 }
             }
             fade_overlay(&mut overlay, detail);
-            super::draw_overlay(&mut world, &overlay);
+            super::draw_overlay(&mut world, &overlay, true);
             // SAFETY: as above; the batch is flushed before depth testing is restored.
             unsafe {
                 raylib::ffi::rlDrawRenderBatchActive();

@@ -1534,6 +1534,18 @@ fn run(
                                 controller.notify(world, error);
                             }
                         }
+                        ScriptAction::Good(player) => {
+                            if let Err(error) = crate::script::take_good(world, player) {
+                                controller.notify(world, error);
+                            }
+                        }
+                        ScriptAction::Stellarator(player, at, facing) => {
+                            if let Err(error) =
+                                crate::script::place_stellarator(world, player, me, at, facing)
+                            {
+                                controller.notify(world, error);
+                            }
+                        }
                         ScriptAction::Chat(channel, line) => chat.push((channel, line)),
                         ScriptAction::ChatFrom(player, channel, line) => {
                             ascension.hear(world, player, channel, &line);

@@ -171,6 +171,29 @@ impl RenderExtension for Probe {
         true
     }
 
+    fn stellarators(
+        &mut self,
+        world: &mut WorldPass<'_, '_, '_>,
+        rings: &[rom_app::rom_render::StellaratorInView],
+        _frame: &FrameContext,
+    ) -> bool {
+        if !rings.is_empty() {
+            self.say("stellarators called with a ring at work in view".into());
+        }
+        // A yellow line through each ring's opening, front to back; the game's light and lens
+        // stay.
+        for ring in rings {
+            let centre: [f32; 3] =
+                std::array::from_fn(|i| ring.origin[i] + ring.up[i] * ring.opening_height);
+            let end = |s: f32| {
+                let p: [f32; 3] = std::array::from_fn(|i| centre[i] + ring.through[i] * s);
+                Vector3::new(p[0], p[1], p[2])
+            };
+            world.draw_line3D(end(-3.0), end(3.0), Color::new(255, 230, 40, 255));
+        }
+        false
+    }
+
     fn model(&mut self, look: &ModelLook) -> Option<ModelOverride> {
         if look.id.starts_with("unit.beam_trooper@") {
             self.say(format!("model {} replaced by a box", look.id));

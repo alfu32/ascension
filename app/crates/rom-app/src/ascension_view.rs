@@ -161,6 +161,8 @@ pub struct AscensionView {
     ),
     /// Whether the match had ended at the last look.
     ended: bool,
+    /// The stellarators and their links at the last look (task 235).
+    stellarators: crate::stellarator_view::LinkWatch,
     /// The players a computer plays: they speak in the channel.
     computers: BTreeSet<PlayerId>,
     /// Every line the person has seen, oldest first.
@@ -186,6 +188,7 @@ impl AscensionView {
             powers: BTreeSet::new(),
             destroyed: Default::default(),
             ended: false,
+            stellarators: Default::default(),
             computers,
             chat: ChatLog::for_player(me),
             input: ChatInput::default(),
@@ -397,6 +400,7 @@ impl AscensionView {
         }
         self.living = living;
         self.good_path_lines(world, &mut lines);
+        lines.extend(self.stellarators.lines(world, self.me));
         self.claims = world.claims().collect();
         self.projects = projects.into_keys().collect();
         self.ascended = ascended;
@@ -962,7 +966,9 @@ mod tests {
         // the counters are shown.
         let palette = ctl.hud_palette(&world).expect("the ascended palette");
         let names: Vec<&str> = palette.buttons.iter().map(|b| b.name.as_str()).collect();
-        assert_eq!(names.len(), 4, "{names:?}");
+        // Task 235: the stellarator is the good's fifth power.
+        assert_eq!(names.len(), 5, "{names:?}");
+        assert_eq!(names[4], "Place a stellarator");
         let needed = world.good_progress(PLAYER).unwrap().terraform_needed;
         assert_eq!(palette.buttons[1].price, format!("Terraformed 1/{needed}"));
         assert_eq!(
@@ -1161,6 +1167,164 @@ mod tests {
             "{:?}",
             hud.diplomacy
         );
+    }
+
+    /// Task 235: the person ascends and takes the good, presses Place a stellarator and clicks
+    /// open land; the stellarator stands and both players are told. The other player inspects
+    /// it: its address book has nobody to dial yet and no link to close; units sent into it are
+    /// told to dial first, and the order ends.
+    #[test]
+    fn the_good_places_a_stellarator_and_anyone_inspects_it() {
+        use crate::selection::{Controller, ViewCtx};
+        use rom_render::{HudRegionKind, Modifiers, PickEvent, PointerButton, SurfacePos};
+        let (mut world, computers, _) = ready_with_universe();
+        let mut mine = AscensionView::new(computers.clone(), PLAYER);
+        let mut theirs = AscensionView::new(computers, PlayerId(2));
+        crate::script::ascend(&mut crate::selection::OrderSink::Lead(&mut world), PLAYER).unwrap();
+        while !world.is_ascended(PLAYER) {
+            world.step();
+            assert!(world.tick() < 20_000);
+        }
+        crate::script::take_good(&mut crate::selection::OrderSink::Lead(&mut world), PLAYER)
+            .expect("the good");
+        world.step();
+        mine.update(&world);
+        theirs.update(&world);
+        let rival = world
+            .entities()
+            .find(|e| e.owner == PlayerId(2) && world.is_city_type(e.type_id))
+            .map(|e| e.pos)
+            .expect("the other player's city");
+        // Open land some way from the other player's city.
+        let site = (1..12)
+            .flat_map(|n| {
+                [
+                    (n * 4_000, 0),
+                    (0, n * 4_000),
+                    (-n * 4_000, 0),
+                    (0, -n * 4_000),
+                ]
+            })
+            .map(|(dx, dy)| world.offset(rival, dx, dy))
+            .find(|at| world.stellarator_site(PLAYER, *at, 0).is_ok())
+            .expect("open land");
+        let mut ctl = Controller::new();
+        let palette = ctl.hud_palette(&world).expect("the ascended palette");
+        assert_eq!(palette.buttons.len(), 5);
+        assert_eq!(palette.buttons[4].name, "Place a stellarator");
+        ctl.set_view(ViewCtx {
+            planet: site.body,
+            system: world.body(site.body).map(|b| b.system),
+            in_space: false,
+            frame: None,
+        });
+        let click = |at: rom_sim::Pos, entity: Option<u32>| PickEvent::Click {
+            world_point: (at.x as f32 / 1000.0, at.y as f32 / 1000.0),
+            surface: SurfacePos {
+                face: at.face,
+                x: i64::from(at.x),
+                y: i64::from(at.y),
+            },
+            entity,
+            modifiers: Modifiers::default(),
+            double: false,
+            on_screen: Vec::new(),
+            place: false,
+        };
+        ctl.handle(
+            &mut world,
+            PickEvent::HudClick {
+                region: HudRegionKind::CommandSlot,
+                index: 4,
+                button: PointerButton::Left,
+                modifiers: Modifiers::default(),
+            },
+        );
+        ctl.handle(&mut world, click(site, None));
+        let ring = world
+            .stellarators()
+            .map(|(id, _)| id)
+            .next()
+            .expect("placed");
+        world.step();
+        let lines = theirs.update(&world);
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.starts_with("A stellarator was placed by")),
+            "{lines:?}"
+        );
+        let palette = ctl.hud_palette(&world).expect("the ascended palette");
+        assert!(
+            palette.buttons[4]
+                .state
+                .reason()
+                .starts_with("Ready again in"),
+            "{:?}",
+            palette.buttons[4].state
+        );
+        // The other player inspects it.
+        let mut other = Controller::for_player(PlayerId(2));
+        other.set_view(ViewCtx {
+            planet: site.body,
+            system: world.body(site.body).map(|b| b.system),
+            in_space: false,
+            frame: None,
+        });
+        let at = world.entity(ring).unwrap().pos;
+        other.handle(&mut world, click(at, Some(ring.0)));
+        let pad = other.hud_palette(&world).expect("the dial pad");
+        assert_eq!(pad.page_name, "Dial pad 0-B · ___");
+        assert_eq!(pad.pages, 4);
+        assert_eq!(pad.buttons.len(), 15);
+        assert_eq!(pad.buttons[0].state.reason(), "No link is open here");
+        assert!(!pad.buttons[1].state.enabled());
+        assert_eq!(pad.buttons[3].name, "0");
+        // Its own system's address, typed on the keyboard (a slip erased): the only
+        // stellarator there is the one dialing, so none answers.
+        let address = world.stellarator_address(ring).expect("an address");
+        let key = |ch: char| PickEvent::Hotkey {
+            ch,
+            modifiers: Modifiers::default(),
+        };
+        other.handle(&mut world, key('q'));
+        other.handle(&mut world, key(crate::selection::DELETE_KEY));
+        for ch in address.to_string().chars() {
+            other.handle(&mut world, key(ch.to_ascii_lowercase()));
+        }
+        let pad = other.hud_palette(&world).expect("the dial pad");
+        assert_eq!(pad.page_name, format!("Dial pad 0-B · {address}"));
+        assert_eq!(pad.buttons[1].name, format!("Dial {address}"));
+        other.handle(
+            &mut world,
+            PickEvent::HudClick {
+                region: HudRegionKind::CommandSlot,
+                index: 1,
+                button: PointerButton::Left,
+                modifiers: Modifiers::default(),
+            },
+        );
+        world.step();
+        let lines = mine.update(&world);
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.contains(&format!("dialed {address}"))),
+            "{lines:?}"
+        );
+        for _ in 0..world.stellarator_dial_ticks() {
+            world.step();
+        }
+        let lines = mine.update(&world);
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.starts_with(&format!("No stellarator answered at {address}"))),
+            "{lines:?}"
+        );
+        // Nothing answered, so nothing was found; the ascended player sees every address.
+        assert!(world.stellarator_book(PlayerId(2)).is_empty());
+        assert_eq!(world.stellarator_book(PLAYER).len(), 1);
     }
 
     #[test]

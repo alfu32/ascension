@@ -435,6 +435,7 @@ fn takes_off_for(kind: &str) -> bool {
             | "explore"
             | "heal"
             | "enter"
+            | "go_through"
             | "orbit"
             | "travel"
             | "carry"

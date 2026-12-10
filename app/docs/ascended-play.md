@@ -240,11 +240,15 @@ The evil cannot terraform, paint or create.
   - It costs nothing. Cooldown: `ascended.stellarator_cooldown` = 6 000 ticks *(constant)*.
 - **Use.**
   - Every player may use every stellarator; it belongs to no one.
-  - A selected stellarator shows the **address book**: every other stellarator of the match,
-    by planet and place.
-  - **Dialing** opens a link from this stellarator to the chosen one:
+  - Owner, issue #235: every star system has an **address**, three symbols 0-9A-Z from its
+    position. A selected stellarator shows a **dial pad**; the player dials an address, at
+    first at random, and falls onto a stellarator when one stands in that system. An
+    **upgrade** searches the stellarators and makes the **address book**; without it the book
+    holds the addresses the player found. With more than one stellarator in the system, the
+    link goes to any of them at random.
+  - **Dialing** opens a link from this stellarator to one of the dialed system:
     - the dialing stellarator must be idle;
-    - the target must be idle, so neither dialing nor receiving;
+    - the one that answers must be idle, so neither dialing nor receiving;
     - the link belongs to the dialing player.
   - The receiving stellarator becomes **active** and cannot dial out while the link is open.
   - Only the dialing side can close the link, by its player or by the time limit.
@@ -255,11 +259,109 @@ The evil cannot terraform, paint or create.
     one.
   - They step out at the far side's exit, on the first free tiles, at the next tick, with no
     travel time.
-  - Travel is one way, from the dialing side, by default *(open point: two-way if the owner
-    prefers)*.
+  - Travel is one way, from the dialing side (owner, issue #235: "travel cannot be 2 way").
   - A unit is sent through the stellarator by an explicit order (a "go through" target on the
     stellarator). The pathfinder does not plan routes through stellarators in this task.
 - **Saved and deterministic.** Links, timers and placements are state, hashed and saved.
+- **As built (task 235).**
+  - **The building.** `bld.stellarator` (a wonder of 10 000 hit points that nothing produces;
+    its component row `et_stellarator` marks it) belongs to nobody: it stands for nature
+    (player 0), cannot be attacked, is never hurt by splash or by ascended beings, and goes only
+    with its planet (a planet destroyed by the evil takes its stellarators and their links).
+  - **Footprint, measured.** The widest land or air models are the bomber (4.0 tiles across,
+    2.2 high), the strategic bomber (3.9 by 2.5) and the flak gun (2.3 by 2.1); the tallest the
+    laser battery (1.4 across, 3.9 high) and the howitzer (2.1 by 2.6). The clear opening is a
+    circle of radius 2.9 tiles whose centre stands 2.0 tiles above the ground
+    (`et_stellarator.opening_radius` = 2 900, `opening_height` = 2 000 milli-tiles): 4.2 tiles
+    wide on the ground, 4.9 tiles high, 5.8 across at its widest, so the bomber passes with its
+    wings level at its full height and the laser battery with room over it. The coil round it is
+    a (3, 10) torus knot (it runs round the ring three times and winds ten times round its core)
+    of radius 3.45 tiles, winding 0.35 tiles out from the core; the coil is a flat band of
+    rectangular section (owner, issue #235), 0.48 tiles wide across the vessel's surface and 0.28
+    tiles high away from it: 2.91 tiles from the centre at the least and 3.97 at most, so the
+    smallest square is **8 by 8 tiles**, the spaceport's
+    size (the largest footprint stays 8). Its lower part is buried; it stands on a paved apron
+    7.8 by 6.6 tiles with ramps front and back (a building covers most of its footprint), with
+    two cradles and lights; the band's two narrow edges wear the owner's colour (the neutral
+    player's, as it belongs to no one). Model: `bld.stellarator@galactic` (a look of the
+    Age of Galactic War, which the last age, its first, shows too, as every look of that age),
+    the coil a free-form part (`assets/models/bld.stellarator@galactic/knot.mesh`, written by a
+    script: 180 sections of the band and a glass vessel of 24 near, 36 sections of the band's
+    two broad sides far, within the building budgets of 1 500 and 300 triangles).
+  - **Placing.** `place_stellarator` is an order without an executor: a point and a facing
+    (snapped to 45°; the ring's front, where travellers come out, is the side the facing turns
+    to). It is checked and applied at once: an ascended player of the good whose wait
+    (`ascended.stellarator_cooldown`) is over; open land of a habitable planet or of a body
+    brought to life (never Empyrean, never a star system's plane), clear of buildings and on
+    passable ground, as a building's placement; no territory rule (it belongs to nobody). The
+    palette of the good shows *Place a stellarator* beside its other powers; it arms a ghost the
+    person turns with R and clicks down, red where it may not stand with the reason.
+  - **Addresses (owner, issue #235).** Every star system has an address of three symbols from
+    0-9 and A-Z, one per axis: its star-map position (x, y, z) quantised to 36 steps over the
+    extent of the systems the match began with, `step = (v - min) × 36 / (max - min + 1)`, the
+    symbols in that order (x first). Created stars take the same rule, clamped into that extent;
+    a destroyed system keeps its address, so no other changes. When two systems fall on one code,
+    the one of the lower id keeps it and the other takes the next free code above it, counting
+    on from ZZZ to 000 (the systems taken in id order, so the result is the same every time). A
+    world of one surface and no universe is one system at `000`. Every stellarator of a system
+    shares the system's address.
+  - **Dialing.** `dial_stellarator` (executor: the dialing stellarator, text: the address) may
+    be given by any player still in the match, ascended players included, from an idle
+    stellarator; any address of three symbols may be dialed. It dials for
+    `stellarator.dial_ticks` = 100 ticks (5 game seconds; a new constant). In its last tick the
+    simulation looks at the idle stellarators of the system with that address, the dialing one
+    left out (its own system's others count): with one or more, its seeded random generator
+    picks one (in id order, no draw when there is only one) and the link opens to it at the
+    100th tick; with none, nothing answers, the dial ends and the stellarator is idle again
+    (the player sees "No stellarator answered at …"). The link stays open
+    `stellarator.link_days` × `world.day_ticks` = 12 000 ticks from the moment it opens and
+    never closes by itself sooner. `close_stellarator` closes it (or the dial) early, only by
+    the player who dialed and from the dialing side. Travel is one way.
+  - **The address book.** A link that opens writes its address into the dialing player's book
+    (state, saved and hashed). The research **Stellarator Survey** (`tech.stellarator_survey`,
+    rule `stellarator_survey`, at the spaceport in the Age of Galactic War, 950 ticks, 14 000
+    wealth and 7 000 knowledge: the age and price of the Automated Route Survey, the other survey
+    of the spaceport) puts into the book every address that has a stellarator, now and as new
+    ones are placed. An ascended player has every technology, so its book is the survey's.
+    Before a player finds or surveys any address, dialing is a guess: there are 46 656 codes and
+    a match holds a few dozen systems at most (13 in a three-player universe of seed 1).
+  - **The dial pad.** A selected (inspected) stellarator shows its dial pad, to any player. The
+    palette's first row holds *Close the link*, *Dial* (the address typed, locked until it has
+    three symbols) and *Erase*; the other twelve slots hold the symbols, each written large on
+    its button, twelve to a page (0-B, C-N, O-Z), and the pages after them the address book,
+    twelve entries to a page, each *Dial XYZ* (the address written on the button) with the
+    system's name, one click to dial. The page's name shows the address
+    typed ("Dial pad 0-B · 7T_"). While the pad is shown the keyboard types into it: 0-9 and
+    A-Z, Delete erases, a fourth symbol starts a new address.
+  - **Travel.** `go_through` is a unit order (movement) on a stellarator; the person gives it by
+    right-clicking a stellarator with units selected. The unit walks up to the ring (an aircraft
+    flies there); while its link dials it waits beside it; when it arrives with the link open it
+    stands at once on the first free tiles in front of the receiving ring, turned to face out,
+    and its order is done. Without a link the order ends, and the person is told to dial first.
+    A receiving stellarator refuses it. Spacecraft, orbital craft, ships in orbit and units
+    aboard cannot go through; everything else on the ground or in the air can. The pathfinder
+    plans no route through stellarators.
+  - **What players see.** While a ring dials, its knot lights up section by section (thirty
+    sections along the coil, in the order the coil runs, each flaring as it lights), in cyan on
+    the dialing ring and amber on the receiving one; once open, every section glows with a pulse
+    running along the knot, and the opening is lensed: what lies behind it is bent toward its
+    centre as through a lens, with rings and a slow swell running over it like water and a pale
+    rim, on both rings. The lens grows from the centre as the link opens and fades in its last
+    seconds. Every player is told when a stellarator is placed (with its address), when an
+    address is dialed, when the link opens, when nothing answers and when it closes, with the
+    places.
+  - **HD hook.** `RenderExtension::stellarators` receives each ring at work in view (its frame,
+    the dialing done, whether it receives, the time open and left, the opening) and may draw the
+    lit coil and the lens itself; the lens program is `lens` for `shader` (`docs/hd-seams.md`).
+  - **State.** The stellarators (who placed each and when), the links (dialing player, address,
+    the stellarator that answered once it has, the ticks dialed, open and closing) and the
+    address books are hashed once a stellarator exists, so matches without one keep their
+    hashes; they are saved (format 40).
+  - **Pictures:** `docs/img/235-dialing.png` (the knot half lit while it dials),
+    `235-link.png` (the open link, its opening lensed), `235-arrival.png` (the receiving ring
+    in amber with the column just out of it), `235-dialpad.png` (the dial pad, 7T9 typed) and
+    `235-addressbook.png` (the address book, 7T9 found by the link), from the scripts
+    `docs/tasks/235-*-script.txt`.
 
 ## 5. Computer players (task 236)
 

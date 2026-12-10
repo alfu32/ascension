@@ -632,7 +632,7 @@ fn write_players(
         // progression (task 233, format 38) and the evil's (task 234, format 39).
         if let Some(path) = p.path {
             tx.execute(
-                "INSERT INTO ascended_path VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO ascended_path VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 params![
                     id.0,
                     path.side.key(),
@@ -647,7 +647,8 @@ fn write_players(
                     path.systems_destroyed,
                     w(path.city_ready),
                     w(path.planet_ready),
-                    w(path.system_ready)
+                    w(path.system_ready),
+                    w(path.stellarator_ready)
                 ],
             )?;
         }
@@ -1093,6 +1094,33 @@ fn write_space(tx: &Transaction, s: &Snapshot) -> Result<(), SaveError> {
         tx.execute(
             "INSERT INTO destroyed_system VALUES (?,?,?,?,?,?,?,?)",
             params![system, d.by.0, w(d.tick), d.name, d.x, d.y, d.z, d.cluster],
+        )?;
+    }
+    // Task 235: the stellarators, their links and the address books.
+    for (ring, placed) in &s.stellarators.rings {
+        tx.execute(
+            "INSERT INTO stellarator VALUES (?,?,?)",
+            params![ring.0, placed.by.0, w(placed.tick)],
+        )?;
+    }
+    for (from, l) in &s.stellarators.links {
+        tx.execute(
+            "INSERT INTO stellarator_link VALUES (?,?,?,?,?,?,?)",
+            params![
+                from.0,
+                l.to.map(|to| to.0),
+                l.address.0,
+                l.player.0,
+                w(l.dialed),
+                w(l.opens),
+                w(l.closes)
+            ],
+        )?;
+    }
+    for (player, address) in &s.stellarators.book {
+        tx.execute(
+            "INSERT INTO stellarator_address VALUES (?,?)",
+            params![player.0, address.0],
         )?;
     }
     for (body, l) in &s.living {

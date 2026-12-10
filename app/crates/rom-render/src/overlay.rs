@@ -10,6 +10,9 @@ use crate::hud::{HudSnapshot, MarkerKind};
 mod effects;
 mod fields;
 mod shields;
+mod stellarators;
+
+pub use stellarators::{LensTri, StellaratorInView};
 
 /// A coloured line segment.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -41,6 +44,14 @@ pub struct OverlayGeometry {
     /// See-through surfaces drawn after everything else in the overlay without writing depth,
     /// so what is inside shows: the shield domes (task 157).
     pub glass: Vec<Tri3>,
+    /// Light added over what is behind, without writing depth: a stellarator's lit sections
+    /// (task 235).
+    pub glow: Vec<Tri3>,
+    /// Lenses the scene draws by bending what lies behind them: an open stellarator link
+    /// (task 235).
+    pub lens: Vec<LensTri>,
+    /// The stellarators at work those come from, for the extension (task 235).
+    pub stellarators: Vec<StellaratorInView>,
 }
 
 const RING_SEGMENTS: usize = 28;
@@ -362,6 +373,9 @@ pub fn build_overlays_on(
     out.lines.clear();
     out.tris.clear();
     out.glass.clear();
+    out.glow.clear();
+    out.lens.clear();
+    out.stellarators.clear();
     let gold = [250, 214, 41, 255];
     // Patrols: a dashed cyan path, all the way round the planet for a ship in orbit.
     for patrol in &hud.patrols {
@@ -488,6 +502,7 @@ pub fn build_overlays_on(
     effects::bombardment(out, ground, right, views, hud);
     shields::domes(out, ground, right, views, hud);
     fields::walls(out, ground, hud);
+    stellarators::rings(out, ground, views, hud);
     for id in &hud.selected {
         let Ok(index) = views.binary_search_by_key(id, |v| v.id) else {
             continue;

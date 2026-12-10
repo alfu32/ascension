@@ -273,6 +273,26 @@ pub struct HudWreck {
     pub seed: u32,
 }
 
+/// A stellarator on the shown surface (task 235) while it dials, receives or holds a link open:
+/// the sections of its knot lit one after another, and the space inside it lensed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HudStellarator {
+    /// The stellarator's id; its model and frame come from its entity view.
+    pub id: u32,
+    /// How much of the dialing is done, per mille; 1000 once the link is open.
+    pub dial: u16,
+    /// Whether this ring receives the link (it was dialed) rather than dialing.
+    pub receiving: bool,
+    /// Game ticks since the link opened; 0 while it dials.
+    pub open_ticks: u32,
+    /// Game ticks before the link closes on its time limit.
+    pub left_ticks: u32,
+    /// Radius of the clear opening, milli-tiles.
+    pub opening_radius: i32,
+    /// Height of the opening's centre above the ground, milli-tiles.
+    pub opening_height: i32,
+}
+
 /// The Energy Shield of a city or a fort on the shown surface (task 157): a dome over what it
 /// covers, as bright as its pool is full.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -374,6 +394,9 @@ pub enum IconMark {
         /// Size among the brushes that paint the same: 1 small, 2 wide, 3 huge.
         size: u8,
     },
+    /// A stellarator's dial pad (task 235): up to three symbols (ASCII, 0 for none) written on
+    /// the button, large in its middle when it has no icon, else along its bottom.
+    Symbols([u8; 3]),
 }
 
 /// One command button.

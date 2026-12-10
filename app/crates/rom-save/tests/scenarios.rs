@@ -2199,3 +2199,151 @@ fn the_evil_path_saved_mid_destruction() {
     assert!(w.systems().iter().all(|s| s.id != 2));
     check("evil_victory", &rules, w, 10, |_| {});
 }
+
+/// Task 235: stellarators saved while a link dials (no stellarator chosen yet) and while it is
+/// open with a traveller on its way (format 40): the placements, the link, its address and
+/// timers, the dialing player's address book and the good's wait come back.
+#[test]
+fn stellarators_saved_mid_link() {
+    use rom_sim::{EntityId, PlanetSurface, RouteInfo, SystemInfo, UniverseSetup};
+    let rules = rules_with(
+        "UPDATE tech SET research_ticks=20 WHERE kind='age';
+         UPDATE game_constant SET value=30 WHERE key='ascended.stellarator_cooldown';
+         UPDATE game_constant SET value=40 WHERE key='stellarator.dial_ticks';",
+    );
+    let plain = rules.id_of("ter.plain").unwrap();
+    let last = rules.ages.values().max_by_key(|a| a.ordinal).unwrap().id;
+    let body = |id: u32, kind: rom_rules::BodyKind| rom_sim::BodyInfo {
+        id: BodyId(id),
+        system: 1,
+        kind,
+        name: format!("Body {id}"),
+        orbit_radius: if id == 1 { 0 } else { 6000 },
+        orbit_angle_mdeg: 0,
+        n: (kind == rom_rules::BodyKind::Habitable).then_some(32),
+        home_race: None,
+        node_type: None,
+    };
+    let setup = UniverseSetup {
+        systems: vec![SystemInfo {
+            id: 1,
+            name: "System 1".into(),
+            x: 0,
+            y: 0,
+            z: 0,
+            constellation: String::new(),
+            cluster: None,
+        }],
+        bodies: vec![
+            body(1, rom_rules::BodyKind::Star),
+            body(2, rom_rules::BodyKind::Habitable),
+        ],
+        routes: Vec::<RouteInfo>::new(),
+        planets: BTreeMap::from([(
+            HOME,
+            PlanetSurface {
+                surface: CubeSurface { n: 32 },
+                terrain: vec![plain; 6 * 32 * 32],
+                nodes: Vec::new(),
+            },
+        )]),
+        figure: Vec::new(),
+        dormant: BTreeMap::new(),
+    };
+    let players = (1..=2)
+        .map(|n| Player {
+            id: PlayerId(n),
+            team: n,
+            faction: rules.id_of("nation.romans").unwrap(),
+            age: last,
+            resources: rules.resources.keys().map(|r| (*r, 100_000)).collect(),
+            techs: if n == 1 {
+                rules
+                    .ascension_requirements()
+                    .into_iter()
+                    .map(|t| (t, 1))
+                    .collect()
+            } else {
+                BTreeMap::new()
+            },
+        })
+        .collect();
+    let homes = BTreeMap::from([(P1, HOME), (P2, HOME)]);
+    let mut w = World::from_universe(rules.clone(), setup, 9, players, homes).unwrap();
+    w.place_for_setup(id(&w, "bld.city"), P1, Pos::on(HOME, 3, 8_500, 8_500))
+        .unwrap();
+    let library = w
+        .place_for_setup(id(&w, "bld.library"), P1, Pos::on(HOME, 3, 16_000, 8_000))
+        .unwrap();
+    w.place_for_setup(id(&w, "bld.city"), P2, Pos::on(HOME, 4, 16_500, 16_500))
+        .unwrap();
+    let traveller = w
+        .spawn(id(&w, "unit.spearman"), P2, at(HOME, 5_500, 12_500))
+        .unwrap();
+    w.submit(Command {
+        subject: Some(id(&w, "tech.ascension")),
+        ..command(&w, library, "research")
+    })
+    .unwrap();
+    run_until(&mut w, 20_000, |w| w.is_ascended(P1));
+    let ascended = |kind: &str| Command {
+        player: P1,
+        executor: EntityId(0),
+        kind: kind.into(),
+        subject: None,
+        target_entity: None,
+        target_pos: None,
+        queue: false,
+        text: None,
+        facing: None,
+    };
+    w.submit(ascended(rom_sim::ASCEND_GOOD)).unwrap();
+    w.step();
+    w.submit(Command {
+        target_pos: Some(at(HOME, 12_000, 12_000)),
+        ..ascended(rom_sim::PLACE_STELLARATOR)
+    })
+    .unwrap();
+    for _ in 0..30 {
+        w.step();
+    }
+    w.submit(Command {
+        target_pos: Some(at(HOME, 24_000, 24_000)),
+        facing: Some(90),
+        ..ascended(rom_sim::PLACE_STELLARATOR)
+    })
+    .unwrap();
+    let rings: Vec<EntityId> = w.stellarators().map(|(r, _)| r).collect();
+    assert_eq!(rings.len(), 2);
+    // One system, so its address reaches the other stellarator of the planet.
+    let address = w.stellarator_address(rings[0]).unwrap();
+    assert_eq!(address.to_string(), "000");
+    w.submit(Command {
+        player: P2,
+        executor: rings[0],
+        text: Some(address.to_string()),
+        ..ascended(rom_sim::DIAL_STELLARATOR)
+    })
+    .unwrap();
+    w.submit(Command {
+        target_entity: Some(rings[0]),
+        ..command(&w, traveller, rom_sim::GO_THROUGH)
+    })
+    .unwrap();
+    w.step();
+    // Saved while it dials and the traveller walks; then while it is open.
+    let copy = World::restore(rules.clone(), w.snapshot()).unwrap();
+    check("stellarator_dialing", &rules, copy, 60, |_| {});
+    for _ in 0..45 {
+        w.step();
+    }
+    assert!(w.stellarator_link(rings[0]).unwrap().link.is_open(w.tick()));
+    assert_eq!(w.stellarator_book(P2), vec![(address, 1)]);
+    let copy = World::restore(rules.clone(), w.snapshot()).unwrap();
+    check("stellarator_open", &rules, copy, 200, |_| {});
+    run_until(&mut w, 400, |w| {
+        w.entity(traveller)
+            .is_some_and(|e| e.pos.x > 18_000 && e.pos.y > 18_000)
+    });
+    assert!(w.entity(traveller).unwrap().pos.x > 18_000);
+}

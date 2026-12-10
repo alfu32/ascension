@@ -4681,3 +4681,61 @@ lint views stay empty and the seed loads.
   destruction keep their hashes.
 - **Measured** (`rom` release build, rules from this branch): playthrough seed 1 unchanged, hash
   `e41549c617306c5c`; the ascension scenario unchanged, `6fd4f254055bd794`.
+
+## Ascended play: the stellarator (task 235)
+
+Owner, chat 2026-12-09, and issue #235 (addresses, the address book, the survey)
+(`docs/ascended-play.md`, section 4). Deliberate schema change; both lint views stay empty and
+the seed loads.
+
+- **`et_stellarator(entity_type_id, opening_radius, opening_height)`**: the component row of a
+  stellarator, the clear opening travellers pass through (a circle, milli-tiles: its radius and
+  its centre's height above the ground). `bld.stellarator` has one (2 900, 2 000; footprint 8 by
+  8, measured in `ascended-play.md`). Nothing produces a stellarator, so `lint_unproducible`
+  and the rules' reachability check leave out the types with this row: an ascended player's
+  power places it. Its `first_age_id` is the last age (age 14, where players ascend), as every
+  building has one (its looks by era).
+- **`order_kind` rows** `place_stellarator` (target `point`, no executor: checked and applied at
+  once), `dial_stellarator` (executor: the dialing stellarator, target `none`, the text: a star
+  system's address, three symbols 0-9A-Z),
+  `close_stellarator` (executor: the dialing stellarator) and `go_through` (a movement order of
+  a unit, target `entity`: the stellarator).
+- **Addresses.** Not stored in the rules: a star system's address is its star-map position
+  quantised to 36 steps per axis over the extent of the match's own systems (created stars
+  clamped into it), written x, y, z as three symbols 0-9A-Z (`x × 1296 + y × 36 + z`, 0 to
+  46 655). Collisions: in system-id order, a system whose code is taken takes the next free code
+  above it, wrapping after ZZZ; destroyed systems keep theirs (`ascended-play.md`).
+- **`tech.stellarator_survey`** (Stellarator Survey): a spaceport research of the Age of
+  Galactic War, at the age and price of `tech.automated_route_survey` (950 ticks, 14 000
+  wealth, 7 000 knowledge); its `tech_effect` `enable_rule` `stellarator_survey` shows every
+  address with a stellarator in the player's address book. Defined with the stellarator, after every other
+  definition.
+- **Sounds.** `bld.stellarator` has no sounds of its own yet: `tools/sounds/assignment.json`
+  gives it the jump detector's acknowledgment ("Sensors online. Listening.") and work loop, so
+  every building has both (rom-app's sound book test). Its own need a bake (`tools/sounds/`,
+  "Baking only new types"); remove the entry first so `assign.py` plans them.
+- **`game_constant` rows:** `ascended.stellarator_cooldown` = 6 000 ticks,
+  `stellarator.link_days` = 2 (the link's time limit is this many `world.day_ticks`),
+  `stellarator.dial_ticks` = 100 ticks (the dialing before a link opens; chosen by the task).
+- **Save format 40:**
+  - `ascended_path` gains `stellarator_ready_tick` (default 0);
+  - `stellarator(entity_id, player_id, tick)`: every stellarator, who placed it and when;
+  - `stellarator_link(from_id, to_id, address, player_id, dial_tick, open_tick, close_tick)`:
+    the links, one per dialing stellarator, a stellarator receiving at most one; `to_id` is NULL
+    while it dials (the stellarator that answers is chosen at the end of dialing);
+  - `stellarator_address(player_id, address)`: each player's address book, the addresses it
+    found by a link that opened.
+  Formats 13 to 39 load with no stellarator, empty address books and the good's stellarator
+  ready.
+- **State hash.** The good's stellarator wait is hashed with the path (only once a side is
+  chosen); the stellarators, their links and the address books only once one exists. Matches
+  without one keep their hashes.
+- **Measured** (`rom` release build, rules from this branch): playthrough seed 1
+  `7c7079042bfc68f4` (before the task `e41549c617306c5c`), the ascension scenario
+  `e7f7de3744724ddf` (before `6fd4f254055bd794`; it still ascends at tick 63 383 and descends at
+  63 384). The new definitions `bld.stellarator` and `tech.stellarator_survey` come at the end of
+  the generated block of the seed, so every definition the seed adds after that block takes a
+  higher id, and the playthrough's player researches the survey at its spaceport (228
+  technologies). At the owner's checkpoint, before the survey, the hashes were
+  `fa15e1888b30cf3b` and `9466feb4e5f41810`; the code alone changed nothing then (the same build
+  on the seed before the task gave the old hashes).

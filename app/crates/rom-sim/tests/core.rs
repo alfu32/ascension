@@ -824,8 +824,10 @@ fn every_vocabulary_kind_validates_its_component_and_target() {
         // nor have `bring_life` and `paint` (task 77, `life_tests`), nor the orders that switch
         // teams (task 196, `switch_tests`), nor the choice of a side and an avatar (task 232,
         // `avatars_tests`), nor the good's powers of creation (task 233, `creation_tests`), nor
-        // the evil's of destruction (task 234, `destruction_tests`). Moving the capital is a
-        // city's alone and checked in `succession_tests` (task 221).
+        // the evil's of destruction (task 234, `destruction_tests`), nor placing, dialing and
+        // closing a stellarator, whose sending through needs one (task 235,
+        // `stellarator_tests`). Moving the capital is a city's alone and checked in
+        // `succession_tests` (task 221).
         .filter(|kind| {
             !matches!(
                 kind.key.as_str(),
@@ -840,6 +842,10 @@ fn every_vocabulary_kind_validates_its_component_and_target() {
                     | "destroy_city"
                     | "destroy_planet"
                     | "destroy_star"
+                    | "place_stellarator"
+                    | "dial_stellarator"
+                    | "close_stellarator"
+                    | "go_through"
                     | "request_team"
                     | "accept_team"
                     | "decline_team"

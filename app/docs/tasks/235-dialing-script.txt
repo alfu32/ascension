@@ -1,0 +1,38 @@
+# Task 235, a stellarator dialing: player two starts with everything the library offers and a
+# library beside player one's city, and orders the Ascension at tick 5 (players two and three play
+# nothing else). Once ascended it takes the good and places a stellarator on player one's planet
+# 30 tiles east of player one's city, and when its power is ready again (6 000 ticks) a second one
+# 40 tiles south of that, both facing south.
+# Player one (the person) has a column of tanks, robots and troopers south of the first. The
+# person selects the first stellarator, types the address of its own star system (Atria, 7T9) on
+# the keyboard, presses Dial (slot 1) and sends the column into it with a right click; the second
+# stellarator, the only other one in the system, will answer. The camera looks at the first while
+# its knot lights up section by section.
+#   rise-of-man --universe --seed 1 --players 3 --ai none --sun fixed \
+#     --size 1672x941 --script app/docs/tasks/235-dialing-script.txt --after 90 \
+#     --screenshot app/docs/img/235-dialing.png
+0 grant-age age.federation
+0 ascension-ready 2
+0 place 2 bld.library @-30,0
+0 place 1 unit.grav_tank @28,12
+0 place 1 unit.grav_tank @32,12
+0 place 1 unit.combat_robot @28,15
+0 place 1 unit.combat_robot @32,15
+0 place 1 unit.exo_trooper @29,18
+0 place 1 unit.exo_trooper @31,18
+5 ascend 2
+6 speed 1000
+3100 good 2
+3110 stellarator 2 @30,0
+9120 stellarator 2 @30,40
+9130 speed 100
+9140 look @30,3
+9142 cam wheel 2
+9150 click stellarator1
+9151 key 7
+9152 key t
+9153 key 9
+9154 hud slot 1
+9155 box-near stellarator1 22
+9156 rclick stellarator1
+9200 speed 1
