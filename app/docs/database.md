@@ -4693,7 +4693,8 @@ the seed loads.
   its centre's height above the ground). `bld.stellarator` has one (2 900, 2 000; footprint 8 by
   8, measured in `ascended-play.md`). Nothing produces a stellarator, so `lint_unproducible`
   and the rules' reachability check leave out the types with this row: an ascended player's
-  power places it.
+  power places it. Its `first_age_id` is the last age (age 14, where players ascend), as every
+  building has one (its looks by era).
 - **`order_kind` rows** `place_stellarator` (target `point`, no executor: checked and applied at
   once), `dial_stellarator` (executor: the dialing stellarator, target `none`, the text: a star
   system's address, three symbols 0-9A-Z),

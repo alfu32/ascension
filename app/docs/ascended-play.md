@@ -283,10 +283,11 @@ The evil cannot terraform, paint or create.
     size (the largest footprint stays 8). Its lower part is buried; it stands on a paved apron
     7.8 by 6.6 tiles with ramps front and back (a building covers most of its footprint), with
     two cradles and lights; the band's two narrow edges wear the owner's colour (the neutral
-    player's, as it belongs to no one). Model: `bld.stellarator@any`, the coil a free-form part
-    (`assets/models/bld.stellarator@any/knot.mesh`, written by a script: 180 sections of the
-    band and a glass vessel of 24 near, 36 sections of the band's two broad sides far, within
-    the building budgets of 1 500 and 300 triangles).
+    player's, as it belongs to no one). Model: `bld.stellarator@galactic` (a look of the
+    Age of Galactic War, which the last age, its first, shows too, as every look of that age),
+    the coil a free-form part (`assets/models/bld.stellarator@galactic/knot.mesh`, written by a
+    script: 180 sections of the band and a glass vessel of 24 near, 36 sections of the band's
+    two broad sides far, within the building budgets of 1 500 and 300 triangles).
   - **Placing.** `place_stellarator` is an order without an executor: a point and a facing
     (snapped to 45°; the ring's front, where travellers come out, is the side the facing turns
     to). It is checked and applied at once: an ascended player of the good whose wait

@@ -4,7 +4,7 @@
 //! and on the one it reaches; once the link is open every section glows with a pulse running
 //! along the knot, and the space inside the opening is lensed (the scene bends what lies behind
 //! it through [`OverlayGeometry::lens`] with a water-like shimmer). The knot is the curve the
-//! model's coil follows (`assets/models/bld.stellarator@any/knot.mesh`).
+//! model's coil follows (`assets/models/bld.stellarator@galactic/knot.mesh`).
 
 use super::{OverlayGeometry, Tri3};
 use crate::HudStellarator;

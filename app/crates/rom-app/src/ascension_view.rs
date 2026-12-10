@@ -966,7 +966,9 @@ mod tests {
         // the counters are shown.
         let palette = ctl.hud_palette(&world).expect("the ascended palette");
         let names: Vec<&str> = palette.buttons.iter().map(|b| b.name.as_str()).collect();
-        assert_eq!(names.len(), 4, "{names:?}");
+        // Task 235: the stellarator is the good's fifth power.
+        assert_eq!(names.len(), 5, "{names:?}");
+        assert_eq!(names[4], "Place a stellarator");
         let needed = world.good_progress(PLAYER).unwrap().terraform_needed;
         assert_eq!(palette.buttons[1].price, format!("Terraformed 1/{needed}"));
         assert_eq!(

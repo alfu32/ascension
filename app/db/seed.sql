@@ -4166,7 +4166,7 @@ INSERT INTO game_constant(key,value,unit,note) VALUES ('capital.move_ticks',3600
 INSERT INTO game_constant(key,value,unit,note) VALUES ('capital.move_cooldown_ticks',24000,'ticks','task 221: after a move the next one waits this long');
 INSERT INTO order_kind(key,needs,target,note) VALUES ('move_capital','','none','task 221: an own complete city becomes the capital after capital.move_ticks; paid at once; no executor queue');
 INSERT INTO def(kind,key,name) VALUES ('entity_type','bld.stellarator','Stellarator');
-INSERT INTO entity_type(id,class,ui_group,hp,armor,armor_class_id,los,footprint_w,footprint_h) VALUES ((SELECT id FROM def WHERE key='bld.stellarator'),'building','wonder',10000,10,(SELECT id FROM armor_class WHERE key='structure'),0,8,8);
+INSERT INTO entity_type(id,class,ui_group,hp,armor,armor_class_id,los,footprint_w,footprint_h,first_age_id) VALUES ((SELECT id FROM def WHERE key='bld.stellarator'),'building','wonder',10000,10,(SELECT id FROM armor_class WHERE key='structure'),0,8,8,(SELECT id FROM def WHERE key='age.federation'));
 INSERT INTO et_stellarator(entity_type_id,opening_radius,opening_height) VALUES ((SELECT id FROM def WHERE key='bld.stellarator'),2900,2000);
 INSERT INTO def(kind,key,name) VALUES ('tech','tech.stellarator_survey','Stellarator Survey');
 INSERT INTO tech(id,kind,track,level,research_ticks) VALUES ((SELECT id FROM def WHERE key='tech.stellarator_survey'),'upgrade','',0,950);

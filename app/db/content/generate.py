@@ -1301,7 +1301,9 @@ def stellarator(definition, row, tech):
     definition('entity_type', 'bld.stellarator', 'Stellarator')
     row('entity_type', id=Ref('bld.stellarator'), **{'class': 'building'}, ui_group='wonder', hp=10000,
         armor=10, armor_class_id=Ref('structure', 'armor_class'), los=0,
-        footprint_w=STELLARATOR_FOOTPRINT, footprint_h=STELLARATOR_FOOTPRINT)
+        footprint_w=STELLARATOR_FOOTPRINT, footprint_h=STELLARATOR_FOOTPRINT,
+        # Its age is the last, where players ascend (every building has one: its looks by era).
+        first_age_id=Ref('age.' + AGES[-1]))
     row('et_stellarator', entity_type_id=Ref('bld.stellarator'),
         opening_radius=STELLARATOR_OPENING_RADIUS, opening_height=STELLARATOR_OPENING_HEIGHT)
     age = AGES.index(STELLARATOR_SURVEY_AGE)
