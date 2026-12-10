@@ -66,7 +66,7 @@ fn project_name(world: &World, me: PlayerId, player: PlayerId) -> String {
 
 /// The ascensions under way, for the star map: beside the system of each library.
 pub fn countdowns(world: &World, me: PlayerId) -> Vec<CountdownView> {
-    world
+    let mut out: Vec<CountdownView> = world
         .ascension_projects()
         .into_iter()
         .filter_map(|p| {
@@ -82,7 +82,40 @@ pub fn countdowns(world: &World, me: PlayerId) -> Vec<CountdownView> {
                 ),
             })
         })
-        .collect()
+        .collect();
+    out.extend(destruction_traces(world, me));
+    out
+}
+
+/// Game ticks a destruction stays written on the star map (task 234): two game minutes.
+pub const TRACE_TICKS: u64 = 2400;
+
+/// The traces of the evil's recent destructions on the star map (task 234), beside the system
+/// where each happened (a destroyed system stays on the map, dark): what was destroyed and by
+/// whom, in the destroyer's colour.
+pub fn destruction_traces(world: &World, me: PlayerId) -> Vec<CountdownView> {
+    let recent = |tick: u64| world.tick() < tick + TRACE_TICKS;
+    let trace = |system: u32, by: PlayerId, what: String| CountdownView {
+        system,
+        owner: u8::try_from(by.0).unwrap_or(u8::MAX),
+        text: format!("{what} destroyed by {}", player_name(world, me, by)),
+    };
+    let mut out = Vec::new();
+    for (_, city) in world.destroyed_cities().filter(|(_, c)| recent(c.tick)) {
+        if let Some(info) = world.body(city.pos.body) {
+            out.push(trace(info.system, city.by, format!("City {}", city.name)));
+        }
+    }
+    for (_, body) in world
+        .destroyed_bodies()
+        .filter(|(_, b)| b.target && recent(b.tick))
+    {
+        out.push(trace(body.system, body.by, body.name.clone()));
+    }
+    for (id, system) in world.destroyed_systems().filter(|(_, s)| recent(s.tick)) {
+        out.push(trace(id, system.by, format!("System {}", system.name)));
+    }
+    out
 }
 
 /// The ascended players living on the celestial home, by player.
@@ -117,8 +150,15 @@ pub struct AscensionView {
     avatars: BTreeSet<PlayerId>,
     /// Bodies and stars created (task 233).
     created: (BTreeSet<rom_sim::BodyId>, BTreeSet<u32>),
-    /// The powers of the good open at the last look: (player, 1 bodies / 2 stars).
+    /// The powers of the ascended open at the last look: (player, 1 bodies / 2 stars of the
+    /// good, 3 planets / 4 systems of the evil).
     powers: BTreeSet<(PlayerId, u8)>,
+    /// Cities, bodies and systems destroyed (task 234).
+    destroyed: (
+        BTreeSet<rom_sim::EntityId>,
+        BTreeSet<rom_sim::BodyId>,
+        BTreeSet<u32>,
+    ),
     /// Whether the match had ended at the last look.
     ended: bool,
     /// The players a computer plays: they speak in the channel.
@@ -144,6 +184,7 @@ impl AscensionView {
             avatars: BTreeSet::new(),
             created: (BTreeSet::new(), BTreeSet::new()),
             powers: BTreeSet::new(),
+            destroyed: Default::default(),
             ended: false,
             computers,
             chat: ChatLog::for_player(me),
@@ -379,7 +420,23 @@ impl AscensionView {
                     .filter(|(open, _)| *open)
                     .map(move |(_, n)| (id, n))
             })
+            .chain(
+                world
+                    .players()
+                    .filter_map(|p| Some((p.id, world.evil_progress(p.id)?)))
+                    .flat_map(|(id, g)| {
+                        [(g.planets_open(), 3), (g.systems_open(), 4)]
+                            .into_iter()
+                            .filter(|(open, _)| *open)
+                            .map(move |(_, n)| (id, n))
+                    }),
+            )
             .collect();
+        let destroyed = (
+            world.destroyed_cities().map(|(c, _)| c).collect(),
+            world.destroyed_bodies().map(|(b, _)| b).collect(),
+            world.destroyed_systems().map(|(s, _)| s).collect(),
+        );
         let ended = world.match_end().is_some();
         if self.started {
             let me = self.me;
@@ -453,12 +510,18 @@ impl AscensionView {
                     info.name
                 ));
             }
+            self.evil_path_lines(world, lines);
             for &(player, power) in powers.difference(&self.powers) {
-                let what = if power == 1 { "planet bodies" } else { "stars" };
+                let what = match power {
+                    1 => "create planet bodies",
+                    2 => "create stars",
+                    3 => "destroy planets",
+                    _ => "destroy star systems",
+                };
                 lines.push(if player == me {
-                    format!("You may now create {what}")
+                    format!("You may now {what}")
                 } else {
-                    format!("{} may now create {what}", player_name(world, me, player))
+                    format!("{} may now {what}", player_name(world, me, player))
                 });
             }
             if ended
@@ -466,20 +529,100 @@ impl AscensionView {
                 && let Some(rom_sim::EndReason::AscendedVictory { player }) =
                     world.match_end().map(|e| e.reason)
             {
-                lines.push(if player == me {
-                    "You have created the stars: an ascended victory".to_owned()
-                } else {
-                    format!(
+                let evil = world.side(player) == Some(rom_sim::Side::Evil);
+                lines.push(match (player == me, evil) {
+                    (true, false) => "You have created the stars: an ascended victory".to_owned(),
+                    (true, true) => {
+                        "You have destroyed the star systems: an ascended victory".to_owned()
+                    }
+                    (false, false) => format!(
                         "{} has created the stars and won by ascension",
                         player_name(world, me, player)
-                    )
+                    ),
+                    (false, true) => format!(
+                        "{} has destroyed the star systems and won by ascension",
+                        player_name(world, me, player)
+                    ),
                 });
             }
         }
         self.avatars = avatars;
         self.created = (bodies, stars);
+        self.destroyed = destroyed;
         self.powers = powers;
         self.ended = ended;
+    }
+
+    /// Event lines of the evil path (task 234): a city, a planet or a star system destroyed,
+    /// told to every player.
+    fn evil_path_lines(&self, world: &World, lines: &mut Vec<String>) {
+        let me = self.me;
+        let who = |player: PlayerId| {
+            if player == me {
+                "You have".to_owned()
+            } else {
+                format!("{} has", player_name(world, me, player))
+            }
+        };
+        let system_name = |id: u32| {
+            world
+                .systems()
+                .iter()
+                .find(|s| s.id == id)
+                .map(|s| s.name.clone())
+                .or_else(|| {
+                    world
+                        .destroyed_systems()
+                        .find(|(s, _)| *s == id)
+                        .map(|(_, s)| s.name.clone())
+                })
+                .unwrap_or_else(|| "a system".to_owned())
+        };
+        let count = |by: PlayerId, n: fn(&rom_sim::EvilProgress) -> (u32, u32)| {
+            world.evil_progress(by).map_or_else(String::new, |g| {
+                let (done, needed) = n(&g);
+                format!(" ({done} of {needed})")
+            })
+        };
+        for (_, city) in world
+            .destroyed_cities()
+            .filter(|(c, _)| !self.destroyed.0.contains(c))
+        {
+            let whose = if city.owner == me {
+                "your city".to_owned()
+            } else {
+                format!("the city of {}", player_name(world, me, city.owner))
+            };
+            lines.push(format!(
+                "{} destroyed {whose} {}{}",
+                who(city.by),
+                city.name,
+                count(city.by, |g| (g.cities, g.cities_needed))
+            ));
+        }
+        for (_, body) in world
+            .destroyed_bodies()
+            .filter(|(b, r)| r.target && !self.destroyed.1.contains(b))
+        {
+            lines.push(format!(
+                "{} destroyed {} in {}: everything on it is lost{}",
+                who(body.by),
+                body.name,
+                system_name(body.system),
+                count(body.by, |g| (g.planets, g.planets_needed))
+            ));
+        }
+        for (_, system) in world
+            .destroyed_systems()
+            .filter(|(s, _)| !self.destroyed.2.contains(s))
+        {
+            lines.push(format!(
+                "{} destroyed the star system {}: it has gone dark{}",
+                who(system.by),
+                system.name,
+                count(system.by, |g| (g.systems, g.systems_needed))
+            ));
+        }
     }
 
     /// The countdowns at the top, the diplomacy tab, the chat line and, while the camera is in
@@ -598,6 +741,17 @@ pub fn good_counters(g: &rom_sim::GoodProgress) -> String {
     }
 }
 
+/// The counter of the evil's current power (task 234), as the diplomacy tab shows it.
+pub fn evil_counters(g: &rom_sim::EvilProgress) -> String {
+    if g.systems_open() {
+        format!("systems {}/{}", g.systems, g.systems_needed)
+    } else if g.planets_open() {
+        format!("planets {}/{}", g.planets, g.planets_needed)
+    } else {
+        format!("cities {}/{}", g.cities, g.cities_needed)
+    }
+}
+
 /// An ascended player's side as the diplomacy tab and the residents show it (task 232):
 /// " · good" with its counters (task 233), " · evil", or " · choosing" before the choice.
 fn side_note(world: &World, player: PlayerId) -> String {
@@ -606,7 +760,10 @@ fn side_note(world: &World, player: PlayerId) -> String {
             Some(g) => format!(" · good · {}", good_counters(&g)),
             None => " · good".to_owned(),
         },
-        Some(rom_sim::Side::Evil) => " · evil".to_owned(),
+        Some(rom_sim::Side::Evil) => match world.evil_progress(player) {
+            Some(g) => format!(" · evil · {}", evil_counters(&g)),
+            None => " · evil".to_owned(),
+        },
         None if world.choosing_path(player) => " · choosing".to_owned(),
         None => String::new(),
     }
@@ -616,6 +773,7 @@ fn side_note(world: &World, player: PlayerId) -> String {
 mod tests {
     use super::*;
     use crate::match_setup::build_universe_match;
+
     use crate::script::ScriptSetup;
     use crate::selection::PLAYER;
     use rom_sim::{Command, EntityId, Pos};
@@ -884,6 +1042,125 @@ mod tests {
         let laid = world.living(rock).unwrap().strokes - before;
         assert_eq!(laid, 3, "the press and one dab per {spacing}");
         assert!(!ctl.stroking(), "the release ends the stroke");
+    }
+
+    /// Task 234: the person ascends and takes the evil, presses Destroy a city and
+    /// right-clicks the ground of the other player's city; the city falls, both players are
+    /// told, the star map carries the trace, and the next power waits for more cities.
+    #[test]
+    fn the_evil_destroys_a_city_and_everyone_is_told() {
+        use crate::selection::{Controller, ViewCtx};
+        use rom_render::{HudRegionKind, Modifiers, PickEvent, PointerButton, SurfacePos};
+        let (mut world, computers, _) = ready_with_universe();
+        let mut mine = AscensionView::new(computers.clone(), PLAYER);
+        let mut theirs = AscensionView::new(computers, PlayerId(2));
+        crate::script::ascend(&mut crate::selection::OrderSink::Lead(&mut world), PLAYER).unwrap();
+        while !world.is_ascended(PLAYER) {
+            world.step();
+            assert!(world.tick() < 20_000);
+        }
+        let avatar = world.avatar_choices(PLAYER).first().copied();
+        world
+            .submit(Command {
+                player: PLAYER,
+                executor: EntityId(0),
+                kind: rom_sim::ASCEND_EVIL.into(),
+                subject: avatar,
+                target_entity: None,
+                target_pos: None,
+                queue: false,
+                text: None,
+                facing: None,
+            })
+            .expect("the evil");
+        world.step();
+        mine.update(&world);
+        theirs.update(&world);
+        let rival = world
+            .entities()
+            .find(|e| e.owner == PlayerId(2) && world.is_city_type(e.type_id))
+            .map(|e| (e.id, e.pos))
+            .expect("the other player's city");
+        let mut ctl = Controller::new();
+        let palette = ctl.hud_palette(&world).expect("the ascended palette");
+        let needed = world.evil_progress(PLAYER).unwrap().cities_needed;
+        assert_eq!(palette.buttons.len(), 4);
+        assert_eq!(palette.buttons[1].price, format!("Cities 0/{needed}"));
+        assert_eq!(
+            palette.buttons[2].state.reason(),
+            format!("Destroy {needed} more cities first (0/{needed})")
+        );
+        ctl.set_view(ViewCtx {
+            planet: rival.1.body,
+            system: world.body(rival.1.body).map(|b| b.system),
+            in_space: false,
+            frame: None,
+        });
+        ctl.handle(
+            &mut world,
+            PickEvent::HudClick {
+                region: HudRegionKind::CommandSlot,
+                index: 1,
+                button: PointerButton::Left,
+                modifiers: Modifiers::default(),
+            },
+        );
+        // The ground a few tiles from the city: the city whose area holds it.
+        let at = world.offset(rival.1, 3_000, 0);
+        ctl.handle(
+            &mut world,
+            PickEvent::RightClick {
+                world_point: (at.x as f32 / 1000.0, at.y as f32 / 1000.0),
+                surface: SurfacePos {
+                    face: at.face,
+                    x: i64::from(at.x),
+                    y: i64::from(at.y),
+                },
+                entity: None,
+                modifiers: Modifiers::default(),
+            },
+        );
+        world.step();
+        assert!(world.entity(rival.0).is_none(), "the city is gone");
+        let lines = mine.update(&world);
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.starts_with("You have destroyed the city of")
+                    && l.ends_with(&format!("(1 of {needed})"))),
+            "{lines:?}"
+        );
+        let lines = theirs.update(&world);
+        assert!(
+            lines.iter().any(|l| l.contains("destroyed your city")),
+            "{lines:?}"
+        );
+        let traces = countdowns(&world, PlayerId(2));
+        assert!(
+            traces
+                .iter()
+                .any(|t| t.text.starts_with("City ") && t.owner == 1),
+            "{traces:?}"
+        );
+        let palette = ctl.hud_palette(&world).expect("the ascended palette");
+        assert_eq!(palette.buttons[1].price, format!("Cities 1/{needed}"));
+        assert!(
+            palette.buttons[1]
+                .state
+                .reason()
+                .starts_with("Ready again in"),
+            "{:?}",
+            palette.buttons[1].state
+        );
+        let mut hud = rom_render::HudSnapshot::default();
+        mine.fill(&world, &mut hud, false);
+        assert!(
+            hud.diplomacy
+                .iter()
+                .any(|(l, _)| l.contains(&format!("evil · cities 1/{needed}"))),
+            "{:?}",
+            hud.diplomacy
+        );
     }
 
     #[test]

@@ -920,9 +920,24 @@ impl ZoomCamera {
 
     /// Takes in bodies drawn anew (a moon brought to life, task 77) and bodies, systems and
     /// routes an ascended player created (task 233), and places the systems' bodies again; new
-    /// systems are laid out on the star map anew. The camera stays where it is.
+    /// systems are laid out on the star map anew. The camera stays where it is, unless what it
+    /// looks at was destroyed (task 234): from a planet gone it stands back to show its system,
+    /// from a system gone to show the star map around it.
     pub fn merge(&mut self, change: &crate::universe::UniverseChange) {
         let mut scene = (*self.scene).clone();
+        // Bodies may leave the scene (task 234): the camera keeps its anchors by id.
+        let id_of =
+            |index: Option<usize>| index.and_then(|i| self.scene.bodies.get(i)).map(|b| b.id);
+        let (body, home, surface) = (
+            id_of(self.body),
+            id_of(self.home_body),
+            id_of(self.surface_body),
+        );
+        let was_dark = self
+            .scene
+            .systems
+            .get(self.system)
+            .is_some_and(|s| self.scene.is_dark(s.id));
         if scene.merge(change) {
             let layout = GalaxyLayout::new(&scene);
             self.scale = self.scale.with_ladder(layout.ladder);
@@ -930,12 +945,38 @@ impl ZoomCamera {
             self.layout = Arc::new(layout);
             self.l = self.l.min(self.l_cap());
         }
+        self.body = body.and_then(|id| scene.body_index(id));
+        self.home_body = home.and_then(|id| scene.body_index(id));
+        self.surface_body = surface.and_then(|id| scene.body_index(id));
         self.placed = scene
             .systems
             .get(self.system)
             .map(|s| scene.place_system(s.id))
             .unwrap_or_default();
+        let lost_planet = (body.is_some() && self.body.is_none())
+            || (surface.is_some() && self.surface_body.is_none());
+        let lost_system = !was_dark
+            && scene
+                .systems
+                .get(self.system)
+                .is_some_and(|s| scene.is_dark(s.id));
         self.scene = Arc::new(scene);
+        if lost_planet || lost_system {
+            self.stop_flight();
+            self.glide = None;
+            self.want_surface = None;
+            self.align_pending = None;
+            self.body = None;
+            let to = if lost_system {
+                self.map_focus_l()
+            } else {
+                self.system_focus_l()
+            };
+            self.l = self
+                .l
+                .max(to)
+                .clamp(self.l_min(), self.l_cap().max(self.l_min()));
+        }
     }
 
     /// Where the systems stand beyond a system (task 162).
@@ -3020,7 +3061,10 @@ impl ZoomCamera {
                 let positions = self.map_positions();
                 let anchored = self.anchored_group();
                 for (i, pos) in positions.iter().enumerate() {
-                    if self.layout.group[i] != anchored {
+                    // A destroyed system cannot be picked (task 234).
+                    if self.layout.group[i] != anchored
+                        || self.scene.is_dark(self.scene.systems[i].id)
+                    {
                         continue;
                     }
                     if let Some((x, y, _)) = view.project(*pos) {
@@ -4798,5 +4842,76 @@ mod tests {
 
     fn transit_like(zoom: &ZoomCamera, a: usize, b: usize, progress: f32) -> [f32; 3] {
         lerp3(zoom.map_positions()[a], zoom.map_positions()[b], progress)
+    }
+
+    #[test]
+    fn a_destroyed_planet_under_the_camera_moves_it_out_to_its_system() {
+        use crate::universe::{BodyGone, UniverseChange};
+        let (mut zoom, mut orbit) = camera(Level::Cluster);
+        run(&mut zoom, &mut orbit, 2);
+        let home = zoom.scene().body_index(2).unwrap();
+        assert_eq!(zoom.surface_body(), Some(home));
+        // A body before the home leaves first: the camera keeps the home by id.
+        zoom.merge(&UniverseChange {
+            gone: vec![BodyGone {
+                id: 1,
+                tick: 10,
+                debris: false,
+            }],
+            ..UniverseChange::default()
+        });
+        assert_eq!(zoom.surface_body(), zoom.scene().body_index(2));
+        assert_eq!(zoom.scene().bodies[zoom.surface_body().unwrap()].id, 2);
+        // Then the home itself: the globe is left for the system, and frames run on.
+        zoom.merge(&UniverseChange {
+            gone: vec![BodyGone {
+                id: 2,
+                tick: 20,
+                debris: true,
+            }],
+            ..UniverseChange::default()
+        });
+        assert_eq!(zoom.surface_body(), None);
+        assert!(zoom.scene().body_index(2).is_none());
+        assert_eq!(zoom.scene().debris.len(), 1);
+        assert_eq!(zoom.scene().debris[0].system, 1);
+        assert!(zoom.level() >= Level::System, "{:?}", zoom.level());
+        run(&mut zoom, &mut orbit, 20);
+        assert!(zoom.level() >= Level::System, "{:?}", zoom.level());
+        assert!(zoom.l().is_finite());
+    }
+
+    #[test]
+    fn a_destroyed_system_goes_dark_loses_its_routes_and_cannot_be_picked() {
+        use crate::universe::UniverseChange;
+        let (mut zoom, mut orbit) = camera(Level::Cluster);
+        run(&mut zoom, &mut orbit, 2);
+        zoom.merge(&UniverseChange {
+            dark: vec![(2, 50)],
+            ..UniverseChange::default()
+        });
+        let scene = zoom.scene();
+        assert_eq!(scene.dark_since(2), Some(50));
+        assert!(scene.system_index(2).is_some(), "it stays on the map");
+        assert!(scene.bodies.iter().all(|b| b.system != 2));
+        assert_eq!(scene.routes, vec![(1, 3)]);
+        // Taken in twice, it changes nothing more.
+        let before = scene.clone();
+        zoom.merge(&UniverseChange {
+            dark: vec![(2, 90)],
+            ..UniverseChange::default()
+        });
+        assert_eq!(*zoom.scene(), before);
+        // The camera over the home planet stays: its own system is not the one gone.
+        assert_eq!(zoom.scene().bodies[zoom.surface_body().unwrap()].id, 2);
+        // The home system going dark too sends the camera out to the star map.
+        zoom.merge(&UniverseChange {
+            dark: vec![(1, 99)],
+            ..UniverseChange::default()
+        });
+        assert_eq!(zoom.surface_body(), None);
+        assert!(zoom.level() >= Level::Cluster, "{:?}", zoom.level());
+        run(&mut zoom, &mut orbit, 20);
+        assert!(zoom.l().is_finite());
     }
 }

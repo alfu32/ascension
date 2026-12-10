@@ -15,6 +15,7 @@ mod commands;
 mod construction;
 mod creation;
 mod curfew;
+mod destruction;
 mod diplomacy;
 mod drones;
 mod economy;
@@ -84,6 +85,10 @@ pub use construction::{diagonal_side, is_line_piece, snap_facing, turned_footpri
 pub use creation::{
     CREATE_BODY, CREATE_STAR, CreatedBody, CreatedStar, CreationSnapshot, GoodProgress,
     map_point_text, parse_map_point,
+};
+pub use destruction::{
+    DESTROY_CITY, DESTROY_PLANET, DESTROY_STAR, DestroyedBody, DestroyedCity, DestroyedSystem,
+    DestructionSnapshot, EvilProgress, is_destruction,
 };
 pub use diplomacy::{ACCEPT_TEAM, DECLINE_TEAM, LEAVE_TEAM, MAX_TEAMS, REQUEST_TEAM, TeamRequest};
 pub use drones::{Cloud, Joining, TURN_PER_TICK};
@@ -435,6 +440,18 @@ pub enum SimError {
     /// Task 233: a star is created at a point of the star map clear of every system.
     #[error("choose a point of the star map clear of every system")]
     NoRoomForStar,
+    /// Task 234: destroying is for an ascended player of the evil.
+    #[error("only an ascended player of the evil may do that")]
+    NotEvil,
+    /// Task 234: the city power targets a city of another player.
+    #[error("choose a city of another player")]
+    NotAForeignCity,
+    /// Task 234: the evil targets only players it is not allied with.
+    #[error("an ally of yours has something there")]
+    AlliedTarget,
+    /// Task 234: Empyrean, the galactic centre and stars by themselves cannot be destroyed.
+    #[error("that cannot be destroyed")]
+    NotDestructible,
     /// Only a resource body with a dormant surface can be brought to life (task 77).
     #[error("only a moon or asteroid not yet brought to life can be")]
     NoDormantSurface,
@@ -563,6 +580,8 @@ mod cluster_jumps_tests;
 mod cooperative_tests;
 #[cfg(test)]
 mod creation_tests;
+#[cfg(test)]
+mod destruction_tests;
 #[cfg(test)]
 mod fields_tests;
 #[cfg(test)]

@@ -628,11 +628,11 @@ fn write_players(
                 params![id.0, def.0, w(*end)],
             )?;
         }
-        // The side and avatar of an ascended player (task 232, format 37) and the good's
-        // progression (task 233, format 38).
+        // The side and avatar of an ascended player (task 232, format 37), the good's
+        // progression (task 233, format 38) and the evil's (task 234, format 39).
         if let Some(path) = p.path {
             tx.execute(
-                "INSERT INTO ascended_path VALUES (?,?,?,?,?,?,?,?)",
+                "INSERT INTO ascended_path VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 params![
                     id.0,
                     path.side.key(),
@@ -641,7 +641,13 @@ fn write_players(
                     path.created_living,
                     path.stars,
                     w(path.body_ready),
-                    w(path.star_ready)
+                    w(path.star_ready),
+                    path.cities_destroyed,
+                    path.planets_destroyed,
+                    path.systems_destroyed,
+                    w(path.city_ready),
+                    w(path.planet_ready),
+                    w(path.system_ready)
                 ],
             )?;
         }
@@ -1047,6 +1053,46 @@ fn write_space(tx: &Transaction, s: &Snapshot) -> Result<(), SaveError> {
         tx.execute(
             "INSERT INTO created_star VALUES (?,?,?,?,?)",
             params![system, c.by.0, w(c.tick), c.kind, c.reach],
+        )?;
+    }
+    // Task 234: what the evil path destroyed.
+    for (city, c) in &s.destruction.cities {
+        let [x, y, face, body] = pos(c.pos);
+        tx.execute(
+            "INSERT INTO destroyed_city VALUES (?,?,?,?,?,?,?,?,?)",
+            params![
+                city.0,
+                c.by.0,
+                c.owner.0,
+                c.name,
+                x,
+                y,
+                face,
+                body,
+                w(c.tick)
+            ],
+        )?;
+    }
+    for (body, b) in &s.destruction.bodies {
+        tx.execute(
+            "INSERT INTO destroyed_body VALUES (?,?,?,?,?,?,?,?,?)",
+            params![
+                body.0,
+                b.by.0,
+                w(b.tick),
+                b.system,
+                b.kind.key(),
+                b.name,
+                b.orbit_radius,
+                b.orbit_angle_mdeg,
+                b.target
+            ],
+        )?;
+    }
+    for (system, d) in &s.destruction.systems {
+        tx.execute(
+            "INSERT INTO destroyed_system VALUES (?,?,?,?,?,?,?,?)",
+            params![system, d.by.0, w(d.tick), d.name, d.x, d.y, d.z, d.cluster],
         )?;
     }
     for (body, l) in &s.living {

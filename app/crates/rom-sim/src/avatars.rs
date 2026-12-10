@@ -82,8 +82,8 @@ impl Side {
 }
 
 /// The path of an ascended player: the side it chose, its avatar on Empyrean, and the good's
-/// progression (task 233): what it terraformed and created, and when its powers are ready
-/// again. The evil's counters follow in task 234.
+/// progression (task 233): what it terraformed and created, the evil's (task 234): what it
+/// destroyed, and when their powers are ready again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AscendedPath {
     /// Good or evil, chosen once per ascension.
@@ -100,6 +100,18 @@ pub struct AscendedPath {
     pub body_ready: u64,
     /// The tick from which it may create a star again (task 233).
     pub star_ready: u64,
+    /// Cities it destroyed (task 234).
+    pub cities_destroyed: u32,
+    /// Planets and resource bodies it destroyed (task 234).
+    pub planets_destroyed: u32,
+    /// Star systems it destroyed (task 234).
+    pub systems_destroyed: u32,
+    /// The tick from which it may destroy a city again (task 234).
+    pub city_ready: u64,
+    /// The tick from which it may destroy a planet again (task 234).
+    pub planet_ready: u64,
+    /// The tick from which it may destroy a star system again (task 234).
+    pub system_ready: u64,
 }
 
 impl AscendedPath {
@@ -113,6 +125,12 @@ impl AscendedPath {
             stars: 0,
             body_ready: 0,
             star_ready: 0,
+            cities_destroyed: 0,
+            planets_destroyed: 0,
+            systems_destroyed: 0,
+            city_ready: 0,
+            planet_ready: 0,
+            system_ready: 0,
         }
     }
 }

@@ -175,6 +175,44 @@ The evil cannot terraform, paint or create.
 - **Warning.** Every player is told when a power is used, by an event line and the trace on
   the star map, as for an ascension project.
 - **A destroyed city or planet counts once**, whoever had it.
+- **As built (task 234).**
+  - The three powers are orders without an executor: `destroy_city` targets the city,
+    `destroy_planet` the body's marker in its system's plane, `destroy_star` a point of the
+    system's plane. They are checked when given and applied at the start of the next tick, in
+    the order given; a player has one power waiting at most. The palette of an ascended player of
+    the evil shows *Destroy a city*, *Destroy a planet or a resource body* and *Destroy a star
+    system* beside *Descend*, each with its counter ("Cities 2/5"), locked with the counter it
+    waits for, or with the time left while it cools down. With a power in hand the person
+    right-clicks a city (or the ground of its area), a body, or a system on the star map or in
+    its view.
+  - A city's area is its economic radius, and every building assigned to the city counts with
+    it. Everything there that belongs to a player dies, whoever owns it; nodes of nature stay,
+    and so do avatars (only ascended beings harm ascended beings). Finished buildings leave
+    ruins and their collapse is shown as for any building destroyed.
+  - A planet or a resource body leaves with its surface, everything on it and in its orbit, the
+    claims on it and its life if it was brought to life; a home world is no longer anyone's
+    home. A system leaves with every body, every ship in its plane and every ship in transit to
+    or from it; its routes and its constellation lines close. Orders, rally points, remembered
+    capitals and alerts that pointed there are forgotten.
+  - Never a target: Empyrean, the black hole and the galactic centre's system, and a star on its
+    own (a star goes only with its system). A target where an ally of the evil has anything (on
+    the body, in its orbit, in the system's plane or in transit, or a claim) is refused, as is a
+    city of an ally.
+  - A player left with no city and no unit is defeated under every elimination rule once
+    something has been destroyed (under the capital rules too: a player whose capital was
+    destroyed with everything else has nothing left to lose). The fifth system ends the match
+    with `AscendedVictory { player }`.
+  - Ids of destroyed bodies and systems are never given again; a created star takes the lowest
+    "Nova" numeral no live or destroyed system holds.
+  - Every player is told: an event line for each city ("<player> has destroyed the city of
+    <owner> <name> (2 of 5)", "... destroyed your city ..." to its owner), each planet and each
+    system, each power that opens and the victory; the star map writes the destruction beside
+    the system for two game minutes, in the destroyer's colour. A destroyed body leaves a ring of
+    debris in its system view that spreads and fades over five game minutes; a destroyed system
+    stays on the star map, its star reddening into a dim ember over two game minutes with a
+    spreading ring of its last light, labelled "(destroyed)", and can no longer be picked. A
+    camera on a destroyed planet stands back to its system; a camera in a destroyed system
+    stands back to the star map.
 
 ## 4. The stellarator (task 235)
 

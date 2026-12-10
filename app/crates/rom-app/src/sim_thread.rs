@@ -46,6 +46,10 @@ pub struct UniverseHost {
     /// 233).
     created_bodies: std::collections::BTreeSet<BodyId>,
     created_systems: std::collections::BTreeSet<u32>,
+    /// Bodies and systems an ascended player of the evil destroyed that the render thread was
+    /// told of (task 234).
+    destroyed_bodies: std::collections::BTreeSet<BodyId>,
+    destroyed_systems: std::collections::BTreeSet<u32>,
     /// How the light that represents the sun moves over every planet shown.
     pub sun: rom_render::SunSettings,
 }
@@ -61,6 +65,8 @@ impl UniverseHost {
             painted: BTreeMap::new(),
             created_bodies: Default::default(),
             created_systems: Default::default(),
+            destroyed_bodies: Default::default(),
+            destroyed_systems: Default::default(),
             sun: rom_render::SunSettings::default(),
         }
     }
@@ -132,10 +138,15 @@ impl UniverseHost {
 
     /// Follows the bodies brought to life (task 77): a moon that came to life is drawn as a
     /// small planet in the system view, and the planet shown is re-baked where it was painted.
-    pub fn follow_life(&mut self, core: &MatchCore, bridge: &RenderBridge) {
+    pub fn follow_life(&mut self, core: &MatchCore, bridge: &RenderBridge, me: PlayerId) {
         let world = core.world();
         // Bodies and stars an ascended player created (task 233), before any is drawn living.
         let mut change = self.follow_creation(world);
+        // The planet shown was destroyed (task 234): entities are published from another, the
+        // camera having stood back to its system.
+        if world.surface(self.viewed).is_none() {
+            self.viewed = fallback_body(world, me);
+        }
         let mut woke = Vec::new();
         for (body, living) in world.living_bodies() {
             let known = self.painted.get(&body).copied();
@@ -241,6 +252,22 @@ impl UniverseHost {
                 home_race_colour: None,
                 air: false,
             });
+        }
+        // Task 234: what the evil destroyed leaves the scene; a body destroyed by itself leaves
+        // a ring of debris, a system goes dark.
+        for (body, record) in world.destroyed_bodies() {
+            if self.destroyed_bodies.insert(body) {
+                change.gone.push(rom_render::universe::BodyGone {
+                    id: body.0,
+                    tick: record.tick,
+                    debris: record.target,
+                });
+            }
+        }
+        for (system, record) in world.destroyed_systems() {
+            if self.destroyed_systems.insert(system) {
+                change.dark.push((system, record.tick));
+            }
         }
         change
     }
@@ -1666,8 +1693,10 @@ fn run(
                 let _ = journals.send((journal, game.world().hash()));
             }
             if let Some(host) = host.as_mut() {
-                host.follow_life(game.core(), bridge);
+                host.follow_life(game.core(), bridge, me);
                 host.take_new_planets(game.core_mut());
+                // A destroyed system has no frame any more (task 234).
+                frames.retain(|system, _| game.world().space_of(*system).is_some());
             }
             controller.after_step_with(&mut game.sink(&mut outbox));
             // Orders the controller gives on its own (helpers, re-queues) make no sound.
@@ -2295,6 +2324,22 @@ fn focus_camera(world: &World, controller: &mut Controller, bridge: &RenderBridg
 }
 
 /// The body whose surface the view shows: the planet the camera is on, or the only surface.
+/// The planet shown when the one shown is gone (task 234): `me`'s home planet, else the first
+/// planet with a globe, else the first surface.
+fn fallback_body(world: &World, me: PlayerId) -> BodyId {
+    let globe = |body: &BodyId| {
+        world.surface(*body).is_some()
+            && world
+                .body(*body)
+                .is_some_and(|info| crate::world_info::has_air(info.kind))
+    };
+    world
+        .home_body(me)
+        .filter(globe)
+        .or_else(|| world.surfaces().iter().map(|s| s.body()).find(globe))
+        .unwrap_or_else(|| world.surfaces()[0].body())
+}
+
 fn viewed_body(world: &World, host: Option<&UniverseHost>) -> rom_sim::BodyId {
     host.map_or_else(|| world.surfaces()[0].body(), |h| h.viewed)
 }

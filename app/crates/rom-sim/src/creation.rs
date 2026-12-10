@@ -405,7 +405,8 @@ impl World {
 
     /// The next free body id.
     fn next_body_id(&self) -> BodyId {
-        BodyId(self.bodies().last().map_or(1, |b| b.id.0 + 1))
+        // A destroyed body's id is not given again (task 234).
+        BodyId(self.last_body_id().map_or(1, |id| id + 1))
     }
 
     /// Makes a planet body: a resource body yielding nothing on the orbit given, with a dormant
@@ -482,7 +483,7 @@ impl World {
             .good_constant("ascended.star_reach", STAR_REACH)
             .clamp(1, i64::from(i32::MAX)) as i32;
         let (_, side) = plane_of(i64::from(reach));
-        let system = self.systems().iter().map(|s| s.id).max().unwrap_or(0) + 1;
+        let system = self.last_system_id().unwrap_or(0) + 1;
         let body = self.next_body_id();
         let mut near: Vec<(i64, u32, MapPoint, Option<u32>)> = self
             .systems()
@@ -494,8 +495,14 @@ impl World {
             })
             .collect();
         near.sort_unstable();
-        let count = self.creation.stars.len() as u32 + 1;
-        let name = format!("Nova {}", roman(count));
+        // The lowest numeral no system holds, destroyed ones included (task 234).
+        let name = (1..)
+            .map(|n| format!("Nova {}", roman(n)))
+            .find(|name| {
+                !self.systems().iter().any(|s| &s.name == name)
+                    && !self.destroyed_systems().any(|(_, s)| &s.name == name)
+            })
+            .expect("a free numeral");
         self.universe.systems.push(SystemInfo {
             id: system,
             name: name.clone(),
@@ -563,8 +570,9 @@ impl World {
         Ok(())
     }
 
-    /// The ascended player of the good, lowest id first, that has created the stars that win the
-    /// match (`ascended.good_star_n`).
+    /// The ascended player, lowest id first, that has created the stars that win the match
+    /// (`ascended.good_star_n`) or destroyed the star systems that do (`ascended.evil_star_n`,
+    /// task 234).
     pub(crate) fn ascended_victor(&self) -> Option<PlayerId> {
         if self.ascension.paths.is_empty() {
             return None;
@@ -573,8 +581,9 @@ impl World {
         self.ascension
             .paths
             .iter()
-            .find(|(player, path)| {
-                path.side == crate::Side::Good && path.stars >= needed && self.is_ascended(**player)
+            .find(|(player, path)| match path.side {
+                crate::Side::Good => path.stars >= needed && self.is_ascended(**player),
+                crate::Side::Evil => self.evil_won(**player),
             })
             .map(|(player, _)| *player)
     }

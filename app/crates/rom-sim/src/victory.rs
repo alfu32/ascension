@@ -414,20 +414,23 @@ impl World {
 
     fn eliminate_players(&mut self) {
         let mut defeated = Vec::new();
-        // Players that still own a city or a unit anywhere, ships in transit included.
-        let forces: BTreeSet<PlayerId> =
-            if self.victory.options.elimination == Elimination::Conquest {
-                self.entities()
-                    .chain(self.transits().map(|t| &t.entity))
-                    .filter(|e| {
-                        self.is_city_type(e.type_id)
-                            || self.rules.entity_types[&e.type_id].class == EntityClass::Unit
-                    })
-                    .map(|e| e.owner)
-                    .collect()
-            } else {
-                BTreeSet::new()
-            };
+        // Players that still own a city or a unit anywhere, ships in transit included. Under the
+        // capital rules too once the evil has destroyed something (task 234): a player left with
+        // nothing has no capital left to hold.
+        let conquest = self.victory.options.elimination == Elimination::Conquest;
+        let destroyed = !self.destruction.cities.is_empty() || !self.destruction.bodies.is_empty();
+        let forces: BTreeSet<PlayerId> = if conquest || destroyed {
+            self.entities()
+                .chain(self.transits().map(|t| &t.entity))
+                .filter(|e| {
+                    self.is_city_type(e.type_id)
+                        || self.rules.entity_types[&e.type_id].class == EntityClass::Unit
+                })
+                .map(|e| e.owner)
+                .collect()
+        } else {
+            BTreeSet::new()
+        };
         for player in self.players.values() {
             // The match goes on after a victory (task 76): the winners can still be defeated.
             if player.id == PlayerId(0)
@@ -438,7 +441,7 @@ impl World {
             {
                 continue;
             }
-            if self.victory.options.elimination == Elimination::Conquest {
+            if conquest || (destroyed && !forces.contains(&player.id)) {
                 if !forces.contains(&player.id) {
                     defeated.push((player.id, None));
                 }

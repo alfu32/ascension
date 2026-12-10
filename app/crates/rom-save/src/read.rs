@@ -735,6 +735,78 @@ fn creation(conn: &Connection) -> Result<rom_sim::CreationSnapshot, SaveError> {
     })
 }
 
+/// What the evil path destroyed (task 234, format 39). An earlier save destroyed nothing.
+fn destruction(conn: &Connection) -> Result<rom_sim::DestructionSnapshot, SaveError> {
+    let format: i64 = conn.query_row("SELECT format FROM match", [], |r| r.get(0))?;
+    if format < 39 {
+        return Ok(rom_sim::DestructionSnapshot::default());
+    }
+    let kind_of = |key: String| match key.as_str() {
+        "star" => Ok(BodyKind::Star),
+        "habitable" => Ok(BodyKind::Habitable),
+        "resource" => Ok(BodyKind::Resource),
+        _ => Err(bad("destroyed body kind")),
+    };
+    Ok(rom_sim::DestructionSnapshot {
+        cities: query_vec(
+            conn,
+            "SELECT entity_id, player_id, owner_id, name, x, y, face, body_id, tick \
+             FROM destroyed_city ORDER BY entity_id",
+            |r| {
+                Ok((
+                    EntityId(uint(r, 0, "destroyed city")?),
+                    rom_sim::DestroyedCity {
+                        by: PlayerId(uint(r, 1, "destroyer")?),
+                        owner: PlayerId(uint(r, 2, "city owner")?),
+                        name: text(r, 3)?,
+                        pos: pos_at(r, 4)?,
+                        tick: u(int(r, 8)?),
+                    },
+                ))
+            },
+        )?,
+        bodies: query_vec(
+            conn,
+            "SELECT body_id, player_id, tick, system_id, kind, name, orbit_radius, \
+             orbit_angle_mdeg, target FROM destroyed_body ORDER BY body_id",
+            |r| {
+                Ok((
+                    BodyId(uint(r, 0, "destroyed body")?),
+                    rom_sim::DestroyedBody {
+                        by: PlayerId(uint(r, 1, "destroyer")?),
+                        tick: u(int(r, 2)?),
+                        system: uint(r, 3, "destroyed body system")?,
+                        kind: kind_of(text(r, 4)?)?,
+                        name: text(r, 5)?,
+                        orbit_radius: n(int(r, 6)?, "orbit radius")?,
+                        orbit_angle_mdeg: n(int(r, 7)?, "orbit angle")?,
+                        target: int(r, 8)? != 0,
+                    },
+                ))
+            },
+        )?,
+        systems: query_vec(
+            conn,
+            "SELECT system_id, player_id, tick, name, x, y, z, cluster_id FROM destroyed_system \
+             ORDER BY system_id",
+            |r| {
+                Ok((
+                    uint(r, 0, "destroyed system")?,
+                    rom_sim::DestroyedSystem {
+                        by: PlayerId(uint(r, 1, "destroyer")?),
+                        tick: u(int(r, 2)?),
+                        name: text(r, 3)?,
+                        x: n(int(r, 4)?, "system x")?,
+                        y: n(int(r, 5)?, "system y")?,
+                        z: n(int(r, 6)?, "system z")?,
+                        cluster: ouint(r, 7, "system cluster")?,
+                    },
+                ))
+            },
+        )?,
+    })
+}
+
 type TallyTables = (Vec<PlayerId>, Option<MatchEnd>, Vec<HistorySample>);
 
 /// The humans, the match end, the counters and the history (task 117, format 14).
@@ -1013,14 +1085,21 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
             }
         }
         // The ascended players' sides and avatars (task 232, format 37), with the good's
-        // progression (task 233, format 38); earlier saves have none.
+        // progression (task 233, format 38) and the evil's (task 234, format 39); earlier
+        // saves have none.
         if format >= 37 {
-            let sql = if format >= 38 {
+            let sql = if format >= 39 {
                 "SELECT player_id, side, avatar_entity_id, terraformed, created_living, stars, \
-                 body_ready_tick, star_ready_tick FROM ascended_path ORDER BY player_id"
-            } else {
-                "SELECT player_id, side, avatar_entity_id, 0, 0, 0, 0, 0 FROM ascended_path \
+                 body_ready_tick, star_ready_tick, cities_destroyed, planets_destroyed, \
+                 systems_destroyed, city_ready_tick, planet_ready_tick, system_ready_tick \
+                 FROM ascended_path ORDER BY player_id"
+            } else if format >= 38 {
+                "SELECT player_id, side, avatar_entity_id, terraformed, created_living, stars, \
+                 body_ready_tick, star_ready_tick, 0, 0, 0, 0, 0, 0 FROM ascended_path \
                  ORDER BY player_id"
+            } else {
+                "SELECT player_id, side, avatar_entity_id, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 \
+                 FROM ascended_path ORDER BY player_id"
             };
             for (player, path) in query_vec(conn, sql, |r| {
                 let mut path = rom_sim::AscendedPath::new(
@@ -1032,6 +1111,12 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
                 path.stars = uint(r, 5, "stars")?;
                 path.body_ready = u(int(r, 6)?);
                 path.star_ready = u(int(r, 7)?);
+                path.cities_destroyed = uint(r, 8, "cities destroyed")?;
+                path.planets_destroyed = uint(r, 9, "planets destroyed")?;
+                path.systems_destroyed = uint(r, 10, "systems destroyed")?;
+                path.city_ready = u(int(r, 11)?);
+                path.planet_ready = u(int(r, 12)?);
+                path.system_ready = u(int(r, 13)?);
                 Ok((uint::<u32>(r, 0, "path player")?, path))
             })? {
                 players
@@ -1777,6 +1862,7 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
             },
         )?,
         creation: creation(conn)?,
+        destruction: destruction(conn)?,
         neutralised: flags(conn, "neutralised")?,
         assimilating: flags(conn, "assimilating")?,
         sieges: query_vec(
