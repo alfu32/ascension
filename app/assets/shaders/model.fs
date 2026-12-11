@@ -21,14 +21,6 @@ flat in int fragTeamFace;
 flat in vec3 fragBase;
 out vec4 finalColor;
 uniform float reveal;
-// A site printed by a printing rig (task 243): the thickness of its layers in model units, 0 for
-// none. The walls show the layers and the freshest is lighter.
-uniform float printBands;
-// A building site (task 243): the height of its courses in model units, 0 for none. The walls
-// are drawn towards the raw material `siteTone`, inside them lies in their shade, and the courses
-// being laid are ragged (some blocks not set yet) and lighter. A printed site keeps its layers.
-uniform float siteCourse;
-uniform vec3 siteTone;
 uniform int starLight;
 uniform vec4 starShade;
 uniform float starFill;
@@ -54,15 +46,6 @@ vec3 starLighting(vec3 world, vec3 normal) {
 }
 void main() {
     if (fragLocal.y > reveal) discard;
-    float laying = reveal - fragLocal.y;
-    if (siteCourse > 0.0 && printBands <= 0.0 && laying < 2.0 * siteCourse) {
-        // Blocks along the walls, a course high and two to three long; the top course has
-        // about half of them, the one below most.
-        float course = floor(fragLocal.y / siteCourse);
-        vec2 cell = floor(fragLocal.xz / (siteCourse * 2.6) + vec2(course * 0.5, 0.0));
-        float h = fract(sin(dot(cell + course * 7.13, vec2(12.9898, 78.233))) * 43758.5453);
-        if (h < (laying < siteCourse ? 0.5 : 0.15)) discard;
-    }
     vec3 normal = normalize(fragNormal);
     if (!gl_FrontFacing) normal = -normal;
     float px = length(fwidth(fragLocal));
@@ -74,20 +57,6 @@ void main() {
         b = mix(fragTeam * 0.62, fragAlt, 0.12);
     }
     vec4 m = modelMaterial(fragProgram, fragLocal, normalize(fragLocalNormal), a, b, fragScale, px);
-    if (printBands > 0.0) {
-        float f = fract(fragLocal.y / printBands);
-        float w = clamp(px / printBands, 0.02, 0.4);
-        float groove = smoothstep(0.0, 0.16 + w, f) * (1.0 - smoothstep(0.84 - w, 1.0, f));
-        m.rgb *= mix(0.7, 1.0, groove);
-        if (reveal - fragLocal.y < printBands) m.rgb = mix(m.rgb, vec3(0.96, 0.86, 0.72), 0.55);
-    }
-    if (siteCourse > 0.0) {
-        // A printed site is printed concrete; a built one keeps more of its materials.
-        m.rgb = mix(m.rgb, siteTone, printBands > 0.0 ? 0.8 : 0.4);
-        if (!gl_FrontFacing) m.rgb *= 0.45;
-        else if (printBands <= 0.0 && laying < 2.0 * siteCourse)
-            m.rgb = mix(m.rgb, vec3(0.92, 0.88, 0.80), 0.35);
-    }
     float snow = 0.0;
     if (starLight == 0 && snowShare > 0.0 && fragTeamFace == 0 && fragProgram != 18) {
         // The climate's snow (task 222): a few patches on roofs and ledges of a building (a

@@ -8,7 +8,7 @@
 
 use std::f32::consts::TAU;
 
-use crate::entities::{EntityView, GroundFrame, frame_box, owner_color};
+use crate::entities::{EntityView, GroundFrame, frame_box, heading_of, owner_color};
 
 /// How a building site looks, chosen by its owner's age (`age.construction`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -23,42 +23,22 @@ pub enum SiteLook {
     Printer,
 }
 
-/// What the site drawing needs from the frame: the render clock, the eye and the models' eaves.
+/// What the site drawing needs from the frame: the render clock and the eye.
 #[derive(Clone, Copy)]
-pub(crate) struct SiteScene<'a> {
+pub(crate) struct SiteScene {
     /// Seconds of the render clock that moves the working parts.
     pub seconds: f32,
     /// The eye in the frame of the world drawn; `None` draws every site in full.
     pub eye: Option<[f32; 3]>,
-    /// The height of the eaves of a model (by index) as a share of its height, if known.
-    pub eaves: &'a dyn Fn(u16) -> Option<f32>,
 }
 
-impl SiteScene<'_> {
-    /// At the clock's start, every site in full, no model's eaves known.
+impl SiteScene {
+    /// At the clock's start, every site in full.
     pub(crate) fn still() -> Self {
         Self {
             seconds: 0.0,
             eye: None,
-            eaves: &|_| None,
         }
-    }
-}
-
-/// Share of the progress over which a site's walls rise to its eaves; the roof takes the rest.
-const WALLS: f32 = 0.7;
-
-/// The share of its height a site shows at `progress` (0 to 1): with its eaves at `eave` of its
-/// height, the walls rise to the eaves first and the roof goes on last; without, evenly.
-pub(crate) fn built_share(progress: f32, eave: Option<f32>) -> f32 {
-    let p = progress.clamp(0.0, 1.0);
-    let Some(e) = eave.map(|e| e.clamp(0.3, 1.0)) else {
-        return p;
-    };
-    if p < WALLS {
-        e * p / WALLS
-    } else {
-        e + (1.0 - e) * (p - WALLS) / (1.0 - WALLS)
     }
 }
 
@@ -84,18 +64,6 @@ const RIG_DARK: [f32; 3] = [0.20, 0.22, 0.26];
 const NOZZLE: [f32; 3] = [3.0, 1.7, 0.6];
 const FRESH: [f32; 3] = [1.6, 1.25, 0.9];
 const CARTRIDGE: [f32; 3] = [0.30, 0.52, 0.66];
-
-/// The raw material a site in `look` is drawn towards while it is built: stone, then concrete.
-pub(crate) fn raw_tone(look: SiteLook) -> [f32; 3] {
-    match look {
-        SiteLook::Frame | SiteLook::Scaffold => [0.74, 0.68, 0.57],
-        SiteLook::Crane => [0.66, 0.60, 0.55],
-        SiteLook::Printer => [0.70, 0.70, 0.68],
-    }
-}
-
-/// The neutral colour a site's owner faces take while it is built: no owner colour floods it.
-pub(crate) const SITE_TEAM: [f32; 3] = [0.70, 0.67, 0.61];
 
 /// Builds the boxes of one site in the site's ground frame: the still ones, which cast shadows,
 /// and the moving ones, which do not (a shadow map that changed every frame would be redrawn).
@@ -199,8 +167,8 @@ enum Detail {
 }
 
 /// Pushes the working parts of the site `view` in `look`: its building `height` tall when done,
-/// `progress` (0 to 1) of the work done and `share` of its height standing: the still parts to
-/// `out`, the moving ones to `moving`.
+/// `progress` (0 to 1) of the work done (and of its height standing): the still parts to `out`,
+/// the moving ones to `moving`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn push_site(
     look: SiteLook,
@@ -208,7 +176,6 @@ pub(crate) fn push_site(
     frame: &GroundFrame,
     height: f32,
     progress: f32,
-    share: f32,
     scene: SiteScene,
     out: &mut Vec<[f32; 16]>,
     moving: &mut Vec<[f32; 16]>,
@@ -226,12 +193,29 @@ pub(crate) fn push_site(
         }
         None => Detail::Full,
     };
+    // A piece of a wall or a line runs along its facing (stretched on a diagonal, as its model
+    // is): its site is measured and drawn along it.
+    let (w, d) = (
+        f32::from(view.footprint.0.max(1)),
+        f32::from(view.footprint.1.max(1)),
+    );
+    let line_frame;
+    let (frame, hw, hh) = if view.line_piece {
+        let stretch = crate::scene::diagonal_stretch(view.facing_deg, true);
+        line_frame = GroundFrame {
+            ex: heading_of(frame, view.facing_deg),
+            ey: heading_of(frame, view.facing_deg + 90.0),
+            ..*frame
+        };
+        (&line_frame, w.max(d) / 2.0 * stretch, w.min(d) / 2.0)
+    } else {
+        (frame, w / 2.0, d / 2.0)
+    };
     let site = Site {
-        hw: f32::from(view.footprint.0.max(1)) / 2.0,
-        hh: f32::from(view.footprint.1.max(1)) / 2.0,
+        hw,
+        hh,
         height: height.max(0.6),
         progress: progress.clamp(0.0, 1.0),
-        share: share.clamp(0.0, 1.0),
         t: scene.seconds,
         phase: phase_of(view.id),
         owner: view.owner,
@@ -243,6 +227,10 @@ pub(crate) fn push_site(
         moving,
         live: false,
     };
+    if view.line_piece {
+        site.line(&mut kit, look);
+        return;
+    }
     match look {
         SiteLook::Frame => site.frame(&mut kit),
         SiteLook::Scaffold => {
@@ -267,7 +255,6 @@ struct Site {
     hh: f32,
     height: f32,
     progress: f32,
-    share: f32,
     t: f32,
     phase: f32,
     owner: u8,
@@ -277,18 +264,19 @@ struct Site {
 impl Site {
     /// The height built so far.
     fn built(&self) -> f32 {
-        (self.height * self.share).max(0.12)
+        (self.height * self.progress).max(0.12)
     }
 
     fn full(&self) -> bool {
         self.detail == Detail::Full
     }
 
-    /// Ancient: poles at the corners standing the full height, shear legs on the east side
+    /// Ancient: poles just outside the corners, a little above the work and climbing with it,
+    /// shear legs on the east side
     /// lifting a block or a beam, and a pile of stone and timber that shrinks.
     fn frame(&self, kit: &mut Kit) {
-        let top = self.height * 0.85 + 0.25;
-        let (x, z) = (self.hw + 0.04, self.hh + 0.04);
+        let top = self.frame_top();
+        let (x, z) = (self.hw + 0.12, self.hh + 0.12);
         let corners = [(-x, -z), (x, -z), (x, z), (-x, z)];
         for &(a, b) in &corners {
             kit.beam([a, -0.2, b], [a, top, b], 0.09, TIMBER);
@@ -305,8 +293,8 @@ impl Site {
             }
             kit.pennant([-x, top, -z], self.owner);
         }
-        // Shear legs leaning over the east wall.
-        let apex_h = (self.height * 0.75 + 0.6).max(1.8);
+        // Shear legs leaning over the east wall, high enough to lift over the work.
+        let apex_h = (self.built() + 1.1).clamp(1.6, (self.height * 0.75 + 0.6).max(1.8));
         let apex = [self.hw + 0.2, apex_h, 0.0];
         let spread = 0.6_f32.min(self.hh);
         let foot = self.hw + 1.0;
@@ -337,6 +325,13 @@ impl Site {
         }
         kit.live = false;
         self.pile(kit, &[STONE, TIMBER, STONE_DARK, TIMBER]);
+    }
+
+    /// The top of the ancient frame's poles: a little above what is built, never above the roof.
+    fn frame_top(&self) -> f32 {
+        (self.built() + 0.45)
+            .min(self.height * 0.85 + 0.25)
+            .max(0.7)
     }
 
     /// The top of the scaffolding: a little above what is built, never above the roof line.
@@ -433,6 +428,122 @@ impl Site {
         kit.live = true;
         kit.beam(arm, [arm[0], y + 0.12, arm[2]], 0.02, ROPE);
         kit.block([arm[0], y, arm[2]], [0.3, 0.26, 0.3], STONE_DARK);
+    }
+
+    /// A piece of a wall or a line (x along it, `hw` half its length): light work along its two
+    /// sides that never reaches past its ends, so a line of sites joins up and neighbours never
+    /// meet. Ancient: a pole each side and a tie over the work, a stone lifted on a rope and a
+    /// small stack that shrinks; scaffolding (and the crane's ages, without a crane): a row of
+    /// standards each side with ledgers and a board, climbing with the work, and a small stack;
+    /// a printing rig: rails along both sides and a small gantry running along the piece,
+    /// printing a bead as it goes.
+    fn line(&self, kit: &mut Kit, look: SiteLook) {
+        let side = self.hh + 0.16;
+        let reach = self.hw * 0.999;
+        match look {
+            SiteLook::Frame => {
+                let top = self.frame_top();
+                for z in [-side, side] {
+                    kit.beam([0.0, -0.2, z], [0.0, top, z], 0.08, TIMBER);
+                }
+                if !self.full() {
+                    return;
+                }
+                kit.beam(
+                    [0.0, top - 0.06, -side],
+                    [0.0, top - 0.06, side],
+                    0.07,
+                    TIMBER_DARK,
+                );
+                kit.live = true;
+                let y = lerp(
+                    0.15,
+                    (self.built() + 0.25).min(top - 0.3),
+                    swing(self.t, 6.0, self.phase),
+                );
+                kit.beam([0.0, top - 0.1, 0.0], [0.0, y + 0.1, 0.0], 0.02, ROPE);
+                kit.block([0.0, y, 0.0], [0.24, 0.18, 0.2], STONE);
+                kit.live = false;
+                self.line_stack(kit, &[STONE, TIMBER, STONE_DARK]);
+            }
+            SiteLook::Scaffold | SiteLook::Crane => {
+                let (color, thick) = if look == SiteLook::Crane {
+                    (TUBE, 0.05)
+                } else {
+                    (TIMBER, 0.06)
+                };
+                const LIFT: f32 = 0.55;
+                let top = self.scaffold_top();
+                let posts = (((2.0 * self.hw) / 1.25).round() as i32).max(1);
+                for z in [-side, side] {
+                    for i in 0..posts {
+                        let x = -self.hw + self.hw * (2 * i + 1) as f32 / posts as f32;
+                        kit.beam([x, -0.2, z], [x, top, z], thick, color);
+                    }
+                }
+                if !self.full() {
+                    return;
+                }
+                let levels = (top / LIFT).floor() as i32;
+                for k in 1..=levels {
+                    let y = k as f32 * LIFT;
+                    for z in [-side, side] {
+                        kit.beam([-reach, y, z], [reach, y, z], thick * 0.8, color);
+                    }
+                }
+                // The working board at the top lift, on the side the stack is.
+                if levels > 0 {
+                    let y = levels as f32 * LIFT + 0.03;
+                    kit.block([0.0, y, side - 0.1], [2.0 * reach, 0.04, 0.26], BOARD);
+                }
+                let colors = if look == SiteLook::Crane {
+                    [BRICK, GIRDER, BRICK]
+                } else {
+                    [STONE, TIMBER, STONE_DARK]
+                };
+                self.line_stack(kit, &colors);
+            }
+            SiteLook::Printer => {
+                let rail = self.hh + 0.22;
+                for z in [-rail, rail] {
+                    kit.block([0.0, 0.05, z], [2.0 * reach, 0.1, 0.1], RIG_DARK);
+                }
+                let top = (self.built() + 0.45).min(self.height + 0.4).max(0.6);
+                // The gantry runs along the piece and back.
+                let run = self.hw * 0.8;
+                let gx = lerp(-run, run, swing(self.t, 8.0, self.phase));
+                kit.live = true;
+                for z in [-rail, rail] {
+                    kit.block([gx, top / 2.0, z], [0.1, top, 0.1], RIG);
+                }
+                kit.block([gx, top, 0.0], [0.12, 0.1, 2.0 * rail + 0.1], RIG);
+                if self.full() {
+                    let nozzle = self.built() + 0.1;
+                    kit.beam([gx, top, 0.0], [gx, nozzle + 0.06, 0.0], 0.05, RIG_DARK);
+                    kit.block([gx, nozzle, 0.0], [0.1, 0.1, 0.1], NOZZLE);
+                    if gx > -run + 0.02 {
+                        kit.beam(
+                            [-run, self.built() + 0.02, 0.0],
+                            [gx, self.built() + 0.02, 0.0],
+                            0.06,
+                            FRESH,
+                        );
+                    }
+                }
+                kit.live = false;
+            }
+        }
+    }
+
+    /// A small stack beside a piece of a line, fewer pieces as it grows.
+    fn line_stack(&self, kit: &mut Kit, colors: &[[f32; 3]; 3]) {
+        const PIECES: usize = 3;
+        let left = ((1.0 - self.progress) * PIECES as f32).ceil() as usize;
+        let z = self.hh + 0.5;
+        for (i, &color) in colors.iter().enumerate().take(left.min(PIECES)) {
+            let x = (i as f32 - 1.0) * 0.3 * self.hw.min(1.0);
+            kit.block([x, 0.1, z], [0.22, 0.2, 0.2], color);
+        }
     }
 
     /// The material still to be used, beside the west wall: fewer pieces as the site grows.
@@ -680,6 +791,79 @@ mod tests {
         }
     }
 
+    /// The corners of an instance from [`frame_box`]: its centre plus or minus half its axes.
+    fn corners(m: &[f32; 16]) -> Vec<[f32; 3]> {
+        let axes = [[m[0], m[1], m[2]], [m[4], m[5], m[6]], [m[8], m[9], m[10]]];
+        (0..8)
+            .map(|k| {
+                std::array::from_fn(|i| {
+                    m[12 + i]
+                        + (0..3)
+                            .map(|a| {
+                                let sign = if k >> a & 1 == 1 { 0.5 } else { -0.5 };
+                                axes[a][i] * sign
+                            })
+                            .sum::<f32>()
+                })
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_piece_of_wall_is_worked_along_its_sides_and_never_past_its_ends() {
+        for look in [
+            SiteLook::Frame,
+            SiteLook::Scaffold,
+            SiteLook::Crane,
+            SiteLook::Printer,
+        ] {
+            for (facing, footprint) in
+                [(0.0, (1, 1)), (90.0, (1, 1)), (0.0, (3, 1)), (45.0, (1, 1))]
+            {
+                let view = EntityView {
+                    footprint,
+                    line_piece: true,
+                    facing_deg: facing,
+                    ..site(0.5)
+                };
+                let (mut out, mut moving) = (Vec::new(), Vec::new());
+                let scene = SiteScene {
+                    seconds: 2.5,
+                    eye: None,
+                };
+                push_site(
+                    look,
+                    &view,
+                    &frame(),
+                    2.0,
+                    0.5,
+                    scene,
+                    &mut out,
+                    &mut moving,
+                );
+                assert!(!out.is_empty(), "{look:?}");
+                // Half its length along its facing (a diagonal piece is stretched).
+                let half = f32::from(footprint.0.max(footprint.1)) / 2.0
+                    * if facing == 45.0 {
+                        std::f32::consts::SQRT_2
+                    } else {
+                        1.0
+                    };
+                let (sin, cos) = facing.to_radians().sin_cos();
+                for m in out.iter().chain(&moving) {
+                    for c in corners(m) {
+                        let along = c[0] * cos + c[2] * sin;
+                        assert!(
+                            along.abs() <= half + 0.06,
+                            "{look:?} {facing} {footprint:?}: {along}"
+                        );
+                        assert!(c[1] < 2.0 + 0.8, "{look:?}: nothing high above the piece");
+                    }
+                }
+            }
+        }
+    }
+
     fn count(look: SiteLook, progress: f32, scene: SiteScene) -> usize {
         let (mut out, mut moving) = (Vec::new(), Vec::new());
         push_site(
@@ -688,7 +872,6 @@ mod tests {
             &frame(),
             3.0,
             progress,
-            built_share(progress, Some(0.7)),
             scene,
             &mut out,
             &mut moving,
@@ -707,7 +890,6 @@ mod tests {
             let near = SiteScene {
                 seconds: 1.0,
                 eye: Some([0.0, 10.0, 20.0]),
-                ..SiteScene::still()
             };
             let mid = SiteScene {
                 eye: Some([0.0, 10.0, 120.0]),
@@ -738,11 +920,25 @@ mod tests {
     }
 
     #[test]
-    fn walls_rise_to_the_eaves_before_the_roof() {
-        assert_eq!(built_share(0.4, None), 0.4);
-        assert!((built_share(0.35, Some(0.6)) - 0.3).abs() < 1e-6);
-        assert!((built_share(0.7, Some(0.6)) - 0.6).abs() < 1e-6);
-        assert!((built_share(1.0, Some(0.6)) - 1.0).abs() < 1e-6);
+    fn the_ancient_frame_climbs_with_the_work() {
+        let top = |progress: f32| {
+            let s = Site {
+                hw: 2.0,
+                hh: 2.0,
+                height: 3.0,
+                progress,
+                t: 0.0,
+                phase: 0.0,
+                owner: 0,
+                detail: Detail::Full,
+            };
+            (s.frame_top(), s.built())
+        };
+        let (low, built_low) = top(0.2);
+        let (high, built_high) = top(0.8);
+        assert!(high > low, "{low} {high}");
+        assert!(low > built_low && low < built_low + 0.6);
+        assert!(high > built_high && high <= 3.0 * 0.85 + 0.25);
     }
 
     #[test]
@@ -758,7 +954,6 @@ mod tests {
                 &site(0.5),
                 &frame(),
                 3.0,
-                0.5,
                 0.5,
                 scene,
                 &mut out,

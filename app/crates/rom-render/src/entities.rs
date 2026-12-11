@@ -913,29 +913,18 @@ fn instances_on(
         };
         // A building site by its owner's age (task 243): poles, scaffolding, a crane or a
         // printing rig around the part built so far. A field grows its rows instead; a piece
-        // of a wall or a line takes scaffolding, not a crane each.
+        // of a wall or a line takes light work along its sides (`sites.rs`).
         if let (true, Some(look), Some(progress)) =
             (view.building, view.construction, view.under_construction)
             && !drawn_as_objects(view.kind)
         {
-            let look = match look {
-                crate::sites::SiteLook::Crane if view.line_piece => {
-                    crate::sites::SiteLook::Scaffold
-                }
-                look => look,
-            };
             let height = building_height(view);
-            // A model's walls rise to its eaves first, as the model is drawn (task 243).
-            let share = view.model.map_or(progress, |m| {
-                crate::sites::built_share(progress, (sites.eaves)(m.index))
-            });
             crate::sites::push_site(
                 look,
                 view,
                 &frame,
                 height,
                 progress,
-                share,
                 sites,
                 out,
                 &mut moving,
@@ -1493,13 +1482,7 @@ fn push_building(
     }
     let progress = view.under_construction.map_or(1.0, |p| p.clamp(0.0, 1.0));
     let body = building_height(view) * progress.max(0.12);
-    // A site under its scaffolding is bare material, not the owner's colour (task 243).
-    let site = view.construction.is_some() && view.under_construction.is_some();
-    let color = if site {
-        crate::sites::SITE_TEAM
-    } else {
-        owner_color(view.owner)
-    };
+    let color = owner_color(view.owner);
     let roof_thickness = 0.18;
     let axes = [frame.ex, frame.up, frame.ey];
     // The base reaches down to the lowest corner so slopes do not leave gaps.
@@ -1518,9 +1501,6 @@ fn push_building(
             },
         ),
     ));
-    if site {
-        return top;
-    }
     out.push(frame_box(
         frame.at([0.0, top + roof_thickness / 2.0, 0.0]),
         axes,

@@ -2317,11 +2317,9 @@ impl Scene {
         let drawn_as_objects = |kind: u16| {
             looks.building(kind).is_some() && objects.is_some_and(|b| b.contains_key(&kind))
         };
-        let models = self.models.as_ref();
         let sites = crate::sites::SiteScene {
             seconds: self.anim_time.unwrap_or_else(|| self.clock_seconds()),
             eye: orbit.map(|o| o.position()),
-            eaves: &|index| models.and_then(|m| m.eave_share(index)),
         };
         build_instances_with_casters_on(
             views,
