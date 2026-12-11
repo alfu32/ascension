@@ -168,6 +168,13 @@ struct Shared {
     zoom_reversals: AtomicU32,
     /// The orbit camera's turn about its target, radians a second (f32 bits; 0 is none).
     turn_rate: AtomicU32,
+    /// The director's steady dolly (ln of the distance ratio a second), pan (tiles a second,
+    /// right and forward) and a cut (distance in tiles, heading in radians) to place at once
+    /// (task 240).
+    dolly_rate: AtomicU32,
+    pan_right: AtomicU32,
+    pan_forward: AtomicU32,
+    cut: Mutex<Option<(f32, Option<f32>)>>,
     zoom_all: AtomicBool,
     /// Whether the pointer rests on something a double click enters (a hand cursor).
     pointer_hand: AtomicBool,
@@ -604,6 +611,32 @@ impl RenderBridge {
         self.shared.turn_rate.store(bits, Ordering::Relaxed);
     }
 
+    /// A steady dolly of the orbit camera: the distance changes by this `ln` ratio a second
+    /// (negative pushes in, positive pulls out); `None` stops it. The camera director's push
+    /// and pull within a shot.
+    pub fn set_dolly_rate(&self, ln_per_second: Option<f32>) {
+        let bits = ln_per_second.unwrap_or(0.0).to_bits();
+        self.shared.dolly_rate.store(bits, Ordering::Relaxed);
+    }
+
+    /// A steady pan of the orbit camera in tiles a second, `right` and `forward` of its heading;
+    /// `None` stops it.
+    pub fn set_pan_rate(&self, rate: Option<(f32, f32)>) {
+        let (right, forward) = rate.unwrap_or((0.0, 0.0));
+        self.shared
+            .pan_right
+            .store(right.to_bits(), Ordering::Relaxed);
+        self.shared
+            .pan_forward
+            .store(forward.to_bits(), Ordering::Relaxed);
+    }
+
+    /// Places the orbit camera at once, as a film cut: this eye distance in tiles and, when
+    /// given, this heading in degrees.
+    pub fn cut_to(&self, distance: f32, heading_degrees: Option<f32>) {
+        *lock(&self.shared.cut) = Some((distance, heading_degrees.map(f32::to_radians)));
+    }
+
     /// Whether a zoom move asked for with [`RenderBridge::set_zoom_target`] is still under way.
     pub fn zoom_busy(&self) -> bool {
         self.shared.zoom_busy.load(Ordering::Acquire)
@@ -719,6 +752,10 @@ impl Shared {
             zoom_busy: AtomicBool::new(false),
             zoom_reversals: AtomicU32::new(0),
             turn_rate: AtomicU32::new(0),
+            dolly_rate: AtomicU32::new(0),
+            pan_right: AtomicU32::new(0),
+            pan_forward: AtomicU32::new(0),
+            cut: Mutex::new(None),
             zoom_all: AtomicBool::new(false),
             pointer_hand: AtomicBool::new(false),
             pointer_attack: AtomicBool::new(false),
@@ -1632,6 +1669,26 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
             let rate = f32::from_bits(shared.turn_rate.load(Ordering::Relaxed));
             if rate != 0.0 {
                 orbit.rotate(rate * seconds);
+            }
+            // The director's cut and steady moves (task 240).
+            if let Some((distance, heading)) = lock(&shared.cut).take() {
+                orbit.zoom_log((distance.max(1.0) / orbit.distance).ln());
+                if let Some(heading) = heading {
+                    orbit.rotate(heading - orbit.heading);
+                }
+                zoom_goal = None;
+                shared.zoom_busy.store(false, Ordering::Release);
+            }
+            let dolly = f32::from_bits(shared.dolly_rate.load(Ordering::Relaxed));
+            if dolly != 0.0 && zoom_goal.is_none() {
+                orbit.zoom_log(dolly * seconds);
+            }
+            let (right, forward) = (
+                f32::from_bits(shared.pan_right.load(Ordering::Relaxed)),
+                f32::from_bits(shared.pan_forward.load(Ordering::Relaxed)),
+            );
+            if right != 0.0 || forward != 0.0 {
+                orbit.pan(right * seconds, forward * seconds);
             }
             if std::env::var_os("ROM_ZOOM_DEBUG").is_some() && zoom_goal.is_some() {
                 eprintln!("zoom: distance {}", current(orbit, &zoom));

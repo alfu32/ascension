@@ -111,6 +111,7 @@ controls! {
     ("after", 4, "1", "Seconds after the first frame before taking a screenshot.", false),
     ("bench", 4, "", "Run for this many positive seconds, print measurements and exit.", false),
     ("autopilot", 4, "", "A computer player plays your own seat, profile:difficulty (a recorded gameplay movie, docs/demo-movie.md).", false),
+    ("autopilot-side", 4, "", "The side the autopilot takes on ascending: good or evil (default: its own choice).", false),
     ("event-log", 4, "", "Write the notable moments of your match, a JSON line each, to this file (a gameplay movie's edit).", false),
     ("record-video", 4, "", "Record the game's own frames at 30 a second to this file (needs ffmpeg).", false),
     ("audio-record", 4, "", "Record the final sound mix to this WAV file.", false),
@@ -683,6 +684,7 @@ mod tests {
             ("after", "3"),
             ("bench", "2"),
             ("autopilot", "test.profile:test.difficulty"),
+            ("autopilot-side", "evil"),
             ("event-log", "events.jsonl"),
             ("record-video", "game.mkv"),
             ("audio-record", "mix.wav"),
@@ -771,7 +773,7 @@ mod tests {
             );
         }
         assert!(CONTROLS.iter().any(|c| c.flag == "script"));
-        assert_eq!(CONTROLS.len(), 86);
+        assert_eq!(CONTROLS.len(), 87);
     }
 
     #[test]

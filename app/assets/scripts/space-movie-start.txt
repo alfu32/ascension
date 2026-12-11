@@ -1,0 +1,12 @@
+# Space movie start: both players
+# Everything researchable by the starting age is researched for players one and two, and player one has plenty of every resource.
+# Bundled for the second gameplay movie (task 240). Pair it with a starting age of 10 (the Spacefaring Age).
+0 research-all 1
+0 research-all 2
+0 grant res.food 100000
+0 grant res.timber 100000
+0 grant res.metal 100000
+0 grant res.wealth 100000
+0 grant res.knowledge 100000
+0 grant res.oil 100000
+0 grant res.energy 100000

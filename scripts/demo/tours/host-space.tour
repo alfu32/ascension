@@ -1,0 +1,50 @@
+# Instance 1 of the second gameplay movie (task 240): configure and host a local game for two
+# people that starts in the Spacefaring Age (the setup's start-age window, age ordinal 10).
+# Played by ROM_LAUNCHER_TOUR; see app/crates/rom-app/src/launcher/tour.rs for the format.
+wait 3
+highlight home-host
+wait 2.5
+screen host
+highlight none
+wait 2
+highlight race
+wait 2
+highlight opponents
+set opponents 0
+wait 1.5
+highlight remote
+set remote 1
+wait 1.5
+highlight port
+wait 1.5
+highlight none
+scroll 100
+wait 1
+highlight seed
+set seed 5
+wait 1.5
+highlight style
+set style map.many_worlds
+wait 2
+highlight placement
+set placement together
+wait 2
+highlight age
+set age 10
+wait 2.5
+highlight script
+set script space-movie-start
+wait 2.5
+highlight speed
+set speed 300
+wait 2
+highlight gather_rate
+wait 1.5
+highlight research_speed
+set research_speed 500
+wait 2
+highlight none
+scroll 100
+highlight start
+wait 2
+start

@@ -635,6 +635,7 @@ fn start_simulation(
                 && options.bench_seconds.is_none()
                 && options.screenshot.is_none(),
             autopilot: options.autopilot.clone().map(|spec| (spec, options.seed)),
+            autopilot_side: options.autopilot_side,
             event_log: options.event_log.clone(),
         },
     )

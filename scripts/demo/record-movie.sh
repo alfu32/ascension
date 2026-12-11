@@ -10,6 +10,11 @@
 #
 #   scripts/demo/record-movie.sh            the masters of the full movies (about 55 minutes)
 #   TRIAL=1 scripts/demo/record-movie.sh    a three-minute trial
+#   MOVIE=space scripts/demo/record-movie.sh   part two (task 240): the space ages and ascended
+#                                           play, from the Spacefaring Age (the host tour
+#                                           host-space), 35 minutes; the first to ascend takes
+#                                           the evil path, the second the good (SIDE1/SIDE2
+#                                           force a path); TRIAL=1 for the trial
 #
 # Read docs/demo-movie.md first. No input is simulated and no window is moved or closed: the
 # instances open on their monitors by themselves (ROM_WINDOW_AT), the windows are found with
@@ -26,12 +31,33 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 BIN="${BIN:-$ROOT/app/target/release/rise-of-man}"
 DATE="${DATE:-$(date +%Y-%m-%d_%H%M%S)}"
 OUT="${OUT:-$HOME/Videos/ascension-movie/$DATE}"
+MOVIE="${MOVIE:-ground}"
+if [ "$MOVIE" = space ]; then
+    # Part two (task 240, docs/demo-movie.md): the start age, the seed and the map are settled
+    # by the host tour, the paths by these defaults.
+    HOST_TOUR="${HOST_TOUR:-host-space}"
+    # The trial runs the game at 1500 % to reach the ascension in its five minutes.
+    [ "${TRIAL:-0}" = 1 ] && HOST_TOUR="${HOST_TOUR_TRIAL:-host-space-trial}"
+    # The brains choose their paths (evil while a material enemy is left, else good): in the
+    # proof the organiser ascends first and is evil, the guest ascends after it and is good.
+    # SIDE1 and SIDE2 (good or evil) force a seat's path.
+    SIDE1="${SIDE1:-}"
+    SIDE2="${SIDE2:-}"
+    SPACE_DURATION=2700
+else
+    HOST_TOUR="${HOST_TOUR:-host}"
+    SIDE1="${SIDE1:-}"
+    SIDE2="${SIDE2:-}"
+fi
+JOIN_TOUR="${JOIN_TOUR:-join}"
+SIDE1_ARG="${SIDE1:+--autopilot-side $SIDE1}"
+SIDE2_ARG="${SIDE2:+--autopilot-side $SIDE2}"
 if [ "${TRIAL:-0}" = 1 ]; then
-    DURATION="${DURATION:-200}"
+    DURATION="${DURATION:-$([ "$MOVIE" = space ] && echo 330 || echo 200)}"
     # the camera director's first zoom out comes early, to be seen in the trial (210 s otherwise)
     export ROM_DIRECTOR_ZOOM_SECONDS="${ROM_DIRECTOR_ZOOM_SECONDS:-100}"
 else
-    DURATION="${DURATION:-3300}"
+    DURATION="${DURATION:-${SPACE_DURATION:-3300}}"
 fi
 FPS="${FPS:-30}"
 CRF="${CRF:-18}"
@@ -39,8 +65,15 @@ PRESET="${PRESET:-superfast}"
 AUTOPILOT="${AUTOPILOT:-balanced:easiest}"
 # The organiser plays balanced, the guest builds; with the host tour seed 5 and both on one planet
 # they meet from about tick 42 000 and neither is defeated in 198 000 ticks (docs/demo-movie.md).
-AUTOPILOT1="${AUTOPILOT1:-balanced:easiest}"   # the organiser (instance 1)
-AUTOPILOT2="${AUTOPILOT2:-builder:easiest}"    # the guest (instance 2)
+if [ "$MOVIE" = space ]; then
+    # Part two (docs/demo-movie.md): the easiest brains never ascend; these two do, the first at
+    # about tick 33 400 and the second 5 400 ticks later, and the good wins at about 111 000.
+    AUTOPILOT1="${AUTOPILOT1:-balanced:toughest}"   # the organiser (instance 1)
+    AUTOPILOT2="${AUTOPILOT2:-balanced:moderate}"   # the guest (instance 2)
+else
+    AUTOPILOT1="${AUTOPILOT1:-balanced:easiest}"    # the organiser (instance 1)
+    AUTOPILOT2="${AUTOPILOT2:-builder:easiest}"     # the guest (instance 2)
+fi
 # The windows are asked to open at a monitor's origin (ROM_WINDOW_AT), but GNOME's window manager
 # places them itself (on the primary monitor, maximised when large): the position is not ours. The
 # capture therefore finds each instance's windows by process, and checks every one against the
@@ -113,7 +146,7 @@ master() { # n fifo, then extra inputs and maps from the environment of the call
         "$OUT/masters/instance$1.mkv" 2>"$OUT/ffmpeg-master$1.log"
 }
 T0="$(date +%s.%N)"
-printf '{"t0": %s, "fps": %s, "size": "%s", "autopilot": "%s,%s", "organiser": 1, "guest": 2}\n' "$T0" "$FPS" "$WIN" "$AUTOPILOT1" "$AUTOPILOT2" >"$OUT/start.json"
+printf '{"t0": %s, "fps": %s, "size": "%s", "autopilot": "%s,%s", "movie": "%s", "sides": "%s,%s", "organiser": 1, "guest": 2}\n' "$T0" "$FPS" "$WIN" "$AUTOPILOT1" "$AUTOPILOT2" "$MOVIE" "$SIDE1" "$SIDE2" >"$OUT/start.json"
 master 1 "$FIFO1" & ENCODERS=($!)
 master 2 "$FIFO2" & ENCODERS+=($!)
 
@@ -185,11 +218,11 @@ launch() { # n at tour extra...
     PIDS+=($!)
     say "instance $n started (pid $!) at $at"
 }
-launch 1 "$AT1" host ROM_NET_KEYS="$WORK/keys" ROM_NET_START="$START_AFTER" \
+launch 1 "$AT1" "$HOST_TOUR" ROM_NET_KEYS="$WORK/keys" ROM_NET_START="$START_AFTER" \
     ROM_AUDIO_RECORD="$OUT/audio/launcher1.wav" \
-    ROM_LAUNCHER_APPEND="--autopilot $AUTOPILOT1 --sun fixed --size $WIN --bind 127.0.0.1 --event-log $OUT/events1.jsonl --record-video $OUT/video/game1.mkv --audio-record $OUT/audio/game1.wav"
-launch 2 "$AT2" join ROM_AUDIO_RECORD="$OUT/audio/launcher2.wav" ROM_AUDIO_SILENT=1 \
-    ROM_LAUNCHER_APPEND="--autopilot $AUTOPILOT2 --sun fixed --size $WIN --event-log $OUT/events2.jsonl --record-video $OUT/video/game2.mkv --audio-record $OUT/audio/game2.wav --audio-silent"
+    ROM_LAUNCHER_APPEND="--autopilot $AUTOPILOT1 $SIDE1_ARG --sun fixed --size $WIN --bind 127.0.0.1 --event-log $OUT/events1.jsonl --record-video $OUT/video/game1.mkv --audio-record $OUT/audio/game1.wav"
+launch 2 "$AT2" "$JOIN_TOUR" ROM_AUDIO_RECORD="$OUT/audio/launcher2.wav" ROM_AUDIO_SILENT=1 \
+    ROM_LAUNCHER_APPEND="--autopilot $AUTOPILOT2 $SIDE2_ARG --sun fixed --size $WIN --event-log $OUT/events2.jsonl --record-video $OUT/video/game2.mkv --audio-record $OUT/audio/game2.wav --audio-silent"
 
 feed one "${PIDS[0]}" "$FIFO1" 0 1080 & FEEDERS+=($!)
 feed two "${PIDS[1]}" "$FIFO2" 1112 2160 & FEEDERS+=($!)

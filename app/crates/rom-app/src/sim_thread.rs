@@ -945,6 +945,8 @@ pub struct Extras {
     /// A computer player plays this machine's seat (task 198): its profile and difficulty, and
     /// the seed of its random generator.
     pub autopilot: Option<(crate::computer::Spec, u64)>,
+    /// The side the autopilot takes on ascending, when given (task 240).
+    pub autopilot_side: Option<rom_sim::Side>,
     /// Where the player's notable moments are written (task 198).
     pub event_log: Option<std::path::PathBuf>,
 }
@@ -1029,7 +1031,7 @@ impl SimThread {
                     extras.saving,
                     extras.journals,
                     extras.dialog_holds,
-                    (extras.autopilot, extras.event_log),
+                    (extras.autopilot, extras.autopilot_side, extras.event_log),
                     &thread_link,
                     &inbox,
                     &request_inbox,
@@ -1081,8 +1083,9 @@ fn run(
     saving: Option<SaveSetup>,
     journals: Option<Sender<(Journal, u64)>>,
     dialog_holds: bool,
-    (autopilot, event_log): (
+    (autopilot, autopilot_side, event_log): (
         Option<(crate::computer::Spec, u64)>,
+        Option<rom_sim::Side>,
         Option<std::path::PathBuf>,
     ),
     link: &SimLink,
@@ -1096,6 +1099,7 @@ fn run(
         crate::autopilot::Autopilot::new(game.world().rules(), me, &spec, seed)
             .map_err(|error| crate::edition::report!("{error}"))
             .ok()
+            .map(|pilot| pilot.with_side(autopilot_side))
     });
     // The autopilot plays its orders through the HUD like a person (selection, tab, page,
     // button); `ROM_NO_HUD_DRIVER` gives them directly instead.
@@ -1106,6 +1110,10 @@ fn run(
     let mut director = autopilot
         .is_some()
         .then(|| crate::camera_director::Director::new(me));
+    // The ascended powers wait here for the camera's shot of their target (task 240).
+    let mut power_stage = director
+        .is_some()
+        .then(crate::power_stage::PowerStage::default);
     // The computer assistant (task 193) for the person, unless an autopilot plays the seat.
     #[cfg(feature = "assist")]
     let mut assist = autopilot.is_none().then(|| {
@@ -1631,7 +1639,11 @@ fn run(
             }
             if let Some(pilot) = autopilot.as_mut() {
                 if let Some(driver) = hud_driver.as_mut() {
-                    let thought = pilot.think(game.world());
+                    let mut thought = pilot.think(game.world());
+                    if let (Some(stage), Some(director)) = (power_stage.as_mut(), director.as_mut())
+                    {
+                        thought = stage.push(game.world(), me, director, thought);
+                    }
                     let direct = driver.push(game.world(), me, thought);
                     for command in &direct {
                         let _ = game.sink(&mut outbox).submit(command.clone());
@@ -1793,6 +1805,15 @@ fn run(
             && !splash
         {
             director.turn(game.world(), host.viewed, bridge, &mut event_log);
+        }
+        if let (Some(stage), Some(director)) = (power_stage.as_mut(), director.as_ref()) {
+            let released = stage.release(director);
+            for command in &released {
+                let _ = game.sink(&mut outbox).submit(command.clone());
+            }
+            if let Some(log) = event_log.as_mut() {
+                log.note_orders(game.world(), &released);
+            }
         }
         // One snapshot for the ticks of this turn, at most one a display frame; a click is
         // answered at once.

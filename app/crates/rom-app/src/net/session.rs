@@ -683,6 +683,7 @@ fn begin(
         host,
         Extras {
             autopilot: options.autopilot.clone().map(|spec| (spec, options.seed)),
+            autopilot_side: options.autopilot_side,
             event_log: options.event_log.clone(),
             ..Extras::default()
         },
