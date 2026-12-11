@@ -142,24 +142,6 @@ impl Narrator {
         self.say(world, pending.mood, pending.text, pending.facts);
     }
 
-    /// Whether a line began less than `seconds` ago and is still on screen.
-    pub fn speaking_for_under(&self, seconds: f64) -> bool {
-        let now = wall();
-        now < self.ended && now - self.began < seconds
-    }
-
-    /// Whether a line is on screen now.
-    pub fn speaking(&self) -> bool {
-        wall() < self.ended
-    }
-
-    /// Whether a line said now would be shown: the silence after the last one has passed and
-    /// its gap is over.
-    pub fn can_speak(&self) -> bool {
-        let now = wall();
-        now >= self.ended + SILENCE && now >= self.began + self.gap
-    }
-
     /// A line about the camera's subject, said as the camera goes there (it skips the repeat
     /// check; the director holds each shot long enough).
     pub fn shot(&mut self, world: &World, mood: Mood, text: String, subject: &str) -> bool {
@@ -518,8 +500,158 @@ impl Narrator {
                     Self::facts("spacecraft", "first starship", 1, ""),
                 );
             }
+            "starship" | "jump" | "colony" | "claim" | "ascend" | "avatar" | "power"
+            | "stellarator" => self.space_event(world, kind, detail),
             _ => {}
         }
+    }
+
+    /// The moments of the space ages and ascended play, in the first person: what happened,
+    /// which path was chosen and why it matters (the win it leads to), from the world's own
+    /// progress and the rules' names.
+    fn space_event(&mut self, world: &World, kind: &str, detail: &str) {
+        let me = self.me;
+        let (mood, text) = match kind {
+            "starship" => (
+                Mood::Excited,
+                match self.pick(2) {
+                    0 => format!("My {} is away!", detail.trim_end_matches(" launched")),
+                    _ => format!(
+                        "Look, my {} leaves for the stars!",
+                        detail.trim_end_matches(" launched")
+                    ),
+                },
+            ),
+            "jump" => (
+                Mood::Excited,
+                match detail.strip_prefix("jump to ") {
+                    Some(star) => format!("Charged and gone: my fleet jumps to {star}!"),
+                    None => "Charged and gone: my fleet jumps!".into(),
+                },
+            ),
+            "colony" => (
+                Mood::Proud,
+                match detail.strip_prefix("colony on ") {
+                    Some(body) => format!("A colony is founded on {body}!"),
+                    None => "A colony is founded!".into(),
+                },
+            ),
+            "claim" => (
+                Mood::Proud,
+                match detail.strip_prefix("claimed ") {
+                    Some(body) => format!("My starship keeps {body}: it is mine."),
+                    None => "A world is mine now.".into(),
+                },
+            ),
+            "ascend" if detail == "ascended" => {
+                (Mood::Proud, "I have learned everything. I ascend!".into())
+            }
+            "ascend" => match world.side(me) {
+                Some(rom_sim::Side::Good) => (
+                    Mood::Proud,
+                    "I choose the good path: I heal worlds, make new ones, then light stars."
+                        .into(),
+                ),
+                Some(rom_sim::Side::Evil) => (
+                    Mood::Alarmed,
+                    "I choose the evil path: I destroy cities, then worlds, then suns.".into(),
+                ),
+                None => return,
+            },
+            "avatar" if detail == "avatar fight" => {
+                (Mood::Alarmed, "My avatar is fighting for its life!".into())
+            }
+            "avatar" => (
+                Mood::Neutral,
+                format!(
+                    "{}. Only ascended beings can hurt it.",
+                    capital_first(detail)
+                ),
+            ),
+            "power" => match self.power_line(world, detail) {
+                Some(line) => line,
+                None => return,
+            },
+            "stellarator" => (
+                Mood::Excited,
+                match detail {
+                    "placed" => "A stellarator stands: a door to anywhere.".into(),
+                    "dialed" => "The stellarator is dialing its address.".into(),
+                    _ => "Through the stellarator in one step!".into(),
+                },
+            ),
+            _ => return,
+        };
+        self.say(world, mood, text, Self::facts(kind, detail, 1, ""));
+    }
+
+    /// The line for a power just used: the count toward the win it serves.
+    fn power_line(&mut self, world: &World, power: &str) -> Option<(Mood, String)> {
+        let good = world.good_progress(self.me);
+        let evil = world.evil_progress(self.me);
+        Some(match power {
+            "terraform" => {
+                let g = good?;
+                (
+                    Mood::Proud,
+                    format!(
+                        "Another world lives: {} of {}. Then I may create.",
+                        g.terraformed, g.terraform_needed
+                    ),
+                )
+            }
+            "create_body" => {
+                let g = good?;
+                (
+                    Mood::Proud,
+                    format!(
+                        "A new world is born by my hand: {} of {}.",
+                        g.created_living, g.create_needed
+                    ),
+                )
+            }
+            "create_star" => {
+                let g = good?;
+                (
+                    Mood::Excited,
+                    format!(
+                        "I light a new star! {} of {} wins the match.",
+                        g.stars, g.stars_needed
+                    ),
+                )
+            }
+            "destroy_city" => {
+                let e = evil?;
+                (
+                    Mood::Alarmed,
+                    format!(
+                        "A city falls by my hand: {} of {}.",
+                        e.cities, e.cities_needed
+                    ),
+                )
+            }
+            "destroy_planet" => {
+                let e = evil?;
+                (
+                    Mood::Alarmed,
+                    format!(
+                        "A whole world is gone: {} of {}.",
+                        e.planets, e.planets_needed
+                    ),
+                )
+            }
+            "destroy_system" => {
+                let e = evil?;
+                (
+                    Mood::Alarmed,
+                    format!(
+                        "A star system is gone! {} of {} wins the match.",
+                        e.systems, e.systems_needed
+                    ),
+                )
+            }
+            _ => return None,
+        })
     }
 
     fn fighters_now(&self, world: &World) -> usize {
@@ -558,6 +690,15 @@ impl Narrator {
             );
         }
     }
+}
+
+/// The text with its first letter in capitals.
+fn capital_first(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map(|c| c.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
 }
 
 /// "a" or "an".
@@ -771,5 +912,48 @@ mod tests {
             let gap = pair[1]["wall"].as_f64().unwrap() - pair[0]["wall"].as_f64().unwrap();
             assert!(gap >= 3.0, "{gap}");
         }
+    }
+
+    /// The moments of the space ages are told in the first person, in short lines.
+    #[test]
+    fn the_space_moments_are_told_in_the_first_person() {
+        let (_, game) = crate::match_setup::universe_game_for_tests();
+        let path =
+            std::env::temp_dir().join(format!("rom-narr-space-{}.jsonl", std::process::id()));
+        let mut narrator = Narrator::open(&path, crate::selection::PLAYER, 9).unwrap();
+        let moments = [
+            ("starship", "colony ship launched"),
+            ("jump", "jump to Alpha Centauri"),
+            ("colony", "colony on Kepler"),
+            ("claim", "claimed Ceres"),
+            ("ascend", "ascended"),
+            ("avatar", "my avatar, a guardian"),
+            ("avatar", "avatar fight"),
+            ("power", "terraform"),
+            ("stellarator", "placed"),
+            ("stellarator", "travelled"),
+        ];
+        for (kind, detail) in moments {
+            // A fresh slot each time: the pacing is not what is tested.
+            (narrator.began, narrator.ended) = (0.0, 0.0);
+            narrator.event(&game.world, kind, detail);
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        let lines: Vec<serde_json::Value> = text
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        // The terraform line needs an ascended player: it is left out here.
+        assert_eq!(lines.len(), moments.len() - 1, "{text}");
+        for line in &lines {
+            let said = line["text"].as_str().unwrap();
+            assert!(
+                said.chars().count() <= MAX_CHARS && !said.contains('_'),
+                "{said}"
+            );
+            assert!(!said.starts_with("The player"), "{said}");
+        }
+        assert!(text.contains("colony ship") && text.contains("Alpha Centauri"));
     }
 }

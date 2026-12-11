@@ -71,3 +71,38 @@ owner. Window-only capture as before; never the desktop or its bars; no xdotool 
 Gate green from `app/` (fmt, clippy `-D warnings`, workspace tests), playthrough and ascension
 hashes unchanged, the headless proof reported, the trial's stills looked at (space shot,
 ascended planet, a power used), and the full recording left for the owner's go.
+
+## Cinematography (owner, chat 2026-12-11)
+
+Verbatim: "one complaint is that the scene cuts are too long .... camera is static for a very
+long time without articulating a visual communication, there's no film plasticity, no
+cinematography .... we need to be more dynamic, nothing fancy .... but it has to be a movie, it
+has to be articulated ..."
+
+The first movie's director held each shot at least 8 s, glided 1.6 s between subjects and waited
+for narration, so the picture stood still for long stretches. The director becomes a simple film
+grammar:
+
+1. **Short shots.** A shot lasts 3 to 7 s (about 5 on average); never more than 10 s on one
+   framing. Action (battle, destruction, a launch) cuts faster: 2 to 4 s.
+2. **The camera always moves within a shot.** Each shot has one slow, steady move chosen from a
+   small set: push in, pull out, arc (orbit) left or right, pan, rise or descend (crane). Never a
+   still frame; never two consecutive shots with the same move.
+3. **Cuts, not travels, between subjects.** A new subject is reached by a cut (the camera placed
+   at once), not a long glide across the map. Glides only within a sequence on one subject.
+4. **Sequences in shot sizes.** A subject is told in 2 to 4 shots: wide (establish where), medium
+   (what), close (detail), possibly a reaction (the enemy, the target, the city). Never two
+   consecutive shots of the same size and angle; vary the height and the side (the 30-degree
+   rule).
+5. **Show what is said.** The narration line's subject is on screen when it is spoken; the
+   camera does not wait for silence to cut.
+6. **No dead air.** With nothing new, the director makes a short tour of the player's own things
+   (the city from the air, workers at a field, a factory at work, the fleet in orbit) in the same
+   grammar, instead of holding.
+7. **The edit tightens.** `edit-movie.py` trims lulls: seconds with no activity, no narration and
+   no camera interest are cut (with a short sound crossfade), so the movie keeps a pace; the
+   subtitles follow the trims.
+8. **Nothing fancy:** no effects, transitions or titles beyond the part's opening card; plain cuts.
+
+Prove it in the director's tests (shot lengths, move variety, no same-size repeats) and with the
+trial's stills and a shot list from the event log (`camera` events: start, end, size, move).

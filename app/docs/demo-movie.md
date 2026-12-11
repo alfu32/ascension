@@ -85,3 +85,53 @@ fills gaps by repeating frames, so a recording is as long as the time it covers.
 the edit stretches such a recording to the time it covers, so the picture keeps step with the sound and
 the logs on average, though not frame for frame where the drops were. Record with nothing else heavy
 running.
+
+## Part two: the space ages and the ascension (task 240)
+
+The second movie continues the story from the Spacefaring Age (age 11 on the HUD, ordinal 10): the
+space ages, the Galactic Federation, the ascension and ascended play. Same two instances, the same
+recorder and edit; what is new:
+
+| Piece | What it does |
+| --- | --- |
+| Later start | `scripts/demo/tours/host-space.tour` is the host tour with `highlight age`, `set age 10` (the setup's start-age window; the tour's `highlight` now rings the age field too and `set age` shows the choice in its dropdown). `MOVIE=space scripts/demo/record-movie.sh` uses it with the guest's ordinary `join` tour. |
+| Paths | `--autopilot-side good\|evil` (`autopilot.rs`): the brain's own `ascend_good` or `ascend_evil` order is made the order of that side (the avatar stays the brain's choice); no simulation change. Without it the brain chooses: evil while a material enemy is left, good when none is (task 236). The recorder takes `SIDE1`, `SIDE2` for the two seats. |
+| Event log | new kinds: `starship` (a spacecraft of the player's has left the ground or is in a star's plane), `jump` (a ship sets out along a route), `colony` (a city on a body where the player had none), `claim` (a resource world kept by the player's ship), `ascend` (the ascension, then the path chosen), `avatar` (the avatar's arrival, and a fight in which an avatar strikes or is struck), `power` (a counter of the path advances: `terraform`, `create_body`, `create_star`, `destroy_city`, `destroy_planet`, `destroy_system`), `stellarator` (`placed`, `dialed`, `travelled`). Read-only on the world (`space_watch.rs`). |
+| Narration | first person, templates over names from the rules and the world: the path chosen ("I choose the good path: I heal worlds, make new ones, then light stars." or the evil's), and each power with its count toward the win it serves ("I light a new star! 3 of 5 wins the match."). |
+| Camera director | the moments above are shots (a position in a star's plane is the star-system view the camera flies to, another planet is flown to and the shot follows when its globe is the view); the avatar and the fleet are shots of their own; the zoom out, from the Fusion age, takes turns between the star system (eye distance 36 000 tiles) and the star map (the farthest the age allows); a battle on any body counts. |
+| Power stage | `power_stage.rs`: the brain's power orders (bring life, create a body or a star, destroy a city, a planet or a star system, place a stellarator) are held while the director goes to their target; the order is given after the camera has stayed there 2.5 s and the shot stays six seconds after it (the target is shown before and after the power acts). An order is held 45 s at most; one of a kind at a time. The order itself is the brain's, through the ordinary sink. |
+| Edit | `edit-movie.py <run> --title "Part two: the space ages and the ascension"` puts a four-second title card (the game's own font, `app/assets/fonts/DejaVuSans-Bold.ttf`, drawn by ffmpeg) before the first part of each movie, the first part's picture shorter by it so no part passes 14:50, its captions after it. The earlier run under `~/Videos/ascension-movie/movie-20261201-091840` is only read (`--dry-run`). |
+
+### Headless proof
+
+**Headless proof** (`rom ai-match`, seed 5, universe, `map.many_worlds`, players together,
+`--start-age age.starfaring`, research speed 500, 200000 ticks, hash 048c4c7df435a565): the
+`toughest` computer player (organiser) ascends on the evil path at tick 33419 and destroys a
+city at 33427; the `moderate` one (guest) ascends on the good path at 38815, reaches terraform
+level 10 and 5 created bodies at 63033, and creates stars at 63053, 75053, 87053, 99053 and
+111053, the fifth winning the match; the evil descends at 45422. Powers used: ascend, destroy
+city, terraform, bring life, create body, create star. The easiest difficulties never ascend, so
+the recording uses `toughest` against `moderate`.
+
+**Cinematography (owner, 2026-12-11).** The director cuts instead of travelling: shots last 3 to
+7 s (2 to 4 in action), always with one steady move (push in, pull out, arc, pan, rise, descend),
+never the same twice running; a subject is told in two to four shots of different sizes (wide,
+medium, close, reaction) from different sides; a new moment cuts in after the shot on show has
+lasted 3 s. Every shot is a `camera` event (`start`/`end size= move= secs= subject=`);
+`scripts/demo/shot-list.py <events1.jsonl>` prints the shot list. `edit-movie.py` trims lulls
+(6 s or more without a blow, order, narration or event; 2 s stay) with a short sound dip at each
+join, and the subtitles follow. The render bridge gained `set_dolly_rate`, `set_pan_rate` and
+`cut_to`.
+
+### Running it
+
+```sh
+cd app && cargo build --release -p rom-app
+TRIAL=1 MOVIE=space scripts/demo/record-movie.sh        # about 3 minutes, about 0.6 GB
+scripts/demo/edit-movie.py ~/Videos/ascension-movie/<date> --dry-run --title "Part two: the space ages and the ascension"
+MOVIE=space DURATION=2700 scripts/demo/record-movie.sh     # 45 minutes, about 12.8 GB
+scripts/demo/edit-movie.py ~/Videos/ascension-movie/<date> --title "Part two: the space ages and the ascension"
+```
+
+The recording takes both monitors for its length; the owner starts it.
+

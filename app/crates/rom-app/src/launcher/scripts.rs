@@ -9,6 +9,10 @@ use std::path::{Path, PathBuf};
 /// Every bundled script by name, in the order the launcher lists them.
 pub(super) const BUNDLED: &[(&str, &str)] = &[
     (
+        "space-movie-start",
+        include_str!("../../../../assets/scripts/space-movie-start.txt"),
+    ),
+    (
         "rich-start",
         include_str!("../../../../assets/scripts/rich-start.txt"),
     ),

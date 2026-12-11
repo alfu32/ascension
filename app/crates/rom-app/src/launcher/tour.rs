@@ -6,7 +6,7 @@
 //! ```text
 //! wait 3                      pause, seconds
 //! screen host                 home, play, host, join or server
-//! highlight style             ring the control of this field (a field key, race, start,
+//! highlight style             ring the control of this field (a field key, age, race, start,
 //!                             home-host, home-join); `highlight none` clears it
 //! set speed 300               choose or type a field's value; a count (opponents, remote)
 //!                             steps there one press at a time; @<file> reads the value from
@@ -185,7 +185,7 @@ mod tests {
 
     #[test]
     fn the_bundled_tours_parse() {
-        for tour in ["host", "join"] {
+        for tour in ["host", "host-space", "host-space-trial", "join"] {
             let path = format!(
                 "{}/../../../scripts/demo/tours/{tour}.tour",
                 env!("CARGO_MANIFEST_DIR")

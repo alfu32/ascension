@@ -643,33 +643,51 @@ impl Launcher {
                     .flex()
                     .gap(px(16.))
                     .items_start()
-                    .child(style::field(
-                        "Starting age",
-                        None,
-                        div()
-                            .w(px(190.))
-                            .children(self.age_select.as_ref().map(Select::new)),
-                    ))
                     .child(
-                        div().flex_1().min_w_0().child(style::field(
-                            "Start script",
-                            None,
-                            div()
-                                .flex()
-                                .gap(px(8.))
-                                .child(
+                        self.lit(
+                            "age",
+                            style::field(
+                                "Starting age",
+                                None,
+                                div()
+                                    .w(px(190.))
+                                    .children(self.age_select.as_ref().map(Select::new)),
+                            )
+                            .into_any_element(),
+                        ),
+                    )
+                    .child(
+                        div().flex_1().min_w_0().child(
+                            self.lit(
+                                "script",
+                                style::field(
+                                    "Start script",
+                                    None,
                                     div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .children(self.script_select.as_ref().map(Select::new)),
+                                        .flex()
+                                        .gap(px(8.))
+                                        .child(
+                                            div().flex_1().min_w_0().children(
+                                                self.script_select.as_ref().map(Select::new),
+                                            ),
+                                        )
+                                        .child(
+                                            style::button(
+                                                "script-file",
+                                                "Open file …",
+                                                Look::Plain,
+                                                true,
+                                            )
+                                            .on_click(
+                                                cx.listener(|this, _, window, cx| {
+                                                    this.pick_script(window, cx)
+                                                }),
+                                            ),
+                                        ),
                                 )
-                                .child(
-                                    style::button("script-file", "Open file …", Look::Plain, true)
-                                        .on_click(cx.listener(|this, _, window, cx| {
-                                            this.pick_script(window, cx)
-                                        })),
-                                ),
-                        )),
+                                .into_any_element(),
+                            ),
+                        ),
                     ),
             )
             .child(note)

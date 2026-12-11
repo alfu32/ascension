@@ -516,6 +516,30 @@ impl Launcher {
             self.choose_nation(value, window, cx);
             return;
         }
+        if key == "script"
+            && let Some(select) = self.script_select.clone()
+        {
+            // A bundled script is named by its name; the field holds its file, which the
+            // dropdown lists.
+            let file = scripts::path(&self.path, &value)
+                .to_string_lossy()
+                .into_owned();
+            if scripts::bundled_name(&self.path, &file).is_some() {
+                select.update(cx, |select, cx| {
+                    select.set_selected_value(&file, window, cx)
+                });
+                self.simple_change(key, file, cx);
+                return;
+            }
+        }
+        if key == "age"
+            && let Some(select) = self.age_select.clone()
+        {
+            // The starting age's dropdown shows the choice (its keys are the age ordinals).
+            select.update(cx, |select, cx| {
+                select.set_selected_value(&value, window, cx)
+            });
+        }
         if let Some(input) = TEXT_FIELDS
             .iter()
             .find(|k| **k == key)
