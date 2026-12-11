@@ -77,6 +77,10 @@ pub struct Brain {
     opening: Vec<AiOpeningStep>,
     pub(crate) catalogue: Catalogue,
     pub(crate) memory: Memory,
+    /// Its own spacing for the cities it founds (`set_city_spacing`); not saved.
+    city_spacing: Option<i64>,
+    /// Whether that spacing is never given up (`set_city_spacing_strict`); not saved.
+    city_spacing_strict: bool,
 }
 
 fn weight(rules: &Rules, profile: &str, key: &'static str) -> Result<i64, AiError> {
@@ -177,7 +181,38 @@ impl Brain {
             weights,
             opening,
             memory,
+            city_spacing: None,
+            city_spacing_strict: false,
         })
+    }
+
+    /// Has the brain found its cities, automated colonies and towns of expansion at least
+    /// `spacing` milli-tiles from every city it knows of (its own, founded or ordered, and other
+    /// players' on explored ground), wider than the rules' `city.spacing` requires (task 241, for
+    /// the movie: 52 000 keeps two grown city areas of 24 tiles apart). Where no site that far
+    /// is found it founds at the rules' spacing, so it never stalls. `None`, the default, keeps
+    /// to the rules; a spacing no wider than theirs changes nothing. A host setting like the
+    /// assistant's duties: it is not saved with the brain.
+    pub fn set_city_spacing(&mut self, spacing: Option<i64>) {
+        self.city_spacing = spacing;
+    }
+
+    /// The spacing set with [`Brain::set_city_spacing`].
+    pub fn city_spacing(&self) -> Option<i64> {
+        self.city_spacing
+    }
+
+    /// Makes the spacing of [`Brain::set_city_spacing`] strict (task 241): where no site that
+    /// far is found, the brain founds no town or automated colony there instead of falling back
+    /// to the rules' spacing; it still colonises other worlds as before. Off by default; without
+    /// a wider spacing it changes nothing. Not saved with the brain.
+    pub fn set_city_spacing_strict(&mut self, strict: bool) {
+        self.city_spacing_strict = strict;
+    }
+
+    /// Whether the spacing is strict ([`Brain::set_city_spacing_strict`]).
+    pub fn city_spacing_strict(&self) -> bool {
+        self.city_spacing_strict
     }
 
     /// The player this brain plays.
@@ -427,9 +462,11 @@ impl Brain {
         }
         // Requests to join its team are answered first, at no cost (task 196).
         let answers = crate::diplomacy::answers(world, self.player);
-        let Some(view) = View::new(world, &self.catalogue, self.player) else {
+        let Some(mut view) = View::new(world, &self.catalogue, self.player) else {
             return answers;
         };
+        view.city_spacing = self.city_spacing;
+        view.city_spacing_strict = self.city_spacing_strict;
         let memory = &mut self.memory;
         memory.stats.thinks += 1;
         let mut rng = SimRng::new(memory.rng);
