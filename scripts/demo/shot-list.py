@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 """Prints the shot list of a recorded match from its event log (task 240).
 
 usage: shot-list.py <eventsN.jsonl>

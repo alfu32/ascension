@@ -281,6 +281,8 @@ pub fn play(rules: &Arc<Rules>, duel: &DuelRequest, seed: u64) -> Result<DuelRes
         city_area: duel.city_area,
         pace: duel.pace,
         start_age: None,
+        city_spacing: None,
+        city_spacing_strict: false,
     };
     let faction = duel_faction(rules, seed)?;
     // An unfair start (much less land, or no room for a gather site on a node terrain) decides
@@ -898,6 +900,8 @@ mod tests {
             city_area: CityArea::default(),
             pace: EconomyPace::default(),
             start_age: None,
+            city_spacing: None,
+            city_spacing_strict: false,
         };
         let faction = duel_faction(&rules, 3).unwrap();
         let (world, _) = build_world_with(

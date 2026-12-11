@@ -77,6 +77,11 @@ pub(crate) struct View<'a> {
     pub inbound: BTreeMap<EntityId, i64>,
     /// Own entities already given an order during this thought.
     pub busy: BTreeSet<EntityId>,
+    /// The brain's own spacing for the cities it founds, in milli-tiles
+    /// (`Brain::set_city_spacing`, task 241); `None` keeps to the rules'.
+    pub city_spacing: Option<i64>,
+    /// Whether no site nearer than that is taken (`Brain::set_city_spacing_strict`).
+    pub city_spacing_strict: bool,
 }
 
 /// Whether an entity can take part in the economy or produce now.
@@ -176,7 +181,16 @@ impl<'a> View<'a> {
             tended,
             inbound,
             busy: BTreeSet::new(),
+            city_spacing: None,
+            city_spacing_strict: false,
         })
+    }
+
+    /// The brain's own city spacing where it is wider than the rules' `city.spacing`
+    /// (task 241); `None` otherwise.
+    pub fn wide_spacing(&self) -> Option<i64> {
+        let rules = self.rules.constant("city.spacing").unwrap_or(0);
+        self.city_spacing.filter(|d| *d > rules)
     }
 
     /// How many times longer than at the default pace an income takes to pay a price, in

@@ -347,7 +347,9 @@ impl Geometry {
 
     /// Steps a position by a local vector, crossing face edges with rotation; returns the
     /// new position and the quarter turns its frame rotated by. Flat maps do not clip.
-    /// On the cube the vector must be at most a face width long.
+    /// On the cube the vector must be at most a face width long and the position on its face;
+    /// a position off its face beyond a corner with no step out along that axis (no edge to
+    /// split at) is returned unchanged.
     pub fn offset(&self, pos: Pos, dx: i64, dy: i64) -> (Pos, u8) {
         if self.is_flat() {
             let clamp = |v: i64| v.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
@@ -384,14 +386,24 @@ impl Geometry {
             let (lx, ly) = if ox && oy {
                 let need_x = if dx > 0 { l - x } else { -1 - x };
                 let need_y = if dy > 0 { l - y } else { -1 - y };
-                // need_x / dx against need_y / dy; x first on ties.
-                if i128::from(need_x.abs()) * i128::from(dy.abs())
+                // need_x / dx against need_y / dy; x first on ties. Only a position given off its
+                // face can reach a zero divisor here (no step along an axis it is already off
+                // on): it has no first edge and is returned as given (task 244).
+                let split = if i128::from(need_x.abs()) * i128::from(dy.abs())
                     <= i128::from(need_y.abs()) * i128::from(dx.abs())
                 {
-                    (need_x, (dy * need_x / dx).clamp(-y, l - 1 - y))
+                    (dy * need_x)
+                        .checked_div(dx)
+                        .map(|ly| (need_x, ly.clamp(-y, l - 1 - y)))
                 } else {
-                    ((dx * need_y / dy).clamp(-x, l - 1 - x), need_y)
-                }
+                    (dx * need_y)
+                        .checked_div(dy)
+                        .map(|lx| (lx.clamp(-x, l - 1 - x), need_y))
+                };
+                let Some(split) = split else {
+                    return (pos, 0);
+                };
+                split
             } else {
                 (dx, dy)
             };
