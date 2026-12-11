@@ -2,7 +2,8 @@
 //! Task 241: a brain told to found its cities further apart than the rules require
 //! (`Brain::set_city_spacing`, for the movie) keeps every city it founds that far from every
 //! other; without the option, or with one no wider than the rules', it plays exactly as before.
-//! The same start twice gives the same state.
+//! Where no site is that far it founds at the rules' spacing, unless the spacing is strict
+//! (`Brain::set_city_spacing_strict`). The same start twice gives the same state.
 
 mod common;
 
@@ -26,9 +27,9 @@ fn id(rules: &Rules, key: &str) -> DefId {
 
 /// An open world of the city's ground, `SIDE` tiles square, with a block of every node terrain
 /// beside the middle; player one in the age that allows free colonisation (Enlightenment), with
-/// the first four civic levels (a city limit of five) and plenty of every resource, its city in
-/// the middle and five builders.
-fn start(rules: &Arc<Rules>) -> World {
+/// the first `civic` civic levels (a city limit of one more) and plenty of every resource, its
+/// city in the middle and five builders.
+fn start(rules: &Arc<Rules>, civic: u32) -> World {
     let city_type = rules
         .entity_types
         .values()
@@ -61,7 +62,7 @@ fn start(rules: &Arc<Rules>) -> World {
         }
     }
     let age = id(rules, "age.enlightenment");
-    let mut techs: BTreeMap<DefId, u32> = (1..=4)
+    let mut techs: BTreeMap<DefId, u32> = (1..=civic)
         .map(|level| (id(rules, &format!("tech.civic.{level}")), 1))
         .collect();
     if let Some(tech) = rom_ai::handicap_tech(rules, "moderate") {
@@ -119,18 +120,31 @@ fn start(rules: &Arc<Rules>) -> World {
     world
 }
 
-/// Plays the start for `TICKS` ticks with the brain's city spacing set to `spacing` (left
-/// unset for `None` when `set` is false); returns the positions of player one's cities and
-/// the state hash.
+/// Plays the start (four civic levels) for `TICKS` ticks with the brain's city spacing set to
+/// `spacing` (left unset for `None` when `set` is false); returns the positions of player one's
+/// cities and the state hash.
 fn play(spacing: Option<i64>, set: bool) -> (Vec<Pos>, u64) {
+    play_with(spacing, set, false, 4, TICKS)
+}
+
+/// [`play`] with the spacing `strict` or not, `civic` civic levels and `ticks` ticks.
+fn play_with(
+    spacing: Option<i64>,
+    set: bool,
+    strict: bool,
+    civic: u32,
+    ticks: u64,
+) -> (Vec<Pos>, u64) {
     let rules = rules();
-    let mut world = start(&rules);
+    let mut world = start(&rules, civic);
     let mut brain = Brain::new(rules, P1, "balanced", "moderate", 7).unwrap();
     if set {
         brain.set_city_spacing(spacing);
+        brain.set_city_spacing_strict(strict);
     }
     assert_eq!(brain.city_spacing(), spacing);
-    for _ in 0..TICKS {
+    assert_eq!(brain.city_spacing_strict(), set && strict);
+    for _ in 0..ticks {
         brain.step(&mut world);
         world.step();
     }
@@ -180,4 +194,26 @@ fn without_a_wider_city_spacing_the_brain_plays_as_before() {
     assert_eq!(play(None, true), (before.clone(), hash));
     // A spacing no wider than the rules' changes nothing.
     assert_eq!(play(Some(rules_spacing), true), (before, hash));
+}
+
+/// The open world has room for only a few cities 80 tiles apart, fewer than the city limit
+/// (nine with eight civic levels). Without strict spacing the brain founds the rest at the rules'
+/// spacing; with it, it founds none nearer than 80 tiles. Strict twice gives the same state.
+#[test]
+fn a_strict_city_spacing_is_never_given_up() {
+    const WIDE: i64 = 80_000;
+    const LONG: u64 = 6_000;
+    let (loose, _) = play_with(Some(WIDE), true, false, 8, LONG);
+    let (strict, hash) = play_with(Some(WIDE), true, true, 8, LONG);
+    assert!(strict.len() >= 2, "the brain founds cities: {strict:?}");
+    let least = nearest(&strict).unwrap();
+    assert!(
+        least >= WIDE as u64,
+        "no two cities closer than the strict spacing: {least} in {strict:?}"
+    );
+    assert!(
+        loose.len() > strict.len() && nearest(&loose).unwrap() < WIDE as u64,
+        "without strict spacing the brain falls back: {loose:?} against {strict:?}"
+    );
+    assert_eq!(play_with(Some(WIDE), true, true, 8, LONG), (strict, hash));
 }

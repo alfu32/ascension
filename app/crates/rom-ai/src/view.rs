@@ -80,6 +80,8 @@ pub(crate) struct View<'a> {
     /// The brain's own spacing for the cities it founds, in milli-tiles
     /// (`Brain::set_city_spacing`, task 241); `None` keeps to the rules'.
     pub city_spacing: Option<i64>,
+    /// Whether no site nearer than that is taken (`Brain::set_city_spacing_strict`).
+    pub city_spacing_strict: bool,
 }
 
 /// Whether an entity can take part in the economy or produce now.
@@ -180,6 +182,7 @@ impl<'a> View<'a> {
             inbound,
             busy: BTreeSet::new(),
             city_spacing: None,
+            city_spacing_strict: false,
         })
     }
 

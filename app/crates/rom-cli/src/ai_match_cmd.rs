@@ -10,7 +10,7 @@ use rom_mapgen::{
 use rom_rules::{DefId, ResourceKind, Rules};
 use rom_sim::{BodyId, CityArea, EconomyPace, MatchOptions, Player, PlayerId, Pos, World};
 
-const USAGE: &str = "usage: rom ai-match --db <rules.db> --seed <n> --players <profile[:difficulty],...> --ticks <n> [--universe] [--trace <ticks>] [--city-area <on|off>] [--gather-rate <100|50|25|10|5|2|1>] [--research-speed <1000|500|200|100|50|25|20|10|5|1>] [--style <map style key>] [--start-age <age key>] [--start-placement <separate|together>] [--city-spacing <milli-tiles>]";
+const USAGE: &str = "usage: rom ai-match --db <rules.db> --seed <n> --players <profile[:difficulty],...> --ticks <n> [--universe] [--trace <ticks>] [--city-area <on|off>] [--gather-rate <100|50|25|10|5|2|1>] [--research-speed <1000|500|200|100|50|25|20|10|5|1>] [--style <map style key>] [--start-age <age key>] [--start-placement <separate|together>] [--city-spacing <milli-tiles> [--city-spacing-strict]]";
 /// Builders each player starts with, as in the application.
 const BUILDERS: usize = 5;
 /// Amount of every base resource each player starts with, as in the application.
@@ -55,6 +55,9 @@ pub struct Request {
     /// Task 241: every brain founds its cities at least this far apart (milli-tiles,
     /// `Brain::set_city_spacing`); `None` keeps to the rules' spacing.
     pub city_spacing: Option<i64>,
+    /// Task 241: the brains never found nearer than `city_spacing`
+    /// (`Brain::set_city_spacing_strict`).
+    pub city_spacing_strict: bool,
 }
 
 /// One player's line of the result table.
@@ -116,12 +119,8 @@ pub struct PlayerResult {
     pub explore: Exploration,
     /// Its cities at the end.
     pub cities_left: usize,
-    /// Task 241: the smallest distance, in milli-tiles, from one of its cities at the end to
-    /// any other city on the same body, its own or another player's; `None` without a pair.
-    pub nearest_city: Option<u64>,
-    /// Task 241: its cities at the end with another city closer than the brains' own city
-    /// spacing (`Request::city_spacing`; 0 without one): those founded where it fell back.
-    pub crowded: usize,
+    /// Task 241: how its cities stood over the match (sampled).
+    pub spread: Spread,
     /// Its status at the end.
     pub status: Option<rom_sim::PlayerStatus>,
 }
@@ -386,6 +385,8 @@ pub struct MatchResult {
     pub hash: u64,
     /// Ticks run.
     pub ticks: u64,
+    /// Task 241: the end of the match, once reached (an ascended win).
+    pub end: Option<rom_sim::MatchEnd>,
     /// Wall time of the whole match, in microseconds (not deterministic).
     pub elapsed_us: u128,
 }
@@ -738,6 +739,7 @@ pub fn run_match(rules: &Arc<Rules>, request: &Request) -> Result<MatchResult, S
             )
             .map(|mut brain| {
                 brain.set_city_spacing(request.city_spacing);
+                brain.set_city_spacing_strict(request.city_spacing_strict);
                 brain
             })
             .map_err(|e| e.to_string())
@@ -773,6 +775,8 @@ pub fn run_match(rules: &Arc<Rules>, request: &Request) -> Result<MatchResult, S
     let mut sea = vec![SeaLift::default(); count];
     let mut launches = vec![Launches::default(); count];
     let mut leaps = vec![Leaps::default(); count];
+    let mut spread = vec![Spread::default(); count];
+    let ids: Vec<PlayerId> = brains.iter().map(|b| b.player()).collect();
     let mut explore = vec![Exploration::default(); count];
     // Task 167: where each player's first city stands, and whether they can walk to each other.
     let homes: Vec<Option<Pos>> = brains
@@ -885,6 +889,9 @@ pub fn run_match(rules: &Arc<Rules>, request: &Request) -> Result<MatchResult, S
         rom_ai::run_governors(&mut world);
         world.step();
         count_leaps(&world, &mut leaps);
+        if tick % SPREAD_TICKS == 0 {
+            sample_spread(&world, &ids, request.city_spacing, &mut spread);
+        }
         if tick % SAMPLE_TICKS == 0 {
             sample_sea(&world, &homes, &riders, &mut sea);
             sample_launches(&world, &mut launches);
@@ -1074,10 +1081,7 @@ pub fn run_match(rules: &Arc<Rules>, request: &Request) -> Result<MatchResult, S
                     ..explore[i].clone()
                 },
                 cities_left: world.cities(brain.player()).len(),
-                nearest_city: nearest_city(&world, brain.player()),
-                crowded: request
-                    .city_spacing
-                    .map_or(0, |d| crowded(&world, brain.player(), d)),
+                spread: spread[i],
                 status: world.player_status(brain.player()),
             })
         })
@@ -1086,6 +1090,7 @@ pub fn run_match(rules: &Arc<Rules>, request: &Request) -> Result<MatchResult, S
         players,
         hash: world.hash(),
         ticks: world.tick(),
+        end: world.match_end(),
         elapsed_us: start.elapsed().as_micros(),
     })
 }
@@ -1093,6 +1098,49 @@ pub fn run_match(rules: &Arc<Rules>, request: &Request) -> Result<MatchResult, S
 /// Records, for every player (index `i` is player `i + 1`), the star clusters of the systems
 /// where its cities and ships stand, when it first reaches the galactic tier and when it first
 /// stands outside its home's cluster.
+/// How a player's cities stood over a match (task 241), sampled every `SPREAD_TICKS` ticks.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Spread {
+    /// Most cities it had at once (automated colonies included).
+    pub peak_cities: usize,
+    /// Smallest distance, in milli-tiles, from one of its cities to any other city on the same
+    /// body, its own or another player's.
+    pub nearest: Option<u64>,
+    /// Most of its cities at once with another city closer than the brains' own spacing
+    /// (`Request::city_spacing`; 0 without one).
+    pub crowded: usize,
+    /// Largest economic radius of one of its cities, in milli-tiles.
+    pub area_max: i64,
+    /// The side it took when it ascended (the last one, if it ascended again).
+    pub side: Option<rom_sim::Side>,
+}
+
+/// Ticks between samples of the cities' spread.
+const SPREAD_TICKS: u64 = 1000;
+
+/// Adds the present to every player's [`Spread`].
+fn sample_spread(world: &World, players: &[PlayerId], spacing: Option<i64>, spread: &mut [Spread]) {
+    for (player, s) in players.iter().zip(spread.iter_mut()) {
+        let cities = world.cities(*player);
+        s.peak_cities = s.peak_cities.max(cities.len());
+        if let Some(d) = nearest_city(world, *player) {
+            s.nearest = Some(s.nearest.map_or(d, |n| n.min(d)));
+        }
+        if let Some(d) = spacing {
+            s.crowded = s.crowded.max(crowded(world, *player, d));
+        }
+        let area = cities
+            .iter()
+            .map(|c| world.city_economic_radius(*c))
+            .max()
+            .unwrap_or(0);
+        s.area_max = s.area_max.max(area);
+        if let Some(side) = world.side(*player) {
+            s.side = Some(side);
+        }
+    }
+}
+
 /// The smallest distance from one of `player`'s cities to any other city on the same body
 /// (task 241), as the simulation measures it; `None` without such a pair in reach.
 fn nearest_city(world: &World, player: PlayerId) -> Option<u64> {
@@ -1246,9 +1294,14 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::er
     let mut pace = EconomyPace::default();
     let (mut style, mut start_age, mut start_placement) = (None, None, None);
     let mut city_spacing = None;
+    let mut city_spacing_strict = false;
     while let Some(flag) = args.next() {
         if flag == "--universe" {
             universe = true;
+            continue;
+        }
+        if flag == "--city-spacing-strict" {
+            city_spacing_strict = true;
             continue;
         }
         let value = args
@@ -1288,6 +1341,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::er
         pace,
         start_age,
         city_spacing,
+        city_spacing_strict,
     };
     let conn = rusqlite::Connection::open_with_flags(
         db.ok_or(USAGE)?,
@@ -1337,11 +1391,13 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::er
     }
     for p in &result.players {
         println!(
-            "spacing player={} cities={} nearest_city={} crowded={}",
+            "spacing player={} peak_cities={} nearest_city={} crowded_max={} area_max={} side={}",
             p.player.0,
-            p.cities_left,
-            p.nearest_city.map_or("-".to_owned(), |d| d.to_string()),
-            p.crowded
+            p.spread.peak_cities,
+            p.spread.nearest.map_or("-".to_owned(), |d| d.to_string()),
+            p.spread.crowded,
+            p.spread.area_max,
+            p.spread.side.map_or("-".to_owned(), |s| format!("{s:?}"))
         );
     }
     for p in &result.players {
@@ -1428,6 +1484,9 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::er
             );
         }
     }
+    if let Some(end) = &result.end {
+        println!("end tick={} reason={:?}", end.tick, end.reason);
+    }
     println!(
         "ai-match seed={} players={} ticks={} universe={} hash={:016x}",
         request.seed,
@@ -1504,6 +1563,7 @@ mod tests {
             },
             start_age: Some("age.expansion".into()),
             city_spacing: None,
+            city_spacing_strict: false,
         };
         let result = run_match(&rules, &request).unwrap();
         let closed = rom_sim::SimError::ClusterClosed.to_string();
@@ -1561,6 +1621,7 @@ mod tests {
             pace: EconomyPace::default(),
             start_age: None,
             city_spacing: None,
+            city_spacing_strict: false,
         };
         let (world, _) = build_world(&rules, &request).unwrap();
         for player in [PlayerId(1), PlayerId(2)] {

@@ -923,11 +923,12 @@ fn spot_farthest_out(
 /// colony comes after a crowded town's other buildings, whose failed searches spent them.
 ///
 /// With a wider city spacing (`View::wide_spacing`), the whole search is made at that spacing
-/// first and again at the rules' own only where it found nothing (task 241).
+/// first and again at the rules' own only where it found nothing, and not even then when the
+/// spacing is strict (task 241).
 pub(crate) fn find_colony_site(view: &View<'_>, ground: &Ground, colony_type: DefId) -> Site {
     if let Some(wide) = view.wide_spacing() {
         match colony_site_at(view, ground, colony_type, Some(wide)) {
-            Site::Nowhere => {}
+            Site::Nowhere if !view.city_spacing_strict => {}
             found => return found,
         }
     }
@@ -1135,7 +1136,8 @@ fn colony_room(
 /// With a wider city spacing (`View::wide_spacing`, task 241) the site is looked for on a
 /// ring from that spacing to `WIDE_RING_TILES` beyond it round each city, at least that far
 /// from every city the player knows of (its own, founded or ordered, and others' on explored
-/// ground); where none is found, the search is made again at the rules' spacing.
+/// ground); where none is found, the search is made again at the rules' spacing, unless the
+/// spacing is strict (`View::city_spacing_strict`): then there is no site.
 pub(crate) fn find_city_site(
     view: &View<'_>,
     ground: &Ground,
@@ -1145,7 +1147,7 @@ pub(crate) fn find_city_site(
     if let Some(wide) = view.wide_spacing() {
         let (lookups, previews) = (ground.lookups.get(), ground.previews.get());
         match city_site(view, ground, city_type, starved, Some(wide)) {
-            Site::Nowhere => {
+            Site::Nowhere if !view.city_spacing_strict => {
                 ground.lookups.set(lookups);
                 ground.previews.set(previews);
             }

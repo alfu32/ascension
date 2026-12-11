@@ -79,6 +79,8 @@ pub struct Brain {
     pub(crate) memory: Memory,
     /// Its own spacing for the cities it founds (`set_city_spacing`); not saved.
     city_spacing: Option<i64>,
+    /// Whether that spacing is never given up (`set_city_spacing_strict`); not saved.
+    city_spacing_strict: bool,
 }
 
 fn weight(rules: &Rules, profile: &str, key: &'static str) -> Result<i64, AiError> {
@@ -180,6 +182,7 @@ impl Brain {
             opening,
             memory,
             city_spacing: None,
+            city_spacing_strict: false,
         })
     }
 
@@ -197,6 +200,19 @@ impl Brain {
     /// The spacing set with [`Brain::set_city_spacing`].
     pub fn city_spacing(&self) -> Option<i64> {
         self.city_spacing
+    }
+
+    /// Makes the spacing of [`Brain::set_city_spacing`] strict (task 241): where no site that
+    /// far is found, the brain founds no town or automated colony there instead of falling back
+    /// to the rules' spacing; it still colonises other worlds as before. Off by default; without
+    /// a wider spacing it changes nothing. Not saved with the brain.
+    pub fn set_city_spacing_strict(&mut self, strict: bool) {
+        self.city_spacing_strict = strict;
+    }
+
+    /// Whether the spacing is strict ([`Brain::set_city_spacing_strict`]).
+    pub fn city_spacing_strict(&self) -> bool {
+        self.city_spacing_strict
     }
 
     /// The player this brain plays.
@@ -450,6 +466,7 @@ impl Brain {
             return answers;
         };
         view.city_spacing = self.city_spacing;
+        view.city_spacing_strict = self.city_spacing_strict;
         let memory = &mut self.memory;
         memory.stats.thinks += 1;
         let mut rng = SimRng::new(memory.rng);

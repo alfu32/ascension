@@ -2375,14 +2375,23 @@ that play the movie spread their cities.
   the rules' spacing with the allowance it started with, so the brain never stalls. The first
   city on another world, which a landed builder founds at the simulation's nearest site
   (`World::find_city_site`), and an ascended player's descent keep their own searches.
-- **The movie's value: 52 000** (52 tiles). A city's area is 16 tiles and grows by up to 8 with
-  its buildings, so two neighbours grown to that cap keep 52 - 2 x 24 = 4 tiles of open land
-  between their areas and their domes. The civic track widens areas by 6 % a level, so in the
-  late ages neighbouring areas touch again (in the Spacefaring age, 16 x 1.06^11 + 8 = 38 tiles).
+- **Strict.** `Brain::set_city_spacing_strict(true)` (`rom ai-match --city-spacing-strict`)
+  drops that fallback: where no site that far is found, the brain founds no town and no
+  automated colony on that world; it goes on colonising other worlds as before. Off by default,
+  and without a wider spacing it changes nothing.
+- **The movie's value: 80 000 (80 tiles), strict.** The movie starts in the Spacefaring age. A
+  city's area is 16 tiles, grows by up to 8 with its buildings and is widened 6 % a civic level,
+  compounded: 16 000 x 1.06^11 + 8 000 = 38 365 milli-tiles at civic level 11 (Spacefaring), so
+  two neighbours at the cap touch at 76 730; 80 000 keeps about 3 tiles of open land between
+  their areas and their domes. The areas keep growing in the later ages (40 186 at level 12,
+  42 117 at 13, 44 164 at 14), so in the last ages neighbouring domes overlap by up to 8 tiles
+  again. An earlier value of 52 000 was measured below; it is too small once the civic track
+  widens the areas. Strict, because the fallback is what crowded the towns in the measurements
+  below.
 - **When it holds.** A city must stand in its founder's borders, 40 tiles before the civic track
-  widens them, until the Enlightenment age allows free colonisation. Before that a site 52 tiles
-  out is outside every border and the brain falls back to the rules' spacing. The movie starts in
-  the Spacefaring age, where it holds until a world's land runs out.
+  widens them, until the Enlightenment age allows free colonisation. Before that a site far out
+  is outside every border: the brain falls back to the rules' spacing, or founds nothing when
+  strict. The movie starts after that.
 - **Measured** (`rom ai-match --universe --style map.many_worlds --start-placement together
   --research-speed 500 --seed 5 --players balanced:easiest,builder:easiest`; cities at the end
   with the automated colonies; the smallest distance from one of the player's cities to any other
@@ -2403,3 +2412,27 @@ that play the movie spread their cities.
   the brain falls back. Ages reached and income are within the run-to-run spread (both
   players reach the Galactic Federation from the Spacefaring start, with and without the option).
 
+- **Measured in the movie's settings** (`rom ai-match --universe --style map.many_worlds
+  --start-placement together --start-age age.starfaring --research-speed 500 --seed 5 --players
+  balanced:toughest,balanced:moderate --ticks 200000`; the peak count of cities and colonies,
+  sampled every 1 000 ticks, as are the smallest distance and "crowded", which here counts cities
+  with another city nearer than 80 tiles):
+
+  | Option | Cities P1 / P2 | Smallest distance (tiles) | Crowded | Ascended P1 / P2 | End | Hash |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | none | 27 / 12 | 20.1 / 20.1 | - | 33 421 evil / 38 821 good | P2's ascended win, 111 053 | `048c4c7df435a565` |
+  | 80 000 strict (run twice) | 9 / 12 | 80.6 / 80.0 | 0 / 0 | 33 081 evil / never | none by 200 000 | `9893275cdf6175a6` (both) |
+  | 80 000, not strict | 11 / 12 | 25.6 / 25.8 | 6 / 1 | 33 081 evil / never | none by 200 000 | `4202dc31431b4061` |
+
+  The cities keep their distance, but player two never ascends, with or without strict: it stays
+  in the Abundance age from tick 23 252 with full stocks and an idle library. The cause is in the
+  brain, not the spacing. While its army marches, a thought gives the army two thirds of the
+  orders left, at least one (`(all * 2 / 3).max(1)` in `Brain::think`), even when none are left;
+  every such thought spends an order the brain does not have, its order credit falls without end
+  (-117 600, 98 orders in debt, at tick 32 012) and every other wish, research included, waits.
+  The spread cities only change the match enough for player two's army to march for long. Capping
+  the share at what is left (`.max(1).min(all)`) lets player two ascend (good, tick 42 241) and
+  win (114 473) with the spacing strict, but it changes every match where an army marches without
+  credit: the duel's mean tick goes from 41 379 to 37 419 (still 20 - 0), and the movie's settings
+  without the option then crash at about tick 141 000 (a division by zero in `rom-sim`'s
+  `Geometry::offset`, called by `World::offset` from the brain's sealift). It is left to a task of its own.
