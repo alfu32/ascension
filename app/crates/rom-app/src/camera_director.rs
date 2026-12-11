@@ -13,8 +13,8 @@
 //!    possibly a reaction (the enemy, the target), never two of the same size running, each from
 //!    another side (the heading turns 65 to 140 degrees from shot to shot).
 //! 5. **What is said is on screen**: a sequence begins with its narration line; the director does
-//!    not wait for silence, and a new moment of the match cuts in once the shot on show has
-//!    lasted three seconds.
+//!    not wait for silence, and a new moment of the match waits for the end of the sequence on show; only a battle
+//!    starting or an ascension cuts in, once the shot has lasted three seconds.
 //! 6. **No dead air**: with nothing new, a short tour of the player's own things.
 //!
 //! In the space ages the moments of the event log are subjects (a starship launched, a charged
@@ -159,8 +159,8 @@ pub struct Shot {
     pub subject: &'static str,
 }
 
-/// Lengths of the shots in seconds: calm, 3 to 6.5 (about 4.7 on average), and action, 2 to 4.
-const CALM_LENGTHS: [f32; 8] = [4.5, 5.5, 3.5, 6.0, 5.0, 4.0, 6.5, 3.0];
+/// Lengths of the shots in seconds: calm, 4 to 7 (about 5.3 on average), and action, 2 to 4.
+const CALM_LENGTHS: [f32; 8] = [5.0, 6.0, 4.0, 6.5, 5.5, 4.5, 7.0, 4.0];
 const ACTION_LENGTHS: [f32; 5] = [2.5, 3.5, 3.0, 4.0, 2.0];
 /// Heading steps in degrees between shots: each turns the view 65 to 140 degrees, so no two
 /// shots in a row, nor the one before, look from the same side.
@@ -172,6 +172,12 @@ fn is_action(kind: &str) -> bool {
         kind,
         "battle" | "power" | "starship" | "jump" | "avatar fight" | "craft"
     )
+}
+
+/// Whether a subject cuts in on a sequence under way: a battle starting or an ascension (the
+/// avatar's fight and arrival; the powers are requests and always do).
+fn is_urgent(kind: &str) -> bool {
+    matches!(kind, "battle" | "avatar fight" | "avatar arrival" | "power")
 }
 
 /// The choices of the film grammar that carry from one sequence to the next: the last size and
@@ -427,7 +433,9 @@ impl Director {
         }
         // The shot on show: until its time is up, or a new moment cuts in.
         if let Some(run) = &self.run {
-            let waiting = !self.requests.is_empty() || !self.news.is_empty();
+            // Only an urgent moment cuts a sequence short; the rest waits for its end (task 245).
+            let waiting = !self.requests.is_empty()
+                || self.news.iter().any(|(_, subject)| is_urgent(subject.kind));
             let interrupt = waiting && now >= run.started + INTERRUPT_AFTER;
             if now < run.until && !interrupt {
                 return;
@@ -1126,7 +1134,7 @@ mod tests {
             .collect()
     }
 
-    /// Shots last 3 to 7 seconds, 2 to 4 in action, about 5 on average; none passes 10.
+    /// Shots last 4 to 7 seconds, 2 to 4 in action, about 5 on average; none passes 10.
     #[test]
     fn shots_are_short() {
         let shots: Vec<Shot> = session().into_iter().flatten().collect();
@@ -1135,9 +1143,9 @@ mod tests {
             .filter(|s| !is_action(s.subject))
             .map(|s| s.secs)
             .collect();
-        assert!(calm.iter().all(|s| (3.0..=7.0).contains(s)), "{calm:?}");
+        assert!(calm.iter().all(|s| (4.0..=7.0).contains(s)), "{calm:?}");
         let mean = calm.iter().sum::<f32>() / calm.len() as f32;
-        assert!((4.0..=5.5).contains(&mean), "mean {mean}");
+        assert!((4.5..=6.0).contains(&mean), "mean {mean}");
         assert!(
             shots
                 .iter()
@@ -1145,6 +1153,17 @@ mod tests {
                 .all(|s| (2.0..=4.0).contains(&s.secs))
         );
         assert!(shots.iter().all(|s| s.secs <= 10.0));
+    }
+
+    /// Only a battle, a power or an ascension's moment cuts a sequence short.
+    #[test]
+    fn only_urgent_moments_cut_in() {
+        for kind in ["battle", "power", "avatar fight", "avatar arrival"] {
+            assert!(is_urgent(kind), "{kind}");
+        }
+        for kind in ["starship", "jump", "colony", "claim", "stellarator", "city"] {
+            assert!(!is_urgent(kind), "{kind}");
+        }
     }
 
     /// Every shot moves, never the same move twice running, and the moves are varied.

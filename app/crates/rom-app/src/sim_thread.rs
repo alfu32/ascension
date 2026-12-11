@@ -930,6 +930,14 @@ impl Game {
     }
 }
 
+/// The autopilot, its side, its city spacing (milli-tiles, strict) and the event log's file.
+type PilotExtras = (
+    Option<(crate::computer::Spec, u64)>,
+    Option<rom_sim::Side>,
+    (Option<i64>, bool),
+    Option<std::path::PathBuf>,
+);
+
 /// What a match starts with besides its world.
 #[derive(Debug, Default)]
 pub struct Extras {
@@ -947,6 +955,8 @@ pub struct Extras {
     pub autopilot: Option<(crate::computer::Spec, u64)>,
     /// The side the autopilot takes on ascending, when given (task 240).
     pub autopilot_side: Option<rom_sim::Side>,
+    /// The autopilot's city spacing in milli-tiles and whether it is strict (task 245).
+    pub autopilot_city_spacing: (Option<i64>, bool),
     /// Where the player's notable moments are written (task 198).
     pub event_log: Option<std::path::PathBuf>,
 }
@@ -1031,7 +1041,12 @@ impl SimThread {
                     extras.saving,
                     extras.journals,
                     extras.dialog_holds,
-                    (extras.autopilot, extras.autopilot_side, extras.event_log),
+                    (
+                        extras.autopilot,
+                        extras.autopilot_side,
+                        extras.autopilot_city_spacing,
+                        extras.event_log,
+                    ),
                     &thread_link,
                     &inbox,
                     &request_inbox,
@@ -1083,11 +1098,7 @@ fn run(
     saving: Option<SaveSetup>,
     journals: Option<Sender<(Journal, u64)>>,
     dialog_holds: bool,
-    (autopilot, autopilot_side, event_log): (
-        Option<(crate::computer::Spec, u64)>,
-        Option<rom_sim::Side>,
-        Option<std::path::PathBuf>,
-    ),
+    (autopilot, autopilot_side, (city_spacing, city_spacing_strict), event_log): PilotExtras,
     link: &SimLink,
     inbox: &Receiver<Command>,
     requests: &Receiver<SaveRequest>,
@@ -1099,7 +1110,11 @@ fn run(
         crate::autopilot::Autopilot::new(game.world().rules(), me, &spec, seed)
             .map_err(|error| crate::edition::report!("{error}"))
             .ok()
-            .map(|pilot| pilot.with_side(autopilot_side))
+            .map(|pilot| {
+                pilot
+                    .with_side(autopilot_side)
+                    .with_city_spacing(city_spacing, city_spacing_strict)
+            })
     });
     // The autopilot plays its orders through the HUD like a person (selection, tab, page,
     // button); `ROM_NO_HUD_DRIVER` gives them directly instead.

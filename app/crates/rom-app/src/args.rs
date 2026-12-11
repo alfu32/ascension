@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 /// Usage text printed for `--help` and after argument errors.
 pub const USAGE: &str = "usage: rise-of-man [--bench <seconds>] [--screenshot <file.png>] \
-[--size <width>x<height>] [--scale <percent>] [--style <key>] [--seed <n>] [--players <n>] [--factions <key,key,...>] [--ai <profile:difficulty,...|none>] [--watch] [--autopilot <profile:difficulty>] [--autopilot-side <good|evil>] [--event-log <file>] [--record-video <file.mkv>] [--audio-record <file.wav>] [--audio-silent] \
+[--size <width>x<height>] [--scale <percent>] [--style <key>] [--seed <n>] [--players <n>] [--factions <key,key,...>] [--ai <profile:difficulty,...|none>] [--watch] [--autopilot <profile:difficulty>] [--autopilot-side <good|evil>] [--autopilot-city-spacing <milli-tiles>] [--autopilot-city-spacing-strict] [--event-log <file>] [--record-video <file.mkv>] [--audio-record <file.wav>] [--audio-silent] \
 [--map-size <width>x<height>] [--sphere <n>] [--single-planet] [--orbit <lon_deg>,<lat_deg>,<distance>,<heading_deg>] [--camera <x>,<y>,<distance>,<yaw_deg>,<pitch_deg>] [--boxes <n>] [--demo] \
 [--universe] [--start-placement <separate|together>] [--city-area <on|off>] [--gather-rate <percent>] [--research-speed <percent>] [--curfew \"<roster>\"] [--cooperative-building <on|off>] [--elimination <conquest|capital|sudden_death>] [--teams <team,team,...>] [--team-switching <on|off>] [--zoom-all] [--zoom-out] [--age <ordinal>] [--view <surface|globe|system|cluster|quadrant|galaxy>[,home]] [--speed <percent>] [--stress-units <n>] [--after <seconds>] [--start-markers] [--no-chrome] [--no-hud] [--hud-scale <percent>] [--stats] \
 [--sun <orbit|fixed|low|midnight>] [--graticule <on|off>] [--grass <on|off>] [--detail <min|medium|max|ultra>] [--projectiles <on|off>] [--clouds <on|off>] [--seasons <on|off|spring|summer|autumn|winter>] [--winter-lights <on|off>] [--look-at <terrain>[+<terrain>][,<distance>]] \
@@ -118,6 +118,11 @@ pub struct Options {
     /// through the ordinary `ascend_good` or `ascend_evil` order; `None` leaves the choice to
     /// the computer player.
     pub autopilot_side: Option<rom_sim::Side>,
+    /// The autopilot keeps its cities at least this many milli-tiles apart
+    /// (`--autopilot-city-spacing`, task 245); `None` keeps the rules' spacing.
+    pub autopilot_city_spacing: Option<i64>,
+    /// The spacing is strict: no city nearer is founded (`--autopilot-city-spacing-strict`).
+    pub autopilot_city_spacing_strict: bool,
     /// Write this player's notable moments to this file, a JSON line each (task 198).
     pub event_log: Option<PathBuf>,
     /// Record the game's own frames at 30 frames a second to this file (`--record-video`).
@@ -304,6 +309,8 @@ impl Default for Options {
             watch: false,
             autopilot: None,
             autopilot_side: None,
+            autopilot_city_spacing: None,
+            autopilot_city_spacing_strict: false,
             event_log: None,
             record_video: None,
             audio_record: None,
@@ -594,6 +601,21 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
                         format!("--autopilot-side expects good or evil, got {text:?}")
                     })?);
             }
+            "--autopilot-city-spacing" => {
+                let text = value("--autopilot-city-spacing")?;
+                options.autopilot_city_spacing = Some(
+                    text.trim()
+                        .parse::<i64>()
+                        .ok()
+                        .filter(|n| *n > 0)
+                        .ok_or_else(|| {
+                            format!(
+                                "--autopilot-city-spacing expects a positive number of milli-tiles, got {text:?}"
+                            )
+                        })?,
+                );
+            }
+            "--autopilot-city-spacing-strict" => options.autopilot_city_spacing_strict = true,
             "--universe" => options.universe = true,
             "--single-planet" => options.single_planet = true,
             "--zoom-all" => options.zoom_all = true,
@@ -1378,6 +1400,20 @@ mod tests {
         let o = parse(args(&["--autopilot-side", "evil"])).unwrap();
         assert_eq!(o.autopilot_side, Some(rom_sim::Side::Evil));
         assert!(parse(args(&["--autopilot-side", "neutral"])).is_err());
+        let o = parse(args(&[])).unwrap();
+        assert_eq!(o.autopilot_city_spacing, None);
+        assert!(!o.autopilot_city_spacing_strict);
+        let o = parse(args(&[
+            "--autopilot-city-spacing",
+            "80000",
+            "--autopilot-city-spacing-strict",
+        ]))
+        .unwrap();
+        assert_eq!(o.autopilot_city_spacing, Some(80_000));
+        assert!(o.autopilot_city_spacing_strict);
+        assert!(parse(args(&["--autopilot-city-spacing", "0"])).is_err());
+        assert!(parse(args(&["--autopilot-city-spacing", "far"])).is_err());
+        assert!(parse(args(&["--autopilot-city-spacing"])).is_err());
     }
 
     #[test]

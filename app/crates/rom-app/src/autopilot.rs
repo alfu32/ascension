@@ -51,6 +51,15 @@ impl Autopilot {
         self
     }
 
+    /// Keeps the brain's cities at least `spacing` milli-tiles apart (`--autopilot-city-spacing`,
+    /// task 245), strictly when `strict` (`--autopilot-city-spacing-strict`): the brain's own
+    /// options of task 241. `None` leaves the rules' spacing.
+    pub fn with_city_spacing(mut self, spacing: Option<i64>, strict: bool) -> Self {
+        self.brain.set_city_spacing(spacing);
+        self.brain.set_city_spacing_strict(strict);
+        self
+    }
+
     /// The brain's order that chooses a path, turned to the side asked for.
     fn choose(&self, mut commands: Vec<Command>) -> Vec<Command> {
         if let Some(side) = self.side {

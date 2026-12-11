@@ -52,6 +52,9 @@ fi
 JOIN_TOUR="${JOIN_TOUR:-join}"
 SIDE1_ARG="${SIDE1:+--autopilot-side $SIDE1}"
 SIDE2_ARG="${SIDE2:+--autopilot-side $SIDE2}"
+# Both seats keep their cities far apart (task 245); CITY_SPACING= (empty) switches it off.
+CITY_SPACING="${CITY_SPACING-80000}"
+SPACING_ARG="${CITY_SPACING:+--autopilot-city-spacing $CITY_SPACING --autopilot-city-spacing-strict}"
 if [ "${TRIAL:-0}" = 1 ]; then
     DURATION="${DURATION:-$([ "$MOVIE" = space ] && echo 330 || echo 200)}"
     # the camera director's first zoom out comes early, to be seen in the trial (210 s otherwise)
@@ -220,9 +223,9 @@ launch() { # n at tour extra...
 }
 launch 1 "$AT1" "$HOST_TOUR" ROM_NET_KEYS="$WORK/keys" ROM_NET_START="$START_AFTER" \
     ROM_AUDIO_RECORD="$OUT/audio/launcher1.wav" \
-    ROM_LAUNCHER_APPEND="--autopilot $AUTOPILOT1 $SIDE1_ARG --sun fixed --size $WIN --bind 127.0.0.1 --event-log $OUT/events1.jsonl --record-video $OUT/video/game1.mkv --audio-record $OUT/audio/game1.wav"
+    ROM_LAUNCHER_APPEND="--autopilot $AUTOPILOT1 $SIDE1_ARG $SPACING_ARG --sun fixed --size $WIN --bind 127.0.0.1 --event-log $OUT/events1.jsonl --record-video $OUT/video/game1.mkv --audio-record $OUT/audio/game1.wav"
 launch 2 "$AT2" "$JOIN_TOUR" ROM_AUDIO_RECORD="$OUT/audio/launcher2.wav" ROM_AUDIO_SILENT=1 \
-    ROM_LAUNCHER_APPEND="--autopilot $AUTOPILOT2 $SIDE2_ARG --sun fixed --size $WIN --event-log $OUT/events2.jsonl --record-video $OUT/video/game2.mkv --audio-record $OUT/audio/game2.wav --audio-silent"
+    ROM_LAUNCHER_APPEND="--autopilot $AUTOPILOT2 $SIDE2_ARG $SPACING_ARG --sun fixed --size $WIN --event-log $OUT/events2.jsonl --record-video $OUT/video/game2.mkv --audio-record $OUT/audio/game2.wav --audio-silent"
 
 feed one "${PIDS[0]}" "$FIFO1" 0 1080 & FEEDERS+=($!)
 feed two "${PIDS[1]}" "$FIFO2" 1112 2160 & FEEDERS+=($!)

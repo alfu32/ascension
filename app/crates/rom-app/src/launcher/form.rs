@@ -112,6 +112,8 @@ controls! {
     ("bench", 4, "", "Run for this many positive seconds, print measurements and exit.", false),
     ("autopilot", 4, "", "A computer player plays your own seat, profile:difficulty (a recorded gameplay movie, docs/demo-movie.md).", false),
     ("autopilot-side", 4, "", "The side the autopilot takes on ascending: good or evil (default: its own choice).", false),
+    ("autopilot-city-spacing", 4, "", "The least distance, in milli-tiles, between the autopilot's cities (80000 is 80 tiles; default: the rules').", false),
+    ("autopilot-city-spacing-strict", 4, "false", "Found no city nearer than the spacing, even when no site that far is left.", true),
     ("event-log", 4, "", "Write the notable moments of your match, a JSON line each, to this file (a gameplay movie's edit).", false),
     ("record-video", 4, "", "Record the game's own frames at 30 a second to this file (needs ffmpeg).", false),
     ("audio-record", 4, "", "Record the final sound mix to this WAV file.", false),
@@ -685,6 +687,8 @@ mod tests {
             ("bench", "2"),
             ("autopilot", "test.profile:test.difficulty"),
             ("autopilot-side", "evil"),
+            ("autopilot-city-spacing", "80000"),
+            ("autopilot-city-spacing-strict", "true"),
             ("event-log", "events.jsonl"),
             ("record-video", "game.mkv"),
             ("audio-record", "mix.wav"),
@@ -773,7 +777,7 @@ mod tests {
             );
         }
         assert!(CONTROLS.iter().any(|c| c.flag == "script"));
-        assert_eq!(CONTROLS.len(), 87);
+        assert_eq!(CONTROLS.len(), 89);
     }
 
     #[test]

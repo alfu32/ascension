@@ -636,6 +636,10 @@ fn start_simulation(
                 && options.screenshot.is_none(),
             autopilot: options.autopilot.clone().map(|spec| (spec, options.seed)),
             autopilot_side: options.autopilot_side,
+            autopilot_city_spacing: (
+                options.autopilot_city_spacing,
+                options.autopilot_city_spacing_strict,
+            ),
             event_log: options.event_log.clone(),
         },
     )
