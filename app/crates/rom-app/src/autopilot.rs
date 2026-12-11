@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use rom_ai::Brain;
 use rom_rules::Rules;
-use rom_sim::{Command, PlayerId, World};
+use rom_sim::{Command, PlayerId, Side, World};
 
 use crate::computer::Spec;
 use crate::selection::OrderSink;
@@ -20,6 +20,8 @@ use crate::selection::OrderSink;
 #[derive(Debug)]
 pub struct Autopilot {
     brain: Brain,
+    /// The side taken on ascending, whatever the brain's own choice (task 240).
+    side: Option<Side>,
 }
 
 impl Autopilot {
@@ -37,8 +39,28 @@ impl Autopilot {
             &spec.difficulty,
             seed,
         )
-        .map(|brain| Self { brain })
+        .map(|brain| Self { brain, side: None })
         .map_err(|error| format!("autopilot {spec}: {error}"))
+    }
+
+    /// Takes `side` on ascending (`--autopilot-side`): the brain's choice of path, an ordinary
+    /// `ascend_good` or `ascend_evil` order, is made the order of that side; its avatar stays
+    /// the brain's choice. `None` leaves the brain's own choice.
+    pub fn with_side(mut self, side: Option<Side>) -> Self {
+        self.side = side;
+        self
+    }
+
+    /// The brain's order that chooses a path, turned to the side asked for.
+    fn choose(&self, mut commands: Vec<Command>) -> Vec<Command> {
+        if let Some(side) = self.side {
+            for command in &mut commands {
+                if Side::of_order(&command.kind).is_some() {
+                    command.kind = side.order_kind().into();
+                }
+            }
+        }
+        commands
     }
 
     /// Asks the brain for this tick's orders without giving them (the HUD driver plays them);
@@ -48,7 +70,8 @@ impl Autopilot {
         if !self.brain.thinks_at(tick) {
             return Vec::new();
         }
-        let commands = self.brain.think(world, tick);
+        let thought = self.brain.think(world, tick);
+        let commands = self.choose(thought);
         for _ in &commands {
             self.brain.accepted();
         }
@@ -62,7 +85,8 @@ impl Autopilot {
         if !self.brain.thinks_at(tick) {
             return Vec::new();
         }
-        let commands = self.brain.think(sink, tick);
+        let thought = self.brain.think(sink, tick);
+        let commands = self.choose(thought);
         for command in &commands {
             match sink.submit(command.clone()) {
                 Ok(()) => self.brain.accepted(),
@@ -98,5 +122,35 @@ mod tests {
         assert_eq!(play(), (given, hash));
         let rules = Arc::new(crate::terrain::load_rules().unwrap());
         assert!(Autopilot::new(&rules, PLAYER, &Spec::parse("nobody").unwrap(), 5).is_err());
+    }
+
+    /// The brain's choice of path becomes the side asked for; every other order is left alone.
+    #[test]
+    fn the_asked_side_replaces_the_brains_choice() {
+        let rules = Arc::new(crate::terrain::load_rules().unwrap());
+        let spec = Spec::parse("balanced:easiest").unwrap();
+        let order = |kind: &str| Command {
+            player: PLAYER,
+            executor: rom_sim::EntityId(0),
+            kind: kind.into(),
+            subject: None,
+            target_entity: None,
+            target_pos: None,
+            queue: false,
+            text: None,
+            facing: None,
+        };
+        let given = vec![order(Side::Good.order_kind()), order("move")];
+        let pilot = Autopilot::new(&rules, PLAYER, &spec, 5).unwrap();
+        let kinds = |pilot: &Autopilot| -> Vec<String> {
+            pilot
+                .choose(given.clone())
+                .into_iter()
+                .map(|c| c.kind.to_string())
+                .collect()
+        };
+        assert_eq!(kinds(&pilot), [Side::Good.order_kind(), "move"]);
+        let evil = pilot.with_side(Some(Side::Evil));
+        assert_eq!(kinds(&evil), [Side::Evil.order_kind(), "move"]);
     }
 }

@@ -55,6 +55,8 @@ pub struct EventLog {
     marks: BTreeMap<rom_rules::DefId, i64>,
     people: u32,
     enemy_seen: bool,
+    space: crate::space_watch::SpaceWatch,
+    news: Vec<crate::space_watch::Moment>,
 }
 
 impl EventLog {
@@ -89,6 +91,8 @@ impl EventLog {
             marks: BTreeMap::new(),
             people: 0,
             enemy_seen: false,
+            space: crate::space_watch::SpaceWatch::default(),
+            news: Vec::new(),
         })
     }
 
@@ -124,28 +128,6 @@ impl EventLog {
         self.write(world, kind, detail);
     }
 
-    /// Whether a line began less than `seconds` ago (the camera does not start a slow move then).
-    pub fn speaking_for_under(&self, seconds: f64) -> bool {
-        self.narrator
-            .as_ref()
-            .is_some_and(|n| n.speaking_for_under(seconds))
-    }
-
-    /// Whether the narrator has a line on screen (the camera director waits).
-    pub fn speaking(&self) -> bool {
-        self.narrator
-            .as_ref()
-            .is_some_and(crate::narration::Narrator::speaking)
-    }
-
-    /// Whether a line said now would be shown (the camera director moves only then, so the line
-    /// about its shot is never dropped).
-    pub fn can_speak(&self) -> bool {
-        self.narrator
-            .as_ref()
-            .is_none_or(crate::narration::Narrator::can_speak)
-    }
-
     /// The camera director moves to `subject`: logged as an event and a camera move of this
     /// second, and said by the narrator as the camera goes.
     pub fn shot(
@@ -156,15 +138,32 @@ impl EventLog {
         subject: &str,
     ) {
         self.camera_moved = true;
-        self.write(world, "camera", subject);
         if let Some(narrator) = self.narrator.as_mut() {
             narrator.shot(world, mood, text, subject);
         }
     }
 
+    /// One shot of the camera director, as a `camera` event: `start size=… move=… secs=…
+    /// subject=…` when it begins and `end …` (with its real length) when it is over, so a shot
+    /// list can be printed from the log (task 240).
+    pub fn camera_event(&mut self, world: &World, detail: &str) {
+        self.camera_moved = true;
+        self.write(world, "camera", detail);
+    }
+
+    /// The moments of the space ages and ascended play written since the last call, with where
+    /// they happen, for the camera director.
+    pub fn take_news(&mut self) -> Vec<crate::space_watch::Moment> {
+        std::mem::take(&mut self.news)
+    }
+
     /// Counts the orders the player's autopilot gave, and has them narrated.
     pub fn note_orders(&mut self, world: &World, given: &[rom_sim::Command]) {
         self.orders += given.len() as u32;
+        for command in given.iter().filter(|c| c.kind == rom_sim::GO_THROUGH) {
+            let pos = world.entity(command.executor).map(|e| e.pos);
+            self.moment(world, ("stellarator", "travelled".into(), pos));
+        }
         if let Some(narrator) = self.narrator.as_mut() {
             narrator.commands(world, given);
         }
@@ -371,8 +370,20 @@ impl EventLog {
         }
     }
 
+    /// Writes one moment of the space ages and keeps it for the camera director.
+    fn moment(&mut self, world: &World, moment: crate::space_watch::Moment) {
+        self.write(world, moment.0, &moment.1);
+        self.news.push(moment);
+        if self.news.len() > 64 {
+            self.news.remove(0);
+        }
+    }
+
     fn look(&mut self, world: &World) {
         let rules = world.rules();
+        for moment in self.space.look(world, self.me) {
+            self.moment(world, moment);
+        }
         if let Some(player) = world.players().find(|p| p.id == self.me)
             && let Some(age) = rules.ages.get(&player.age)
         {

@@ -2,7 +2,7 @@
 """Builds the gameplay movies from the masters and the logs (task 198).
 
 usage: edit-movie.py <run folder> [--dry-run] [--segment 890] [--out <folder>]
-                     [--pip]
+                     [--pip] [--title "Part two: the space ages and the ascension"]
 
 The run folder is what record-movie.sh made: masters/instanceN.mkv (the launcher and lobby, captured by window id), video/gameN.mkv
 (the game's own frames, recorded by the game, with gameN.mkv.json holding its wall-clock start), audio/
@@ -18,6 +18,11 @@ medium crf 20, AAC 192 kbps), part-NN.srt and part-NN.vtt (the same captions as 
 WebVTT), part-NN-voice.tsv (start, end, subject, mood, text;
 one speaker; times from the part's start). Subtitles are not burned in.
 
+--title puts a title card of four seconds, drawn by ffmpeg in the game's own font
+(app/assets/fonts/DejaVuSans-Bold.ttf), at the start of each movie (task 240: the second movie
+is "Part two: the space ages and the ascension"); its time is taken from the first part, which
+stays within --segment, and its captions start after it. The earlier movie's run is read only.
+
 --pip is the mixed movie for later: the picture-in-picture edit that cuts between the players
 at lulls (kept as it was begun; its subtitles are still the sides' first-person lines).
 
@@ -31,7 +36,8 @@ import subprocess
 import sys
 
 # Events worth a cut, in the words of the log's `kind`.
-CUT_KINDS = {"age", "city", "battle", "liftoff", "landing", "aircraft", "spacecraft", "curfew"}
+CUT_KINDS = {"age", "city", "battle", "liftoff", "landing", "aircraft", "spacecraft", "curfew",
+             "starship", "jump", "colony", "claim", "ascend", "avatar", "power", "stellarator"}
 # A cut goes this many seconds before its event, so the viewer sees it come.
 LEAD = 2.0
 
@@ -176,6 +182,79 @@ def subtitles(views, shots, first_play):
                                 main, line["mood"], line["text"], index))
         movie += length
     return sorted(out)
+
+
+LULL = 6.0  # seconds without anything happening that are trimmed
+LULL_KEEP = 2.0  # of a lull, this much stays (the beginning)
+FADE = 0.08  # the sound dips and rises over this at every join
+
+
+def lull_ranges(view, begin, end):
+    """The stretches of [begin, end) (master seconds) to cut out: seconds without a blow, an
+    order, narration or an event of interest (the camera always moves, so it does not count),
+    in runs of at least LULL seconds; the first LULL_KEEP seconds of a run stay."""
+    interesting = {int(t) for t, kind, _ in view.events if kind in CUT_KINDS}
+    cuts, run = [], None
+    for second in range(int(begin), int(end)):
+        key = second
+        dealt, taken, orders, _, _ = view.activity.get(key, (0, 0, 0, False, False))
+        quiet = not (dealt or taken or orders or view.speaking(key) or key in interesting)
+        if quiet and run is None:
+            run = second
+        if (not quiet or second == int(end) - 1) and run is not None:
+            stop = second if not quiet else second + 1
+            if stop - run >= LULL:
+                cuts.append((run + LULL_KEEP, stop))
+            run = None
+    return cuts
+
+
+def keep_ranges(cuts, begin, end):
+    """What stays of [begin, end) after the cut-out `cuts`: [(start, stop)]."""
+    out, at = [], begin
+    for a, b in cuts:
+        if a > at:
+            out.append((at, a))
+        at = max(at, b)
+    if at < end:
+        out.append((at, end))
+    return out
+
+
+def movie_time(keeps, master_time):
+    """Where a master second falls in the trimmed movie (a cut-out second maps to its join)."""
+    movie = 0.0
+    for a, b in keeps:
+        if master_time < a:
+            return movie
+        if master_time < b:
+            return movie + master_time - a
+        movie += b - a
+    return movie
+
+
+def trim_files(master, audio, keeps, out):
+    """Cuts the lulls out of the picture and the sound in one ffmpeg run; every join dips the
+    sound for FADE seconds on each side. Returns the new picture and sound files."""
+    video_chains, audio_chains, labels = [], [], ""
+    for i, (a, b) in enumerate(keeps):
+        length = b - a
+        video_chains.append("[0:v]trim=%.3f:%.3f,setpts=PTS-STARTPTS[v%d]" % (a, b, i))
+        audio_chains.append(
+            "[1:a]atrim=%.3f:%.3f,asetpts=PTS-STARTPTS,afade=t=in:d=%.2f,afade=t=out:st=%.3f:d=%.2f[a%d]"
+            % (a, b, FADE, max(0.0, length - FADE), FADE, i))
+        labels += "[v%d][a%d]" % (i, i)
+    graph = ";".join(video_chains + audio_chains) + ";%sconcat=n=%d:v=1:a=1[v][a]" % (
+        labels, len(keeps))
+    script = os.path.join(out, "trim.filter")
+    with open(script, "w", encoding="utf-8") as f:
+        f.write(graph)
+    picture, sound = os.path.join(out, "trimmed.mkv"), os.path.join(out, "trimmed.wav")
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", master, "-i", audio,
+                    "-filter_complex_script", script, "-map", "[v]", "-c:v", "libx264", "-preset",
+                    "veryfast", "-crf", "16", picture, "-map", "[a]", sound], check=True)
+    os.remove(script)
+    return picture, sound
 
 
 def srt_time(seconds, mark=","):
@@ -378,8 +457,40 @@ def loudnorm_filter(audio, begin, length):
 
 # Every frame of the movies is exactly this size.
 OUT_W, OUT_H = 1920, 1080
+CARD_SECONDS = 4.0
+FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "app", "assets",
+                    "fonts", "DejaVuSans-Bold.ttf")
 FIT = ("scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:black,"
        "format=yuv420p" % (OUT_W, OUT_H, OUT_W, OUT_H))
+
+
+def title_command(title, seek, master, audio, begin, length, plain):
+    """The ffmpeg command of the first part with a title card of CARD_SECONDS before the
+    picture: the text is drawn in the game's font on a dark card that fades in and out."""
+    text = title.replace("\\", "\\\\").replace("'", "\u2019").replace(":", "\\:")
+    card = ("color=c=0x080c18:s=%dx%d:r=30:d=%.2f,drawtext=fontfile='%s':text='%s':"
+            "fontcolor=white:fontsize=60:x=(w-text_w)/2:y=(h-text_h)/2,"
+            "fade=t=in:d=0.8,fade=t=out:st=%.2f:d=0.8,format=yuv420p,setsar=1"
+            % (OUT_W, OUT_H, CARD_SECONDS, os.path.abspath(FONT), text, CARD_SECONDS - 0.8))
+    command = ["ffmpeg", "-y", "-loglevel", "error"] + seek + ["-i", master]
+    if audio:
+        command += seek + ["-i", audio]
+    command += ["-f", "lavfi", "-i", card]
+    chain = "[0:v]%s,setsar=1[v0];" % FIT
+    last = 2 if audio else 1
+    if audio:
+        command += ["-f", "lavfi", "-t", "%.2f" % CARD_SECONDS,
+                    "-i", "anullsrc=r=48000:cl=stereo"]
+        chain += ("[1:a]%s,aformat=sample_rates=48000:channel_layouts=stereo[a0];"
+                  "[%d:a]aformat=sample_rates=48000:channel_layouts=stereo[a1];"
+                  "[%d:v][a1][v0][a0]concat=n=2:v=1:a=1[v][a]"
+                  % (loudnorm_filter(audio, begin, length), last + 1, last))
+        maps = ["-map", "[v]", "-map", "[a]", "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
+    else:
+        chain += "[%d:v][v0]concat=n=2:v=1:a=0[v]" % last
+        maps = ["-map", "[v]"]
+    return command + ["-filter_complex", chain] + maps + [
+        "-c:v", "libx264", "-preset", "medium", "-crf", "20", plain]
 
 
 def side_movie(args, run, view, number, t0, name, duration):
@@ -393,36 +504,59 @@ def side_movie(args, run, view, number, t0, name, duration):
     if real:
         duration = real - 0.2
     duration -= lead
-    count = max(1, int(-(-duration // args.segment)))
+    # Lulls are cut out (task 240); times below are on the trimmed movie's clock.
+    keeps = keep_ranges(lull_ranges(view, lead, lead + duration), lead, lead + duration)
+    trimmed = sum(b - a for a, b in keeps)
+    print("  lulls trimmed: %.0f s of %.0f s kept (%d stretches)" % (trimmed, duration, len(keeps)))
+    duration = trimmed
+    card = CARD_SECONDS if args.title else 0.0
+    # The first part holds the title card too, so its picture is shorter by the card.
+    edges = [0.0]
+    while edges[-1] < duration:
+        edges.append(min(duration, edges[-1] + args.segment - (card if len(edges) == 1 else 0.0)))
+    count = max(1, len(edges) - 1)
     print("%s (instance %d): the tour and lobby to %s, play to %s, %d part(s)" % (
         name, number, clock(start), clock(duration), count))
     plan_parts = []
     for part in range(count):
-        begin = part * args.segment
-        end = min(duration, begin + args.segment)
+        begin = edges[part]
+        end = edges[part + 1] if part + 1 < len(edges) else duration
+        shift = card if part == 0 else 0.0
         mine = []
         for line in view.lines:
-            if begin <= line["start"] - lead < end:
-                mine.append((line["start"] - lead - begin, min(line["end"] - lead, end) - begin,
+            at = movie_time(keeps, line["start"])
+            if begin <= at < end:
+                mine.append((at - begin + shift,
+                             min(movie_time(keeps, line["end"]), end) - begin + shift,
                              "player %d" % number, line["mood"], line["text"]))
         plan_parts.append((begin, end, mine))
-        print("  part %02d  %s - %s  %d lines" % (part + 1, clock(begin), clock(end), len(mine)))
+        print("  part %02d  %s - %s  %d lines%s" % (part + 1, clock(begin), clock(end), len(mine),
+                                                    "  (title card first)" if shift else ""))
         for a, b, _, mood, text in mine:
             print("      %s  [%s] %s" % (clock(a), mood, text))
     if args.dry_run:
         return
     audio = mix_audio(run, number, t0, out)
     master = master or os.path.join(run, "masters", "instance%d.mkv" % number)
+    trimmed_files = None
+    if audio and len(keeps) > 1:
+        # The picture and sound without the lulls; the movie then starts at its first second.
+        trimmed_files = trim_files(master, audio, keeps, out)
+        master, audio = trimmed_files
+        lead = 0.0
     for part, (begin, end, mine) in enumerate(plan_parts, 1):
         # The movie starts at the first picture: master time = movie time + lead.
         seek = ["-ss", "%.3f" % (begin + lead), "-t", "%.3f" % (end - begin)]
         plain = os.path.join(out, "part-%02d.mp4" % part)
         command = ["ffmpeg", "-y", "-loglevel", "error"] + seek + ["-i", master]
-        if audio:
+        if part == 1 and args.title:
+            command = title_command(args.title, seek, master, audio, begin + lead, end - begin, plain)
+        elif audio:
             command += seek + ["-i", audio, "-map", "0:v", "-map", "1:a",
                                "-af", loudnorm_filter(audio, begin + lead, end - begin),
                                "-c:a", "aac", "-b:a", "192k", "-ar", "48000"]
-        command += ["-vf", FIT, "-c:v", "libx264", "-preset", "medium", "-crf", "20", plain]
+        if not (part == 1 and args.title):
+            command += ["-vf", FIT, "-c:v", "libx264", "-preset", "medium", "-crf", "20", plain]
         subprocess.run(command, check=True)
         write_captions(out, part, mine)
         with open(os.path.join(out, "part-%02d-voice.tsv" % part), "w", encoding="utf-8") as f:
@@ -430,7 +564,7 @@ def side_movie(args, run, view, number, t0, name, duration):
             for a, b, who, mood, text in mine:
                 f.write("%.2f\t%.2f\t%s\t%s\t%s\n" % (a, b, who, mood, text))
         print("wrote %s/part-%02d (%d lines)" % (out, part, len(mine)))
-    for temporary in (audio, master if master and master.endswith("picture.mkv") else None):
+    for temporary in (audio, master if master and master.endswith(("picture.mkv", "trimmed.mkv")) else None):
         if temporary:
             os.remove(temporary)
 
@@ -445,6 +579,8 @@ def main():
     parser.add_argument("--limit", type=float, default=0.0, help="seconds of play to use (0: all)")
     parser.add_argument("--out", default="")
     parser.add_argument("--pip", action="store_true", help="the mixed picture-in-picture movie")
+    parser.add_argument("--title", default="",
+                        help="a title card of four seconds at the start of each movie")
     args = parser.parse_args()
     run = args.run
     out = args.out or os.path.join(run, "movie")
