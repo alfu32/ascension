@@ -624,10 +624,41 @@ fn sighted(view: &View<'_>, memory: &mut Memory, ship: &Entity) {
     }
 }
 
+/// The centre of a map cell, or, where that lies past the edge of its face (a face not a whole
+/// number of cells wide), the centre of the part of the cell on it: the samples around it are
+/// stepped from a point on the surface (task 244).
+fn on_face(view: &View<'_>, cell: crate::view::Cell) -> Pos {
+    let centre = crate::army::cell_centre(cell);
+    let topology = view
+        .world
+        .surface(centre.body)
+        .map(|s| s.topology())
+        .unwrap_or_else(|| view.world.topology());
+    let (width, height) = match topology {
+        rom_sim::Topology::Flat { width, height } => (width as i32, height as i32),
+        rom_sim::Topology::Cube(cube) => (cube.n as i32, cube.n as i32),
+    };
+    let cell_size = crate::view::CELL;
+    let inside = |c: i32, at: i32, tiles: i32| {
+        let end = tiles * 1000;
+        if at < end {
+            at
+        } else {
+            ((c * cell_size + end) / 2).min(end - 1)
+        }
+    };
+    let (_, _, cx, cy) = cell;
+    Pos {
+        x: inside(cx, centre.x, width),
+        y: inside(cy, centre.y, height),
+        ..centre
+    }
+}
+
 /// The water of a map cell beside land, and that land: the first sample point that is water a
 /// ship of `probe` sails on, and the first that is land.
 fn coast(view: &View<'_>, probe: DefId, cell: crate::view::Cell) -> Option<(Pos, Pos)> {
-    let centre = crate::army::cell_centre(cell);
+    let centre = on_face(view, cell);
     let mut water = None;
     let mut land = None;
     for (dx, dy) in COAST_SAMPLES {

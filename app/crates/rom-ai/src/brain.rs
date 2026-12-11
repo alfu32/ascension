@@ -235,6 +235,12 @@ impl Brain {
         self.memory.stats
     }
 
+    /// The order credit held: `orders_per_minute` is earned a tick and an order costs a minute
+    /// of ticks. It never falls below zero (task 244).
+    pub fn order_credit(&self) -> i64 {
+        self.memory.credit
+    }
+
     /// Enemy entities the brain remembers, by entity id.
     pub fn known_enemies(&self) -> impl Iterator<Item = (u32, &crate::EnemySighting)> {
         self.memory.enemies.iter().map(|(id, e)| (*id, e))
@@ -612,7 +618,13 @@ impl Brain {
             });
         if marching {
             let all = plan.orders_left;
-            let share = if alarmed { all } else { (all * 2 / 3).max(1) };
+            // Never more than is left: a marching army spent an order it did not have every
+            // thought and drove the credit ever lower, stopping research (task 241).
+            let share = if alarmed {
+                all
+            } else {
+                (all * 2 / 3).max(1).min(all)
+            };
             plan.orders_left = share;
             army::command(&mut plan, memory, &command);
             plan.orders_left += all - share;

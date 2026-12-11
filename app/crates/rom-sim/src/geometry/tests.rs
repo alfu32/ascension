@@ -109,6 +109,35 @@ fn offsets_round_a_corner_onto_the_third_face() {
     assert!(geo.contains(end));
 }
 
+/// Task 244: a computer player's map cell at a face's far corner, when the face is not a whole
+/// number of cells wide, has its centre past both edges; stepping it by nothing along an axis
+/// it is off on divided by zero. Such a position comes back as given.
+#[test]
+fn an_offset_from_off_the_face_does_not_divide_by_zero() {
+    let geo = cube(20);
+    let corner = |x: i32, y: i32| Pos {
+        face: 2,
+        x,
+        y,
+        ..Pos::default()
+    };
+    for (pos, dx, dy) in [
+        // The centre of cell (2, 2), 8 tiles a cell: 20 000 is just past both edges.
+        (corner(20_000, 20_000), 0, 0),
+        (corner(-1, -1), 0, 0),
+        (corner(-1, 20_000), 0, 0),
+        (corner(-1, -400), 0, -3000),
+        (corner(-1, 20_500), 0, 3000),
+    ] {
+        assert_eq!(geo.offset(pos, dx, dy), (pos, 0), "{pos:?} {dx} {dy}");
+    }
+    // A position on the face is stepped as before.
+    let (end, _) = geo.offset(corner(19_500, 19_500), 0, 0);
+    assert_eq!(end, corner(19_500, 19_500));
+    let (end, _) = geo.offset(corner(19_500, 19_500), 1000, 1000);
+    assert!(geo.contains(end) && end.face != 2);
+}
+
 #[test]
 fn neighbours_match_rom_geo() {
     let n = 8;
