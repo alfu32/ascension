@@ -202,6 +202,7 @@ fn load_age(conn: &Connection) -> Result<Vec<Age>, RulesError> {
             map_scale: row.get("map_scale")?,
             view_range: row.get("view_range")?,
             free_colonisation: row.get::<_, i64>("free_colonisation")? != 0,
+            construction: enum_value(row, "construction", "age", &identity)?,
         })
     })
 }

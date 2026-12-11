@@ -2686,6 +2686,13 @@ pub fn snapshot_on(
         let under_construction = under_construction.or(entity.neutralised.then_some(RUIN_HEIGHT));
         let mut view = view_of(entity, et, under_construction, &clamp_u8);
         view.model = model_of(entity.owner, entity.type_id);
+        // A site looks like building work of its owner's age (task 243).
+        if entity.build_progress.is_some() {
+            view.construction = looks
+                .get(&entity.owner)
+                .and_then(|(_, age)| rules.ages.get(age))
+                .map(|age| site_look(age.construction));
+        }
         // Orbital craft are drawn like ships while they climb, orbit and come down.
         view.spacecraft =
             world.is_spacecraft_type(entity.type_id) || world.is_craft_type(entity.type_id);
@@ -2826,6 +2833,7 @@ pub fn snapshot_on(
                 engines: false,
                 carry_node: false,
                 under_construction: None,
+                construction: None,
                 model: model_of(building.owner, building.type_id),
                 activity: Default::default(),
             });
@@ -2885,6 +2893,7 @@ pub fn snapshot_on(
             engines: false,
             carry_node: false,
             under_construction: Some((left * left).max(0.02)),
+            construction: None,
             model: model_of(wreck.owner, wreck.type_id),
             activity: Default::default(),
         });
@@ -2897,6 +2906,16 @@ pub fn snapshot_on(
     EntitySnapshot {
         tick: world.tick(),
         entities: views,
+    }
+}
+
+/// The drawing of a building site of a player in an age whose sites look like `construction`.
+fn site_look(construction: rom_rules::Construction) -> rom_render::SiteLook {
+    match construction {
+        rom_rules::Construction::Frame => rom_render::SiteLook::Frame,
+        rom_rules::Construction::Scaffold => rom_render::SiteLook::Scaffold,
+        rom_rules::Construction::Crane => rom_render::SiteLook::Crane,
+        rom_rules::Construction::Printer => rom_render::SiteLook::Printer,
     }
 }
 
@@ -3251,6 +3270,7 @@ fn view_of(
             .as_ref()
             .is_some_and(|n| n.claim_mode == rom_rules::ClaimMode::Carry),
         under_construction,
+        construction: None,
         model: None,
         activity: Default::default(),
     }

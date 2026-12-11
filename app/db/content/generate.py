@@ -42,6 +42,12 @@ ADVANCE_ARMOUR_TAGS = ('military', 'civilian')
 # galactic federation"), each like the age it names in era, map scale, view and colonisation.
 # Defined just before the track levels, so the ids of the seed and of earlier content stay.
 LATER_AGES = {'federation': 'galactic'}
+# Task 243 (owner, 2026-12-11: "buildings in construction have to have scaffolding around them
+# starting with the classical age, starting with the industrial age there should be a crane too
+# while starting with automation age buildings will be built by a 3d printing rig"): the look of
+# a building site (`age.construction`) from each of these ages on; earlier ages keep `frame`
+# (bare timber poles and shear legs). Drawing only.
+CONSTRUCTION_FROM = {'classical': 'scaffold', 'industrial': 'crane', 'automation': 'printer'}
 # Task 209 (owner, 2026-12-05: "the base prices for newly available units (after age upgrade) as
 # well as price increase for research should be higher from one age to another ... spaceships
 # should have a base price at least 10x higher"): percent of its authored price a unit costs by the
@@ -716,6 +722,11 @@ def generate():
         sql.append(f"INSERT INTO def(kind,key,name,sort) VALUES ('age',{val(full)},{val(age_name(ordinal))},{ordinal});")
         sql.append(f"INSERT INTO age(id,ordinal,era,map_scale,view_range,free_colonisation) SELECT {val(Ref(full))},"
                    f"{ordinal},era,map_scale,view_range,free_colonisation FROM age WHERE id={val(Ref('age.' + like))};")
+    look = 'frame'
+    for key in AGES:
+        look = CONSTRUCTION_FROM.get(key, look)
+        if look != 'frame':
+            sql.append(f"UPDATE age SET construction={val(look)} WHERE id={val(Ref('age.' + key))};")
     for track, names in TRACKS.items():
         for level, name in enumerate(names.split('|'), 1):
             key = f'tech.{track}.{level}'

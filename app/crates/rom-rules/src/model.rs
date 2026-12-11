@@ -104,6 +104,29 @@ impl crate::load::SqlEnum for Era {
         }
     }
 }
+/// How a building site of a player in an age looks (`age.construction`, task 243).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Construction {
+    /// SQL value `frame`: bare timber poles and shear legs.
+    Frame,
+    /// SQL value `scaffold`: scaffolding around the building.
+    Scaffold,
+    /// SQL value `crane`: scaffolding and a tower crane.
+    Crane,
+    /// SQL value `printer`: a 3D printing rig.
+    Printer,
+}
+impl crate::load::SqlEnum for Construction {
+    fn parse(value: &str) -> Option<Self> {
+        match value {
+            "frame" => Some(Self::Frame),
+            "scaffold" => Some(Self::Scaffold),
+            "crane" => Some(Self::Crane),
+            "printer" => Some(Self::Printer),
+            _ => None,
+        }
+    }
+}
 /// Closed rules vocabulary for FactionKind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FactionKind {
@@ -1124,6 +1147,8 @@ pub struct Age {
     /// The `free_colonisation` column: a player in this age (or later) may found a city anywhere
     /// outside another player's territory.
     pub free_colonisation: bool,
+    /// The `construction` column: how a site of a player in this age looks (drawing only).
+    pub construction: Construction,
 }
 /// One `faction` row.
 #[derive(Debug, Clone)]
