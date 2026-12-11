@@ -612,7 +612,9 @@ impl Brain {
             });
         if marching {
             let all = plan.orders_left;
-            let share = if alarmed { all } else { (all * 2 / 3).max(1) };
+            // Never more than is left: a marching army spent an order it did not have every
+            // thought and drove the credit ever lower, stopping research (task 241).
+            let share = if alarmed { all } else { (all * 2 / 3).max(1).min(all) };
             plan.orders_left = share;
             army::command(&mut plan, memory, &command);
             plan.orders_left += all - share;
