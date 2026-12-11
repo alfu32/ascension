@@ -20,6 +20,10 @@ const MODEL_NEAR_DISTANCE: f32 = 70.0;
 const MODEL_SHADOW_DISTANCE: f32 = 90.0;
 /// The most snow a unit carries (task 222): a light dusting where a building has patches.
 const UNIT_DUSTING: f32 = 0.3;
+/// Thickness of a printed site's layers as a share of its model's height (task 243).
+const PRINT_LAYER: f32 = 0.03;
+/// Height of a site's courses as a share of its model's height (task 243).
+const SITE_COURSE: f32 = 0.045;
 /// `reveal` of a finished model: nothing is cut off.
 const REVEAL_ALL: f32 = 1.0e9;
 /// Texture unit the pose texture is bound to while models are drawn.
@@ -44,6 +48,10 @@ pub(super) fn load_model_shader(
     materials::set_noise_slot(&mut shader);
     let location = shader.get_shader_location("reveal");
     shader.set_shader_value(location, REVEAL_ALL);
+    for name in ["printBands", "siteCourse"] {
+        let location = shader.get_shader_location(name);
+        shader.set_shader_value(location, 0.0_f32);
+    }
     let location = shader.get_shader_location("poseTexture");
     shader.set_shader_value(location, POSE_SLOT);
     let location = shader.get_shader_location("poseSamples");
@@ -410,6 +418,11 @@ pub(super) struct LitCandidate {
 }
 
 impl ModelMeshes {
+    /// The height of its eaves as a share of its height (task 243); `None` when unknown.
+    fn eave_share(&self) -> Option<f32> {
+        (self.eaves.ridge > 0.0).then(|| self.eaves.eave / self.eaves.ridge)
+    }
+
     /// The material it is drawn with: its own, set for this draw, or `fallback`.
     fn material_or(&self, fallback: &WeakMaterial, time: f32, reveal: f32) -> WeakMaterial {
         match &self.material {
@@ -486,6 +499,9 @@ struct Placed {
     transform: Matrix,
     /// Construction progress of a site.
     progress: Option<f32>,
+    /// How a site is being built (task 243): its walls show the fresh course, a printed one
+    /// its layers; `None` for a ruin or a falling building.
+    look: Option<crate::sites::SiteLook>,
 }
 
 /// The uploaded models and this frame's instances.
@@ -617,6 +633,15 @@ impl ModelGpu {
             .map(|m| m.palette)
     }
 
+    /// The height of the eaves of model `index` as a share of its height, if it was uploaded
+    /// (task 243).
+    pub(super) fn eave_share(&self, index: u16) -> Option<f32> {
+        self.models
+            .get(usize::from(index))
+            .and_then(Option::as_ref)
+            .and_then(ModelMeshes::eave_share)
+    }
+
     /// Whether model `index` was uploaded.
     pub(super) fn has(&self, index: u16) -> bool {
         self.models
@@ -649,7 +674,12 @@ impl ModelGpu {
             // Drawn at the size the view gives it: a ship above a planet is drawn larger than
             // true (`scale_ship_view`), and its pick box, health bar and hull use that size too.
             let s = meshes.scale * drawn_factor(meshes.extent * meshes.scale, model.size);
-            let owner = crate::entities::owner_color(view.owner);
+            // A site is bare material until it is done: no owner colour floods it (task 243).
+            let owner = if view.construction.is_some() && view.under_construction.is_some() {
+                crate::sites::SITE_TEAM
+            } else {
+                crate::entities::owner_color(view.owner)
+            };
             let o = frame.origin;
             let mut transform = Matrix {
                 m0: x_axis[0] * s,
@@ -669,7 +699,14 @@ impl ModelGpu {
                 m14: o[2],
                 m15: 1.0,
             };
-            let progress = view.under_construction.map(|p| p.clamp(0.0, 1.0));
+            let look = view
+                .construction
+                .filter(|_| view.under_construction.is_some());
+            // A site's walls rise to its eaves before its roof goes on (task 243).
+            let progress = view.under_construction.map(|p| match look {
+                Some(_) => crate::sites::built_share(p, meshes.eave_share()),
+                None => p.clamp(0.0, 1.0),
+            });
             if progress.is_none() {
                 self.casters[index].push(transform);
             }
@@ -693,6 +730,7 @@ impl ModelGpu {
                 model: index,
                 transform,
                 progress,
+                look,
             });
             if view.engines && view.building {
                 self.place_engines(view, &frame, owner, phase);
@@ -745,6 +783,7 @@ impl ModelGpu {
                     ..transform
                 },
                 progress: None,
+                look: None,
             });
         }
     }
@@ -850,6 +889,7 @@ impl ModelGpu {
                 ..transform
             },
             progress: None,
+            look: None,
         });
     }
 
@@ -1043,6 +1083,9 @@ impl ModelGpu {
         let time = shader.get_shader_location("poseTime");
         shader.set_shader_value(time, self.time);
         let snow = shader.get_shader_location("snowShare");
+        let bands = shader.get_shader_location("printBands");
+        let courses = shader.get_shader_location("siteCourse");
+        let tone = shader.get_shader_location("siteTone");
         bind_poses(self.poses.as_ref().map(|t| t.id));
         for (index, model) in self.models.iter().enumerate() {
             let Some(model) = model else {
@@ -1068,12 +1111,27 @@ impl ModelGpu {
                 continue;
             };
             shader.set_shader_value(reveal, model.top * progress);
+            let (layer, course) = match placed.look {
+                Some(crate::sites::SiteLook::Printer) => {
+                    (model.top * PRINT_LAYER, model.top * 0.04)
+                }
+                Some(_) => (0.0, model.top * SITE_COURSE),
+                None => (0.0, 0.0),
+            };
+            shader.set_shader_value(bands, layer);
+            shader.set_shader_value(courses, course);
+            if let Some(look) = placed.look {
+                let [r, g, b] = crate::sites::raw_tone(look);
+                shader.set_shader_value(tone, Vector3::new(r, g, b));
+            }
             shader.set_shader_value(snow, self.snow_share(placed.model));
             set_poses(shader, model);
             let drawn = model.material_or(material, self.time, model.top * progress);
             world.draw_instances(&model.near, drawn, &[placed.transform]);
         }
         shader.set_shader_value(reveal, REVEAL_ALL);
+        shader.set_shader_value(bands, 0.0_f32);
+        shader.set_shader_value(courses, 0.0_f32);
         bind_poses(None);
     }
 
