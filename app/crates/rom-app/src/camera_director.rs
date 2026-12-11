@@ -3,7 +3,7 @@
 //! camera, so the director does, through the render bridge's own camera calls (no input is
 //! simulated). It works as a film grammar (owner, 2026-12-11):
 //!
-//! 1. **Short shots**: 3 to 7 seconds, 2 to 4 in action (a battle, a power, a launch, a jump).
+//! 1. **Short shots**: 4.5 to 7 seconds, 2.5 to 4.5 in action (a battle, a power, a launch, a jump).
 //! 2. **The camera always moves within a shot**: one slow, steady move (push in, pull out, arc
 //!    left or right, pan left or right, rise, descend), never the same move twice running.
 //! 3. **Cuts, not travels**: a new subject is reached by a cut (`RenderBridge::focus_surface` and
@@ -159,9 +159,9 @@ pub struct Shot {
     pub subject: &'static str,
 }
 
-/// Lengths of the shots in seconds: calm, 4 to 7 (about 5.3 on average), and action, 2 to 4.
-const CALM_LENGTHS: [f32; 8] = [5.0, 6.0, 4.0, 6.5, 5.5, 4.5, 7.0, 4.0];
-const ACTION_LENGTHS: [f32; 5] = [2.5, 3.5, 3.0, 4.0, 2.0];
+/// Lengths of the shots in seconds: calm, 4.5 to 7 (about 5.7 on average), and action, 2.5 to 4.5 (about 3.5).
+const CALM_LENGTHS: [f32; 8] = [5.5, 6.5, 4.5, 7.0, 6.0, 5.0, 7.0, 4.5];
+const ACTION_LENGTHS: [f32; 5] = [3.0, 4.0, 3.5, 4.5, 2.5];
 /// Heading steps in degrees between shots: each turns the view 65 to 140 degrees, so no two
 /// shots in a row, nor the one before, look from the same side.
 const HEADING_STEPS: [f32; 4] = [65.0, 110.0, 80.0, 140.0];
@@ -1134,7 +1134,7 @@ mod tests {
             .collect()
     }
 
-    /// Shots last 4 to 7 seconds, 2 to 4 in action, about 5 on average; none passes 10.
+    /// Shots last 4.5 to 7 seconds, 2.5 to 4.5 in action, about 5 on average; none passes 10.
     #[test]
     fn shots_are_short() {
         let shots: Vec<Shot> = session().into_iter().flatten().collect();
@@ -1143,14 +1143,14 @@ mod tests {
             .filter(|s| !is_action(s.subject))
             .map(|s| s.secs)
             .collect();
-        assert!(calm.iter().all(|s| (4.0..=7.0).contains(s)), "{calm:?}");
+        assert!(calm.iter().all(|s| (4.5..=7.0).contains(s)), "{calm:?}");
         let mean = calm.iter().sum::<f32>() / calm.len() as f32;
         assert!((4.5..=6.0).contains(&mean), "mean {mean}");
         assert!(
             shots
                 .iter()
                 .filter(|s| is_action(s.subject))
-                .all(|s| (2.0..=4.0).contains(&s.secs))
+                .all(|s| (2.5..=4.5).contains(&s.secs))
         );
         assert!(shots.iter().all(|s| s.secs <= 10.0));
     }

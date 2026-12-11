@@ -28,10 +28,17 @@ def main():
         fields = dict(f.split("=", 1) for f in rest.split() if "=" in f)
         t0 = e["wall"] if t0 is None else t0
         if word == "start":
+            # A zoom out has no end event: it lasts until the next shot starts.
+            if open_shot:
+                shots.append((open_shot[0], e["wall"] - t0 - open_shot[0], open_shot[1]))
             open_shot = (e["wall"] - t0, fields)
+        elif word == "end" and open_shot and open_shot[1].get("size") == "world":
+            continue  # the zoom's own end is logged at once; the next start closes it
         elif word == "end" and open_shot:
             shots.append((open_shot[0], float(fields.get("secs", 0)), open_shot[1]))
             open_shot = None
+    if open_shot:
+        shots.append((open_shot[0], float(open_shot[1].get("secs", 0)), open_shot[1]))
     for start, secs, f in shots:
         print("%7.1f  %4.1f s  %-8s %-9s %s" % (start, secs, f.get("size"), f.get("move"),
                                                 f.get("subject")))
