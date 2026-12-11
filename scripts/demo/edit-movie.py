@@ -393,8 +393,9 @@ def compose(run, number, t0, out):
     pre = os.path.join(run, "masters", "instance%d.mkv" % number)
     if not segments:
         return None, None
-    width = max(info["width"] for _, info in segments)
-    height = max(info["height"] for _, info in segments)
+    # yuv420p needs even sides; a window manager may hand the game an odd-sized window.
+    width = max(info["width"] for _, info in segments) // 2 * 2
+    height = max(info["height"] for _, info in segments) // 2 * 2
     begin = max(0.5, segments[0][1]["start_wall"] - t0)
     last = last_picture(pre, begin)
     fit = ("scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:black,"
