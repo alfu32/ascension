@@ -107,6 +107,7 @@ pub fn measure(
         city_area: rom_sim::CityArea::default(),
         pace: rom_sim::EconomyPace::default(),
         start_age: None,
+        city_spacing: None,
     };
     let faction = duel_faction(rules, seed)?;
     // Capital hold, as before task 221 made conquest the default.

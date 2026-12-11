@@ -33,6 +33,11 @@ const COLONY_STEP: i32 = 4;
 const COLONY_LOOKUPS: usize = 2 * LOOKUPS;
 /// Spots whose room is weighed in one search for an automated colony's site.
 const COLONY_WEIGHED: usize = 64;
+/// Width, in tiles, of the ring beyond a wider city spacing (`Brain::set_city_spacing`) searched
+/// for another city's site: as wide as the ring the rules' spacing leaves (20 to 34 tiles).
+const WIDE_RING_TILES: i32 = 14;
+/// Milli-tiles a spot may move when its footprint snaps to the tiles, and then some.
+const SNAP_SLACK: i64 = 1500;
 
 /// Slots a node site hard by another building must gain over the best spot with a lane
 /// around it (or half as many again, if more) before it is preferred.
@@ -916,15 +921,29 @@ fn spot_farthest_out(
 /// left, a city's place among the towns will do (`find_city_site`). The searches have
 /// allowances of lookups and previews of their own and leave the thought's as they were: the
 /// colony comes after a crowded town's other buildings, whose failed searches spent them.
+///
+/// With a wider city spacing (`View::wide_spacing`), the whole search is made at that spacing
+/// first and again at the rules' own only where it found nothing (task 241).
 pub(crate) fn find_colony_site(view: &View<'_>, ground: &Ground, colony_type: DefId) -> Site {
+    if let Some(wide) = view.wide_spacing() {
+        match colony_site_at(view, ground, colony_type, Some(wide)) {
+            Site::Nowhere => {}
+            found => return found,
+        }
+    }
+    colony_site_at(view, ground, colony_type, None)
+}
+
+/// `find_colony_site` at the rules' spacing (`wide` `None`) or a wider one.
+fn colony_site_at(view: &View<'_>, ground: &Ground, colony_type: DefId, wide: Option<i64>) -> Site {
     let (lookups, previews) = (ground.lookups.get(), ground.previews.get());
     ground.lookups.set(0);
     ground.previews.set(0);
-    let mut site = colony_site(view, ground, colony_type);
+    let mut site = colony_site(view, ground, colony_type, wide);
     if site == Site::Nowhere {
         ground.lookups.set(0);
         ground.previews.set(0);
-        site = find_city_site(view, ground, colony_type, &BTreeSet::new());
+        site = city_site(view, ground, colony_type, &BTreeSet::new(), wide);
     }
     ground.lookups.set(lookups);
     ground.previews.set(previews);
@@ -932,7 +951,7 @@ pub(crate) fn find_colony_site(view: &View<'_>, ground: &Ground, colony_type: De
 }
 
 /// The search of `find_colony_site`, within `COLONY_LOOKUPS` lookups and `PREVIEWS` previews.
-fn colony_site(view: &View<'_>, ground: &Ground, colony_type: DefId) -> Site {
+fn colony_site(view: &View<'_>, ground: &Ground, colony_type: DefId, wide: Option<i64>) -> Site {
     let rules = view.rules;
     let Some(needs) = Needs::of(view, colony_type) else {
         return Site::Nowhere;
@@ -954,7 +973,8 @@ fn colony_site(view: &View<'_>, ground: &Ground, colony_type: DefId) -> Site {
             Some(s.cap.max(0) * (et.footprint_w.max(1) + 1) * (et.footprint_h.max(1) + 1) / 4)
         })
         .sum();
-    let spacing = rules.constant("city.spacing").unwrap_or(0).max(0);
+    let spacing = wide.unwrap_or_else(|| rules.constant("city.spacing").unwrap_or(0).max(0));
+    let others = wide.map(|_| known_cities(view));
     let free = rules
         .ages
         .get(&view.age)
@@ -984,7 +1004,9 @@ fn colony_site(view: &View<'_>, ground: &Ground, colony_type: DefId) -> Site {
         towns.iter().all(|(town, radius, ..)| {
             town.body != pos.body
                 || view.distance(*town, pos) >= spacing.max(radius + reach / 2) as u64
-        })
+        }) && others
+            .as_ref()
+            .is_none_or(|cities| clear_of(view, cities, pos, spacing))
     };
     let mut candidates: Vec<(i32, usize, Pos)> = Vec::new();
     for (i, (centre, _, border, complete)) in towns.iter().enumerate() {
@@ -1109,16 +1131,102 @@ fn colony_room(
 /// A site for another city: inside the player's borders (or anywhere not foreign once
 /// the age allows free colonisation), at least the city spacing from every own city, and
 /// with the most resources and open ground around it.
+///
+/// With a wider city spacing (`View::wide_spacing`, task 241) the site is looked for on a
+/// ring from that spacing to `WIDE_RING_TILES` beyond it round each city, at least that far
+/// from every city the player knows of (its own, founded or ordered, and others' on explored
+/// ground); where none is found, the search is made again at the rules' spacing.
 pub(crate) fn find_city_site(
     view: &View<'_>,
     ground: &Ground,
     city_type: DefId,
     starved: &BTreeSet<DefId>,
 ) -> Site {
+    if let Some(wide) = view.wide_spacing() {
+        let (lookups, previews) = (ground.lookups.get(), ground.previews.get());
+        match city_site(view, ground, city_type, starved, Some(wide)) {
+            Site::Nowhere => {
+                ground.lookups.set(lookups);
+                ground.previews.set(previews);
+            }
+            found => return found,
+        }
+    }
+    city_site(view, ground, city_type, starved, None)
+}
+
+/// Cities the player knows of, for a wider city spacing: its own, standing or as sites, and
+/// those its builders are ordered to found, and other players' on ground it has explored.
+fn known_cities(view: &View<'_>) -> Vec<Pos> {
+    let world = view.world;
+    let is_city = |t: DefId| {
+        view.rules
+            .entity_types
+            .get(&t)
+            .and_then(|et| et.territory.as_ref())
+            .is_some_and(|t| t.is_city)
+    };
+    let mut cities: Vec<Pos> = world
+        .players()
+        .flat_map(|p| world.cities(p.id))
+        .filter_map(|id| world.entity(id))
+        .filter(|e| {
+            e.owner == view.me
+                || world.is_explored_on_body(
+                    view.me,
+                    e.pos.body,
+                    e.pos.face,
+                    e.pos.x.div_euclid(1000),
+                    e.pos.y.div_euclid(1000),
+                )
+        })
+        .map(|e| e.pos)
+        .collect();
+    cities.extend(view.own.iter().flat_map(|e| {
+        e.orders()
+            .iter()
+            .filter(|o| o.kind.as_str() == "construct" && o.subject.is_some_and(is_city))
+            .filter_map(|o| o.target_pos)
+    }));
+    cities
+}
+
+/// Whether `pos` stands at least `spacing` from every one of `cities` on its body.
+fn clear_of(view: &View<'_>, cities: &[Pos], pos: Pos, spacing: i64) -> bool {
+    cities
+        .iter()
+        .all(|c| c.body != pos.body || view.distance(*c, pos) >= spacing.max(0) as u64)
+}
+
+/// Tile offsets from `near` (exclusive) to `near + WIDE_RING_TILES` tiles round a centre, on
+/// a lattice of every third tile, nearest first.
+fn wide_ring(near: i32) -> Vec<(i32, i32)> {
+    let far = near + WIDE_RING_TILES;
+    let mut ring: Vec<(i32, i32)> = (-far..=far)
+        .flat_map(|dy| (-far..=far).map(move |dx| (dx, dy)))
+        .filter(|(dx, dy)| {
+            let d2 = dx * dx + dy * dy;
+            d2 > near * near && d2 <= far * far && dx.rem_euclid(3) == 0 && dy.rem_euclid(3) == 0
+        })
+        .collect();
+    ring.sort_by_key(|(dx, dy)| (dx * dx + dy * dy, *dy, *dx));
+    ring
+}
+
+/// `find_city_site` at the rules' spacing (`wide` `None`) or a wider one.
+fn city_site(
+    view: &View<'_>,
+    ground: &Ground,
+    city_type: DefId,
+    starved: &BTreeSet<DefId>,
+    wide: Option<i64>,
+) -> Site {
     let Some(needs) = Needs::of(view, city_type) else {
         return Site::Nowhere;
     };
-    let spacing = view.rules.constant("city.spacing").unwrap_or(0);
+    let spacing = wide.unwrap_or_else(|| view.rules.constant("city.spacing").unwrap_or(0));
+    let others = wide.map(|_| known_cities(view));
+    let ring = wide.map(|w| wide_ring((w / 1000) as i32));
     let free = view
         .rules
         .ages
@@ -1150,9 +1258,14 @@ pub(crate) fn find_city_site(
     let mut ranked: Vec<(i64, usize, Pos)> = Vec::new();
     let mut order = 0;
     for city in view.cities.iter().filter(|c| c.complete) {
-        let reach = ((city.border / 1000) as i32).clamp(0, SEARCH_TILES);
         let near = (spacing / 1000) as i32;
-        for (dx, dy) in &view.cat.spiral {
+        // At a wider spacing the ring beyond it is searched whatever the base border: the
+        // placement rules say whether the ground is the player's.
+        let reach = match wide {
+            None => ((city.border / 1000) as i32).clamp(0, SEARCH_TILES),
+            Some(_) => near + WIDE_RING_TILES,
+        };
+        for (dx, dy) in ring.as_deref().unwrap_or(&view.cat.spiral) {
             let d2 = dx * dx + dy * dy;
             if d2 > reach * reach || !ground.spend(0) {
                 break;
@@ -1164,6 +1277,15 @@ pub(crate) fn find_city_site(
             let at = view
                 .world
                 .offset(city.pos, i64::from(*dx) * 1000, i64::from(*dy) * 1000);
+            // At a wider spacing a spot too near a known city is passed over before its ground
+            // is looked at (a footprint snaps by less than a tile): around a grown realm most
+            // of the ring is, and looking at it spent the thought's allowance.
+            if others
+                .as_ref()
+                .is_some_and(|cities| !clear_of(view, cities, at, spacing - SNAP_SLACK))
+            {
+                continue;
+            }
             let Some(pos) = fits(
                 view,
                 ground,
@@ -1177,7 +1299,10 @@ pub(crate) fn find_city_site(
             };
             if view.cities.iter().any(|c| {
                 c.pos.body == pos.body && view.distance(c.pos, pos) < spacing.max(0) as u64
-            }) || ground.danger(pos) > 0
+            }) || others
+                .as_ref()
+                .is_some_and(|cities| !clear_of(view, cities, pos, spacing))
+                || ground.danger(pos) > 0
             {
                 continue;
             }

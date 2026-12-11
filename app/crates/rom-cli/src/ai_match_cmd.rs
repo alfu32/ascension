@@ -10,7 +10,7 @@ use rom_mapgen::{
 use rom_rules::{DefId, ResourceKind, Rules};
 use rom_sim::{BodyId, CityArea, EconomyPace, MatchOptions, Player, PlayerId, Pos, World};
 
-const USAGE: &str = "usage: rom ai-match --db <rules.db> --seed <n> --players <profile[:difficulty],...> --ticks <n> [--universe] [--trace <ticks>] [--city-area <on|off>] [--gather-rate <100|50|25|10|5|2|1>] [--research-speed <1000|500|200|100|50|25|20|10|5|1>] [--style <map style key>] [--start-age <age key>] [--start-placement <separate|together>]";
+const USAGE: &str = "usage: rom ai-match --db <rules.db> --seed <n> --players <profile[:difficulty],...> --ticks <n> [--universe] [--trace <ticks>] [--city-area <on|off>] [--gather-rate <100|50|25|10|5|2|1>] [--research-speed <1000|500|200|100|50|25|20|10|5|1>] [--style <map style key>] [--start-age <age key>] [--start-placement <separate|together>] [--city-spacing <milli-tiles>]";
 /// Builders each player starts with, as in the application.
 const BUILDERS: usize = 5;
 /// Amount of every base resource each player starts with, as in the application.
@@ -52,6 +52,9 @@ pub struct Request {
     /// researched and a rich stock, as the rich-start scripts give player one; `None` starts in
     /// the first age.
     pub start_age: Option<String>,
+    /// Task 241: every brain founds its cities at least this far apart (milli-tiles,
+    /// `Brain::set_city_spacing`); `None` keeps to the rules' spacing.
+    pub city_spacing: Option<i64>,
 }
 
 /// One player's line of the result table.
@@ -113,6 +116,12 @@ pub struct PlayerResult {
     pub explore: Exploration,
     /// Its cities at the end.
     pub cities_left: usize,
+    /// Task 241: the smallest distance, in milli-tiles, from one of its cities at the end to
+    /// any other city on the same body, its own or another player's; `None` without a pair.
+    pub nearest_city: Option<u64>,
+    /// Task 241: its cities at the end with another city closer than the brains' own city
+    /// spacing (`Request::city_spacing`; 0 without one): those founded where it fell back.
+    pub crowded: usize,
     /// Its status at the end.
     pub status: Option<rom_sim::PlayerStatus>,
 }
@@ -727,6 +736,10 @@ pub fn run_match(rules: &Arc<Rules>, request: &Request) -> Result<MatchResult, S
                 difficulty,
                 request.seed,
             )
+            .map(|mut brain| {
+                brain.set_city_spacing(request.city_spacing);
+                brain
+            })
             .map_err(|e| e.to_string())
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -1061,6 +1074,10 @@ pub fn run_match(rules: &Arc<Rules>, request: &Request) -> Result<MatchResult, S
                     ..explore[i].clone()
                 },
                 cities_left: world.cities(brain.player()).len(),
+                nearest_city: nearest_city(&world, brain.player()),
+                crowded: request
+                    .city_spacing
+                    .map_or(0, |d| crowded(&world, brain.player(), d)),
                 status: world.player_status(brain.player()),
             })
         })
@@ -1076,6 +1093,49 @@ pub fn run_match(rules: &Arc<Rules>, request: &Request) -> Result<MatchResult, S
 /// Records, for every player (index `i` is player `i + 1`), the star clusters of the systems
 /// where its cities and ships stand, when it first reaches the galactic tier and when it first
 /// stands outside its home's cluster.
+/// The smallest distance from one of `player`'s cities to any other city on the same body
+/// (task 241), as the simulation measures it; `None` without such a pair in reach.
+fn nearest_city(world: &World, player: PlayerId) -> Option<u64> {
+    let all: Vec<(rom_sim::EntityId, Pos)> = world
+        .players()
+        .flat_map(|p| world.cities(p.id))
+        .filter_map(|id| world.entity(id).map(|e| (id, e.pos)))
+        .collect();
+    world
+        .cities(player)
+        .into_iter()
+        .filter_map(|id| world.entity(id).map(|e| (id, e.pos)))
+        .flat_map(|(id, pos)| {
+            all.iter()
+                .filter(move |(other, _)| *other != id)
+                .filter_map(move |(_, at)| world.distance(pos, *at))
+        })
+        .min()
+}
+
+/// How many of `player`'s cities have another city closer than `spacing` on the same body
+/// (task 241).
+fn crowded(world: &World, player: PlayerId, spacing: i64) -> usize {
+    let all: Vec<(rom_sim::EntityId, Pos)> = world
+        .players()
+        .flat_map(|p| world.cities(p.id))
+        .filter_map(|id| world.entity(id).map(|e| (id, e.pos)))
+        .collect();
+    world
+        .cities(player)
+        .into_iter()
+        .filter_map(|id| world.entity(id).map(|e| (id, e.pos)))
+        .filter(|(id, pos)| {
+            all.iter().any(|(other, at)| {
+                other != id
+                    && world
+                        .distance(*pos, *at)
+                        .is_some_and(|d| d < spacing.max(0) as u64)
+            })
+        })
+        .count()
+}
+
 fn sample_clusters(world: &World, home: &[Option<u32>], reach: &mut [ClusterReach]) {
     for (i, r) in reach.iter_mut().enumerate() {
         if r.galactic.is_none()
@@ -1185,6 +1245,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::er
     let mut city_area = CityArea::default();
     let mut pace = EconomyPace::default();
     let (mut style, mut start_age, mut start_placement) = (None, None, None);
+    let mut city_spacing = None;
     while let Some(flag) = args.next() {
         if flag == "--universe" {
             universe = true;
@@ -1204,6 +1265,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::er
             "--research-speed" => pace.research_time = parse_research_speed(&value)?,
             "--style" => style = Some(value),
             "--start-age" => start_age = Some(value),
+            "--city-spacing" => city_spacing = Some(value.parse::<i64>()?),
             "--start-placement" => {
                 start_placement = Some(StartPlacement::parse(&value).ok_or_else(|| {
                     format!("--start-placement expects separate or together, got {value:?}")
@@ -1225,6 +1287,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::er
         city_area,
         pace,
         start_age,
+        city_spacing,
     };
     let conn = rusqlite::Connection::open_with_flags(
         db.ok_or(USAGE)?,
@@ -1271,6 +1334,15 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::er
                 tick(p.space.left_home)
             );
         }
+    }
+    for p in &result.players {
+        println!(
+            "spacing player={} cities={} nearest_city={} crowded={}",
+            p.player.0,
+            p.cities_left,
+            p.nearest_city.map_or("-".to_owned(), |d| d.to_string()),
+            p.crowded
+        );
     }
     for p in &result.players {
         println!(
@@ -1431,6 +1503,7 @@ mod tests {
                 ..EconomyPace::default()
             },
             start_age: Some("age.expansion".into()),
+            city_spacing: None,
         };
         let result = run_match(&rules, &request).unwrap();
         let closed = rom_sim::SimError::ClusterClosed.to_string();
@@ -1487,6 +1560,7 @@ mod tests {
             city_area: CityArea::default(),
             pace: EconomyPace::default(),
             start_age: None,
+            city_spacing: None,
         };
         let (world, _) = build_world(&rules, &request).unwrap();
         for player in [PlayerId(1), PlayerId(2)] {

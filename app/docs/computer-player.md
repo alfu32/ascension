@@ -110,7 +110,8 @@ Scores (higher first):
   and confirmed with `World::check_placement`. Gather sites that take slots
   from a node terrain go where most of it is in reach. A new city goes
   inside the borders at least the city spacing away, where resources and
-  open ground are richest. A failed search is not repeated until a city is
+  open ground are richest (or further apart where the host asks for it,
+  `Brain::set_city_spacing`, task 241). A failed search is not repeated until a city is
   finished, three more buildings stand, the age advances or a minute passes.
 - **Research** — the next age's technology and, through prerequisites,
   everything it waits for come first; one other technology is offered, the
@@ -2349,3 +2350,56 @@ The evil in a match of computer players: with `--seed 2` and the players
 about tick 52 000, and takes the evil path. It destroys a rival city every 12 000 ticks (52 000,
 64 000, 76 000). The run was stopped at tick 78 000, as it advances only about 2 000 ticks a
 minute. At the seed's cooldowns the evil's win comes about 480 000 ticks after it ascends.
+
+## A wider city spacing for the movie (task 241)
+
+The owner (2026-12-11, issue #241): in the movie, cities crammed together make their limits hard
+to read, and their Energy Shields' domes, each over its city's area, pile up into a blue mist. The
+rules stay as they are (`city.spacing` 20 tiles, every hash, the duel); only the computer players
+that play the movie spread their cities.
+
+- **The option.** `Brain::set_city_spacing(Option<i64>)` (milli-tiles; `Brain::city_spacing`
+  reads it). `None`, the default, is the brain as before; a spacing no wider than the rules'
+  `city.spacing` changes nothing either. A host setting like the assistant's duties: it is not
+  saved with the brain, the host sets it again after a load. `rom ai-match --city-spacing
+  <milli-tiles>` sets it on every brain; task 240 wires `--autopilot-city-spacing` in the
+  application.
+- **What it does.** Every site the brain looks for a new city (`find_city_site`, the expansion
+  and the assistant's towns) or an automated colony (`find_colony_site`) stands at least that far
+  from every city it knows of: its own, standing, as sites or ordered to be founded, and other
+  players' on ground it has explored. The search is today's: the ring beyond the spacing (here
+  from the wider spacing to 14 tiles beyond it, `WIDE_RING_TILES`, as wide as the rules' ring of
+  20 to 34 tiles) round each town, then the same ranking and previews; spots nearer a known city
+  are passed over before their ground is looked at, or the thought's allowance of lookups went on
+  ground in other towns' reach. Where the whole search finds no site, the search is made again at
+  the rules' spacing with the allowance it started with, so the brain never stalls. The first
+  city on another world, which a landed builder founds at the simulation's nearest site
+  (`World::find_city_site`), and an ascended player's descent keep their own searches.
+- **The movie's value: 52 000** (52 tiles). A city's area is 16 tiles and grows by up to 8 with
+  its buildings, so two neighbours grown to that cap keep 52 - 2 x 24 = 4 tiles of open land
+  between their areas and their domes. The civic track widens areas by 6 % a level, so in the
+  late ages neighbouring areas touch again (in the Spacefaring age, 16 x 1.06^11 + 8 = 38 tiles).
+- **When it holds.** A city must stand in its founder's borders, 40 tiles before the civic track
+  widens them, until the Enlightenment age allows free colonisation. Before that a site 52 tiles
+  out is outside every border and the brain falls back to the rules' spacing. The movie starts in
+  the Spacefaring age, where it holds until a world's land runs out.
+- **Measured** (`rom ai-match --universe --style map.many_worlds --start-placement together
+  --research-speed 500 --seed 5 --players balanced:easiest,builder:easiest`; cities at the end
+  with the automated colonies; the smallest distance from one of the player's cities to any other
+  city; "crowded" counts its cities with another city nearer than 52 tiles):
+
+  | Start, ticks | Option | Cities P1 / P2 | Smallest distance P1 / P2 (tiles) | Crowded P1 / P2 | Hash |
+  | --- | --- | --- | --- | --- | --- |
+  | Ancient, 198 000 | none | 11 / 9 | 20.1 / 20.1 | - | `a426fc2690afb73c` (as before the task) |
+  | Ancient, 198 000 | 52 000 | 11 / 10 | 21.0 / 24.2 | 5 / 5 | `fff90af0428810eb` |
+  | Spacefaring (`--start-age age.starfaring`), 100 000 | none | 22 / 22 | 20.1 / 20.1 | - | `8769bbf65c777141` |
+  | Spacefaring, 100 000 | 52 000 | 22 / 22 | 21.0 / 26.8 | 10 / 2 | `a1fea579e386e055` |
+
+  From the Spacefaring start, no city was founded nearer than 52 tiles to another until tick
+  69 721 (a trace of the fallbacks in the same run). Then player one's world had no
+  spot left that far: it founded one town (tick 69 721) and three colonies (78 121, 86 521,
+  93 721) at the rules' spacing; each crowds the towns around it, hence 10 and 2. Player two never
+  fell back. From the Ancient age half the cities were founded before free colonisation, where
+  the brain falls back. Ages reached and income are within the run-to-run spread (both
+  players reach the Galactic Federation from the Spacefaring start, with and without the option).
+
