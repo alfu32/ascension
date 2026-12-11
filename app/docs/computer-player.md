@@ -2436,3 +2436,47 @@ that play the movie spread their cities.
   credit: the duel's mean tick goes from 41 379 to 37 419 (still 20 - 0), and the movie's settings
   without the option then crash at about tick 141 000 (a division by zero in `rom-sim`'s
   `Geometry::offset`, called by `World::offset` from the brain's sealift). It is left to a task of its own.
+
+## The order budget stays out of debt; the sealift's corner cells (task 244)
+
+Found by task 241 on the movie's settings (issue #244). Two faults, in `rom-ai` and `rom-sim`.
+
+- **The order budget.** While an army marches, `Brain::think` gives it two thirds of the orders
+  left, at least one, and now never more than are left: `(all * 2 / 3).max(1).min(all)`. Before,
+  a thought with no order left still gave the army one; it was spent, the credit fell below zero
+  and every later thought started in debt, so nothing else was ordered (training, workers,
+  research) while the army marched and until the debt was paid off. No other share of the budget
+  has that pattern: every other order goes through `Plan::order`, which refuses one when none is
+  left. `Brain::order_credit` reads the credit. The scenario test `tests/budget.rs` (a slow
+  `tougher`, 30 orders a minute, whose army of twenty marches on the other city for 12 000 ticks)
+  keeps a credit of at least 0 and researches three technologies on the march; before, its
+  credit fell to -109 950 (about 92 orders in debt) and it researched one, at the end. Run twice, equal
+  hashes.
+- **The crash.** The sea search samples nine points around the centre of each map cell
+  (`sealift::coast`). Cells are 8 tiles; a planet face that is not a whole number of cells wide
+  has a last row and column of cells whose centre lies past its edge. On the movie's home planet
+  (178 tiles a face, 23 cells) the corner cell's centre is (180 000, 180 000), past both edges;
+  stepping it by (0, 0) reached the corner split in `Geometry::offset` with both axes outside and
+  no step along either, and divided by the step's zero x. `Geometry::offset` now returns a
+  position given off its face unchanged where the split has no divisor (only such a position can
+  reach it; every other input is stepped as before), and the sea search samples around the
+  centre of the part of the cell on the face (`sealift::on_face`).
+- **Measured** (the movie's settings, `rom ai-match --universe --style map.many_worlds
+  --start-placement together --start-age age.starfaring --research-speed 500 --seed 5 --players
+  balanced:toughest,balanced:moderate --ticks 200000`):
+
+  | Option | Ascended P1 | Ascended P2 | End | Hash |
+  | --- | --- | --- | --- | --- |
+  | 80 000 strict (run twice) | 33 061 evil | 42 241 good | P2's ascended win, 114 473 | `7ed02b57ae4a3d96` (both) |
+  | none | 55 041 good | 54 421 evil | P1's ascended win, 127 082; P2 defeated | `7cdffca200906f7a` |
+
+  Both run 200 000 ticks; before, the second panicked at about tick 141 000.
+- **The duel moves on purpose** (`rom duel --profiles balanced:moderate,balanced:easiest --seeds
+  1..20`): 20 - 0 as before, mean tick 41 379 → 37 419. Both difficulties think more often than
+  they earn an order (moderate two thirds of one a thought, easiest a third), so every march
+  used to put them into debt and stop their towns. Now the armies get their share of what is
+  there and the towns go on training and researching while they march; the stronger side ends
+  matches sooner (11 of 20 shorter, the longest most: seed 17 61 553 → 30 433, seed 7 51 689 →
+  34 604, seed 5 63 706 → 49 676). The geometry and sealift changes alone leave the duel at
+  41 379. The fight matrix (301 strengths, none unanswered) and `rom playthrough --seed 1`
+  (`7c7079042bfc68f4`, ascension `e7f7de3744724ddf`) are unchanged.
