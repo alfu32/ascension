@@ -488,7 +488,7 @@ pub fn build_overlays_on(
     }
     for view in views
         .iter()
-        .filter(|v| v.building && v.under_construction == Some(0.0))
+        .filter(|v| v.building && v.under_construction == Some(0.0) && v.construction.is_none())
     {
         let origin = Origin {
             ground,
@@ -754,6 +754,7 @@ pub fn build_overlays_on(
             engines: false,
             carry_node: false,
             under_construction: None,
+            construction: None,
             model: None,
             altitude: 0.0,
             shot: None,
@@ -805,6 +806,7 @@ mod tests {
             engines: false,
             carry_node: false,
             under_construction: None,
+            construction: None,
             model: None,
             altitude: 0.0,
             shot: None,
@@ -945,6 +947,7 @@ mod tests {
             engines: false,
             carry_node: false,
             under_construction: Some(0.0),
+            construction: None,
             model: None,
             activity: Default::default(),
             ..unit(7)
@@ -954,6 +957,7 @@ mod tests {
         assert!(out.tris.iter().any(|t| t.colour[3] == 48));
         let site = EntityView {
             under_construction: Some(0.1),
+            construction: None,
             model: None,
             activity: Default::default(),
             ..site

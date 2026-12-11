@@ -486,6 +486,8 @@ struct Placed {
     transform: Matrix,
     /// Construction progress of a site.
     progress: Option<f32>,
+    /// A building site (task 243): drawn double-sided, so where it is cut off its inside shows.
+    site: bool,
 }
 
 /// The uploaded models and this frame's instances.
@@ -693,6 +695,7 @@ impl ModelGpu {
                 model: index,
                 transform,
                 progress,
+                site: view.construction.is_some() && view.under_construction.is_some(),
             });
             if view.engines && view.building {
                 self.place_engines(view, &frame, owner, phase);
@@ -745,6 +748,7 @@ impl ModelGpu {
                     ..transform
                 },
                 progress: None,
+                site: false,
             });
         }
     }
@@ -850,6 +854,7 @@ impl ModelGpu {
                 ..transform
             },
             progress: None,
+            site: false,
         });
     }
 
@@ -1071,7 +1076,22 @@ impl ModelGpu {
             shader.set_shader_value(snow, self.snow_share(placed.model));
             set_poses(shader, model);
             let drawn = model.material_or(material, self.time, model.top * progress);
+            if placed.site {
+                // SAFETY: the render thread has an active GL context; the batch is flushed so
+                // only this draw sees culling off (a site is double-sided, task 243).
+                unsafe {
+                    raylib::ffi::rlDrawRenderBatchActive();
+                    raylib::ffi::rlDisableBackfaceCulling();
+                }
+            }
             world.draw_instances(&model.near, drawn, &[placed.transform]);
+            if placed.site {
+                // SAFETY: as above; culling is turned back on right after the site's draw.
+                unsafe {
+                    raylib::ffi::rlDrawRenderBatchActive();
+                    raylib::ffi::rlEnableBackfaceCulling();
+                }
+            }
         }
         shader.set_shader_value(reveal, REVEAL_ALL);
         bind_poses(None);

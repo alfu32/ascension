@@ -165,6 +165,7 @@ mod tests {
             engines: false,
             carry_node: false,
             under_construction: None,
+            construction: None,
             model: None,
             activity: crate::Activity::Attack,
         }

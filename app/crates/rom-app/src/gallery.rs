@@ -265,6 +265,7 @@ fn place(
             engines: false,
             carry_node: false,
             under_construction: None,
+            construction: None,
             model: Some(rom_render::ModelRef {
                 index: u16::try_from(i).unwrap_or(u16::MAX),
                 size,

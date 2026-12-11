@@ -318,6 +318,14 @@ era, map scale, view and colonisation of age 13; `age.map_scale` says which kind
 age is played on. Advancing is an ordinary `tech` of kind `age` with a
 `set_age` effect.
 
+`age.construction` (task 243, owner 2026-12-11) says how a building site of a player in that
+age is drawn: `frame` (bare timber poles, shear legs lifting a load, a pile of stone and timber;
+the default, the Ancient age), `scaffold` (from the Classical age), `crane` (scaffolding and a
+tower crane, from the Industrial age) or `printer` (a 3D printing rig, from the Automation age).
+The content generator sets it (`CONSTRUCTION_FROM` in `db/content/generate.py`); the site's
+owner's current age picks it, and the render snapshot carries it per site. Drawing only: the
+simulation never reads it.
+
 `faction` is an identity ladder, recorded in `faction_transition`:
 
 | Step | Kind | When | Forced |

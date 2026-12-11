@@ -1181,6 +1181,7 @@ mod tests {
             engines: false,
             carry_node: false,
             under_construction: None,
+            construction: None,
             // A model built flying: 3.2 tiles long, its underside 3.6 tiles over its origin.
             model: Some(crate::entities::ModelRef {
                 index: 0,

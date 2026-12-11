@@ -1400,6 +1400,7 @@ mod tests {
             footprint,
             radius: 2.0,
             under_construction: None,
+            construction: None,
             model: None,
             altitude: 0.0,
             shot: None,

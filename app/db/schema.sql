@@ -138,7 +138,9 @@ CREATE TABLE age (
   era       TEXT NOT NULL CHECK (era IN ('history','near_future','stellar','galactic')),
   map_scale TEXT NOT NULL REFERENCES map_scale(key),  -- tier this age gives its owner
   view_range INTEGER NOT NULL DEFAULT 0 CHECK (view_range >= 0),  -- largest ground half-width the camera may show, milli-tiles; 0 = whole globe
-  free_colonisation INTEGER NOT NULL DEFAULT 0 CHECK (free_colonisation IN (0,1))  -- 1: from this age a city may be founded anywhere not inside another player's territory
+  free_colonisation INTEGER NOT NULL DEFAULT 0 CHECK (free_colonisation IN (0,1)),  -- 1: from this age a city may be founded anywhere not inside another player's territory
+  construction TEXT NOT NULL DEFAULT 'frame'
+    CHECK (construction IN ('frame','scaffold','crane','printer'))  -- how a building site of a player in this age looks (task 243; drawing only)
 ) STRICT;
 
 -- ── A4. Factions (nations → races) ──────────────────────────────────────────

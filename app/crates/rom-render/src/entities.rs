@@ -167,6 +167,9 @@ pub struct EntityView {
     pub carry_node: bool,
     /// Construction progress 0 to 1 for a site, `None` when complete.
     pub under_construction: Option<f32>,
+    /// How a building site looks, from its owner's age (task 243); `None` for everything not
+    /// being built (a ruin and a falling building keep the plain cut).
+    pub construction: Option<crate::sites::SiteLook>,
     /// The composed model it is drawn with; `None` keeps the plain boxes.
     pub model: Option<ModelRef>,
     /// What it is doing, for its motion.
@@ -840,7 +843,15 @@ pub fn build_instances(views: &[EntityView], surface: &Surface, out: &mut Vec<[f
 
 /// Appends the instances that draw `views` standing on `ground`.
 pub fn build_instances_on(views: &[EntityView], ground: &dyn Footing, out: &mut Vec<[f32; 16]>) {
-    instances_on(views, ground, out, None, None, &|_| false);
+    instances_on(
+        views,
+        ground,
+        out,
+        None,
+        None,
+        &|_| false,
+        crate::sites::SiteScene::still(),
+    );
 }
 
 /// Builds display instances and records which ones are bodies that cast shadows. Buildings
@@ -854,6 +865,7 @@ pub(crate) fn build_instances_with_casters_on(
     casters: &mut Vec<std::ops::Range<usize>>,
     anchors: &mut Vec<BarAnchor>,
     drawn_as_objects: &dyn Fn(u16) -> bool,
+    sites: crate::sites::SiteScene,
 ) {
     casters.clear();
     anchors.clear();
@@ -864,6 +876,7 @@ pub(crate) fn build_instances_with_casters_on(
         Some(casters),
         Some(anchors),
         drawn_as_objects,
+        sites,
     );
 }
 
@@ -874,8 +887,10 @@ fn instances_on(
     mut casters: Option<&mut Vec<std::ops::Range<usize>>>,
     mut anchors: Option<&mut Vec<BarAnchor>>,
     drawn_as_objects: &dyn Fn(u16) -> bool,
+    sites: crate::sites::SiteScene,
 ) {
     out.clear();
+    let mut moving = Vec::new();
     for view in views {
         let frame = entity_frame(view, ground);
         let base = ground.height_at(view.face, view.x, view.y);
@@ -896,9 +911,30 @@ fn instances_on(
         } else {
             push_unit(view, &frame, out)
         };
+        // A building site by its owner's age (task 243): poles, scaffolding, a crane or a
+        // printing rig around the part built so far. A field grows its rows instead; a piece
+        // of a wall or a line takes light work along its sides (`sites.rs`).
+        if let (true, Some(look), Some(progress)) =
+            (view.building, view.construction, view.under_construction)
+            && !drawn_as_objects(view.kind)
+        {
+            let height = building_height(view);
+            crate::sites::push_site(
+                look,
+                view,
+                &frame,
+                height,
+                progress,
+                sites,
+                out,
+                &mut moving,
+            );
+        }
         if let Some(casters) = casters.as_mut() {
             casters.push(body_start..out.len());
         }
+        // A site's moving parts cast no shadow: the shadow map is kept while nothing else moves.
+        out.append(&mut moving);
         let axes = [frame.ex, frame.up, frame.ey];
         if view.carrying {
             out.push(frame_box(
@@ -1556,13 +1592,19 @@ fn push_node(view: &EntityView, frame: &GroundFrame, out: &mut Vec<[f32; 16]>) -
     size
 }
 
+/// A plain unit at the origin, for tests.
+#[cfg(test)]
+pub(crate) fn test_view() -> EntityView {
+    tests::view(1, 0.0, 0.0, 0.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::terrain::TileKind;
     use rom_geo::SurfacePos;
 
-    fn view(id: u32, x: f32, y: f32, facing: f32) -> EntityView {
+    pub(super) fn view(id: u32, x: f32, y: f32, facing: f32) -> EntityView {
         EntityView {
             id,
             kind: 1,
@@ -1586,6 +1628,7 @@ mod tests {
             engines: false,
             carry_node: false,
             under_construction: None,
+            construction: None,
             model: None,
             altitude: 0.0,
             shot: None,
@@ -1936,6 +1979,7 @@ mod tests {
                 &mut ranges,
                 &mut anchors,
                 &|_| false,
+                crate::sites::SiteScene::still(),
             );
             let casters: Vec<_> = ranges
                 .iter()

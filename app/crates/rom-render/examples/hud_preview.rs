@@ -168,6 +168,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             engines: false,
             carry_node: false,
             under_construction: None,
+            construction: None,
             model: None,
             activity: Default::default(),
             altitude: 0.0,
