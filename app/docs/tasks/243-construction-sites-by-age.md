@@ -20,8 +20,10 @@ Automation ages first) and replace it.
    'frame' CHECK (construction IN ('frame','scaffold','crane','printer'))` (schema change, owner
    request; `app/docs/database.md` notes it; set in `generate.py`, never hand-edit `seed.sql`):
    - Ancient (age 0): `frame` — the building rises on its foundation inside a few bare timber
-     poles (the owner did not name this age; ask on the issue with the pictures; this is the
-     default);
+     poles (owner, issue #243, 2026-12-11: "ok but also something should move / be added to
+     suggest construction progress"): a pair of timber shear legs (an A-frame) at the site's edge
+     lifting a block or a beam on a rope, up and down, and a small pile of stone and timber
+     beside the site that shrinks as the progress grows;
    - Classical (1) up to the age before Industrial: `scaffold`;
    - Industrial up to the age before Automation: `crane` — scaffolding and a tower crane;
    - Automation and later: `printer` — a 3D printing rig: a gantry spanning the footprint on four
@@ -37,6 +39,9 @@ Automation ages first) and replace it.
      turning slowly, a hook going up and down; its height from the model's full height.
    - **Printer:** the gantry, its head tracing the outline at the current height, a faint glow
      at the nozzle; the building below shows printed layers (a banded material or rings).
+   - **Every look moves and shows progress:** something visibly works (the lifted load, the
+     crane's jib and hook, the printer's head) and the material piles shrink or the scaffolding
+     climbs as the site advances, so a viewer reads both "being built" and "how far".
    - The building itself shows the model cut off at the progress as today, without the owner's
      colour flooding it (the owner's colour stays on its usual parts once finished).
    - Instanced and cheap: many sites at once in a big city must not cost much (bench before and
