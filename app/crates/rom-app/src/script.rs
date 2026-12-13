@@ -87,7 +87,9 @@
 //! drag pans it), `cam dblclick x,y`, `cam click x,y`, `cam point
 //! x,y` (move the pointer only), `cam key <name> <down|up>` (a camera key by name: the arrows
 //! `up`, `down`, `left`, `right`, `shift+up` and `shift+down` to fly up and down the star
-//! map's screen, `f4` to level the star-map view, `end`, `home`, `f2`, `f3`), `cam home`,
+//! map's screen, `f4` to level the star-map view, `end`, `home`, `f2`, `f3`), `cam turn
+//! <degrees a second|off>`, `cam dolly <ln ratio a second|off>` and `cam pan <right,forward tiles a
+//! second|off>` (steady moves for slow shots, as the camera director makes them, task 247), `cam home`,
 //! `cam focus` and `cam follow` (the focus and follow keys), `cam sky` (F2, the "Sky from the
 //! Sun" preset of the star map) and `cam lines` (F3, the constellation figures).
 //!
@@ -100,6 +102,45 @@
 use rom_render::{HudRegionKind, Modifiers, PickEvent, PointerButton, SurfacePos};
 
 use crate::match_setup::PlayerStart;
+
+/// A steady camera move a script sets (`cam turn|dolly|pan`, task 247); `None` stops it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CameraMotion {
+    /// Turn about the target, degrees a second (positive turns one way, negative the other).
+    Turn(Option<f32>),
+    /// Change the distance by this `ln` ratio a second (negative pushes in).
+    Dolly(Option<f32>),
+    /// Pan, tiles a second to the right and forward of the camera's heading.
+    Pan(Option<(f32, f32)>),
+}
+
+/// Reads `cam turn <degrees/s|off>`, `cam dolly <ln/s|off>` and `cam pan <right,forward|off>`;
+/// `None` when `words` is another camera command.
+fn camera_motion(words: &[&str]) -> Option<Result<CameraMotion, String>> {
+    let kind = *words.first()?;
+    if !matches!(kind, "turn" | "dolly" | "pan") {
+        return None;
+    }
+    let value = words.get(1).copied().unwrap_or("");
+    let number = |text: &str| {
+        text.parse::<f32>()
+            .ok()
+            .filter(|v| v.is_finite())
+            .ok_or_else(|| format!("cam {kind} takes a number or off, not {text:?}"))
+    };
+    let off = value == "off";
+    Some(match kind {
+        "turn" if off => Ok(CameraMotion::Turn(None)),
+        "turn" => number(value).map(|v| CameraMotion::Turn(Some(v))),
+        "dolly" if off => Ok(CameraMotion::Dolly(None)),
+        "dolly" => number(value).map(|v| CameraMotion::Dolly(Some(v))),
+        _ if off => Ok(CameraMotion::Pan(None)),
+        _ => value
+            .split_once(',')
+            .ok_or_else(|| format!("cam pan takes right,forward or off, not {value:?}"))
+            .and_then(|(r, f)| Ok(CameraMotion::Pan(Some((number(r)?, number(f)?))))),
+    })
+}
 
 /// What the script may refer to by name.
 #[derive(Clone, Debug)]
@@ -162,6 +203,9 @@ pub enum ScriptAction {
     Menu(crate::sim_thread::MenuPage),
     /// Input for the render thread, as the window would send it.
     Input(Vec<rom_render::InputEvent>),
+    /// A steady camera move until changed or stopped (task 247): the camera director's turn,
+    /// dolly and pan, for slow shots in a scripted run.
+    CameraMotion(CameraMotion),
     /// Show or hide the rankings panel, as F8 does (task 160).
     ToggleRankings,
     /// Close the new-age dialog if it is open, as a click does (task 193's screenshot).
@@ -345,6 +389,12 @@ impl Script {
                     continue;
                 }
                 (Some(tick), Some("cam")) => {
+                    if let Some(motion) = camera_motion(&words[2..]) {
+                        let motion =
+                            motion.map_err(|error| format!("line {}: {error}", number + 1))?;
+                        actions.push((tick, ScriptAction::CameraMotion(motion)));
+                        continue;
+                    }
                     let input = camera_input(&words[2..])
                         .map_err(|error| format!("line {}: {error}", number + 1))?;
                     actions.push((tick, ScriptAction::Input(input)));
@@ -1541,6 +1591,35 @@ mod tests {
         );
         assert!(Script::parse(jump, &context(), &offset).is_ok());
         assert!(ScriptSetup::scan("0 jump-in 2").is_err());
+    }
+
+    #[test]
+    fn camera_motion_lines_set_steady_moves() {
+        let text = "
+            2 cam turn 6
+            3 cam dolly -0.05
+            4 cam pan 1.5,-2
+            5 cam turn off
+            6 cam pan off
+        ";
+        let mut script = Script::parse(text, &context(), &offset).unwrap();
+        let motion = |actions: Vec<ScriptAction>| match actions.as_slice() {
+            [ScriptAction::CameraMotion(motion)] => motion.clone(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(motion(script.due_actions(2)), CameraMotion::Turn(Some(6.0)));
+        assert_eq!(
+            motion(script.due_actions(3)),
+            CameraMotion::Dolly(Some(-0.05))
+        );
+        assert_eq!(
+            motion(script.due_actions(4)),
+            CameraMotion::Pan(Some((1.5, -2.0)))
+        );
+        assert_eq!(motion(script.due_actions(5)), CameraMotion::Turn(None));
+        assert_eq!(motion(script.due_actions(6)), CameraMotion::Pan(None));
+        assert!(Script::parse("1 cam turn fast", &context(), &offset).is_err());
+        assert!(Script::parse("1 cam pan 3", &context(), &offset).is_err());
     }
 
     #[test]

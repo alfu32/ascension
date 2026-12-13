@@ -1885,6 +1885,7 @@ fn task_30_scripts_reach_the_capture_states_without_a_window() {
                     },
                     ScriptAction::Speed(_)
                     | ScriptAction::Input(_)
+                    | ScriptAction::CameraMotion(_)
                     | ScriptAction::PointAt { .. }
                     | ScriptAction::Save(_)
                     | ScriptAction::QuickSave
@@ -2373,6 +2374,7 @@ fn wealth_screenshot_script_reaches_capture_without_a_window() {
                 }
                 ScriptAction::Speed(_)
                 | ScriptAction::Input(_)
+                | ScriptAction::CameraMotion(_)
                 | ScriptAction::PointAt { .. }
                 | ScriptAction::Save(_)
                 | ScriptAction::QuickSave
@@ -2594,6 +2596,7 @@ fn orbital_review_script_trains_launches_selects_and_bombards_through_picks() {
                 }
                 ScriptAction::Speed(_)
                 | ScriptAction::Input(_)
+                | ScriptAction::CameraMotion(_)
                 | ScriptAction::PointAt { .. }
                 | ScriptAction::Save(_)
                 | ScriptAction::QuickSave
@@ -2884,6 +2887,7 @@ fn colony_script_run() -> (crate::match_setup::Match, Controller, BodyId, u64) {
                         crate::script::live_pick(world, PLAYER, &target, right, shift).unwrap();
                     ctl.handle(world, pick);
                 }
+                ScriptAction::CameraMotion(_) => {}
                 // The focus key: the camera comes down to the planet the selected ship orbits.
                 ScriptAction::Input(_) => {
                     let below = ctl
@@ -3082,6 +3086,7 @@ fn orbital_combat_script(
                 }
                 ScriptAction::Speed(_)
                 | ScriptAction::Input(_)
+                | ScriptAction::CameraMotion(_)
                 | ScriptAction::PointAt { .. }
                 | ScriptAction::Save(_)
                 | ScriptAction::QuickSave

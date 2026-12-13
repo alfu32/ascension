@@ -499,7 +499,38 @@ pub struct SimLink {
 #[derive(Debug, Default)]
 struct AgeDialogSlot {
     open: Option<rom_render::HudAgeDialog>,
+    /// When it opened, in real time: it closes by itself [`AGE_DIALOG_OPEN`] later (task 247).
+    opened: Option<Instant>,
     changes: u64,
+}
+
+/// How long the new-age dialog stays open by itself, in real time whatever the game speed or a
+/// pause (task 247); a click or a key closes it sooner.
+const AGE_DIALOG_OPEN: Duration = Duration::from_secs(5);
+
+impl AgeDialogSlot {
+    fn open(&mut self, dialog: rom_render::HudAgeDialog, now: Instant) {
+        self.open = Some(dialog);
+        self.opened = Some(now);
+        self.changes += 1;
+    }
+
+    fn close(&mut self) {
+        self.opened = None;
+        if self.open.take().is_some() {
+            self.changes += 1;
+        }
+    }
+
+    /// Closes the dialog once it has been open [`AGE_DIALOG_OPEN`] at `now`.
+    fn close_if_due(&mut self, now: Instant) {
+        if self
+            .opened
+            .is_some_and(|at| now.saturating_duration_since(at) >= AGE_DIALOG_OPEN)
+        {
+            self.close();
+        }
+    }
 }
 
 /// Where the simulation thread leaves the end of the match, and whether the window has yet to
@@ -614,17 +645,21 @@ impl SimLink {
 
     /// A click or a key closes the new-age dialog.
     pub fn close_age_dialog(&self) {
-        if let Ok(mut slot) = self.age_dialog.lock()
-            && slot.open.take().is_some()
-        {
-            slot.changes += 1;
+        if let Ok(mut slot) = self.age_dialog.lock() {
+            slot.close();
+        }
+    }
+
+    /// Closes the new-age dialog once it has been open a few seconds of real time (task 247).
+    fn close_age_dialog_when_due(&self) {
+        if let Ok(mut slot) = self.age_dialog.lock() {
+            slot.close_if_due(Instant::now());
         }
     }
 
     fn open_age_dialog(&self, dialog: rom_render::HudAgeDialog) {
         if let Ok(mut slot) = self.age_dialog.lock() {
-            slot.open = Some(dialog);
-            slot.changes += 1;
+            slot.open(dialog, Instant::now());
         }
     }
 
@@ -1633,6 +1668,13 @@ fn run(
                                 bridge.push_input(event);
                             }
                         }
+                        ScriptAction::CameraMotion(motion) => match motion {
+                            crate::script::CameraMotion::Turn(rate) => {
+                                bridge.set_turn_rate(rate.map(f32::to_radians));
+                            }
+                            crate::script::CameraMotion::Dolly(rate) => bridge.set_dolly_rate(rate),
+                            crate::script::CameraMotion::Pan(rate) => bridge.set_pan_rate(rate),
+                        },
                     }
                 }
                 for pick in script.due(world.tick()) {
@@ -1806,6 +1848,7 @@ fn run(
         if let Some(log) = event_log.as_mut() {
             log.observe(game.world(), || format!("{:?}", bridge.view_state()));
         }
+        link.close_age_dialog_when_due();
         let splash = autopilot.is_some() && link.age_dialog_open();
         if splash {
             let since = *splash_since.get_or_insert_with(Instant::now);
@@ -3356,6 +3399,38 @@ mod tests {
     use crate::space_view::space_snapshot;
     use crate::terrain::generate_content;
     use rom_sim::EntityId;
+
+    #[test]
+    fn the_age_dialog_closes_itself_after_five_seconds_of_real_time() {
+        let start = Instant::now();
+        let mut slot = AgeDialogSlot::default();
+        slot.open(rom_render::HudAgeDialog::default(), start);
+        assert_eq!(slot.changes, 1);
+        slot.close_if_due(start + Duration::from_millis(4_999));
+        assert!(slot.open.is_some(), "still open before five seconds");
+        assert_eq!(slot.changes, 1);
+        slot.close_if_due(start + AGE_DIALOG_OPEN);
+        assert!(slot.open.is_none() && slot.opened.is_none());
+        assert_eq!(slot.changes, 2);
+        // Closed, it stays closed and unchanged.
+        slot.close_if_due(start + Duration::from_secs(60));
+        assert_eq!(slot.changes, 2);
+    }
+
+    #[test]
+    fn a_click_closes_the_age_dialog_before_its_time() {
+        let start = Instant::now();
+        let mut slot = AgeDialogSlot::default();
+        slot.open(rom_render::HudAgeDialog::default(), start);
+        slot.close();
+        assert!(slot.open.is_none() && slot.opened.is_none());
+        assert_eq!(slot.changes, 2);
+        // A dialog opened again starts its own five seconds.
+        let later = start + Duration::from_secs(10);
+        slot.open(rom_render::HudAgeDialog::default(), later);
+        slot.close_if_due(later + Duration::from_secs(1));
+        assert!(slot.open.is_some());
+    }
 
     #[test]
     fn fixed_step_accumulator_caps_backlog() {

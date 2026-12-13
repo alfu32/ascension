@@ -755,7 +755,9 @@ The subtitles, stories and each age's music are in `app/assets/text/ages.toml`, 
 read by ordinal (`rom-app/src/ages.rs`); a test keeps it in step with the document. The
 simulation thread opens the dialog when the player's age changes (never at the start of a
 match: the starting age's theme plays without it) and publishes it in `HudSnapshot::age_dialog`;
-a click anywhere or any key (modifiers aside) closes it and does nothing else. In a standalone
+a click anywhere or any key (modifiers aside) closes it and does nothing else, and it closes by
+itself after five seconds of real time, whatever the game speed and even while the match is held
+(task 247). In a standalone
 interactive game it **holds the match** while open, as the menu does (no tick runs; the music
 plays on); in a network match it never holds (the match is everyone's), and a scripted, timed
 (`--bench`) or screenshot run is not held either. An age reached while the dialog is open
