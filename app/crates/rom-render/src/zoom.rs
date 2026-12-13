@@ -972,10 +972,7 @@ impl ZoomCamera {
             } else {
                 self.system_focus_l()
             };
-            self.l = self
-                .l
-                .max(to)
-                .clamp(self.l_min(), self.l_cap().max(self.l_min()));
+            self.l = self.clamp_l(self.l.max(to));
         }
     }
 
@@ -1092,7 +1089,7 @@ impl ZoomCamera {
     pub fn toggle_sky(&mut self) -> bool {
         self.interrupt();
         if let Some(sky) = self.sky.take() {
-            self.l = sky.back_to.clamp(self.l_min(), self.l_cap());
+            self.l = self.clamp_l(sky.back_to);
             return true;
         }
         if self.cap < Level::Cluster || !self.scale.beyond_systems() {
@@ -1142,7 +1139,7 @@ impl ZoomCamera {
     /// Sets the log-distance, within the limits; a flight under way stops.
     pub fn set_l(&mut self, l: f32) {
         self.interrupt();
-        self.l = l.clamp(self.l_min(), self.l_cap());
+        self.l = self.clamp_l(l);
         self.settle_free();
     }
 
@@ -1178,6 +1175,14 @@ impl ZoomCamera {
             (Level::Surface | Level::Globe, Some(d)) => cap.min(d.max(MIN_DISTANCE).ln()),
             _ => cap,
         }
+    }
+
+    /// `l` kept between [`Self::l_min`] and [`Self::l_cap`]. A camera anchored on a body that
+    /// cannot be entered while the cap is still the globe has its floor above the cap; the floor
+    /// wins then, instead of an inverted range.
+    fn clamp_l(&self, l: f32) -> f32 {
+        let min = self.l_min();
+        l.clamp(min, self.l_cap().max(min))
     }
 
     /// Smallest `l`: a planet without a generated surface cannot be entered.
@@ -1399,7 +1404,7 @@ impl ZoomCamera {
                 self.l = self.keep_distance(distance);
             }
         }
-        self.l = self.l.clamp(self.l_min(), self.l_cap());
+        self.l = self.clamp_l(self.l);
     }
 
     /// The log-distance at which the system camera is `distance` away, above the floor.
@@ -1456,9 +1461,7 @@ impl ZoomCamera {
     /// Zooms in for positive `steps`, out for negative ones, within the limits, about the centre.
     pub fn wheel(&mut self, steps: f32) {
         self.interrupt();
-        self.l = self
-            .stepped(self.l, steps)
-            .clamp(self.l_min(), self.l_cap());
+        self.l = self.clamp_l(self.stepped(self.l, steps));
     }
 
     /// The view of the frame the level shows: the system or the star map.
@@ -1695,7 +1698,7 @@ impl ZoomCamera {
         let cluster_edge = self.scale.l_cluster;
         let before = self.l;
         let focus = self.system_target(orbit);
-        self.l = (self.l + dl).clamp(self.l_min(), self.l_cap());
+        self.l = self.clamp_l(self.l + dl);
         if let Some((cursor, held)) = ground
             && self.level() <= Level::Globe
         {
@@ -1911,7 +1914,7 @@ impl ZoomCamera {
     /// range the orbit distance is the truth.
     pub fn adopt_orbit(&mut self, orbit: &OrbitCamera) {
         if self.l <= orbit.max_distance.ln() + 1e-3 && self.goal.is_none() && self.legs.is_empty() {
-            self.l = orbit.distance.ln().clamp(self.l_min(), self.l_cap());
+            self.l = self.clamp_l(orbit.distance.ln());
         }
     }
 
@@ -2476,7 +2479,7 @@ impl ZoomCamera {
     }
 
     fn fly_to(&mut self, l: f32) {
-        self.goal = Some(l.clamp(self.l_min(), self.l_cap()));
+        self.goal = Some(self.clamp_l(l));
     }
 
     /// Starts a flight of `legs`, replacing any flight under way.
@@ -2912,7 +2915,7 @@ impl ZoomCamera {
     /// to the home system, then down to the home planet looking at the first start.
     pub fn fly_home(&mut self, orbit: &mut OrbitCamera) {
         if let Some(sky) = self.sky.take() {
-            self.l = sky.back_to.clamp(self.l_min(), self.l_cap());
+            self.l = self.clamp_l(sky.back_to);
         }
         let Some(home_body) = self.home_body else {
             return;
@@ -2981,7 +2984,7 @@ impl ZoomCamera {
             Level::Quadrant if s.has_disk() => (s.l_quadrant - 0.05).max(s.l_cluster + MORPH_SPAN),
             Level::Cluster | Level::Quadrant | Level::Galaxy => s.l_end,
         };
-        self.l = l.clamp(self.l_min(), self.l_cap());
+        self.l = self.clamp_l(l);
         if let Some(yaw) = yaw_of(self.planet_to_system(orbit.dir)) {
             self.yaw = yaw;
         }
@@ -3999,6 +4002,32 @@ mod tests {
         let view = zoom.system_view(&orbit);
         let screen_up = view.up;
         assert!(dot3(moved, screen_up) > 0.0 && moved[1].abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_camera_on_a_body_under_a_globe_cap_keeps_its_floor() {
+        // A camera anchored on a body that cannot be entered has its floor above the globe cap.
+        // Every zoom keeps it at the floor instead of panicking on an inverted range.
+        let size = (1280.0, 720.0);
+        let (mut zoom, mut orbit) = camera(Level::Cluster);
+        free_system_view(&mut zoom, &mut orbit);
+        let rock = *zoom.placed().iter().find(|p| p.body == 2).unwrap();
+        let view = zoom.system_view(&orbit).view(size, 0.0);
+        let (x, y, _) = view.project(rock.pos).unwrap();
+        for _ in 0..80 {
+            zoom.wheel_at(1.0, Some((x, y)), size, 0.0, &mut orbit);
+            zoom.sync_orbit(&mut orbit);
+            run(&mut zoom, &mut orbit, 2);
+        }
+        run(&mut zoom, &mut orbit, 100);
+        assert_eq!(zoom.anchor_body(), Some(2));
+        zoom.set_cap(Level::Globe);
+        assert!(zoom.l_min() > zoom.l_cap());
+        zoom.wheel(1.0);
+        zoom.wheel(-1.0);
+        zoom.set_l(0.0);
+        run(&mut zoom, &mut orbit, 50);
+        assert_eq!(zoom.l(), zoom.l_min());
     }
 
     #[test]
