@@ -137,3 +137,33 @@ scripts/demo/edit-movie.py ~/Videos/ascension-movie/<date> --title "Part two: th
 
 The recording takes both monitors for its length; the owner starts it.
 
+
+## The ages clips, second pass (task 248)
+
+The store's ages clips (`~/Videos/ascension-movie/store-scenes-v2/`, `age-00-ancient` to
+`age-14-federation`, each with its `.wav`) come from one continuous match, Ancient to Galactic
+Federation: the same capital seen growing. Task 247 had shot ages 9 to 11 and 12 to 14 in two
+further matches started in later ages, so its montage changed city at the Fusion cut.
+
+- **Run.** `rise-of-man --script <rich start: grant-age age.ancient, research-all 1, 1 000 000 of
+  each resource; 1 speed 400; 2 rankings; 3 hud assist-fold 0; 4 cam point 940,150; 5 cam turn
+  3; 6 cam dolly 0.0025> --size 1920x1080 --no-chrome --universe --seed 4 --players 2
+  --autopilot balanced:toughest --ai turtle:easiest --research-speed 200 --sun fixed
+  --autopilot-city-spacing 120000 --autopilot-city-spacing-strict --autopilot-garrison-outside
+  --autopilot-walls --autopilot-air-patrol --autopilot-sea-patrol --no-camera-director
+  --event-log … --record-video … --audio-record … --audio-silent`, with `ROM_NO_HUD_DRIVER=1`,
+  in the game's own window; about 290 s of wall time for all fifteen ages. Seed 4 puts the
+  capital on a coast, so the sea patrol is in the frame; at research speed 200 each age lasts 12
+  to 25 s.
+- **Cut.** One clip per age from 0.5 s before the age's `age` event to 14 s after it, or 0.3 s
+  before the next. The camera turns at a steady 3° a second about the capital and dollies out
+  slowly as the town grows, with no zoom cycle; the age panel closes by itself.
+- **Extra clips.** `extra-walls-close` (the Freedom-age capital close up, the defensive line and
+  its towers behind it, vehicles and a builder's crane at work; from a second run of the same
+  match fast-forwarded to the Modern age and zoomed in), `extra-aircraft-over-city` (the air
+  patrol over the Freedom-age capital) and `extra-ships-at-sea` (destroyers patrolling off the
+  Automation-age capital).
+- **The camera's stagger** in the 247 montage was the edit, not the game: each match started its
+  `cam turn` from the same heading, so where the montage joined clips of different matches
+  (Automation to Fusion, Expansion to Abundance) the view jumped back. Measured frame to frame in
+  the continuous recording, the turn keeps one direction through every age panel.
