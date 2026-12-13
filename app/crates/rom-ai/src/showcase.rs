@@ -63,8 +63,11 @@ const TOWERS_PER_GATE: usize = 2;
 const AIR_LOOP: i64 = 10_000;
 /// Milli-tiles between the farthest economic radius a city can grow to and the garrison ground.
 const GARRISON_BEYOND: i64 = 5_000;
-/// Milli-tiles between the farthest economic radius and the ring of walls.
-const RING_BEYOND: i64 = 2_000;
+/// The ring of walls stands at this share of the city type's border radius, %: far enough out
+/// for the town to grow inside it through the ages.
+const RING_SHARE: i64 = 80;
+/// Milli-tiles between the ring of walls and the garrison ground, when both are on.
+const BEYOND_RING: i64 = 2_500;
 /// Milli-tiles beyond a city's border within which garrison ground is looked for: a fort's own
 /// border widens the territory.
 pub(crate) const GARRISON_REACH: i64 = 12_000;
@@ -156,14 +159,27 @@ pub(crate) fn grown_radius(view: &View<'_>, city: &City) -> i64 {
     (base + widened).max(city.radius)
 }
 
-/// The nearest a garrison building's centre may stand to its city's centre, milli-tiles.
+/// The nearest a garrison building's centre may stand to its city's centre, milli-tiles: beyond
+/// the grown radius, and beyond the ring of walls when the capital has one.
 pub(crate) fn garrison_inner(view: &View<'_>, city: &City) -> i64 {
-    grown_radius(view, city) + GARRISON_BEYOND
+    let beyond = grown_radius(view, city) + GARRISON_BEYOND;
+    if view.showcase.city_walls {
+        beyond.max(ring_radius(view, city) + BEYOND_RING)
+    } else {
+        beyond
+    }
 }
 
-/// The radius of the ring of walls round a city, milli-tiles.
+/// The radius of the ring of walls round a city, milli-tiles: a fixed share of its type's border
+/// radius, so the ring is laid once and the town grows inside it.
 pub(crate) fn ring_radius(view: &View<'_>, city: &City) -> i64 {
-    grown_radius(view, city) + RING_BEYOND
+    let border = view
+        .world
+        .entity(city.id)
+        .and_then(|e| view.rules.entity_types.get(&e.type_id))
+        .and_then(|t| t.territory.as_ref())
+        .map_or(city.border, |t| t.border_radius);
+    border * RING_SHARE / 100
 }
 
 /// Where a city's garrison gathers: its own fort out on the garrison ground (standing or being

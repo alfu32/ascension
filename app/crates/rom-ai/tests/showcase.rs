@@ -355,7 +355,15 @@ fn city_walls_ring_the_capital_with_gates_and_towers_and_keep_the_way_open() {
     let world = play(1, on, TICKS);
     let rules = world.rules().clone();
     let hash = world.hash();
-    let ring = grown(&rules) + 2000;
+    // The ring stands at four fifths of the city's border radius.
+    let border = rules
+        .entity_types
+        .values()
+        .find(|t| t.territory.as_ref().is_some_and(|t| t.is_city))
+        .and_then(|t| t.territory.as_ref())
+        .unwrap()
+        .border_radius;
+    let ring = border * 80 / 100;
     let near_ring = |e: &&Entity| (centre().distance(e.pos) as i64 - ring).abs() <= 4000;
     let fortifications: Vec<&Entity> = world
         .entities()
@@ -397,7 +405,8 @@ fn city_walls_ring_the_capital_with_gates_and_towers_and_keep_the_way_open() {
     let inside = world.offset(centre(), 6000, 0);
     for k in 0..4 {
         let (dx, dy) = [(1, 0), (0, 1), (-1, 0), (0, -1)][k];
-        let outside = world.offset(centre(), dx * (ring + 6000), dy * (ring + 6000));
+        // Beyond the ring, short of the sea to the east.
+        let outside = world.offset(centre(), dx * (ring + 2500), dy * (ring + 2500));
         assert_eq!(
             world.reachable_for(P1, builder, inside, outside),
             Some(true),
