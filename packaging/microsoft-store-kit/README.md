@@ -65,13 +65,13 @@ from matches played by computer players or set up within the rules (task 247).
 | --- | --- | --- | --- |
 | 1 | `01-classical-city.png` | `247-01-classical-city.png` | A Classical Age city at work, with scaffolding around new buildings beside its farms and forest |
 | 2 | `02-medieval-army.png` | `247-02-medieval-army.png` | A Medieval army of pikemen, knights and trebuchets marches out of town in formation |
-| 3 | `03-enlightenment-town.png` | `247-03-enlightenment-town.png` | An Enlightenment Age town grows, with scaffolding, cavalry and star forts around its farms |
-| 4 | `04-industrial-winter.png` | `247-04-industrial-winter.png` | An Industrial Age city in winter, with factories, star forts and a crane over a new building |
-| 5 | `05-modern-battle.png` | `247-05-modern-battle.png` | Two Modern Age armies of tanks and infantry clash outside a city |
-| 6 | `06-naval-battle.png` | `247-06-naval-battle.png` | Warships fight in a bay while cranes raise a Modern Age city on the shore |
-| 7 | `07-automation-city.png` | `247-07-automation-city.png` | Printing gantries raise new buildings in an Automation Age city |
-| 8 | `08-many-cities.png` | `247-08-many-cities.png` | Ten cities of one nation spread across the round home planet in the Automation Age |
-| 9 | `09-space-cruisers.png` | `247-09-space-cruisers.png` | Six space cruisers built at the spaceport hold orbit above the capital |
+| 3 | `03-industrial-winter.png` | `247-03-industrial-winter.png` | An Industrial Age city in winter, with factories, star forts and a crane over a new building |
+| 4 | `04-modern-battle.png` | `247-04-modern-battle.png` | Two Modern Age armies of tanks and infantry clash outside a city |
+| 5 | `05-naval-battle.png` | `247-05-naval-battle.png` | Warships fight in a bay while cranes raise a Modern Age city on the shore |
+| 6 | `06-automation-city.png` | `247-06-automation-city.png` | Printing gantries raise new buildings in an Automation Age city |
+| 7 | `07-many-cities.png` | `247-07-many-cities.png` | Ten cities of one nation spread across the round home planet in the Automation Age |
+| 8 | `08-space-cruisers.png` | `247-08-space-cruisers.png` | Six space cruisers built at the spaceport hold orbit above the capital |
+| 9 | `09-home-star-system.png` | `247-09-home-star-system.png` | The home star system: its star, four planets and the cruiser fleet beside the home world |
 | 10 | `10-destroyed-city.png` | `247-10-ascended-destroys-city.png` | A city destroyed by an ascended player burns among its ruins |
 
 ## Partner Center requirements used

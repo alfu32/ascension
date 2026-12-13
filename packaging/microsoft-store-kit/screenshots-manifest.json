@@ -25,20 +25,8 @@
   },
   {
     "slot": 3,
-    "file": "03-enlightenment-town.png",
-    "source": "app/docs/img/247-03-enlightenment-town.png",
-    "source_sha256": "fbcc3fd61915ac94574aa6fe7d6667ec59b66dbf221bc8105ac03819ed702ab5",
-    "width": 1920,
-    "height": 1070,
-    "sha256": "387f690fd9b8cef2a518dcc0646897baa7af613da4e5474be0d8d6990ace5d56",
-    "caption": "An Enlightenment Age town grows, with scaffolding, cavalry and star forts around its farms",
-    "interface_language": "en-us",
-    "capture_platform": "Linux"
-  },
-  {
-    "slot": 4,
-    "file": "04-industrial-winter.png",
-    "source": "app/docs/img/247-04-industrial-winter.png",
+    "file": "03-industrial-winter.png",
+    "source": "app/docs/img/247-03-industrial-winter.png",
     "source_sha256": "03ee512d7600001a7c7b00436a73de7fe5bad8e1bffe26116431c359601c7936",
     "width": 1920,
     "height": 1070,
@@ -48,9 +36,9 @@
     "capture_platform": "Linux"
   },
   {
-    "slot": 5,
-    "file": "05-modern-battle.png",
-    "source": "app/docs/img/247-05-modern-battle.png",
+    "slot": 4,
+    "file": "04-modern-battle.png",
+    "source": "app/docs/img/247-04-modern-battle.png",
     "source_sha256": "85c5b68b61a174d1e28538621a5a6cfb839d560945a7cd62dfe68ec40b1ad640",
     "width": 1920,
     "height": 1070,
@@ -60,9 +48,9 @@
     "capture_platform": "Linux"
   },
   {
-    "slot": 6,
-    "file": "06-naval-battle.png",
-    "source": "app/docs/img/247-06-naval-battle.png",
+    "slot": 5,
+    "file": "05-naval-battle.png",
+    "source": "app/docs/img/247-05-naval-battle.png",
     "source_sha256": "4e6b75bca0cfa6981f36b05b327c8e9d866d5d373c9d8245c7747ecacc0a6526",
     "width": 1920,
     "height": 1070,
@@ -72,9 +60,9 @@
     "capture_platform": "Linux"
   },
   {
-    "slot": 7,
-    "file": "07-automation-city.png",
-    "source": "app/docs/img/247-07-automation-city.png",
+    "slot": 6,
+    "file": "06-automation-city.png",
+    "source": "app/docs/img/247-06-automation-city.png",
     "source_sha256": "6b929b96c33efdf6e949613836cafcc684dd08e428e441b1907e11b62fd107d3",
     "width": 1920,
     "height": 1070,
@@ -84,9 +72,9 @@
     "capture_platform": "Linux"
   },
   {
-    "slot": 8,
-    "file": "08-many-cities.png",
-    "source": "app/docs/img/247-08-many-cities.png",
+    "slot": 7,
+    "file": "07-many-cities.png",
+    "source": "app/docs/img/247-07-many-cities.png",
     "source_sha256": "9f04718c9eb3cdd4db1d6089833a3f7f81a7030e2f2c9d3ca8e51041a2510cfe",
     "width": 1920,
     "height": 1070,
@@ -96,14 +84,26 @@
     "capture_platform": "Linux"
   },
   {
-    "slot": 9,
-    "file": "09-space-cruisers.png",
-    "source": "app/docs/img/247-09-space-cruisers.png",
+    "slot": 8,
+    "file": "08-space-cruisers.png",
+    "source": "app/docs/img/247-08-space-cruisers.png",
     "source_sha256": "6bb79a6d41ce18e0c98f3891ba8b91c9e2cfcf39e1ef8629b1a5427dd27efa11",
     "width": 1920,
     "height": 1070,
     "sha256": "a1958097ca23ba2944b81946374d0a29a823b9b92420b4215e376057ae20a8d3",
     "caption": "Six space cruisers built at the spaceport hold orbit above the capital",
+    "interface_language": "en-us",
+    "capture_platform": "Linux"
+  },
+  {
+    "slot": 9,
+    "file": "09-home-star-system.png",
+    "source": "app/docs/img/247-09-home-star-system.png",
+    "source_sha256": "4a1628e0d5863c9617f052a9c405631385cec66753e38b5094315062bc6c1c19",
+    "width": 1920,
+    "height": 1070,
+    "sha256": "8ca830c3e2a6f702e95dcd5f1b0f184cfcaa167514617ccddf6b59a7d29bed3b",
+    "caption": "The home star system: its star, four planets and the cruiser fleet beside the home world",
     "interface_language": "en-us",
     "capture_platform": "Linux"
   },

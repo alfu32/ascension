@@ -64,7 +64,7 @@ Free to download and play. All rights reserved: https://github.com/alfu32/ascens
   already carries the emblem)
 - Screenshots, in this order (the store shows no captions; they are here for reference):
 
-1. `upload/01-modern-battle.png` (1881 x 1048), from `app/docs/img/247-05-modern-battle.png`: Two Modern Age armies of tanks and infantry clash outside a city
-2. `upload/02-automation-city.png` (1881 x 1048), from `app/docs/img/247-07-automation-city.png`: Printing gantries raise new buildings in an Automation Age city
-3. `upload/03-many-cities.png` (1881 x 1048), from `app/docs/img/247-08-many-cities.png`: Ten cities of one nation spread across the round home planet in the Automation Age
-4. `upload/04-space-cruisers.png` (1881 x 1048), from `app/docs/img/247-09-space-cruisers.png`: Six space cruisers built at the spaceport hold orbit above the capital
+1. `upload/01-modern-battle.png` (1881 x 1048), from `app/docs/img/247-04-modern-battle.png`: Two Modern Age armies of tanks and infantry clash outside a city
+2. `upload/02-automation-city.png` (1881 x 1048), from `app/docs/img/247-06-automation-city.png`: Printing gantries raise new buildings in an Automation Age city
+3. `upload/03-many-cities.png` (1881 x 1048), from `app/docs/img/247-07-many-cities.png`: Ten cities of one nation spread across the round home planet in the Automation Age
+4. `upload/04-space-cruisers.png` (1881 x 1048), from `app/docs/img/247-08-space-cruisers.png`: Six space cruisers built at the spaceport hold orbit above the capital

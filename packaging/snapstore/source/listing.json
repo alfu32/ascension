@@ -11,9 +11,9 @@
   "source_code": "https://github.com/alfu32/ascension",
   "privacy_policy": "https://ascension-euw-1.duckdns.org/privacy",
   "screenshots": [
-    {"file": "01-modern-battle.png", "source": "app/docs/img/247-05-modern-battle.png", "caption": "Two Modern Age armies of tanks and infantry clash outside a city"},
-    {"file": "02-automation-city.png", "source": "app/docs/img/247-07-automation-city.png", "caption": "Printing gantries raise new buildings in an Automation Age city"},
-    {"file": "03-many-cities.png", "source": "app/docs/img/247-08-many-cities.png", "caption": "Ten cities of one nation spread across the round home planet in the Automation Age"},
-    {"file": "04-space-cruisers.png", "source": "app/docs/img/247-09-space-cruisers.png", "caption": "Six space cruisers built at the spaceport hold orbit above the capital"}
+    {"file": "01-modern-battle.png", "source": "app/docs/img/247-04-modern-battle.png", "caption": "Two Modern Age armies of tanks and infantry clash outside a city"},
+    {"file": "02-automation-city.png", "source": "app/docs/img/247-06-automation-city.png", "caption": "Printing gantries raise new buildings in an Automation Age city"},
+    {"file": "03-many-cities.png", "source": "app/docs/img/247-07-many-cities.png", "caption": "Ten cities of one nation spread across the round home planet in the Automation Age"},
+    {"file": "04-space-cruisers.png", "source": "app/docs/img/247-08-space-cruisers.png", "caption": "Six space cruisers built at the spaceport hold orbit above the capital"}
   ]
 }

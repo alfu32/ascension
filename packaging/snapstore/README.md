@@ -73,10 +73,10 @@ gives the banner's name, ratio and sizes, the five-image limit shared with the b
 
 | # | File | Source | What it shows |
 | --- | --- | --- | --- |
-| 1 | `01-modern-battle.png` | `app/docs/img/247-05-modern-battle.png` | Two Modern Age armies of tanks and infantry clash outside a city |
-| 2 | `02-automation-city.png` | `app/docs/img/247-07-automation-city.png` | Printing gantries raise new buildings in an Automation Age city |
-| 3 | `03-many-cities.png` | `app/docs/img/247-08-many-cities.png` | Ten cities of one nation spread across the round home planet in the Automation Age |
-| 4 | `04-space-cruisers.png` | `app/docs/img/247-09-space-cruisers.png` | Six space cruisers built at the spaceport hold orbit above the capital |
+| 1 | `01-modern-battle.png` | `app/docs/img/247-04-modern-battle.png` | Two Modern Age armies of tanks and infantry clash outside a city |
+| 2 | `02-automation-city.png` | `app/docs/img/247-06-automation-city.png` | Printing gantries raise new buildings in an Automation Age city |
+| 3 | `03-many-cities.png` | `app/docs/img/247-07-many-cities.png` | Ten cities of one nation spread across the round home planet in the Automation Age |
+| 4 | `04-space-cruisers.png` | `app/docs/img/247-08-space-cruisers.png` | Six space cruisers built at the spaceport hold orbit above the capital |
 
 The store shows screenshots without captions. The snap is the free edition: the fleet, sold
 separately (`app/docs/editions.md`), is not advertised.

@@ -3,13 +3,13 @@
   "screenshots": [
     {"file": "01-classical-city.png", "source": "app/docs/img/247-01-classical-city.png", "caption": "A Classical Age city at work, with scaffolding around new buildings beside its farms and forest"},
     {"file": "02-medieval-army.png", "source": "app/docs/img/247-02-medieval-army.png", "caption": "A Medieval army of pikemen, knights and trebuchets marches out of town in formation"},
-    {"file": "03-enlightenment-town.png", "source": "app/docs/img/247-03-enlightenment-town.png", "caption": "An Enlightenment Age town grows, with scaffolding, cavalry and star forts around its farms"},
-    {"file": "04-industrial-winter.png", "source": "app/docs/img/247-04-industrial-winter.png", "caption": "An Industrial Age city in winter, with factories, star forts and a crane over a new building"},
-    {"file": "05-modern-battle.png", "source": "app/docs/img/247-05-modern-battle.png", "caption": "Two Modern Age armies of tanks and infantry clash outside a city"},
-    {"file": "06-naval-battle.png", "source": "app/docs/img/247-06-naval-battle.png", "caption": "Warships fight in a bay while cranes raise a Modern Age city on the shore"},
-    {"file": "07-automation-city.png", "source": "app/docs/img/247-07-automation-city.png", "caption": "Printing gantries raise new buildings in an Automation Age city"},
-    {"file": "08-many-cities.png", "source": "app/docs/img/247-08-many-cities.png", "caption": "Ten cities of one nation spread across the round home planet in the Automation Age"},
-    {"file": "09-space-cruisers.png", "source": "app/docs/img/247-09-space-cruisers.png", "caption": "Six space cruisers built at the spaceport hold orbit above the capital"},
+    {"file": "03-industrial-winter.png", "source": "app/docs/img/247-03-industrial-winter.png", "caption": "An Industrial Age city in winter, with factories, star forts and a crane over a new building"},
+    {"file": "04-modern-battle.png", "source": "app/docs/img/247-04-modern-battle.png", "caption": "Two Modern Age armies of tanks and infantry clash outside a city"},
+    {"file": "05-naval-battle.png", "source": "app/docs/img/247-05-naval-battle.png", "caption": "Warships fight in a bay while cranes raise a Modern Age city on the shore"},
+    {"file": "06-automation-city.png", "source": "app/docs/img/247-06-automation-city.png", "caption": "Printing gantries raise new buildings in an Automation Age city"},
+    {"file": "07-many-cities.png", "source": "app/docs/img/247-07-many-cities.png", "caption": "Ten cities of one nation spread across the round home planet in the Automation Age"},
+    {"file": "08-space-cruisers.png", "source": "app/docs/img/247-08-space-cruisers.png", "caption": "Six space cruisers built at the spaceport hold orbit above the capital"},
+    {"file": "09-home-star-system.png", "source": "app/docs/img/247-09-home-star-system.png", "caption": "The home star system: its star, four planets and the cruiser fleet beside the home world"},
     {"file": "10-destroyed-city.png", "source": "app/docs/img/247-10-ascended-destroys-city.png", "caption": "A city destroyed by an ascended player burns among its ruins"}
   ]
 }
