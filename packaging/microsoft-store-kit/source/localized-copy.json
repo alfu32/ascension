@@ -44,16 +44,16 @@
     ],
     "ReleaseNotes": "Weergawe 0.204. Daar is geen vaste einde nie: 'n speler wat alles nagevors het, kan opvaar, as mededingers dit nie eers keer nie, en leef dan as 'n avatar op 'n planeet langs die swart gat. Die goeies vorm wêrelde om en skep dan planete en sterre; vyf nuwe sterre wen die wedstryd. Die bose vernietig stede, planete en sterrestelsels; vyf vernietigde sterrestelsels wen dit. Die goeies plaas ook stellarators: skakel 'n sterrestelsel se adres en stap in normale tyd deur. Planete het seisoene: sneeu met 'n sagte sneeulyn, herfskleure en gevalle blare, wolke en hul skaduwees, en winterligte in dorpe. Dit is net vir die oog en verander nooit die spel nie. Neem direkte beheer van 'n soldaat, 'n tenk, 'n vliegtuig of 'n ruimteskip en veg of vlieg self daarmee. Jy kan ook enige oomblik by 'n lopende aanlynspel aansluit, sonder wagkamer.",
     "captions": [
-      "'n Stad van die ruimte-eras op sy ronde tuisplaneet, met vliegtuie wat bo-oor veg",
-      "'n Dorp onder sneeu in die Industriële Era, onder 'n winterlug",
-      "'n Middeleeuse kogge vervoer soldate na 'n ander kus",
-      "Beheer 'n straaljagter self in die eerstepersoonsaansig bo 'n stad",
-      "'n Skildlinie hou aanvallers terug in die Ruimtevaart-era",
-      "'n Planeet wat deur 'n vervoerde wese vernietig is, laat 'n ring van puin langs 'n lewende wêreld",
-      "'n Kaserne styg op sy enjins op, op pad na 'n ander planeet",
-      "'n Stellarator open 'n skakel na 'n ander sterrestelsel",
-      "'n Stad wat deur 'n vervoerde wese vernietig is, brand tussen sy puin",
-      "Vinnige wedstryde, galaktiese oorloë en stadige spele van 'n aand tot 'n week"
+      "'n Stad in die Klassieke Era aan die werk, met steierwerk om nuwe geboue langs sy plase en woud",
+      "'n Middeleeuse leër van piekeniers, ridders en trebuchets marsjeer in formasie uit die dorp",
+      "'n Stad in die Industriële Era in die winter, met fabrieke, stervestings en 'n hyskraan oor 'n nuwe gebou",
+      "Twee leërs van tenks en infanterie uit die Moderne Era bots buite 'n stad",
+      "Oorlogskepe veg in 'n baai terwyl hyskrane 'n stad van die Moderne Era aan die kus bou",
+      "Drukportale bou nuwe geboue in 'n stad van die Outomatiseringsera",
+      "Tien stede van een nasie oor die ronde tuisplaneet versprei in die Outomatiseringsera",
+      "Ses ruimtekruisers uit die ruimtehawe hou wag in 'n wentelbaan bo die hoofstad",
+      "Die tuissterrestelsel: sy ster, vier planete en die kruiservloot langs die tuiswêreld",
+      "'n Stad wat deur 'n vervoerde wese vernietig is, brand tussen sy puin"
     ]
   },
   "ar": {
@@ -101,16 +101,16 @@
     ],
     "ReleaseNotes": "الإصدار 0.204. لا توجد نهاية محددة: يمكن للاعب الذي أنجز كل الأبحاث أن يرتقي، إن لم يوقفه منافسوه أولًا، ثم يعيش كأفاتار على كوكب بجوار الثقب الأسود. يعيد الخيّرون تشكيل العوالم ثم يخلقون كواكب ونجومًا، وخمسة نجوم جديدة تمنح الفوز بالمباراة. ويدمّر الأشرار المدن والكواكب والأنظمة النجمية، وتدمير خمسة أنظمة نجمية يمنح الفوز. ويضع الخيّرون أيضًا ستيلاراتور: اطلب عنوان نظام نجمي واعبر إليه في الزمن العادي. للكواكب فصول: ثلج بحدّ ثلجي ناعم، وألوان الخريف وأوراق متساقطة، وغيوم وظلالها، وأضواء شتوية في البلدات. إنها للمظهر فقط ولا تغيّر اللعبة أبدًا. تحكّم مباشرة بجندي أو دبابة أو طائرة أو سفينة فضائية وقاتل بها أو حلّق بها بنفسك. ويمكنك أيضًا الانضمام إلى مباراة جارية عبر الإنترنت في أي لحظة، دون صالة انتظار.",
     "captions": [
-      "مدينة من عصور الفضاء على كوكبها الأم المستدير، وطائرات تتقاتل فوقها",
-      "بلدة مكسوّة بالثلج في العصر الصناعي تحت سماء الشتاء",
-      "سفينة كوغ من العصور الوسطى تنقل الجنود إلى شاطئ آخر",
-      "قيادة مقاتلة نفاثة من منظور الشخص الأول فوق مدينة",
-      "خط دروع يصدّ المهاجمين في عصر ارتياد الفضاء",
-      "كوكب دمّره لاعب مرتقٍ يترك حلقة من الحطام بجانب عالم حي",
-      "ثكنة تقلع على محركاتها متجهة إلى كوكب آخر",
-      "ستيلاراتور يفتح رابطًا إلى نظام نجمي آخر",
-      "مدينة دمّرها لاعب مرتقٍ تحترق بين أنقاضها",
-      "مباريات سريعة وحروب مجرّية وألعاب بطيئة من أمسية إلى أسبوع"
+      "مدينة من العصر الكلاسيكي تعمل، والسقالات حول مبانٍ جديدة بجوار مزارعها وغابتها",
+      "جيش من العصور الوسطى من حملة الرماح والفرسان والمنجنيقات يخرج من البلدة في تشكيل منتظم",
+      "مدينة من العصر الصناعي في الشتاء، فيها مصانع وحصون نجمية ورافعة فوق مبنى جديد",
+      "جيشان من العصر الحديث من الدبابات والمشاة يشتبكان خارج مدينة",
+      "سفن حربية تتقاتل في خليج بينما ترفع الرافعات مدينة من العصر الحديث على الشاطئ",
+      "جسور الطباعة ترفع مباني جديدة في مدينة من عصر الأتمتة",
+      "عشر مدن لأمة واحدة منتشرة على الكوكب الأم المستدير في عصر الأتمتة",
+      "ست طرادات فضائية بُنيت في الميناء الفضائي ترابط في مدار فوق العاصمة",
+      "النظام النجمي الأم: نجمه وأربعة كواكب وأسطول الطرادات بجوار العالم الأم",
+      "مدينة دمّرها لاعب مرتقٍ تحترق بين أنقاضها"
     ]
   },
   "bg": {
@@ -158,16 +158,16 @@
     ],
     "ReleaseNotes": "Версия 0.204. Няма определен край: играч, който е проучил всичко, може да се възнесе, ако съперниците не го спрат преди това, и след това живее като аватар на планета до черната дупка. Добрите преобразяват светове, после създават планети и звезди; пет нови звезди печелят мача. Злите разрушават градове, планети и звездни системи; пет разрушени звездни системи печелят. Добрите поставят и стелатори: набери адреса на звездна система и премини през него в нормално време. Планетите имат сезони: сняг с мека снежна линия, есенни цветове и окапали листа, облаци и сенките им, зимни светлини в градовете. Те са само за изглед и никога не променят играта. Поемете пряк контрол над войник, танк, самолет или космически кораб и се бийте или летете сами. Можете също да се включите в игра онлайн във всеки момент, без чакалня.",
     "captions": [
-      "Град от космическите епохи на своята кръгла родна планета, а над него се бият самолети",
-      "Град под снега в Индустриалната епоха, под зимно небе",
-      "Средновековна кога превозва войници до друг бряг",
-      "Пилотиране на реактивен изтребител от първо лице над град",
-      "Щитова линия задържа нападателите в Космическата епоха",
-      "Планета, разрушена от възнесен играч, оставя пръстен от отломки до жив свят",
-      "Казарма излита на двигателите си към друга планета",
-      "Стелатор отваря връзка към друга звездна система",
-      "Град, разрушен от възнесен играч, гори сред руините си",
-      "Бързи мачове, галактически войни и бавни игри от една вечер до седмица"
+      "Град от Класическата епоха в работа, със скелета около нови сгради до нивите и гората",
+      "Средновековна армия от пикинери, рицари и требушети излиза от града в строй",
+      "Град от Индустриалната епоха през зимата, с фабрики, звездовидни крепости и кран над нова сграда",
+      "Две армии от Модерната епоха с танкове и пехота се сблъскват пред град",
+      "Бойни кораби се бият в залив, докато кранове издигат град от Модерната епоха на брега",
+      "Печатащи портали издигат нови сгради в град от Епохата на автоматизацията",
+      "Десет града на един народ, пръснати по кръглата родна планета в Епохата на автоматизацията",
+      "Шест космически крайцера от космодрума стоят в орбита над столицата",
+      "Родната звездна система: звездата, четири планети и флотът от крайцери до родния свят",
+      "Град, разрушен от възнесен играч, гори сред руините си"
     ]
   },
   "cs": {
@@ -215,16 +215,16 @@
     ],
     "ReleaseNotes": "Verze 0.204. Hra nemá pevný konec: hráč, který vybádal vše, může vystoupit, pokud ho soupeři předtím nezastaví, a pak žije jako avatar na planetě u černé díry. Dobří přetvářejí světy, pak vytvářejí planety a hvězdy; pět nových hvězd vyhrává zápas. Zlí ničí města, planety a hvězdné soustavy; pět zničených soustav vyhrává. Dobří také staví stelarátory: vytočte adresu hvězdné soustavy a projděte jí v normálním čase. Planety mají roční období: sníh s měkkou sněžnou čárou, podzimní barvy a spadané listí, mraky a jejich stíny a zimní světla ve městech. Slouží jen vzhledu a hru nikdy nemění. Převezměte přímé řízení vojáka, tanku, letadla nebo kosmické lodi a bojujte či létejte sami. Do běžící online hry se také můžete připojit kdykoli, bez čekárny.",
     "captions": [
-      "Město vesmírných věků na své kulaté domovské planetě a nad ním souboj letadel",
-      "Město pod sněhem v průmyslovém věku pod zimní oblohou",
-      "Středověká koga převáží vojáky k jinému břehu",
-      "Pilotování stíhače z první osoby nad městem",
-      "Štítová linie zadržuje útočníky ve věku kosmonautiky",
-      "Planeta zničená vystouplým hráčem zanechává prstenec trosek vedle živého světa",
-      "Kasárna vzlétají na svých motorech a míří k jiné planetě",
-      "Stelarátor otevírá spojení do jiné hvězdné soustavy",
-      "Město zničené vystouplým hráčem hoří mezi troskami",
-      "Rychlé zápasy, galaktické války a pomalé hry od večera po týden"
+      "Město klasického věku při práci, s lešením kolem nových budov vedle polí a lesa",
+      "Středověké vojsko kopiníků, rytířů a trebuchetů vyráží ve formaci z města",
+      "Město průmyslového věku v zimě, s továrnami, hvězdicovými pevnostmi a jeřábem nad novou budovou",
+      "Dvě armády moderního věku s tanky a pěchotou se střetávají před městem",
+      "Válečné lodě bojují v zálivu, zatímco jeřáby staví na pobřeží město moderního věku",
+      "Tiskové portály stavějí nové budovy ve městě věku automatizace",
+      "Deset měst jednoho národa rozesetých po kulaté domovské planetě ve věku automatizace",
+      "Šest vesmírných křižníků z kosmodromu drží oběžnou dráhu nad hlavním městem",
+      "Domovská hvězdná soustava: její hvězda, čtyři planety a flotila křižníků u domovského světa",
+      "Město zničené vystouplým hráčem hoří mezi troskami"
     ]
   },
   "da": {
@@ -272,16 +272,16 @@
     ],
     "ReleaseNotes": "Version 0.204. Der er ingen fast afslutning: en spiller, der har forsket i alt, kan ascendere, hvis rivalerne ikke stopper vedkommende først, og lever derefter som avatar på en planet ved siden af det sorte hul. De gode omformer verdener og skaber derefter planeter og stjerner; fem nye stjerner vinder kampen. De onde ødelægger byer, planeter og stjernesystemer; fem ødelagte stjernesystemer vinder den. De gode placerer også stellaratorer: slå et stjernesystems adresse op og gå igennem i normal tid. Planeterne har årstider: sne med en blød snegrænse, efterårsfarver og nedfaldne blade, skyer og deres skygger og vinterlys i byerne. De er kun til pynt og ændrer aldrig spillet. Tag direkte kontrol over en soldat, en kampvogn, et fly eller et rumskib og kæmp eller flyv selv. Du kan også springe ind i et igangværende onlinespil når som helst, uden venteværelse.",
     "captions": [
-      "En by fra rumalderen på sin runde hjemplanet med fly, der kæmper ovenover",
-      "En by under sne i industrialderen under en vinterhimmel",
-      "En middelalderlig kogge sejler soldater til en anden kyst",
-      "Pilotering af et jagerfly i førsteperson over en by",
-      "En skjoldlinje holder angribere tilbage i Rumfartsalderen",
-      "En planet ødelagt af en ascenderet spiller efterlader en ring af affald ved siden af en levende verden",
-      "En kaserne letter på sine motorer på vej mod en anden planet",
-      "En stellarator åbner en forbindelse til et andet stjernesystem",
-      "En by ødelagt af en ascenderet spiller brænder mellem sine ruiner",
-      "Hurtige kampe, galaktiske krige og langsomme spil fra en aften til en uge"
+      "En by i den klassiske alder i arbejde, med stilladser om nye bygninger ved dens marker og skov",
+      "En middelalderhær af pikenerer, riddere og trebuchetter marcherer ud af byen i formation",
+      "En by i industrialderen om vinteren, med fabrikker, stjerneforter og en kran over en ny bygning",
+      "To hære fra den moderne alder med kampvogne og infanteri støder sammen uden for en by",
+      "Krigsskibe kæmper i en bugt, mens kraner rejser en by fra den moderne alder ved kysten",
+      "Printportaler rejser nye bygninger i en by fra automatiseringsalderen",
+      "Ti byer fra én nation spredt over den runde hjemplanet i automatiseringsalderen",
+      "Seks rumkrydsere fra rumhavnen holder kredsløb over hovedstaden",
+      "Hjemmestjernesystemet: stjernen, fire planeter og krydserflåden ved hjemverdenen",
+      "En by ødelagt af en ascenderet spiller brænder mellem sine ruiner"
     ]
   },
   "de": {
@@ -329,16 +329,16 @@
     ],
     "ReleaseNotes": "Version 0.204. Es gibt kein festes Ende: Wer alles erforscht hat, darf aufsteigen, wenn die Rivalen es nicht vorher verhindern, und lebt dann als Avatar auf einem Planeten neben dem Schwarzen Loch. Die Guten gestalten Welten um und erschaffen dann Planeten und Sterne; fünf neue Sterne gewinnen die Partie. Die Bösen zerstören Städte, Planeten und Sternensysteme; fünf zerstörte Sternensysteme gewinnen sie. Die Guten setzen auch Stellaratoren: Wähle die Adresse eines Sternensystems und tritt in normaler Zeit hindurch. Die Planeten haben Jahreszeiten: Schnee mit weicher Schneegrenze, Herbstfarben und gefallenes Laub, Wolken und ihre Schatten sowie Winterlichter in den Städten. Sie dienen nur dem Aussehen und verändern das Spiel nie. Übernimm die direkte Steuerung eines Soldaten, Panzers, Flugzeugs oder Raumschiffs und kämpfe oder fliege selbst. Du kannst auch jederzeit in ein laufendes Online-Spiel einsteigen, ganz ohne Warteraum.",
     "captions": [
-      "Eine Stadt der Raumfahrtzeitalter auf ihrem runden Heimatplaneten, darüber kämpfen Flugzeuge",
-      "Eine verschneite Stadt des Industriezeitalters unter Winterhimmel",
-      "Eine mittelalterliche Kogge bringt Soldaten an eine andere Küste",
-      "Einen Düsenjäger in der Ich-Perspektive über einer Stadt steuern",
-      "Eine Schildlinie hält im Raumfahrtzeitalter Angreifer zurück",
-      "Ein von einem Aufgestiegenen zerstörter Planet hinterlässt einen Trümmerring neben einer lebenden Welt",
-      "Eine Kaserne hebt auf ihren Triebwerken ab, unterwegs zu einem anderen Planeten",
-      "Ein Stellarator öffnet eine Verbindung zu einem anderen Sternensystem",
-      "Eine von einem Aufgestiegenen zerstörte Stadt brennt zwischen ihren Ruinen",
-      "Schnelle Partien, galaktische Kriege und langsame Spiele von einem Abend bis zu einer Woche"
+      "Eine Stadt des Klassischen Zeitalters bei der Arbeit, mit Gerüsten um neue Gebäude neben Feldern und Wald",
+      "Ein mittelalterliches Heer aus Pikenieren, Rittern und Tribocken zieht in Formation aus der Stadt",
+      "Eine Stadt des Industriezeitalters im Winter, mit Fabriken, Sternfestungen und einem Kran über einem Neubau",
+      "Zwei Armeen des Modernen Zeitalters mit Panzern und Infanterie prallen vor einer Stadt aufeinander",
+      "Kriegsschiffe kämpfen in einer Bucht, während Kräne an der Küste eine Stadt des Modernen Zeitalters errichten",
+      "Druckportale errichten neue Gebäude in einer Stadt des Zeitalters der Automatisierung",
+      "Zehn Städte eines Volkes, verteilt über den runden Heimatplaneten im Zeitalter der Automatisierung",
+      "Sechs Raumkreuzer aus dem Raumhafen halten ihre Umlaufbahn über der Hauptstadt",
+      "Das heimische Sternensystem: sein Stern, vier Planeten und die Kreuzerflotte neben der Heimatwelt",
+      "Eine von einem Aufgestiegenen zerstörte Stadt brennt zwischen ihren Ruinen"
     ]
   },
   "el": {
@@ -386,16 +386,16 @@
     ],
     "ReleaseNotes": "Έκδοση 0.204. Δεν υπάρχει καθορισμένο τέλος: ένας παίκτης που έχει ερευνήσει τα πάντα μπορεί να ανυψωθεί, αν οι αντίπαλοι δεν τον σταματήσουν πρώτα, και ζει έπειτα ως άβαταρ σε έναν πλανήτη δίπλα στη μαύρη τρύπα. Οι καλοί μεταμορφώνουν κόσμους και μετά δημιουργούν πλανήτες και άστρα· πέντε νέα άστρα κερδίζουν τον αγώνα. Οι κακοί καταστρέφουν πόλεις, πλανήτες και αστρικά συστήματα· πέντε κατεστραμμένα αστρικά συστήματα κερδίζουν. Οι καλοί τοποθετούν και στελλαράτορες: καλέστε τη διεύθυνση ενός αστρικού συστήματος και περάστε σε κανονικό χρόνο. Οι πλανήτες έχουν εποχές: χιόνι με απαλό όριο χιονιού, φθινοπωρινά χρώματα και πεσμένα φύλλα, σύννεφα και οι σκιές τους, και χειμερινά φώτα στις πόλεις. Είναι μόνο για την εικόνα και δεν αλλάζουν ποτέ το παιχνίδι. Πάρτε άμεσο έλεγχο ενός στρατιώτη, ενός τανκ, ενός αεροσκάφους ή ενός διαστημόπλοιου και πολεμήστε ή πετάξτε μόνοι σας. Μπορείτε επίσης να μπείτε σε ένα παιχνίδι που τρέχει στο διαδίκτυο ανά πάσα στιγμή, χωρίς αίθουσα αναμονής.",
     "captions": [
-      "Μια πόλη των διαστημικών εποχών στον στρογγυλό πλανήτη-πατρίδα της, με αεροσκάφη να μάχονται από πάνω",
-      "Μια πόλη της Βιομηχανικής Εποχής κάτω από το χιόνι, με χειμωνιάτικο ουρανό",
-      "Μια μεσαιωνική κόγκα μεταφέρει στρατιώτες σε άλλη ακτή",
-      "Πιλοτάρισμα μαχητικού αεροσκάφους σε πρώτο πρόσωπο πάνω από μια πόλη",
-      "Μια γραμμή ασπίδων συγκρατεί τους επιτιθέμενους στην Εποχή των Διαστημικών Πτήσεων",
-      "Ένας πλανήτης που καταστράφηκε από ανυψωμένο παίκτη αφήνει δακτύλιο συντριμμιών δίπλα σε έναν ζωντανό κόσμο",
-      "Ένας στρατώνας απογειώνεται με τους κινητήρες του, με προορισμό άλλον πλανήτη",
-      "Ένας στελλαράτορας ανοίγει σύνδεση με άλλο αστρικό σύστημα",
-      "Μια πόλη που καταστράφηκε από ανυψωμένο παίκτη καίγεται ανάμεσα στα ερείπιά της",
-      "Γρήγορες αναμετρήσεις, γαλαξιακοί πόλεμοι και αργά παιχνίδια από ένα βράδυ έως μια εβδομάδα"
+      "Μια πόλη της Κλασικής Εποχής σε δουλειά, με σκαλωσιές γύρω από νέα κτίρια δίπλα στα χωράφια και στο δάσος της",
+      "Ένας μεσαιωνικός στρατός από λογχοφόρους, ιππότες και τρεμπουσέτ βγαίνει από την πόλη σε σχηματισμό",
+      "Μια πόλη της Βιομηχανικής Εποχής τον χειμώνα, με εργοστάσια, αστεροειδή φρούρια και γερανό πάνω από νέο κτίριο",
+      "Δύο στρατοί της Σύγχρονης Εποχής με τανκς και πεζικό συγκρούονται έξω από μια πόλη",
+      "Πολεμικά πλοία μάχονται σε έναν κόλπο ενώ γερανοί υψώνουν μια πόλη της Σύγχρονης Εποχής στην ακτή",
+      "Πύλες εκτύπωσης υψώνουν νέα κτίρια σε μια πόλη της Εποχής του Αυτοματισμού",
+      "Δέκα πόλεις ενός έθνους απλωμένες στον στρογγυλό μητρικό πλανήτη στην Εποχή του Αυτοματισμού",
+      "Έξι διαστημικά καταδρομικά από το διαστημοδρόμιο κρατούν τροχιά πάνω από την πρωτεύουσα",
+      "Το μητρικό αστρικό σύστημα: το άστρο του, τέσσερις πλανήτες και ο στόλος των καταδρομικών δίπλα στον μητρικό κόσμο",
+      "Μια πόλη που καταστράφηκε από ανυψωμένο παίκτη καίγεται ανάμεσα στα ερείπιά της"
     ]
   },
   "es": {
@@ -443,16 +443,16 @@
     ],
     "ReleaseNotes": "Versión 0.204. No hay un final fijo: quien lo haya investigado todo puede ascender, si sus rivales no lo detienen antes, y vive entonces como un avatar en un planeta junto al agujero negro. Los buenos transforman mundos y luego crean planetas y estrellas; cinco estrellas nuevas ganan la partida. Los malvados destruyen ciudades, planetas y sistemas estelares; cinco sistemas estelares destruidos la ganan. Los buenos también colocan estelaradores: marca la dirección de un sistema estelar y cruza en tiempo normal. Los planetas tienen estaciones: nieve con una línea de nieve suave, colores de otoño y hojas caídas, nubes y sus sombras, y luces de invierno en las ciudades. Son solo estéticas y nunca cambian la partida. Toma el control directo de un soldado, un tanque, un avión o una nave espacial y combate o vuela tú mismo. También puedes unirte a una partida en línea en curso en cualquier momento, sin sala de espera.",
     "captions": [
-      "Una ciudad de las eras espaciales en su planeta natal redondo, con aviones combatiendo en lo alto",
-      "Una ciudad nevada de la Edad Industrial bajo un cielo de invierno",
-      "Una coca medieval lleva soldados a otra orilla",
-      "Pilotando un caza a reacción en primera persona sobre una ciudad",
-      "Una línea de escudos contiene a los atacantes en la Era Espacial",
-      "Un planeta destruido por un jugador ascendido deja un anillo de escombros junto a un mundo vivo",
-      "Un cuartel despega con sus motores rumbo a otro planeta",
-      "Un estelarador abre un enlace a otro sistema estelar",
-      "Una ciudad destruida por un jugador ascendido arde entre sus ruinas",
-      "Partidas rápidas, guerras galácticas y partidas lentas de una velada a una semana"
+      "Una ciudad de la Edad Clásica en plena obra, con andamios alrededor de edificios nuevos junto a sus granjas y su bosque",
+      "Un ejército medieval de piqueros, caballeros y trebuchets sale de la ciudad en formación",
+      "Una ciudad de la Edad Industrial en invierno, con fábricas, fortalezas en estrella y una grúa sobre un edificio nuevo",
+      "Dos ejércitos de la Edad Moderna con tanques e infantería chocan a las afueras de una ciudad",
+      "Buques de guerra combaten en una bahía mientras las grúas levantan una ciudad de la Edad Moderna en la costa",
+      "Pórticos de impresión levantan edificios nuevos en una ciudad de la Era de la Automatización",
+      "Diez ciudades de una misma nación repartidas por el planeta natal redondo en la Era de la Automatización",
+      "Seis cruceros espaciales salidos del puerto espacial mantienen la órbita sobre la capital",
+      "El sistema estelar natal: su estrella, cuatro planetas y la flota de cruceros junto al mundo natal",
+      "Una ciudad destruida por un jugador ascendido arde entre sus ruinas"
     ]
   },
   "et": {
@@ -500,16 +500,16 @@
     ],
     "ReleaseNotes": "Versioon 0.204. Kindlat lõppu pole: mängija, kes on kõik läbi uurinud, võib ülestõusta, kui rivaalid teda enne ei peata, ja elab siis avatarina planeedil musta augu kõrval. Head kujundavad maailmu ümber, siis loovad planeete ja tähti; viis uut tähte võidab mängu. Kurjad hävitavad linnu, planeete ja tähesüsteeme; viis hävitatud tähesüsteemi võidab selle. Head ehitavad ka stellaraatoreid: vali tähesüsteemi aadress ja astu läbi tavalises ajas. Planeetidel on aastaajad: lumi pehme lumepiiriga, sügisvärvid ja langenud lehed, pilved ja nende varjud ning talvised tuled linnades. Need on ainult välimuse jaoks ega muuda mängu kunagi. Võta otsene juhtimine sõduri, tanki, lennuki või kosmoselaeva üle ja võitle või lenda ise. Võid ka igal ajal käimasoleva võrgumänguga liituda, ilma ootesaalita.",
     "captions": [
-      "Kosmoseajastu linn oma ümmargusel koduplaneedil, selle kohal võitlevad lennukid",
-      "Lumine linn tööstusajastul talvise taeva all",
-      "Keskaegne kogge viib sõdurid teisele rannale",
-      "Hävitaja juhtimine esimese isiku vaates linna kohal",
-      "Kilbiliin peab kosmoselendude ajastul ründajad tagasi",
-      "Ülestõusnu hävitatud planeet jätab elava maailma kõrvale prahirõnga",
-      "Kasarmu tõuseb mootoritel õhku, teel teisele planeedile",
-      "Stellaraator avab ühenduse teise tähesüsteemiga",
-      "Ülestõusnu hävitatud linn põleb oma varemetes",
-      "Kiired mängud, galaktilised sõjad ja aeglased mängud õhtust nädalani"
+      "Klassikalise ajastu linn töös, uute hoonete ümber tellingud põldude ja metsa kõrval",
+      "Keskaegne pikimeeste, rüütlite ja trebušettide armee marsib rivistuses linnast välja",
+      "Tööstusajastu linn talvel, vabrikute, tähtkindluste ja uue hoone kohal oleva kraanaga",
+      "Kaks moodsa ajastu armeed tankide ja jalaväega põrkuvad linna all",
+      "Sõjalaevad võitlevad lahes, samal ajal kui kraanad ehitavad rannikule moodsa ajastu linna",
+      "Printimisportaalid ehitavad uusi hooneid automatiseerimise ajastu linnas",
+      "Ühe rahva kümme linna üle ümmarguse koduplaneedi automatiseerimise ajastul",
+      "Kuus kosmoseportist tulnud kosmoseristlejat hoiavad orbiiti pealinna kohal",
+      "Kodune tähesüsteem: selle täht, neli planeeti ja ristlejate laevastik koduplaneedi kõrval",
+      "Ülestõusnu hävitatud linn põleb oma varemetes"
     ]
   },
   "fa": {
@@ -557,16 +557,16 @@
     ],
     "ReleaseNotes": "نسخه 0.204. پایان ثابتی وجود ندارد: بازیکنی که همه‌چیز را پژوهش کرده می‌تواند عروج کند، اگر رقیبان پیش‌تر جلویش را نگیرند، و سپس همچون یک آواتار بر سیاره‌ای کنار سیاه‌چاله زندگی می‌کند. نیکوکاران جهان‌ها را دگرگون می‌کنند و سپس سیاره و ستاره می‌آفرینند؛ پنج ستاره‌ی تازه برنده‌ی بازی است. بدکاران شهرها، سیاره‌ها و منظومه‌های ستاره‌ای را نابود می‌کنند؛ نابودی پنج منظومه‌ی ستاره‌ای برنده‌ی بازی است. نیکوکاران استلاراتور هم می‌گذارند: نشانی یک منظومه‌ی ستاره‌ای را شماره‌گیری کنید و در زمان عادی از آن عبور کنید. سیاره‌ها فصل دارند: برف با مرز نرم برف، رنگ‌های پاییزی و برگ‌های ریخته، ابرها و سایه‌هایشان و چراغ‌های زمستانی در شهرها. این‌ها فقط برای ظاهرند و هرگز بازی را تغییر نمی‌دهند. کنترل مستقیم یک سرباز، تانک، هواپیما یا فضاپیما را در دست بگیرید و خودتان بجنگید یا پرواز کنید. همچنین می‌توانید هر لحظه به یک بازی آنلاین در جریان بپیوندید، بدون سالن انتظار.",
     "captions": [
-      "شهری از عصرهای فضایی بر سیاره زادگاه گردش، با هواپیماهایی که بر فراز آن می‌جنگند",
-      "شهری برفی در عصر صنعتی زیر آسمان زمستان",
-      "یک کشتی کاگ قرون وسطایی سربازان را به ساحلی دیگر می‌برد",
-      "هدایت یک جنگنده‌ی جت از دید اول‌شخص بالای یک شهر",
-      "خطی از سپرها مهاجمان را در عصر فضانوردی عقب نگه می‌دارد",
-      "سیاره‌ای که بازیکن عروج‌کرده نابود کرده، حلقه‌ای از آوار کنار جهانی زنده بر جا می‌گذارد",
-      "یک سربازخانه با موتورهایش برمی‌خیزد و رهسپار سیاره‌ای دیگر است",
-      "یک استلاراتور پیوندی به منظومه‌ی ستاره‌ای دیگر می‌گشاید",
-      "شهری که بازیکن عروج‌کرده نابود کرده، میان ویرانه‌هایش می‌سوزد",
-      "مسابقه‌های سریع، جنگ‌های کهکشانی و بازی‌های کند از یک شب تا یک هفته"
+      "شهری از عصر کلاسیک در حال کار، با داربست دور ساختمان‌های تازه کنار مزرعه‌ها و جنگلش",
+      "ارتشی قرون‌وسطایی از نیزه‌داران، شوالیه‌ها و منجنیق‌ها با آرایش منظم از شهر بیرون می‌رود",
+      "شهری از عصر صنعتی در زمستان، با کارخانه‌ها، دژهای ستاره‌ای و جرثقیلی بالای یک ساختمان تازه",
+      "دو ارتش عصر مدرن با تانک و پیاده‌نظام بیرون یک شهر با هم درگیر می‌شوند",
+      "کشتی‌های جنگی در یک خلیج می‌جنگند و جرثقیل‌ها شهری از عصر مدرن را در ساحل بالا می‌برند",
+      "دروازه‌های چاپ ساختمان‌های تازه را در شهری از عصر خودکارسازی بالا می‌برند",
+      "ده شهر از یک ملت در سراسر سیاره‌ی خانگی گرد در عصر خودکارسازی",
+      "شش رزمناو فضایی ساخته‌شده در بندر فضایی در مداری بالای پایتخت می‌مانند",
+      "منظومه‌ی ستاره‌ای خانه: ستاره‌اش، چهار سیاره و ناوگان رزمناوها کنار جهان خانه",
+      "شهری که بازیکن عروج‌کرده نابود کرده، میان ویرانه‌هایش می‌سوزد"
     ]
   },
   "fi": {
@@ -614,16 +614,16 @@
     ],
     "ReleaseNotes": "Versio 0.204. Peli ei pääty kiinteästi: kaiken tutkinut pelaaja voi ylentyä, jos kilpailijat eivät pysäytä häntä ensin, ja elää sen jälkeen avatarina planeetalla mustan aukon vieressä. Hyvät muokkaavat maailmoja ja luovat sitten planeettoja ja tähtiä; viisi uutta tähteä voittaa ottelun. Pahat tuhoavat kaupunkeja, planeettoja ja tähtijärjestelmiä; viisi tuhottua tähtijärjestelmää voittaa sen. Hyvät rakentavat myös stellaraattoreita: valitse tähtijärjestelmän osoite ja astu läpi normaalissa ajassa. Planeetoilla on vuodenajat: lunta pehmeine lumirajoineen, syksyn värejä ja pudonneita lehtiä, pilviä varjoineen ja talviset valot kaupungeissa. Ne ovat vain ulkoasua eivätkä koskaan muuta peliä. Ota suora ohjaus sotilaasta, panssarivaunusta, lentokoneesta tai avaruusaluksesta ja taistele tai lennä itse. Voit myös liittyä käynnissä olevaan verkkopeliin milloin tahansa, ilman odotushuonetta.",
     "captions": [
-      "Avaruusaikakausien kaupunki pyöreällä kotiplaneetallaan, yläpuolella taistelevia lentokoneita",
-      "Lumen peittämä kaupunki teollisella aikakaudella talvitaivaan alla",
-      "Keskiaikainen kogi kuljettaa sotilaita toiselle rannalle",
-      "Suihkuhävittäjän ohjaaminen ensimmäisessä persoonassa kaupungin yllä",
-      "Kilpilinja pidättää hyökkääjät avaruuslentojen aikakaudella",
-      "Ylenneen pelaajan tuhoama planeetta jättää roskarenkaan elävän maailman viereen",
-      "Kasarmi nousee moottoreillaan ilmaan matkalla toiselle planeetalle",
-      "Stellaraattori avaa yhteyden toiseen tähtijärjestelmään",
-      "Ylenneen pelaajan tuhoama kaupunki palaa raunioidensa keskellä",
-      "Nopeat ottelut, galaktiset sodat ja hitaat pelit illasta viikkoon"
+      "Klassisen aikakauden kaupunki työssä, rakennustelineet uusien rakennusten ympärillä peltojen ja metsän vieressä",
+      "Keskiaikainen piikkimiesten, ritarien ja trebuchetien armeija marssii muodostelmassa ulos kaupungista",
+      "Teollisen aikakauden kaupunki talvella: tehtaita, tähtilinnoituksia ja nosturi uuden rakennuksen yllä",
+      "Kaksi modernin aikakauden armeijaa panssarivaunuineen ja jalkaväkineen ottaa yhteen kaupungin ulkopuolella",
+      "Sotalaivat taistelevat lahdella, kun nosturit rakentavat rannalle modernin aikakauden kaupunkia",
+      "Tulostusportaalit rakentavat uusia rakennuksia automaation aikakauden kaupungissa",
+      "Saman kansan kymmenen kaupunkia ympäri pyöreää kotiplaneettaa automaation aikakaudella",
+      "Kuusi avaruussatamassa rakennettua avaruusristeilijää pysyy kiertoradalla pääkaupungin yllä",
+      "Kotitähtijärjestelmä: sen tähti, neljä planeettaa ja risteilijälaivasto kotimaailman vieressä",
+      "Ylenneen pelaajan tuhoama kaupunki palaa raunioidensa keskellä"
     ]
   },
   "fil": {
@@ -671,16 +671,16 @@
     ],
     "ReleaseNotes": "Bersyon 0.204. Walang takdang katapusan: ang manlalarong nasaliksik na ang lahat ay maaaring umakyat, kung hindi muna siya mapigilan ng mga karibal, at pagkatapos ay mabubuhay bilang avatar sa isang planeta sa tabi ng black hole. Ang mabubuti ay bumabago ng mga mundo, saka lumilikha ng mga planeta at bituin; ang limang bagong bituin ang mananalo sa laro. Ang masasama ay sumisira ng mga lungsod, planeta at sistema ng bituin; ang limang nasirang sistema ng bituin ang mananalo. Naglalagay din ang mabubuti ng mga stellarator: i-dial ang address ng isang sistema ng bituin at tumawid sa normal na oras. May mga panahon ang mga planeta: niyebe na may malambot na linya ng niyebe, kulay ng taglagas at nalaglag na dahon, mga ulap at ang kanilang anino, at mga ilaw ng taglamig sa mga bayan. Pampaganda lamang ang mga ito at hindi kailanman nagbabago ng laro. Direktang kontrolin ang isang sundalo, tangke, eroplano o sasakyang pangkalawakan at lumaban o lumipad nang ikaw mismo. Maaari ka ring sumali sa tumatakbong online na laro anumang oras, walang waiting lobby.",
     "captions": [
-      "Isang lungsod ng mga panahong pangkalawakan sa bilog nitong sariling planeta, may mga eroplanong naglalaban sa itaas",
-      "Isang bayan sa ilalim ng niyebe sa Panahong Industriyal, sa ilalim ng langit ng taglamig",
-      "Isang medyebal na cog ang nagdadala ng mga sundalo sa ibang pampang",
-      "Pagpapalipad ng jet fighter sa first person sa ibabaw ng lungsod",
-      "Pinipigilan ng isang linya ng kalasag ang mga sumasalakay sa Panahon ng Paglalakbay sa Kalawakan",
-      "Ang planetang winasak ng isang nakaakyat na manlalaro ay nag-iiwan ng singsing ng guho sa tabi ng buhay na mundo",
-      "Lumilipad ang isang kuwartel gamit ang mga makina nito, patungo sa ibang planeta",
-      "Nagbubukas ng ugnayan ang isang stellarator sa ibang sistema ng bituin",
-      "Ang lungsod na winasak ng isang nakaakyat na manlalaro ay nasusunog sa gitna ng mga guho nito",
-      "Mabilis na laban, mga digmaang galaktiko at mabagal na laro mula isang gabi hanggang isang linggo"
+      "Isang lungsod ng Klasikong Panahon na abala, may mga andamyo sa paligid ng mga bagong gusali sa tabi ng mga sakahan at gubat",
+      "Isang hukbong Medyebal ng mga pikero, kabalyero at trebuchet ang lumalabas ng bayan nang nakahanay",
+      "Isang lungsod ng Panahong Industriyal sa taglamig, may mga pabrika, kutang hugis-bituin at kreyn sa ibabaw ng bagong gusali",
+      "Dalawang hukbo ng Makabagong Panahon na may mga tangke at infanteriya ang nagsasagupa sa labas ng isang lungsod",
+      "Naglalaban ang mga barkong pandigma sa isang look habang itinatayo ng mga kreyn ang isang lungsod ng Makabagong Panahon sa baybayin",
+      "Nagtatayo ng mga bagong gusali ang mga printing gantry sa isang lungsod ng Panahon ng Awtomasyon",
+      "Sampung lungsod ng iisang bansa na kalat sa bilog na planetang tahanan sa Panahon ng Awtomasyon",
+      "Anim na space cruiser na ginawa sa spaceport ang nananatili sa orbit sa itaas ng kabisera",
+      "Ang sariling sistema ng bituin: ang bituin nito, apat na planeta at ang plota ng mga cruiser sa tabi ng planetang tahanan",
+      "Ang lungsod na winasak ng isang nakaakyat na manlalaro ay nasusunog sa gitna ng mga guho nito"
     ]
   },
   "fr": {
@@ -728,16 +728,16 @@
     ],
     "ReleaseNotes": "Version 0.204. Il n'y a pas de fin imposée : un joueur qui a tout recherché peut accomplir l'Ascension, si ses rivaux ne l'arrêtent pas avant, puis vit comme avatar sur une planète près du trou noir. Les bons transforment des mondes, puis créent des planètes et des étoiles ; cinq nouvelles étoiles gagnent la partie. Les méchants détruisent des villes, des planètes et des systèmes stellaires ; cinq systèmes stellaires détruits la gagnent. Les bons placent aussi des stellarators : composez l'adresse d'un système stellaire et traversez en temps normal. Les planètes ont des saisons : neige avec une limite des neiges douce, couleurs d'automne et feuilles mortes, nuages et leurs ombres, lumières d'hiver dans les villes. Elles ne servent que l'aspect et ne changent jamais la partie. Prenez le contrôle direct d'un soldat, d'un char, d'un avion ou d'un vaisseau spatial et combattez ou pilotez vous-même. Vous pouvez aussi rejoindre une partie en ligne en cours à tout moment, sans salle d'attente.",
     "captions": [
-      "Une ville des âges spatiaux sur sa planète natale ronde, avec des avions qui s'affrontent au-dessus",
-      "Une ville enneigée de l'âge industriel sous un ciel d'hiver",
-      "Une cogue médiévale emmène des soldats vers une autre rive",
-      "Pilotage d'un avion de chasse à la première personne au-dessus d'une ville",
-      "Une ligne de boucliers repousse les assaillants à l'âge spatial",
-      "Une planète détruite par un joueur ascendé laisse un anneau de débris près d'un monde vivant",
-      "Une caserne décolle sur ses moteurs, en route vers une autre planète",
-      "Un stellarator ouvre un lien vers un autre système stellaire",
-      "Une ville détruite par un joueur ascendé brûle parmi ses ruines",
-      "Parties rapides, guerres galactiques et parties lentes d'une soirée à une semaine"
+      "Une ville de l'âge classique en chantier, avec des échafaudages autour des nouveaux bâtiments près de ses champs et de sa forêt",
+      "Une armée médiévale de piquiers, de chevaliers et de trébuchets quitte la ville en formation",
+      "Une ville de l'âge industriel en hiver, avec usines, forts en étoile et une grue au-dessus d'un nouveau bâtiment",
+      "Deux armées de l'âge moderne, chars et infanterie, s'affrontent aux portes d'une ville",
+      "Des navires de guerre s'affrontent dans une baie pendant que des grues élèvent une ville de l'âge moderne sur la côte",
+      "Des portiques d'impression élèvent de nouveaux bâtiments dans une ville de l'âge de l'automatisation",
+      "Dix villes d'une même nation réparties sur la planète natale ronde à l'âge de l'automatisation",
+      "Six croiseurs spatiaux sortis du spatioport tiennent l'orbite au-dessus de la capitale",
+      "Le système stellaire natal : son étoile, quatre planètes et la flotte de croiseurs près du monde natal",
+      "Une ville détruite par un joueur ascendé brûle parmi ses ruines"
     ]
   },
   "he": {
@@ -785,16 +785,16 @@
     ],
     "ReleaseNotes": "גרסה 0.204. אין סוף קבוע: שחקן שחקר הכול יכול להתעלות, אם יריביו לא יעצרו אותו קודם, ואז הוא חי כאווטאר על כוכב לכת ליד החור השחור. הטובים משנים עולמות ואז יוצרים כוכבי לכת וכוכבים; חמישה כוכבים חדשים מנצחים במשחק. הרעים משמידים ערים, כוכבי לכת ומערכות כוכבים; חמש מערכות כוכבים שהושמדו מנצחות. הטובים גם מציבים סטלראטורים: חייגו את כתובתה של מערכת כוכבים ועברו דרכה בזמן רגיל. לכוכבי הלכת יש עונות: שלג עם קו שלג רך, צבעי סתיו ועלים שנשרו, עננים וצלליהם, ואורות חורף בעיירות. הם נועדו למראה בלבד ולעולם אינם משנים את המשחק. קחו שליטה ישירה בחייל, בטנק, במטוס או בחללית, ולחמו או טיסו בעצמכם. אפשר גם להצטרף למשחק מקוון שכבר רץ בכל רגע, בלי חדר המתנה.",
     "captions": [
-      "עיר מעידני החלל על כוכב הבית העגול שלה, ומטוסים נלחמים מעליה",
-      "עיירה מושלגת בתקופה התעשייתית מתחת לשמי חורף",
-      "ספינת קוג מימי הביניים מובילה חיילים אל חוף אחר",
-      "טיסה במטוס קרב סילוני בגוף ראשון מעל עיר",
-      "קו מגנים בולם את התוקפים בעידן החלל",
-      "כוכב לכת שהושמד בידי שחקן שהתעלה משאיר טבעת פסולת ליד עולם חי",
-      "מגורי חיילים ממריאים על מנועיהם בדרך לכוכב לכת אחר",
-      "סטלראטור פותח קישור למערכת כוכבים אחרת",
-      "עיר שהושמדה בידי שחקן שהתעלה בוערת בין חורבותיה",
-      "משחקים מהירים, מלחמות גלקטיות ומשחקים איטיים מערב ועד שבוע"
+      "עיר מהעידן הקלסי בעבודה, עם פיגומים סביב מבנים חדשים לצד השדות והיער",
+      "צבא מימי הביניים של נושאי רמחים, אבירים וטרבושטים יוצא מהעיר במערך",
+      "עיר מהתקופה התעשייתית בחורף, עם מפעלים, מבצרי כוכב ועגורן מעל מבנה חדש",
+      "שני צבאות מהעידן המודרני עם טנקים וחי״ר מתנגשים מחוץ לעיר",
+      "ספינות מלחמה נלחמות במפרץ בזמן שעגורנים מקימים על החוף עיר מהעידן המודרני",
+      "גשרי הדפסה מקימים מבנים חדשים בעיר מעידן האוטומציה",
+      "עשר ערים של אומה אחת פרושות על פני כוכב הבית העגול בעידן האוטומציה",
+      "שש סיירות חלל שנבנו בנמל החלל מחזיקות מסלול מעל הבירה",
+      "מערכת הכוכבים הביתית: הכוכב שלה, ארבעה כוכבי לכת וצי הסיירות לצד עולם הבית",
+      "עיר שהושמדה בידי שחקן שהתעלה בוערת בין חורבותיה"
     ]
   },
   "hi": {
@@ -842,16 +842,16 @@
     ],
     "ReleaseNotes": "संस्करण 0.204। कोई तय अंत नहीं है: जिस खिलाड़ी ने सब कुछ खोज लिया है वह उत्कर्ष कर सकता है, यदि प्रतिद्वंद्वी उसे पहले न रोक लें, और फिर ब्लैक होल के पास एक ग्रह पर अवतार के रूप में रहता है। अच्छे पक्ष वाले लोकों को नया रूप देते हैं, फिर ग्रह और तारे रचते हैं; पाँच नए तारे मैच जिता देते हैं। बुरे पक्ष वाले नगरों, ग्रहों और तारा-मंडलों को नष्ट करते हैं; पाँच नष्ट तारा-मंडल जीत दिलाते हैं। अच्छे पक्ष वाले स्टेलरेटर भी लगाते हैं: किसी तारा-मंडल का पता डायल करें और सामान्य समय में उसके पार चले जाएँ। ग्रहों पर ऋतुएँ होती हैं: कोमल हिम-रेखा वाली बर्फ़, पतझड़ के रंग और झरे पत्ते, बादल और उनकी छायाएँ, और नगरों में सर्दियों की रोशनियाँ। ये केवल दिखावट के लिए हैं और खेल को कभी नहीं बदलतीं। किसी सैनिक, टैंक, विमान या अंतरिक्ष यान का सीधा नियंत्रण लें और खुद लड़ें या उड़ाएँ। आप किसी भी क्षण चल रहे ऑनलाइन खेल में शामिल भी हो सकते हैं, बिना प्रतीक्षा-कक्ष के।",
     "captions": [
-      "अपने गोल गृह ग्रह पर अंतरिक्ष युगों का एक नगर, जिसके ऊपर विमान लड़ रहे हैं",
-      "औद्योगिक युग का बर्फ़ से ढका नगर, सर्दियों के आकाश तले",
-      "एक मध्ययुगीन कॉग सैनिकों को दूसरे तट पर ले जाता है",
-      "नगर के ऊपर प्रथम-पुरुष दृश्य में जेट लड़ाकू विमान उड़ाना",
-      "अंतरिक्ष-यात्रा युग में एक कवच-रेखा हमलावरों को रोकती है",
-      "उत्कर्ष किए खिलाड़ी द्वारा नष्ट ग्रह एक जीवित लोक के पास मलबे का छल्ला छोड़ जाता है",
-      "एक बैरक अपने इंजनों पर उड़ान भरती है, दूसरे ग्रह की ओर",
-      "एक स्टेलरेटर दूसरे तारा-मंडल से जुड़ाव खोलता है",
-      "उत्कर्ष किए खिलाड़ी द्वारा नष्ट नगर अपने खंडहरों के बीच जल रहा है",
-      "त्वरित मुकाबले, आकाशगंगा युद्ध और एक शाम से एक सप्ताह तक के धीमे खेल"
+      "काम में जुटा शास्त्रीय युग का नगर, खेतों और जंगल के पास नई इमारतों के चारों ओर मचान",
+      "भालाधारियों, सरदारों और ट्रेबुशे की एक मध्ययुगीन सेना व्यूह में नगर से कूच करती है",
+      "सर्दियों में औद्योगिक युग का नगर, कारख़ानों, तारा-आकार किलों और नई इमारत पर क्रेन के साथ",
+      "आधुनिक युग की टैंकों और पैदल सेना वाली दो सेनाएँ एक नगर के बाहर भिड़ती हैं",
+      "एक खाड़ी में युद्धपोत लड़ते हैं, जबकि तट पर क्रेनें आधुनिक युग का नगर खड़ा करती हैं",
+      "स्वचालन युग के नगर में प्रिंटिंग गैंट्री नई इमारतें खड़ी करती हैं",
+      "स्वचालन युग में गोल गृह-ग्रह पर फैले एक ही राष्ट्र के दस नगर",
+      "अंतरिक्ष-बंदरगाह में बने छह अंतरिक्ष क्रूज़र राजधानी के ऊपर कक्षा में टिके हैं",
+      "गृह तारा-मंडल: उसका तारा, चार ग्रह और गृह-ग्रह के पास क्रूज़रों का बेड़ा",
+      "उत्कर्ष किए खिलाड़ी द्वारा नष्ट नगर अपने खंडहरों के बीच जल रहा है"
     ]
   },
   "is": {
@@ -899,16 +899,16 @@
     ],
     "ReleaseNotes": "Útgáfa 0.204. Leikurinn hefur engan fastan endi: leikmaður sem hefur rannsakað allt getur upphafist, ef keppinautar stöðva hann ekki fyrst, og lifir þá sem avatar á plánetu við svarthol. Hinir góðu umbreyta heimum og skapa síðan reikistjörnur og stjörnur; fimm nýjar stjörnur vinna leikinn. Hinir illu eyða borgum, reikistjörnum og stjörnukerfum; fimm eydd stjörnukerfi vinna hann. Hinir góðu koma líka fyrir stellaratorum: veldu heimilisfang stjörnukerfis og stígðu í gegn á venjulegum tíma. Reikistjörnur hafa árstíðir: snjó með mjúkri snælínu, haustliti og fallin laufblöð, ský og skugga þeirra og vetrarljós í bæjum. Þetta er aðeins til skrauts og breytir aldrei leiknum. Taktu beina stjórn á hermanni, skriðdreka, flugvél eða geimskipi og berstu eða flogðu sjálfur. Þú getur líka stokkið inn í netleik sem er í gangi hvenær sem er, án biðstofu.",
     "captions": [
-      "Borg geimaldanna á hnöttóttri heimaplánetu sinni, með flugvélar að berjast yfir henni",
-      "Snævi þakin borg á iðnaðaröld undir vetrarhimni",
-      "Miðaldakoggur flytur hermenn að annarri strönd",
-      "Flogið þotu í fyrstu persónu yfir borg",
-      "Skjaldarlína heldur árásarmönnum í skefjum á geimferðaöld",
-      "Pláneta sem upphafinn leikmaður eyddi skilur eftir sig brotahring við lifandi heim",
-      "Herskáli hefur sig á loft á hreyflum sínum, á leið til annarrar plánetu",
-      "Stellarator opnar tengingu við annað stjörnukerfi",
-      "Borg sem upphafinn leikmaður eyddi brennur innan um rústir sínar",
-      "Hraðir leikir, vetrarbrautastríð og hægir leikir frá kvöldi upp í viku"
+      "Borg á klassískri öld að störfum, með vinnupalla um nýjar byggingar við akra hennar og skóg",
+      "Miðaldaher spjótliða, riddara og valslöngva marserar í fylkingu út úr bænum",
+      "Borg á iðnaðaröld að vetri, með verksmiðjum, stjörnuvirkjum og krana yfir nýrri byggingu",
+      "Tveir herir nútímaaldar með skriðdreka og fótgöngulið mætast utan við borg",
+      "Herskip berjast í flóa meðan kranar reisa borg nútímaaldar á ströndinni",
+      "Prentgáttir reisa nýjar byggingar í borg á sjálfvirkniöld",
+      "Tíu borgir einnar þjóðar dreifðar um hnöttóttu heimaplánetuna á sjálfvirkniöld",
+      "Sex geimbeitiskip úr geimhöfninni halda sporbraut yfir höfuðborginni",
+      "Heimastjörnukerfið: stjarnan, fjórar reikistjörnur og beitiskipaflotinn við heimaheiminn",
+      "Borg sem upphafinn leikmaður eyddi brennur innan um rústir sínar"
     ]
   },
   "it": {
@@ -956,16 +956,16 @@
     ],
     "ReleaseNotes": "Versione 0.204. Non c'è una fine prestabilita: chi ha ricercato tutto può ascendere, se i rivali non lo fermano prima, e vive poi come avatar su un pianeta accanto al buco nero. I buoni trasformano i mondi, poi creano pianeti e stelle; cinque nuove stelle vincono la partita. I malvagi distruggono città, pianeti e sistemi stellari; cinque sistemi stellari distrutti la vincono. I buoni collocano anche stellaratori: componi l'indirizzo di un sistema stellare e attraversalo in tempo normale. I pianeti hanno le stagioni: neve con un limite delle nevi morbido, colori autunnali e foglie cadute, nuvole e le loro ombre, luci invernali nelle città. Sono solo estetica e non cambiano mai la partita. Prendi il controllo diretto di un soldato, un carro armato, un aereo o un'astronave e combatti o vola di persona. Puoi anche unirti in qualsiasi momento a una partita online in corso, senza sala d'attesa.",
     "captions": [
-      "Una città delle epoche spaziali sul suo pianeta natale rotondo, con aerei che combattono sopra di essa",
-      "Una città innevata dell'Età Industriale sotto un cielo invernale",
-      "Una cocca medievale porta soldati su un'altra sponda",
-      "Pilotare un caccia a reazione in prima persona sopra una città",
-      "Una linea di scudi trattiene gli assalitori nell'Età spaziale",
-      "Un pianeta distrutto da un giocatore asceso lascia un anello di detriti accanto a un mondo vivo",
-      "Una caserma decolla sui suoi motori, diretta verso un altro pianeta",
-      "Uno stellaratore apre un collegamento con un altro sistema stellare",
-      "Una città distrutta da un giocatore asceso brucia tra le sue rovine",
-      "Partite rapide, guerre galattiche e partite lente da una serata a una settimana"
+      "Una città dell'Età Classica al lavoro, con impalcature attorno ai nuovi edifici accanto ai campi e al bosco",
+      "Un esercito medievale di picchieri, cavalieri e trabucchi esce dalla città in formazione",
+      "Una città dell'Età Industriale d'inverno, con fabbriche, fortezze a stella e una gru sopra un nuovo edificio",
+      "Due eserciti dell'Età Moderna, con carri armati e fanteria, si scontrano fuori da una città",
+      "Navi da guerra combattono in una baia mentre le gru innalzano una città dell'Età Moderna sulla costa",
+      "Portali di stampa innalzano nuovi edifici in una città dell'Età dell'automazione",
+      "Dieci città di una sola nazione sparse sul pianeta natale rotondo nell'Età dell'automazione",
+      "Sei incrociatori spaziali usciti dallo spazioporto tengono l'orbita sopra la capitale",
+      "Il sistema stellare d'origine: la sua stella, quattro pianeti e la flotta di incrociatori accanto al mondo natale",
+      "Una città distrutta da un giocatore asceso brucia tra le sue rovine"
     ]
   },
   "ja": {
@@ -1013,16 +1013,16 @@
     ],
     "ReleaseNotes": "バージョン 0.204。決まった終わりはありません。すべてを研究したプレイヤーは、ライバルに阻止されなければアセンションを果たし、その後はブラックホールのそばの惑星でアバターとして暮らします。善の側は世界を改造し、やがて惑星と恒星を創造します。新しい恒星を5つ創ると勝利です。悪の側は都市、惑星、星系を破壊し、5つの星系を破壊すると勝利です。善の側はステラレーターも設置します。星系のアドレスをダイヤルすれば、通常の時間で通り抜けられます。惑星には季節があります。やわらかな雪線をもつ雪、秋の色と落ち葉、雲とその影、町の冬の灯りです。見た目だけの演出で、ゲームの内容は変わりません。兵士、戦車、航空機、宇宙船を直接操作して、自分で戦い、飛ばすことができます。進行中のオンラインゲームには、待機ロビーなしでいつでも途中参加できます。",
     "captions": [
-      "丸い母星に広がる宇宙時代の都市と、その上空で戦う航空機",
-      "冬空の下、雪に覆われた産業時代の町",
-      "中世のコグ船が兵士を別の岸へ運ぶ",
-      "都市の上空でジェット戦闘機を一人称視点で操縦",
-      "宇宙航行時代、シールドラインが攻撃者を食い止める",
-      "アセンションしたプレイヤーに破壊された惑星は、生きた世界のそばに破片の輪を残す",
-      "兵舎がエンジンで離陸し、別の惑星へ向かう",
-      "ステラレーターが別の星系への接続を開く",
-      "アセンションしたプレイヤーに破壊された都市が、廃墟の中で燃えている",
-      "クイックマッチ、銀河戦争、そして一晩から一週間のスローゲーム"
+      "建設中の古典時代の都市。畑と森のそばで新しい建物を足場が囲む",
+      "槍兵、騎士、トレビュシェットの中世の軍勢が隊列を組んで町を出る",
+      "冬の産業時代の都市。工場と星形要塞、新しい建物の上に立つクレーン",
+      "戦車と歩兵からなる近代時代の二つの軍が都市の外でぶつかり合う",
+      "湾内で軍艦が戦う一方、クレーンが岸辺に近代時代の都市を築いていく",
+      "自動化時代の都市で、プリンターのガントリーが新しい建物を造る",
+      "自動化時代、丸い母星に広がる一つの国の十の都市",
+      "宇宙港で建造された六隻の宇宙巡洋艦が首都の上空で軌道を保つ",
+      "母星系：恒星と四つの惑星、母星のそばの巡洋艦隊",
+      "アセンションしたプレイヤーに破壊された都市が、廃墟の中で燃えている"
     ]
   },
   "kk": {
@@ -1070,16 +1070,16 @@
     ],
     "ReleaseNotes": "0.204 нұсқасы. Белгіленген соңы жоқ: бәрін зерттеп біткен ойыншы, егер қарсыластары оны алдын ала тоқтатпаса, асқақтай алады, содан кейін қара құрдымның жанындағы планетада аватар болып өмір сүреді. Жақсылар әлемдерді өзгертіп, кейін планеталар мен жұлдыздар жасайды; бес жаңа жұлдыз ойында жеңіс әкеледі. Жамандар қалаларды, планеталарды және жұлдыз жүйелерін жояды; бес жойылған жұлдыз жүйесі жеңіс әкеледі. Жақсылар стелларатор да орнатады: жұлдыз жүйесінің мекенжайын теріп, қалыпты уақытта өтіңіз. Планеталарда жыл мезгілдері бар: жұмсақ қар сызығы бар қар, күз түстері мен түскен жапырақтар, бұлттар мен олардың көлеңкелері, қалалардағы қысқы шамдар. Олар тек көрініс үшін және ойынды ешқашан өзгертпейді. Сарбаздың, танктің, ұшақтың немесе ғарыш кемесінің тікелей басқаруын қолға алып, өзіңіз шайқасыңыз немесе ұшыңыз. Сондай-ақ жүріп жатқан желілік ойынға кез келген сәтте, күту бөлмесінсіз қосыла аласыз.",
     "captions": [
-      "Дөңгелек туған ғаламшарындағы ғарыш дәуірлерінің қаласы, үстінде ұшақтар соғысып жатыр",
-      "Қысқы аспан астындағы өнеркәсіп дәуірінің қарлы қаласы",
-      "Орта ғасырлық ког сарбаздарды басқа жағаға жеткізеді",
-      "Қала үстінде реактивті жойғышты бірінші жақтан басқару",
-      "Ғарышқа ұшу дәуірінде қалқан желісі шабуылдаушыларды тоқтатады",
-      "Асқақтаған ойыншы жойған планета тірі әлемнің жанында қоқыс сақинасын қалдырады",
-      "Казарма қозғалтқыштарымен көтеріліп, басқа ғаламшарға бет алды",
-      "Стелларатор басқа жұлдыз жүйесімен байланыс ашады",
-      "Асқақтаған ойыншы жойған қала қирандылары арасында жанып жатыр",
-      "Жылдам ойындар, галактикалық соғыстар және бір кештен бір аптаға дейінгі баяу ойындар"
+      "Жұмыс үстіндегі классикалық дәуір қаласы: егістер мен орманның жанындағы жаңа ғимараттарды ағаш сатылар қоршаған",
+      "Найзагерлер, рыцарьлар мен требюшеттерден тұратын ортағасырлық әскер қаладан сапқа тұрып шығады",
+      "Қыстағы өнеркәсіп дәуірінің қаласы: зауыттар, жұлдыз пішінді бекіністер және жаңа ғимарат үстіндегі кран",
+      "Танктер мен жаяу әскері бар қазіргі дәуірдің екі әскері қала сыртында қақтығысады",
+      "Шығанақта әскери кемелер соғысып жатқанда, крандар жағалауда қазіргі дәуір қаласын тұрғызады",
+      "Автоматтандыру дәуірінің қаласында басып шығару порталдары жаңа ғимараттар тұрғызады",
+      "Автоматтандыру дәуірінде дөңгелек туған планетаға тараған бір халықтың он қаласы",
+      "Ғарыш айлағында жасалған алты ғарыштық крейсер астананың үстіндегі орбитада тұр",
+      "Туған жұлдыз жүйесі: оның жұлдызы, төрт планета және туған әлем жанындағы крейсерлер флоты",
+      "Асқақтаған ойыншы жойған қала қирандылары арасында жанып жатыр"
     ]
   },
   "ko": {
@@ -1127,16 +1127,16 @@
     ],
     "ReleaseNotes": "버전 0.204. 정해진 끝은 없습니다. 모든 연구를 마친 플레이어는 경쟁자들이 먼저 막지 않는다면 승천할 수 있고, 그 뒤에는 블랙홀 옆 행성에서 아바타로 살아갑니다. 선한 쪽은 세계를 개조한 뒤 행성과 별을 창조하며, 새 별 다섯 개를 만들면 승리합니다. 악한 쪽은 도시, 행성, 항성계를 파괴하며, 항성계 다섯 곳을 파괴하면 승리합니다. 선한 쪽은 스텔라레이터도 세웁니다. 항성계의 주소를 입력하면 일반 시간 속에서 건너갈 수 있습니다. 행성에는 계절이 있습니다. 부드러운 설선이 있는 눈, 가을 빛깔과 떨어진 낙엽, 구름과 그 그림자, 마을의 겨울 불빛입니다. 보이는 모습일 뿐이며 게임을 바꾸지 않습니다. 병사, 전차, 항공기, 우주선을 직접 조종하여 직접 싸우고 날아 보세요. 진행 중인 온라인 게임에는 대기실 없이 언제든 중간에 참여할 수 있습니다.",
     "captions": [
-      "둥근 고향 행성 위 우주 시대의 도시와 그 위에서 싸우는 항공기",
-      "겨울 하늘 아래 눈에 덮인 산업 시대의 마을",
-      "중세 코그선이 병사들을 다른 해안으로 실어 나른다",
-      "도시 위에서 1인칭으로 제트 전투기 조종",
-      "우주 항행 시대에 방어막 전선이 공격자를 막아 낸다",
-      "승천한 플레이어가 파괴한 행성은 살아 있는 세계 옆에 파편의 고리를 남깁니다",
-      "병영이 엔진으로 이륙해 다른 행성으로 향한다",
-      "스텔라레이터가 다른 항성계로 가는 연결을 엽니다",
-      "승천한 플레이어가 파괴한 도시가 폐허 속에서 불타고 있습니다",
-      "빠른 경기, 은하 전쟁, 그리고 하룻저녁에서 일주일까지의 느린 게임"
+      "농지와 숲 옆에서 새 건물들을 비계가 둘러싼, 한창 공사 중인 고전 시대의 도시",
+      "창병, 기사, 트레뷰셋으로 이루어진 중세 군대가 대형을 이루어 마을을 떠난다",
+      "공장과 별 모양 요새, 새 건물 위의 크레인이 있는 겨울의 산업 시대 도시",
+      "전차와 보병을 거느린 근대 시대의 두 군대가 도시 밖에서 맞붙는다",
+      "만에서 군함들이 싸우는 동안 크레인들이 해안에 근대 시대의 도시를 세운다",
+      "자동화 시대의 도시에서 프린팅 갠트리가 새 건물을 세운다",
+      "자동화 시대, 둥근 고향 행성에 퍼져 있는 한 나라의 도시 열 곳",
+      "우주항에서 건조된 우주 순양함 여섯 척이 수도 상공의 궤도를 지킨다",
+      "고향 항성계: 항성과 행성 네 개, 그리고 고향 행성 곁의 순양함 함대",
+      "승천한 플레이어가 파괴한 도시가 폐허 속에서 불타고 있습니다"
     ]
   },
   "lt": {
@@ -1184,16 +1184,16 @@
     ],
     "ReleaseNotes": "Versija 0.204. Nustatytos pabaigos nėra: žaidėjas, ištyręs viską, gali pakilti, jei varžovai jo nesustabdys anksčiau, o tada gyvena kaip avataras planetoje šalia juodosios skylės. Geradariai pertvarko pasaulius, paskui kuria planetas ir žvaigždes; penkios naujos žvaigždės laimi partiją. Blogieji naikina miestus, planetas ir žvaigždžių sistemas; penkios sunaikintos žvaigždžių sistemos laimi. Geradariai taip pat stato steliaratorius: surinkite žvaigždžių sistemos adresą ir praeikite įprastu laiku. Planetose būna metų laikų: sniegas su švelnia sniego riba, rudens spalvos ir nukritę lapai, debesys ir jų šešėliai, žiemos šviesos miestuose. Tai tik išvaizdai ir niekada nekeičia žaidimo. Perimkite tiesioginį kareivio, tanko, lėktuvo ar erdvėlaivio valdymą ir kovokite ar skriskite patys. Taip pat galite bet kada prisijungti prie vykstančio žaidimo internetu, be laukimo salės.",
     "captions": [
-      "Kosmoso epochų miestas savo apvalioje gimtojoje planetoje, virš jo kovoja lėktuvai",
-      "Sniegu padengtas pramonės amžiaus miestas po žiemos dangumi",
-      "Viduramžių koga plukdo karius į kitą krantą",
-      "Reaktyvinio naikintuvo valdymas iš pirmo asmens virš miesto",
-      "Skydų linija sulaiko užpuolikus Kosminių skrydžių epochoje",
-      "Pakilusio žaidėjo sunaikinta planeta palieka nuolaužų žiedą šalia gyvo pasaulio",
-      "Kareivinės pakyla ant savo variklių ir skrenda į kitą planetą",
-      "Steliaratorius atveria ryšį su kita žvaigždžių sistema",
-      "Pakilusio žaidėjo sunaikintas miestas dega tarp savo griuvėsių",
-      "Greitos rungtynės, galaktiniai karai ir lėti žaidimai nuo vakaro iki savaitės"
+      "Klasikinio amžiaus miestas darbe: pastoliai aplink naujus pastatus prie laukų ir miško",
+      "Viduramžių pikininkų, riterių ir trebušetų kariuomenė rikiuote žygiuoja iš miesto",
+      "Pramonės amžiaus miestas žiemą su gamyklomis, žvaigždės formos tvirtovėmis ir kranu virš naujo pastato",
+      "Dvi moderniojo amžiaus kariuomenės su tankais ir pėstininkais susiremia prie miesto",
+      "Karo laivai kaunasi įlankoje, o kranai krante stato moderniojo amžiaus miestą",
+      "Spausdinimo portalai stato naujus pastatus automatizacijos amžiaus mieste",
+      "Dešimt vienos tautos miestų, išsibarsčiusių po apvalią gimtąją planetą automatizacijos amžiuje",
+      "Šeši kosmodrome pastatyti kosminiai kreiseriai laikosi orbitoje virš sostinės",
+      "Gimtoji žvaigždžių sistema: jos žvaigždė, keturios planetos ir kreiserių laivynas prie gimtojo pasaulio",
+      "Pakilusio žaidėjo sunaikintas miestas dega tarp savo griuvėsių"
     ]
   },
   "lv": {
@@ -1241,16 +1241,16 @@
     ],
     "ReleaseNotes": "Versija 0.204. Noteikta beigu nav: spēlētājs, kurš izpētījis visu, var pacelties, ja sāncenši viņu neaptur iepriekš, un pēc tam dzīvo kā avatars uz planētas pie melnā cauruma. Labie pārveido pasaules, tad rada planētas un zvaigznes; piecas jaunas zvaigznes izcīna uzvaru. Ļaunie iznīcina pilsētas, planētas un zvaigžņu sistēmas; piecas iznīcinātas zvaigžņu sistēmas dod uzvaru. Labie izvieto arī stellaratorus: sastādiet zvaigžņu sistēmas adresi un izejiet cauri ierastajā laikā. Planētām ir gadalaiki: sniegs ar maigu sniega līniju, rudens krāsas un nokritušas lapas, mākoņi un to ēnas, ziemas gaismas pilsētās. Tas ir tikai izskatam un spēli nekad nemaina. Pārņemiet tiešu karavīra, tanka, lidmašīnas vai kosmosa kuģa vadību un cīnieties vai lidojiet paši. Varat arī jebkurā brīdī pievienoties notiekošai tiešsaistes spēlei, bez uzgaidāmās zāles.",
     "captions": [
-      "Kosmosa laikmetu pilsēta uz savas apaļās dzimtās planētas, virs tās cīnās lidmašīnas",
-      "Sniegā tīta rūpniecības laikmeta pilsēta zem ziemas debesīm",
-      "Viduslaiku kogs ved karavīrus uz citu krastu",
-      "Reaktīvās iznīcinātājlidmašīnas vadīšana no pirmās personas virs pilsētas",
-      "Vairogu līnija aiztur uzbrucējus Kosmosa lidojumu laikmetā",
-      "Pacēlušās spēlētājas iznīcināta planēta atstāj gružu gredzenu blakus dzīvai pasaulei",
-      "Kazarmas paceļas uz saviem dzinējiem, ceļā uz citu planētu",
-      "Stellarators atver savienojumu ar citu zvaigžņu sistēmu",
-      "Pacēlušās spēlētājas iznīcināta pilsēta deg starp savām drupām",
-      "Ātras spēles, galaktiski kari un lēnas spēles no vakara līdz nedēļai"
+      "Klasiskā laikmeta pilsēta darbā, ar sastatnēm ap jaunām ēkām pie tās laukiem un meža",
+      "Viduslaiku pīķinieku, bruņinieku un trebušetu armija formācijā dodas ārā no pilsētas",
+      "Rūpniecības laikmeta pilsēta ziemā ar rūpnīcām, zvaigžņveida cietokšņiem un celtni virs jaunas ēkas",
+      "Divas modernā laikmeta armijas ar tankiem un kājniekiem saduras pie pilsētas",
+      "Karakuģi cīnās līcī, kamēr celtņi krastā ceļ modernā laikmeta pilsētu",
+      "Drukas portāli ceļ jaunas ēkas automatizācijas laikmeta pilsētā",
+      "Vienas tautas desmit pilsētas, izkaisītas pa apaļo dzimto planētu automatizācijas laikmetā",
+      "Seši kosmosa ostā būvēti kosmiskie kreiseri tur orbītu virs galvaspilsētas",
+      "Dzimtā zvaigžņu sistēma: tās zvaigzne, četras planētas un kreiseru flote pie dzimtās pasaules",
+      "Pacēlušās spēlētājas iznīcināta pilsēta deg starp savām drupām"
     ]
   },
   "nl": {
@@ -1298,16 +1298,16 @@
     ],
     "ReleaseNotes": "Versie 0.204. Er is geen vast einde: een speler die alles heeft onderzocht, kan opstijgen als rivalen dat niet eerst verhinderen, en leeft dan als avatar op een planeet naast het zwarte gat. De goeden vormen werelden om en scheppen daarna planeten en sterren; vijf nieuwe sterren winnen het spel. De kwaden vernietigen steden, planeten en sterrenstelsels; vijf vernietigde sterrenstelsels winnen het. De goeden plaatsen ook stellarators: kies het adres van een sterrenstelsel en stap in normale tijd door. Planeten hebben seizoenen: sneeuw met een zachte sneeuwgrens, herfstkleuren en gevallen bladeren, wolken en hun schaduwen en winterlichtjes in de steden. Ze zijn alleen voor het uiterlijk en veranderen het spel nooit. Neem de directe besturing over van een soldaat, tank, vliegtuig of ruimteschip en vecht of vlieg zelf. Je kunt ook op elk moment instappen in een lopend onlinespel, zonder wachtkamer.",
     "captions": [
-      "Een stad uit de ruimtetijdperken op haar ronde thuisplaneet, met vliegtuigen die erboven vechten",
-      "Een besneeuwde stad uit het Industriële Tijdperk onder een winterse hemel",
-      "Een middeleeuwse kogge brengt soldaten naar een andere kust",
-      "Een straaljager in de eerste persoon besturen boven een stad",
-      "Een schildlinie houdt aanvallers tegen in het Ruimtevaarttijdperk",
-      "Een door een opgestegen speler vernietigde planeet laat een puinring achter naast een levende wereld",
-      "Een kazerne stijgt op met haar motoren, op weg naar een andere planeet",
-      "Een stellarator opent een verbinding met een ander sterrenstelsel",
-      "Een door een opgestegen speler vernietigde stad brandt tussen haar ruïnes",
-      "Snelle partijen, galactische oorlogen en langzame spellen van een avond tot een week"
+      "Een stad uit het Klassieke Tijdperk aan het werk, met steigers rond nieuwe gebouwen naast haar akkers en bos",
+      "Een middeleeuws leger van piekeniers, ridders en trebuchets trekt in formatie de stad uit",
+      "Een stad uit het Industriële Tijdperk in de winter, met fabrieken, stervormige forten en een kraan boven een nieuw gebouw",
+      "Twee legers uit het Moderne Tijdperk met tanks en infanterie botsen buiten een stad",
+      "Oorlogsschepen vechten in een baai terwijl kranen aan de kust een stad uit het Moderne Tijdperk optrekken",
+      "Printportalen trekken nieuwe gebouwen op in een stad uit het Tijdperk van de Automatisering",
+      "Tien steden van één volk verspreid over de ronde thuisplaneet in het Tijdperk van de Automatisering",
+      "Zes ruimtekruisers uit de ruimtehaven houden een baan boven de hoofdstad",
+      "Het thuisstelsel: zijn ster, vier planeten en de kruisersvloot naast de thuiswereld",
+      "Een door een opgestegen speler vernietigde stad brandt tussen haar ruïnes"
     ]
   },
   "no": {
@@ -1355,16 +1355,16 @@
     ],
     "ReleaseNotes": "Versjon 0.204. Det finnes ingen fast slutt: en spiller som har forsket på alt, kan stige opp, hvis rivalene ikke stopper vedkommende først, og lever deretter som avatar på en planet ved det sorte hullet. De gode omformer verdener og skaper deretter planeter og stjerner; fem nye stjerner vinner kampen. De onde ødelegger byer, planeter og stjernesystemer; fem ødelagte stjernesystemer vinner den. De gode plasserer også stellaratorer: slå et stjernesystems adresse og gå gjennom i normal tid. Planetene har årstider: snø med en myk snøgrense, høstfarger og nedfalne blader, skyer og skyggene deres og vinterlys i byene. De er bare for utseendet og endrer aldri spillet. Ta direkte kontroll over en soldat, en stridsvogn, et fly eller et romskip og kjemp eller fly selv. Du kan også hoppe inn i et pågående nettspill når som helst, uten venterom.",
     "captions": [
-      "En by fra romalderen på sin runde hjemplanet, med fly som kjemper over den",
-      "En snødekt by i industrialderen under en vinterhimmel",
-      "En middelalderkogge frakter soldater til en annen kyst",
-      "Pilotering av et jagerfly i førsteperson over en by",
-      "En skjoldlinje holder angriperne tilbake i romfartsalderen",
-      "En planet ødelagt av en spiller som har steget opp, etterlater en ring av rusk ved en levende verden",
-      "En brakke letter på motorene sine, på vei til en annen planet",
-      "En stellarator åpner en forbindelse til et annet stjernesystem",
-      "En by ødelagt av en spiller som har steget opp, brenner blant ruinene sine",
-      "Raske kamper, galaktiske kriger og langsomme spill fra en kveld til en uke"
+      "En by i den klassiske alderen i arbeid, med stillaser rundt nye bygninger ved åkrene og skogen",
+      "En middelalderhær av pikenerer, riddere og trebuchetter marsjerer ut av byen i formasjon",
+      "En by i industrialderen om vinteren, med fabrikker, stjernefort og en kran over en ny bygning",
+      "To hærer fra den moderne alderen med stridsvogner og infanteri støter sammen utenfor en by",
+      "Krigsskip kjemper i en bukt mens kraner reiser en by fra den moderne alderen ved kysten",
+      "Utskriftsportaler reiser nye bygninger i en by fra automatiseringsalderen",
+      "Ti byer fra ett folk spredt over den runde hjemplaneten i automatiseringsalderen",
+      "Seks romkryssere fra romhavnen holder bane over hovedstaden",
+      "Hjemstjernesystemet: stjernen, fire planeter og krysserflåten ved hjemverdenen",
+      "En by ødelagt av en spiller som har steget opp, brenner blant ruinene sine"
     ]
   },
   "pa": {
@@ -1412,16 +1412,16 @@
     ],
     "ReleaseNotes": "ਸੰਸਕਰਣ 0.204। ਕੋਈ ਨਿਸ਼ਚਿਤ ਅੰਤ ਨਹੀਂ: ਜਿਸ ਖਿਡਾਰੀ ਨੇ ਸਭ ਕੁਝ ਖੋਜ ਲਿਆ ਹੈ ਉਹ ਉੱਤਥਾਨ ਕਰ ਸਕਦਾ ਹੈ, ਜੇ ਵਿਰੋਧੀ ਉਸਨੂੰ ਪਹਿਲਾਂ ਨਾ ਰੋਕਣ, ਅਤੇ ਫਿਰ ਬਲੈਕ ਹੋਲ ਦੇ ਕੋਲ ਇੱਕ ਗ੍ਰਹਿ ਉੱਤੇ ਅਵਤਾਰ ਵਜੋਂ ਰਹਿੰਦਾ ਹੈ। ਚੰਗੇ ਪਾਸੇ ਵਾਲੇ ਸੰਸਾਰਾਂ ਨੂੰ ਨਵਾਂ ਰੂਪ ਦਿੰਦੇ ਹਨ, ਫਿਰ ਗ੍ਰਹਿ ਅਤੇ ਤਾਰੇ ਰਚਦੇ ਹਨ; ਪੰਜ ਨਵੇਂ ਤਾਰੇ ਮੈਚ ਜਿਤਾ ਦਿੰਦੇ ਹਨ। ਮਾੜੇ ਪਾਸੇ ਵਾਲੇ ਸ਼ਹਿਰਾਂ, ਗ੍ਰਹਿਾਂ ਅਤੇ ਤਾਰਾ-ਮੰਡਲਾਂ ਨੂੰ ਤਬਾਹ ਕਰਦੇ ਹਨ; ਪੰਜ ਤਬਾਹ ਤਾਰਾ-ਮੰਡਲ ਜਿੱਤ ਦਿਵਾਉਂਦੇ ਹਨ। ਚੰਗੇ ਪਾਸੇ ਵਾਲੇ ਸਟੈਲਰੇਟਰ ਵੀ ਲਾਉਂਦੇ ਹਨ: ਕਿਸੇ ਤਾਰਾ-ਮੰਡਲ ਦਾ ਪਤਾ ਡਾਇਲ ਕਰੋ ਅਤੇ ਆਮ ਸਮੇਂ ਵਿੱਚ ਉਸ ਪਾਰ ਚਲੇ ਜਾਓ। ਗ੍ਰਹਿਾਂ ਉੱਤੇ ਰੁੱਤਾਂ ਹਨ: ਨਰਮ ਬਰਫ਼-ਰੇਖਾ ਵਾਲੀ ਬਰਫ਼, ਪਤਝੜ ਦੇ ਰੰਗ ਅਤੇ ਝੜੇ ਪੱਤੇ, ਬੱਦਲ ਅਤੇ ਉਨ੍ਹਾਂ ਦੇ ਪਰਛਾਵੇਂ, ਅਤੇ ਸ਼ਹਿਰਾਂ ਵਿੱਚ ਸਰਦੀਆਂ ਦੀਆਂ ਰੌਸ਼ਨੀਆਂ। ਇਹ ਸਿਰਫ਼ ਦਿੱਖ ਲਈ ਹਨ ਅਤੇ ਖੇਡ ਨੂੰ ਕਦੇ ਨਹੀਂ ਬਦਲਦੀਆਂ। ਕਿਸੇ ਸਿਪਾਹੀ, ਟੈਂਕ, ਜਹਾਜ਼ ਜਾਂ ਪੁਲਾੜ ਯਾਨ ਦਾ ਸਿੱਧਾ ਕਾਬੂ ਲਓ ਅਤੇ ਆਪ ਲੜੋ ਜਾਂ ਉਡਾਓ। ਤੁਸੀਂ ਕਿਸੇ ਵੀ ਪਲ ਚੱਲ ਰਹੀ ਔਨਲਾਈਨ ਖੇਡ ਵਿੱਚ ਸ਼ਾਮਲ ਵੀ ਹੋ ਸਕਦੇ ਹੋ, ਉਡੀਕ-ਕਮਰੇ ਤੋਂ ਬਿਨਾਂ।",
     "captions": [
-      "ਆਪਣੇ ਗੋਲ ਘਰੇਲੂ ਗ੍ਰਹਿ ਉੱਤੇ ਪੁਲਾੜ ਯੁੱਗਾਂ ਦਾ ਇੱਕ ਸ਼ਹਿਰ, ਜਿਸਦੇ ਉੱਪਰ ਜਹਾਜ਼ ਲੜ ਰਹੇ ਹਨ",
-      "ਉਦਯੋਗਿਕ ਯੁੱਗ ਦਾ ਬਰਫ਼ ਨਾਲ ਢਕਿਆ ਸ਼ਹਿਰ, ਸਰਦੀਆਂ ਦੇ ਅਸਮਾਨ ਹੇਠ",
-      "ਇੱਕ ਮੱਧਕਾਲੀ ਕੌਗ ਸੈਨਿਕਾਂ ਨੂੰ ਦੂਜੇ ਕੰਢੇ ਲੈ ਜਾਂਦਾ ਹੈ",
-      "ਸ਼ਹਿਰ ਉੱਤੇ ਪਹਿਲੇ-ਵਿਅਕਤੀ ਦ੍ਰਿਸ਼ ਵਿੱਚ ਜੈੱਟ ਲੜਾਕੂ ਜਹਾਜ਼ ਉਡਾਉਣਾ",
-      "ਪੁਲਾੜ ਯਾਤਰਾ ਯੁੱਗ ਵਿੱਚ ਇੱਕ ਢਾਲ-ਰੇਖਾ ਹਮਲਾਵਰਾਂ ਨੂੰ ਰੋਕਦੀ ਹੈ",
-      "ਉੱਤਥਾਨ ਕਰ ਚੁੱਕੇ ਖਿਡਾਰੀ ਵੱਲੋਂ ਤਬਾਹ ਕੀਤਾ ਗ੍ਰਹਿ ਜੀਵਤ ਸੰਸਾਰ ਦੇ ਕੋਲ ਮਲਬੇ ਦਾ ਛੱਲਾ ਛੱਡ ਜਾਂਦਾ ਹੈ",
-      "ਇੱਕ ਬੈਰਕ ਆਪਣੇ ਇੰਜਣਾਂ ਉੱਤੇ ਉੱਡਦੀ ਹੈ, ਹੋਰ ਗ੍ਰਹਿ ਵੱਲ",
-      "ਇੱਕ ਸਟੈਲਰੇਟਰ ਦੂਜੇ ਤਾਰਾ-ਮੰਡਲ ਨਾਲ ਜੋੜ ਖੋਲ੍ਹਦਾ ਹੈ",
-      "ਉੱਤਥਾਨ ਕਰ ਚੁੱਕੇ ਖਿਡਾਰੀ ਵੱਲੋਂ ਤਬਾਹ ਕੀਤਾ ਸ਼ਹਿਰ ਆਪਣੇ ਖੰਡਰਾਂ ਵਿਚਕਾਰ ਸੜ ਰਿਹਾ ਹੈ",
-      "ਤੇਜ਼ ਮੁਕਾਬਲੇ, ਗਲੈਕਟਿਕ ਜੰਗਾਂ ਅਤੇ ਇੱਕ ਸ਼ਾਮ ਤੋਂ ਇੱਕ ਹਫ਼ਤੇ ਤੱਕ ਦੀਆਂ ਹੌਲੀ ਖੇਡਾਂ"
+      "ਕੰਮ ਵਿੱਚ ਰੁੱਝਿਆ ਕਲਾਸੀਕਲ ਯੁੱਗ ਦਾ ਸ਼ਹਿਰ, ਖੇਤਾਂ ਅਤੇ ਜੰਗਲ ਕੋਲ ਨਵੀਆਂ ਇਮਾਰਤਾਂ ਦੁਆਲੇ ਪਾੜ੍ਹ",
+      "ਨੇਜ਼ਾਬਰਦਾਰਾਂ, ਨਾਈਟਾਂ ਅਤੇ ਟ੍ਰੇਬੁਸ਼ੇਆਂ ਦੀ ਮੱਧਕਾਲੀ ਫ਼ੌਜ ਕਤਾਰਬੱਧ ਹੋ ਕੇ ਸ਼ਹਿਰ ਤੋਂ ਕੂਚ ਕਰਦੀ ਹੈ",
+      "ਸਰਦੀਆਂ ਵਿੱਚ ਉਦਯੋਗਿਕ ਯੁੱਗ ਦਾ ਸ਼ਹਿਰ, ਕਾਰਖ਼ਾਨਿਆਂ, ਤਾਰਾ-ਆਕਾਰ ਕਿਲ੍ਹਿਆਂ ਅਤੇ ਨਵੀਂ ਇਮਾਰਤ ਉੱਤੇ ਕ੍ਰੇਨ ਨਾਲ",
+      "ਟੈਂਕਾਂ ਅਤੇ ਪੈਦਲ ਫ਼ੌਜ ਵਾਲੀਆਂ ਆਧੁਨਿਕ ਯੁੱਗ ਦੀਆਂ ਦੋ ਫ਼ੌਜਾਂ ਇੱਕ ਸ਼ਹਿਰ ਦੇ ਬਾਹਰ ਟਕਰਾਉਂਦੀਆਂ ਹਨ",
+      "ਇੱਕ ਖਾੜੀ ਵਿੱਚ ਜੰਗੀ ਜਹਾਜ਼ ਲੜਦੇ ਹਨ, ਜਦਕਿ ਕ੍ਰੇਨਾਂ ਕੰਢੇ ਉੱਤੇ ਆਧੁਨਿਕ ਯੁੱਗ ਦਾ ਸ਼ਹਿਰ ਉਸਾਰਦੀਆਂ ਹਨ",
+      "ਸਵੈਚਾਲਨ ਯੁੱਗ ਦੇ ਸ਼ਹਿਰ ਵਿੱਚ ਪ੍ਰਿੰਟਿੰਗ ਗੈਂਟਰੀਆਂ ਨਵੀਆਂ ਇਮਾਰਤਾਂ ਉਸਾਰਦੀਆਂ ਹਨ",
+      "ਸਵੈਚਾਲਨ ਯੁੱਗ ਵਿੱਚ ਗੋਲ ਘਰੇਲੂ ਗ੍ਰਹਿ ਉੱਤੇ ਫੈਲੇ ਇੱਕੋ ਕੌਮ ਦੇ ਦਸ ਸ਼ਹਿਰ",
+      "ਪੁਲਾੜ-ਬੰਦਰਗਾਹ ਵਿੱਚ ਬਣੇ ਛੇ ਪੁਲਾੜ ਕਰੂਜ਼ਰ ਰਾਜਧਾਨੀ ਦੇ ਉੱਤੇ ਪੰਧ ਵਿੱਚ ਟਿਕੇ ਹਨ",
+      "ਘਰੇਲੂ ਤਾਰਾ-ਮੰਡਲ: ਉਸਦਾ ਤਾਰਾ, ਚਾਰ ਗ੍ਰਹਿ ਅਤੇ ਘਰੇਲੂ ਗ੍ਰਹਿ ਕੋਲ ਕਰੂਜ਼ਰਾਂ ਦਾ ਬੇੜਾ",
+      "ਉੱਤਥਾਨ ਕਰ ਚੁੱਕੇ ਖਿਡਾਰੀ ਵੱਲੋਂ ਤਬਾਹ ਕੀਤਾ ਸ਼ਹਿਰ ਆਪਣੇ ਖੰਡਰਾਂ ਵਿਚਕਾਰ ਸੜ ਰਿਹਾ ਹੈ"
     ]
   },
   "pl": {
@@ -1469,16 +1469,16 @@
     ],
     "ReleaseNotes": "Wersja 0.204. Nie ma ustalonego końca: gracz, który zbadał wszystko, może dokonać wniebowstąpienia, jeśli rywale nie powstrzymają go wcześniej, a potem żyje jako awatar na planecie obok czarnej dziury. Dobrzy przekształcają światy, a potem tworzą planety i gwiazdy; pięć nowych gwiazd wygrywa partię. Źli niszczą miasta, planety i układy gwiezdne; pięć zniszczonych układów gwiezdnych daje zwycięstwo. Dobrzy stawiają też stellaratory: wybierz adres układu gwiezdnego i przejdź przez niego w normalnym czasie. Planety mają pory roku: śnieg z miękką granicą śniegu, jesienne kolory i opadłe liście, chmury i ich cienie oraz zimowe światła w miastach. Służą tylko wyglądowi i nigdy nie zmieniają gry. Przejmij bezpośrednią kontrolę nad żołnierzem, czołgiem, samolotem lub statkiem kosmicznym i walcz lub leć sam. Możesz też w dowolnej chwili dołączyć do trwającej gry online, bez poczekalni.",
     "captions": [
-      "Miasto epok kosmicznych na swojej okrągłej planecie macierzystej, nad nim walczą samoloty",
-      "Zaśnieżone miasto epoki przemysłowej pod zimowym niebem",
-      "Średniowieczna koga wiezie żołnierzy na inny brzeg",
-      "Pilotowanie myśliwca odrzutowego z pierwszej osoby nad miastem",
-      "Linia tarcz powstrzymuje napastników w epoce lotów kosmicznych",
-      "Planeta zniszczona przez gracza po wniebowstąpieniu zostawia pierścień szczątków obok żywego świata",
-      "Koszary startują na swoich silnikach, lecąc ku innej planecie",
-      "Stellarator otwiera połączenie z innym układem gwiezdnym",
-      "Miasto zniszczone przez gracza po wniebowstąpieniu płonie wśród swoich ruin",
-      "Szybkie mecze, wojny galaktyczne i powolne gry od wieczoru do tygodnia"
+      "Miasto epoki klasycznej przy pracy, z rusztowaniami wokół nowych budynków obok pól i lasu",
+      "Średniowieczna armia pikinierów, rycerzy i trebuszy wymaszerowuje z miasta w szyku",
+      "Miasto epoki przemysłowej zimą, z fabrykami, fortami gwiaździstymi i dźwigiem nad nowym budynkiem",
+      "Dwie armie epoki nowoczesnej z czołgami i piechotą starły się pod miastem",
+      "Okręty wojenne walczą w zatoce, a dźwigi wznoszą na brzegu miasto epoki nowoczesnej",
+      "Bramy drukujące wznoszą nowe budynki w mieście epoki automatyzacji",
+      "Dziesięć miast jednego narodu rozsianych po okrągłej planecie macierzystej w epoce automatyzacji",
+      "Sześć krążowników kosmicznych z portu kosmicznego utrzymuje orbitę nad stolicą",
+      "Macierzysty układ gwiezdny: jego gwiazda, cztery planety i flota krążowników przy macierzystym świecie",
+      "Miasto zniszczone przez gracza po wniebowstąpieniu płonie wśród swoich ruin"
     ]
   },
   "ro": {
@@ -1526,16 +1526,16 @@
     ],
     "ReleaseNotes": "Versiunea 0.204. Nu există un final fix: un jucător care a cercetat totul poate ascensiona, dacă rivalii nu îl opresc mai întâi, apoi trăiește ca avatar pe o planetă de lângă gaura neagră. Cei buni transformă lumi, apoi creează planete și stele; cinci stele noi câștigă partida. Cei răi distrug orașe, planete și sisteme stelare; cinci sisteme stelare distruse o câștigă. Cei buni plasează și stelaratoare: formează adresa unui sistem stelar și treci prin el în timp normal. Planetele au anotimpuri: zăpadă cu o limită a zăpezii moale, culori de toamnă și frunze căzute, nori și umbrele lor, luminițe de iarnă în orașe. Sunt doar pentru aspect și nu schimbă niciodată jocul. Preia controlul direct al unui soldat, tanc, avion sau nave spațiale și luptă sau zboară chiar tu. Te poți alătura oricând și unei partide online în desfășurare, fără sală de așteptare.",
     "captions": [
-      "Un oraș al epocilor spațiale pe planeta sa natală rotundă, cu avioane luptând deasupra",
-      "Un oraș înzăpezit din Epoca Industrială, sub un cer de iarnă",
-      "Un cog medieval duce soldați spre alt țărm",
-      "Pilotarea unui avion de vânătoare cu reacție la persoana întâi, deasupra unui oraș",
-      "O linie de scuturi oprește atacatorii în Epoca Zborurilor Spațiale",
-      "O planetă distrusă de un jucător ascensionat lasă un inel de resturi lângă o lume vie",
-      "O cazarmă decolează pe motoarele sale, în drum spre altă planetă",
-      "Un stelarator deschide o legătură către alt sistem stelar",
-      "Un oraș distrus de un jucător ascensionat arde printre ruinele sale",
-      "Meciuri rapide, războaie galactice și jocuri lente de la o seară la o săptămână"
+      "Un oraș din Epoca Clasică la lucru, cu schele în jurul clădirilor noi, lângă ogoarele și pădurea sa",
+      "O armată medievală de lăncieri, cavaleri și trebușete iese din oraș în formație",
+      "Un oraș din Epoca Industrială iarna, cu fabrici, forturi în stea și o macara deasupra unei clădiri noi",
+      "Două armate din Epoca Modernă, cu tancuri și infanterie, se ciocnesc în afara unui oraș",
+      "Nave de război luptă într-un golf, în timp ce macaralele înalță pe țărm un oraș din Epoca Modernă",
+      "Portaluri de imprimare înalță clădiri noi într-un oraș din Epoca Automatizării",
+      "Zece orașe ale unei singure națiuni, răspândite pe planeta natală rotundă în Epoca Automatizării",
+      "Șase crucișătoare spațiale ieșite din portul spațial țin orbita deasupra capitalei",
+      "Sistemul stelar natal: steaua sa, patru planete și flota de crucișătoare lângă lumea natală",
+      "Un oraș distrus de un jucător ascensionat arde printre ruinele sale"
     ]
   },
   "ru-ua": {
@@ -1583,16 +1583,16 @@
     ],
     "ReleaseNotes": "Версия 0.204. У игры нет заданного конца: игрок, изучивший всё, может совершить вознесение, если соперники не остановят его раньше, и затем живёт аватаром на планете рядом с чёрной дырой. Добрые преображают миры, затем создают планеты и звёзды; пять новых звёзд приносят победу в матче. Злые разрушают города, планеты и звёздные системы; пять разрушенных звёздных систем приносят победу. Добрые также ставят стелларраторы: наберите адрес звёздной системы и пройдите сквозь неё в обычном времени. На планетах есть времена года: снег с мягкой снеговой линией, осенние краски и опавшие листья, облака и их тени, зимние огни в городах. Это только для вида, игру они не меняют. Возьмите под прямое управление солдата, танк, самолёт или космический корабль и сражайтесь или летайте сами. Вы также можете в любой момент присоединиться к идущей онлайн-игре, без комнаты ожидания.",
     "captions": [
-      "Город космических эпох на своей круглой родной планете, над ним сражаются самолёты",
-      "Заснеженный город индустриальной эпохи под зимним небом",
-      "Средневековый когг везёт солдат к другому берегу",
-      "Пилотирование реактивного истребителя от первого лица над городом",
-      "Щитовая линия сдерживает нападающих в эпоху Космических полётов",
-      "Планета, разрушенная вознесшимся игроком, оставляет кольцо обломков рядом с живым миром",
-      "Казарма взлетает на своих двигателях, направляясь к другой планете",
-      "Стелларратор открывает связь с другой звёздной системой",
-      "Город, разрушенный вознесшимся игроком, горит среди своих руин",
-      "Быстрые матчи, галактические войны и медленные игры от вечера до недели"
+      "Город классической эпохи за работой: леса вокруг новых зданий рядом с полями и лесом",
+      "Средневековое войско пикинёров, рыцарей и требушетов выходит из города строем",
+      "Город индустриальной эпохи зимой: заводы, звёздчатые крепости и кран над новым зданием",
+      "Две армии новейшей эпохи с танками и пехотой сходятся у стен города",
+      "Военные корабли сражаются в заливе, пока краны возводят на берегу город новейшей эпохи",
+      "Печатные порталы возводят новые здания в городе эпохи автоматизации",
+      "Десять городов одного народа на круглой родной планете в эпоху автоматизации",
+      "Шесть космических крейсеров с космодрома держат орбиту над столицей",
+      "Родная звёздная система: её звезда, четыре планеты и флот крейсеров у родного мира",
+      "Город, разрушенный вознесшимся игроком, горит среди своих руин"
     ]
   },
   "sk": {
@@ -1640,16 +1640,16 @@
     ],
     "ReleaseNotes": "Verzia 0.204. Hra nemá pevný koniec: hráč, ktorý vybádal všetko, môže vystúpiť, ak ho súperi predtým nezastavia, a potom žije ako avatar na planéte pri čiernej diere. Dobrí pretvárajú svety, potom vytvárajú planéty a hviezdy; päť nových hviezd vyhráva zápas. Zlí ničia mestá, planéty a hviezdne sústavy; päť zničených sústav vyhráva. Dobrí tiež stavajú stelarátory: vytočte adresu hviezdnej sústavy a prejdite ňou v normálnom čase. Planéty majú ročné obdobia: sneh s mäkkou snehovou čiarou, jesenné farby a opadané lístie, mraky a ich tiene a zimné svetlá v mestách. Slúžia len na vzhľad a hru nikdy nemenia. Prevezmite priame riadenie vojaka, tanku, lietadla alebo kozmickej lode a bojujte či lietajte sami. Do bežiacej online hry sa tiež môžete pripojiť kedykoľvek, bez čakárne.",
     "captions": [
-      "Mesto vesmírnych vekov na svojej guľatej domovskej planéte a nad ním súboj lietadiel",
-      "Mesto pod snehom v priemyselnom veku pod zimnou oblohou",
-      "Stredoveká koga prevezie vojakov k inému brehu",
-      "Pilotovanie stíhačky z prvej osoby nad mestom",
-      "Štítová línia zadržiava útočníkov vo veku kozmonautiky",
-      "Planéta zničená vystúpeným hráčom zanecháva prstenec trosiek vedľa živého sveta",
-      "Kasárne vzlietajú na svojich motoroch a mieria k inej planéte",
-      "Stelarátor otvára spojenie do inej hviezdnej sústavy",
-      "Mesto zničené vystúpeným hráčom horí medzi troskami",
-      "Rýchle zápasy, galaktické vojny a pomalé hry od večera po týždeň"
+      "Mesto klasického veku pri práci, s lešením okolo nových budov vedľa polí a lesa",
+      "Stredoveké vojsko kopijníkov, rytierov a trebuchetov vyráža vo formácii z mesta",
+      "Mesto priemyselného veku v zime, s továrňami, hviezdicovými pevnosťami a žeriavom nad novou budovou",
+      "Dve armády moderného veku s tankami a pechotou sa stretávajú pred mestom",
+      "Vojnové lode bojujú v zálive, zatiaľ čo žeriavy stavajú na pobreží mesto moderného veku",
+      "Tlačové portály stavajú nové budovy v meste veku automatizácie",
+      "Desať miest jedného národa rozosiatych po guľatej domovskej planéte vo veku automatizácie",
+      "Šesť vesmírnych krížnikov z kozmodrómu drží obežnú dráhu nad hlavným mestom",
+      "Domovská hviezdna sústava: jej hviezda, štyri planéty a flotila krížnikov pri domovskom svete",
+      "Mesto zničené vystúpeným hráčom horí medzi troskami"
     ]
   },
   "sr-latn": {
@@ -1697,16 +1697,16 @@
     ],
     "ReleaseNotes": "Verzija 0.204. Nema unapred određenog kraja: igrač koji je istražio sve može se uzneti, ako ga suparnici pre toga ne zaustave, a zatim živi kao avatar na planeti pored crne rupe. Dobri preoblikuju svetove, pa stvaraju planete i zvezde; pet novih zvezda dobija meč. Zli uništavaju gradove, planete i zvezdane sisteme; pet uništenih zvezdanih sistema donosi pobedu. Dobri postavljaju i stelaratore: okrenite adresu zvezdanog sistema i prođite kroz njega u normalnom vremenu. Planete imaju godišnja doba: sneg sa mekom snežnom linijom, jesenje boje i opalo lišće, oblake i njihove senke i zimska svetla u gradovima. Služe samo izgledu i nikada ne menjaju igru. Preuzmite direktnu kontrolu nad vojnikom, tenkom, avionom ili svemirskim brodom i borite se ili letite sami. Takođe možete u bilo kom trenutku da uskočite u igru na mreži koja je u toku, bez čekaonice.",
     "captions": [
-      "Grad svemirskih doba na svojoj okrugloj matičnoj planeti, iznad kog se bore avioni",
-      "Grad pod snegom u industrijskom dobu pod zimskim nebom",
-      "Srednjovekovni kog prevozi vojnike do druge obale",
-      "Pilotiranje mlaznog lovca iz prvog lica iznad grada",
-      "Linija štitova zadržava napadače u Dobu svemirskih letova",
-      "Planeta koju je uništio uzneti igrač ostavlja prsten ostataka pored živog sveta",
-      "Kasarna poleće na svojim motorima, na putu ka drugoj planeti",
-      "Stelarator otvara vezu sa drugim zvezdanim sistemom",
-      "Grad koji je uništio uzneti igrač gori među svojim ruševinama",
-      "Brzi mečevi, galaktički ratovi i spore igre od jedne večeri do nedelju dana"
+      "Grad klasičnog doba na delu, sa skelama oko novih zgrada pored njiva i šume",
+      "Srednjovekovna vojska kopljanika, vitezova i trebušea izlazi iz grada u stroju",
+      "Grad industrijskog doba zimi, sa fabrikama, zvezdastim tvrđavama i kranom iznad nove zgrade",
+      "Dve vojske modernog doba sa tenkovima i pešadijom sukobljavaju se ispred grada",
+      "Ratni brodovi se bore u zalivu dok kranovi na obali podižu grad modernog doba",
+      "Štampajući portali podižu nove zgrade u gradu Doba automatizacije",
+      "Deset gradova jednog naroda rasutih po okrugloj matičnoj planeti u Dobu automatizacije",
+      "Šest svemirskih krstarica iz kosmodroma drži orbitu iznad prestonice",
+      "Matični zvezdani sistem: njegova zvezda, četiri planete i flota krstarica kraj matičnog sveta",
+      "Grad koji je uništio uzneti igrač gori među svojim ruševinama"
     ]
   },
   "sv": {
@@ -1754,16 +1754,16 @@
     ],
     "ReleaseNotes": "Version 0.204. Det finns inget fast slut: en spelare som har forskat fram allt kan stiga upp, om rivalerna inte stoppar hen först, och lever sedan som avatar på en planet vid det svarta hålet. De goda omformar världar och skapar sedan planeter och stjärnor; fem nya stjärnor vinner matchen. De onda förstör städer, planeter och stjärnsystem; fem förstörda stjärnsystem vinner den. De goda placerar också stellaratorer: slå ett stjärnsystems adress och gå igenom i normal tid. Planeterna har årstider: snö med en mjuk snögräns, höstfärger och fallna löv, moln och deras skuggor och vinterljus i städerna. De är bara till utseendet och ändrar aldrig spelet. Ta direkt kontroll över en soldat, stridsvagn, flygplan eller rymdskepp och strid eller flyg själv. Du kan också hoppa in i ett pågående nätspel när som helst, utan väntrum.",
     "captions": [
-      "En stad från rymdåldrarna på sin runda hemplanet, med flygplan som strider ovanför",
-      "En snötäckt stad i industriåldern under en vinterhimmel",
-      "En medeltida kogg för soldater till en annan strand",
-      "Pilotera ett jaktplan i förstaperson över en stad",
-      "En sköldlinje håller tillbaka angriparna under rymdfartsåldern",
-      "En planet som förstörts av en uppstigen spelare lämnar en ring av skräp bredvid en levande värld",
-      "En kasern lyfter på sina motorer, på väg mot en annan planet",
-      "En stellarator öppnar en förbindelse till ett annat stjärnsystem",
-      "En stad som förstörts av en uppstigen spelare brinner bland sina ruiner",
-      "Snabba matcher, galaktiska krig och långsamma spel från en kväll till en vecka"
+      "En stad i den klassiska åldern i arbete, med byggställningar kring nya hus intill dess åkrar och skog",
+      "En medeltida här av pikenerare, riddare och trebuchetter marscherar ut ur staden i formation",
+      "En stad i industriåldern om vintern, med fabriker, stjärnfort och en kran över en ny byggnad",
+      "Två arméer från den moderna åldern med stridsvagnar och infanteri drabbar samman utanför en stad",
+      "Krigsfartyg strider i en vik medan kranar reser en stad från den moderna åldern vid kusten",
+      "Utskriftsportaler reser nya byggnader i en stad från automatiseringsåldern",
+      "Tio städer från ett folk utspridda över den runda hemplaneten i automatiseringsåldern",
+      "Sex rymdkryssare från rymdhamnen håller omloppsbana över huvudstaden",
+      "Hemstjärnsystemet: stjärnan, fyra planeter och kryssarflottan vid hemvärlden",
+      "En stad som förstörts av en uppstigen spelare brinner bland sina ruiner"
     ]
   },
   "th": {
@@ -1811,16 +1811,16 @@
     ],
     "ReleaseNotes": "เวอร์ชัน 0.204 ไม่มีตอนจบที่ตายตัว: ผู้เล่นที่วิจัยครบทุกอย่างแล้วสามารถเสด็จสู่สวรรค์ได้ หากคู่แข่งไม่หยุดยั้งเสียก่อน แล้วจึงใช้ชีวิตเป็นอวตารบนดาวเคราะห์ข้างหลุมดำ ฝ่ายดีปรับเปลี่ยนโลกให้น่าอยู่ จากนั้นสร้างดาวเคราะห์และดวงดาว ดาวดวงใหม่ห้าดวงชนะการแข่งขัน ฝ่ายชั่วทำลายเมือง ดาวเคราะห์ และระบบดาว ทำลายระบบดาวห้าระบบก็ชนะ ฝ่ายดียังตั้งสเตลลาเรเตอร์ได้ด้วย: หมุนที่อยู่ของระบบดาวแล้วก้าวผ่านไปในเวลาปกติ ดาวเคราะห์มีฤดูกาล: หิมะพร้อมแนวหิมะที่นุ่มนวล สีของฤดูใบไม้ร่วงและใบไม้ร่วง เมฆและเงาของเมฆ และแสงไฟฤดูหนาวในเมือง ทั้งหมดนี้เป็นเพียงภาพที่เห็น ไม่เปลี่ยนเกมเลย ควบคุมทหาร รถถัง เครื่องบิน หรือยานอวกาศโดยตรง แล้วต่อสู้หรือบินด้วยตัวเอง คุณยังเข้าร่วมเกมออนไลน์ที่กำลังเล่นอยู่ได้ทุกเมื่อ โดยไม่ต้องรอในล็อบบี้",
     "captions": [
-      "เมืองแห่งยุคอวกาศบนดาวบ้านเกิดทรงกลม พร้อมเครื่องบินที่ต่อสู้กันอยู่เหนือเมือง",
-      "เมืองยุคอุตสาหกรรมใต้หิมะ ภายใต้ท้องฟ้าฤดูหนาว",
-      "เรือค็อกยุคกลางขนทหารไปยังอีกฝั่ง",
-      "ขับเครื่องบินขับไล่ไอพ่นมุมมองบุคคลที่หนึ่งเหนือเมือง",
-      "แนวโล่กั้นผู้บุกรุกไว้ในยุคการบินอวกาศ",
-      "ดาวเคราะห์ที่ผู้เล่นผู้เสด็จสู่สวรรค์ทำลาย ทิ้งวงแหวนเศษซากไว้ข้างโลกที่ยังมีชีวิต",
-      "ค่ายทหารขึ้นบินด้วยเครื่องยนต์ของตัวเอง มุ่งหน้าสู่ดาวเคราะห์ดวงอื่น",
-      "สเตลลาเรเตอร์เปิดทางเชื่อมไปยังระบบดาวอื่น",
-      "เมืองที่ผู้เล่นผู้เสด็จสู่สวรรค์ทำลาย ลุกไหม้ท่ามกลางซากปรักหักพัง",
-      "การแข่งขันแบบเร็ว สงครามดาราจักร และเกมช้าตั้งแต่หนึ่งค่ำถึงหนึ่งสัปดาห์"
+      "เมืองยุคคลาสสิกกำลังก่อสร้าง มีนั่งร้านรอบอาคารใหม่ข้างไร่นาและป่า",
+      "กองทัพยุคกลางของทหารหอกยาว อัศวิน และเครื่องเหวี่ยงหินเดินทัพออกจากเมืองเป็นแถว",
+      "เมืองยุคอุตสาหกรรมในฤดูหนาว มีโรงงาน ป้อมรูปดาว และปั้นจั่นเหนืออาคารใหม่",
+      "กองทัพยุคสมัยใหม่สองฝ่ายพร้อมรถถังและทหารราบปะทะกันนอกเมือง",
+      "เรือรบสู้กันในอ่าว ขณะที่ปั้นจั่นสร้างเมืองยุคสมัยใหม่บนชายฝั่ง",
+      "โครงพิมพ์สร้างอาคารใหม่ในเมืองยุคระบบอัตโนมัติ",
+      "สิบเมืองของชาติเดียวกระจายทั่วดาวบ้านเกิดทรงกลมในยุคระบบอัตโนมัติ",
+      "เรือลาดตระเวนอวกาศหกลำจากท่าอวกาศโคจรอยู่เหนือเมืองหลวง",
+      "ระบบดาวบ้านเกิด: ดาวฤกษ์ ดาวเคราะห์สี่ดวง และกองเรือลาดตระเวนข้างโลกบ้านเกิด",
+      "เมืองที่ผู้เล่นผู้เสด็จสู่สวรรค์ทำลาย ลุกไหม้ท่ามกลางซากปรักหักพัง"
     ]
   },
   "tr": {
@@ -1868,16 +1868,16 @@
     ],
     "ReleaseNotes": "Sürüm 0.204. Sabit bir son yok: her şeyi araştırmış bir oyuncu, rakipleri onu önce durdurmazsa yükselebilir ve ardından kara deliğin yanındaki bir gezegende avatar olarak yaşar. İyiler dünyaları dönüştürür, sonra gezegenler ve yıldızlar yaratır; beş yeni yıldız maçı kazandırır. Kötüler şehirleri, gezegenleri ve yıldız sistemlerini yok eder; beş yok edilmiş yıldız sistemi kazandırır. İyiler ayrıca stellaratörler kurar: bir yıldız sisteminin adresini çevirin ve normal zamanda içinden geçin. Gezegenlerde mevsimler vardır: yumuşak kar sınırlı kar, sonbahar renkleri ve dökülmüş yapraklar, bulutlar ve gölgeleri, şehirlerde kış ışıkları. Bunlar yalnızca görünüş içindir ve oyunu asla değiştirmez. Bir askerin, tankın, uçağın veya uzay gemisinin doğrudan kontrolünü alın ve kendiniz savaşın ya da uçun. Devam eden bir çevrimiçi oyuna da istediğiniz an, bekleme odası olmadan katılabilirsiniz.",
     "captions": [
-      "Yuvarlak ana gezegeninde uzay çağlarından bir şehir ve üzerinde çarpışan uçaklar",
-      "Sanayi Çağı'nda karla kaplı bir şehir, kış göğünün altında",
-      "Orta Çağ'dan bir kog askerleri başka bir kıyıya taşıyor",
-      "Bir şehrin üzerinde birinci kişi görünümünde jet avcı uçağı uçurmak",
-      "Uzay Yolculuğu Çağı'nda bir kalkan hattı saldırganları durduruyor",
-      "Yükselmiş bir oyuncunun yok ettiği gezegen, yaşayan bir dünyanın yanında bir enkaz halkası bırakır",
-      "Bir kışla motorlarıyla havalanıyor, başka bir gezegene doğru",
-      "Bir stellaratör başka bir yıldız sistemine bağlantı açar",
-      "Yükselmiş bir oyuncunun yok ettiği şehir harabeleri arasında yanıyor",
-      "Hızlı maçlar, galaktik savaşlar ve bir akşamdan bir haftaya yavaş oyunlar"
+      "Klasik Çağ'da çalışan bir şehir: tarlaları ve ormanı yanında yeni binaların çevresinde iskeleler",
+      "Mızrakçılar, şövalyeler ve mancınıklardan oluşan bir Orta Çağ ordusu düzen içinde şehirden çıkıyor",
+      "Kışın bir Sanayi Çağı şehri: fabrikalar, yıldız kaleler ve yeni bir binanın üzerinde bir vinç",
+      "Modern Çağ'ın tank ve piyadeden oluşan iki ordusu bir şehrin dışında çarpışıyor",
+      "Savaş gemileri bir koyda çarpışırken vinçler kıyıda bir Modern Çağ şehri yükseltiyor",
+      "Baskı portalları bir Otomasyon Çağı şehrinde yeni binalar yükseltiyor",
+      "Otomasyon Çağı'nda yuvarlak ana gezegene yayılmış tek bir ulusun on şehri",
+      "Uzay limanında yapılan altı uzay kruvazörü başkentin üzerinde yörüngede bekliyor",
+      "Ana yıldız sistemi: yıldızı, dört gezegeni ve ana dünyanın yanındaki kruvazör filosu",
+      "Yükselmiş bir oyuncunun yok ettiği şehir harabeleri arasında yanıyor"
     ]
   },
   "uk": {
@@ -1925,16 +1925,16 @@
     ],
     "ReleaseNotes": "Версія 0.204. Гра не має визначеного кінця: гравець, який дослідив усе, може здійснити вознесіння, якщо суперники не зупинять його раніше, і далі живе аватаром на планеті поруч із чорною дірою. Добрі перетворюють світи, потім створюють планети й зорі; п'ять нових зір приносять перемогу в матчі. Злі руйнують міста, планети та зоряні системи; п'ять зруйнованих зоряних систем приносять перемогу. Добрі також ставлять стелларатори: наберіть адресу зоряної системи й пройдіть крізь неї в звичайному часі. На планетах є пори року: сніг із м'якою сніговою лінією, осінні барви й опале листя, хмари та їхні тіні, зимові вогні в містах. Це лише для вигляду, гру вони не змінюють. Візьміть під безпосереднє керування солдата, танк, літак або космічний корабель і боріться чи літайте самі. Ви також можете будь-коли приєднатися до онлайн-гри, що вже триває, без кімнати очікування.",
     "captions": [
-      "Місто космічних епох на своїй круглій рідній планеті, над ним б'ються літаки",
-      "Засніжене місто індустріальної доби під зимовим небом",
-      "Середньовічний когг везе солдатів до іншого берега",
-      "Пілотування реактивного винищувача від першої особи над містом",
-      "Щитова лінія стримує нападників в епоху Космічних польотів",
-      "Планета, зруйнована вознесеним гравцем, залишає кільце уламків поруч із живим світом",
-      "Казарма злітає на своїх двигунах, прямуючи до іншої планети",
-      "Стелларатор відкриває зв'язок з іншою зоряною системою",
-      "Місто, зруйноване вознесеним гравцем, горить серед своїх руїн",
-      "Швидкі матчі, галактичні війни й повільні ігри від вечора до тижня"
+      "Місто класичної доби за роботою: риштовання довкола нових будівель біля полів і лісу",
+      "Середньовічне військо пікінерів, лицарів і требушетів виходить із міста строєм",
+      "Місто індустріальної доби взимку: заводи, зіркові фортеці й кран над новою будівлею",
+      "Дві армії новітньої доби з танками й піхотою сходяться під містом",
+      "Військові кораблі б'ються в затоці, поки крани зводять на березі місто новітньої доби",
+      "Друкарські портали зводять нові будівлі в місті доби автоматизації",
+      "Десять міст одного народу на круглій рідній планеті в добу автоматизації",
+      "Шість космічних крейсерів із космодрому тримають орбіту над столицею",
+      "Рідна зоряна система: її зоря, чотири планети й флот крейсерів біля рідного світу",
+      "Місто, зруйноване вознесеним гравцем, горить серед своїх руїн"
     ]
   },
   "vi": {
@@ -1982,16 +1982,16 @@
     ],
     "ReleaseNotes": "Phiên bản 0.204. Không có kết thúc cố định: người chơi đã nghiên cứu mọi thứ có thể thăng thiên, nếu các đối thủ không ngăn lại trước, rồi sống như một avatar trên hành tinh cạnh hố đen. Phe thiện cải tạo các thế giới, rồi tạo ra hành tinh và ngôi sao; năm ngôi sao mới giành chiến thắng trận đấu. Phe ác phá hủy thành phố, hành tinh và hệ sao; phá hủy năm hệ sao là thắng. Phe thiện còn đặt các stellarator: quay địa chỉ của một hệ sao và bước qua trong thời gian bình thường. Các hành tinh có bốn mùa: tuyết với đường tuyết mềm, màu thu và lá rụng, mây và bóng của chúng, ánh đèn mùa đông trong các thị trấn. Chúng chỉ để làm đẹp và không bao giờ thay đổi trò chơi. Trực tiếp điều khiển một người lính, xe tăng, máy bay hoặc tàu vũ trụ và tự mình chiến đấu hay bay. Bạn cũng có thể tham gia một ván chơi trực tuyến đang diễn ra bất cứ lúc nào, không cần phòng chờ.",
     "captions": [
-      "Một thành phố của các thời đại không gian trên hành tinh quê nhà tròn, với máy bay giao chiến phía trên",
-      "Một thị trấn phủ tuyết thời Công nghiệp dưới bầu trời mùa đông",
-      "Một thuyền cog thời trung cổ chở binh lính sang bờ khác",
-      "Lái máy bay chiến đấu phản lực ở góc nhìn thứ nhất trên một thành phố",
-      "Một tuyến khiên chặn quân tấn công trong Thời đại Du hành Vũ trụ",
-      "Hành tinh bị người chơi đã thăng thiên phá hủy để lại một vành đai mảnh vỡ cạnh một thế giới sống",
-      "Một doanh trại cất cánh bằng động cơ, hướng tới hành tinh khác",
-      "Một stellarator mở liên kết tới hệ sao khác",
-      "Một thành phố bị người chơi đã thăng thiên phá hủy cháy giữa đống đổ nát",
-      "Trận đấu nhanh, chiến tranh thiên hà và trận chậm từ một buổi tối đến một tuần"
+      "Một thành phố thời Cổ điển đang xây dựng, giàn giáo quanh các tòa nhà mới bên cánh đồng và khu rừng",
+      "Một đạo quân Trung cổ gồm lính giáo dài, hiệp sĩ và máy bắn đá hành quân ra khỏi thị trấn theo đội hình",
+      "Một thành phố thời Công nghiệp vào mùa đông, với nhà máy, pháo đài hình sao và cần cẩu trên một tòa nhà mới",
+      "Hai đạo quân thời Hiện đại với xe tăng và bộ binh giao chiến bên ngoài một thành phố",
+      "Tàu chiến giao tranh trong vịnh trong khi cần cẩu dựng lên một thành phố thời Hiện đại bên bờ biển",
+      "Giàn in dựng các tòa nhà mới trong một thành phố Thời đại Tự động hóa",
+      "Mười thành phố của một quốc gia trải khắp hành tinh quê nhà hình cầu trong Thời đại Tự động hóa",
+      "Sáu tuần dương hạm vũ trụ đóng tại cảng vũ trụ giữ quỹ đạo phía trên thủ đô",
+      "Hệ sao quê nhà: ngôi sao, bốn hành tinh và hạm đội tuần dương bên thế giới quê nhà",
+      "Một thành phố bị người chơi đã thăng thiên phá hủy cháy giữa đống đổ nát"
     ]
   },
   "zh": {
@@ -2039,16 +2039,16 @@
     ],
     "ReleaseNotes": "版本 0.204。游戏没有固定结局：研究完所有科技的玩家可以飞升，只要对手没有抢先阻止，之后便以化身的形式生活在黑洞旁的行星上。善良一方改造世界，再创造行星和恒星，创造五颗新恒星即可获胜。邪恶一方摧毁城市、行星和星系，摧毁五个星系即可获胜。善良一方还能建造恒星仪：拨出星系的地址，在正常时间中穿过去。行星有四季：带柔和雪线的积雪、秋天的色彩与落叶、云和云影，以及城镇里的冬日灯火。它们只是外观，绝不会改变游戏。直接操控士兵、坦克、飞机或宇宙飞船，亲自战斗或飞行。你也可以随时加入正在进行的联网游戏，无需等候大厅。",
     "captions": [
-      "太空时代的城市坐落在圆形母星上，空中战机激战",
-      "冬日天空下被雪覆盖的工业时代城镇",
-      "一艘中世纪柯克船将士兵运往另一处海岸",
-      "在城市上空以第一人称驾驶喷气战斗机",
-      "航天时代，一道护盾线挡住进攻者",
-      "被飞升玩家摧毁的行星，在一个有生命的世界旁留下一圈碎片",
-      "一座兵营借助引擎起飞，前往另一颗行星",
-      "恒星仪打开了通往另一个星系的连接",
-      "被飞升玩家摧毁的城市在废墟中燃烧",
-      "快速对战、银河战争，以及从一个晚上到一周的慢速游戏"
+      "正在建设的古典时代城市，农田与森林旁的新建筑四周搭着脚手架",
+      "由长枪兵、骑士和投石机组成的中世纪军队列阵开出城镇",
+      "冬季的工业时代城市，有工厂、星形要塞和新建筑上方的起重机",
+      "现代时代的两支坦克与步兵大军在城外交锋",
+      "战舰在海湾中交战，起重机在岸边建起一座现代时代的城市",
+      "在自动化时代的城市里，打印龙门架建起新的建筑",
+      "自动化时代，一个国家的十座城市遍布圆形的母星",
+      "六艘在太空港建造的太空巡洋舰停在首都上空的轨道上",
+      "母星系：恒星、四颗行星，以及母星旁的巡洋舰队",
+      "被飞升玩家摧毁的城市在废墟中燃烧"
     ]
   }
 }

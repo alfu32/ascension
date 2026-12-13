@@ -64,7 +64,7 @@ Free to download and play. All rights reserved: https://github.com/alfu32/ascens
   already carries the emblem)
 - Screenshots, in this order (the store shows no captions; they are here for reference):
 
-1. `upload/01-town-snow.png` (1280 x 800), from `app/docs/img/222-town-snow.png`: A snowbound town of the Industrial Age under a winter sky
-2. `upload/02-jet-pilot.png` (1600 x 900), from `app/docs/img/211-jet-pilot.png`: Piloting a jet fighter in first person over a city
-3. `upload/03-debris-ring.png` (1881 x 1043), from `app/docs/img/234-debris-ring.png`: A planet destroyed by an ascended player leaves a ring of debris beside a living world
-4. `upload/04-stellarator.png` (1881 x 1011), from `app/docs/img/235-link.png`: A stellarator opens a link to another star system
+1. `upload/01-modern-battle.png` (1881 x 1048), from `app/docs/img/247-04-modern-battle.png`: Two Modern Age armies of tanks and infantry clash outside a city
+2. `upload/02-automation-city.png` (1881 x 1048), from `app/docs/img/247-06-automation-city.png`: Printing gantries raise new buildings in an Automation Age city
+3. `upload/03-many-cities.png` (1881 x 1048), from `app/docs/img/247-07-many-cities.png`: Ten cities of one nation spread across the round home planet in the Automation Age
+4. `upload/04-space-cruisers.png` (1881 x 1048), from `app/docs/img/247-08-space-cruisers.png`: Six space cruisers built at the spaceport hold orbit above the capital
