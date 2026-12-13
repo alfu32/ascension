@@ -1,10 +1,10 @@
-A city of the space ages on its round home planet, with aircraft fighting overhead
-A snowbound town of the Industrial Age under a winter sky
-A medieval cog carries soldiers to another shore
-Piloting a jet fighter in first person over a city
-A shield line holds attackers back in the Spacefaring Age
-A planet destroyed by an ascended player leaves a ring of debris beside a living world
-A barracks lifts off on its engines, bound for another planet
-A stellarator opens a link to another star system
+A Classical Age city at work, with scaffolding around new buildings beside its farms and forest
+A Medieval army of pikemen, knights and trebuchets marches out of town in formation
+An Enlightenment Age town grows, with scaffolding, cavalry and star forts around its farms
+An Industrial Age city in winter, with factories, star forts and a crane over a new building
+Two Modern Age armies of tanks and infantry clash outside a city
+Warships fight in a bay while cranes raise a Modern Age city on the shore
+Printing gantries raise new buildings in an Automation Age city
+Ten cities of one nation spread across the round home planet in the Automation Age
+Six space cruisers built at the spaceport hold orbit above the capital
 A city destroyed by an ascended player burns among its ruins
-Quick matches, galactic wars and slow games from an evening to a week

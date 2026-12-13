@@ -57,21 +57,22 @@ import, age rating, pricing and submission are done by hand (`documentation/SUBM
 ## Screenshots
 
 Ten desktop screenshots, chosen from `app/docs/img/` (`source/screenshots.json`), each scaled
-to 1920 pixels wide. Several captures are 1280 or 1600 pixels wide; they are scaled up, which
-softens them slightly. New captures at 1920 x 1080 would look sharper.
+to 1920 pixels wide. They were captured with the game's own `--script` and `--screenshot` in its
+window on the desktop, 1881 x 1048 (the window manager keeps the window a little under 1920 x 1080),
+from matches played by computer players or set up within the rules (task 247).
 
 | # | File | Source | Caption |
 | --- | --- | --- | --- |
-| 1 | `01-city-and-dogfight.png` | `orbital-dogfight.png` | A city of the space ages on its round home planet, with aircraft fighting overhead |
-| 2 | `02-town-snow.png` | `222-town-snow.png` | A snowbound town of the Industrial Age under a winter sky |
-| 3 | `03-cog-at-sea.png` | `167-cog-leaving.png` | A medieval cog carries soldiers to another shore |
-| 4 | `04-jet-pilot.png` | `211-jet-pilot.png` | Piloting a jet fighter in first person over a city |
-| 5 | `05-shield-line.png` | `156-up.png` | A shield line holds attackers back in the Spacefaring Age |
-| 6 | `06-debris-ring.png` | `234-debris-ring.png` | A planet destroyed by an ascended player leaves a ring of debris beside a living world |
-| 7 | `07-lift-off.png` | `170b-orbit.png` | A barracks lifts off on its engines, bound for another planet |
-| 8 | `08-stellarator.png` | `235-link.png` | A stellarator opens a link to another star system |
-| 9 | `09-destroyed-city.png` | `234-destroyed-city.png` | A city destroyed by an ascended player burns among its ruins |
-| 10 | `10-launcher.png` | `183-presets.png` | Quick matches, galactic wars and slow games from an evening to a week |
+| 1 | `01-classical-city.png` | `247-01-classical-city.png` | A Classical Age city at work, with scaffolding around new buildings beside its farms and forest |
+| 2 | `02-medieval-army.png` | `247-02-medieval-army.png` | A Medieval army of pikemen, knights and trebuchets marches out of town in formation |
+| 3 | `03-enlightenment-town.png` | `247-03-enlightenment-town.png` | An Enlightenment Age town grows, with scaffolding, cavalry and star forts around its farms |
+| 4 | `04-industrial-winter.png` | `247-04-industrial-winter.png` | An Industrial Age city in winter, with factories, star forts and a crane over a new building |
+| 5 | `05-modern-battle.png` | `247-05-modern-battle.png` | Two Modern Age armies of tanks and infantry clash outside a city |
+| 6 | `06-naval-battle.png` | `247-06-naval-battle.png` | Warships fight in a bay while cranes raise a Modern Age city on the shore |
+| 7 | `07-automation-city.png` | `247-07-automation-city.png` | Printing gantries raise new buildings in an Automation Age city |
+| 8 | `08-many-cities.png` | `247-08-many-cities.png` | Ten cities of one nation spread across the round home planet in the Automation Age |
+| 9 | `09-space-cruisers.png` | `247-09-space-cruisers.png` | Six space cruisers built at the spaceport hold orbit above the capital |
+| 10 | `10-destroyed-city.png` | `247-10-ascended-destroys-city.png` | A city destroyed by an ascended player burns among its ruins |
 
 ## Partner Center requirements used
 
