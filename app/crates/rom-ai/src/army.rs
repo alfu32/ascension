@@ -78,11 +78,14 @@ const SCOUT_WAIT_TICKS: u64 = 3600;
 /// Own ground fighters that can take orders now, in id order: no spacecraft, no orbital
 /// craft, no warships (the naval manager's), no militia (held at their city, task 152).
 pub(crate) fn fighters<'a>(view: &View<'a>) -> Vec<&'a Entity> {
+    // The aircraft on the movie's patrol are not the armies' (task 248).
+    let patrol = crate::showcase::air_patrol_ids(view);
     view.own
         .iter()
         .copied()
         .filter(|e| {
-            is_military(view.rules, e.type_id)
+            !patrol.contains(&e.id)
+                && is_military(view.rules, e.type_id)
                 && !view.cat.is_militia(e.type_id)
                 && operational(e)
                 && e.hp > 0

@@ -2480,3 +2480,41 @@ Found by task 241 on the movie's settings (issue #244). Two faults, in `rom-ai` 
   34 604, seed 5 63 706 → 49 676). The geometry and sealift changes alone leave the duel at
   41 379. The fight matrix (301 strengths, none unanswered) and `rom playthrough --seed 1`
   (`7c7079042bfc68f4`, ascension `e7f7de3744724ddf`) are unchanged.
+
+## The movie's options: garrison, walls, patrols (task 248)
+
+The owner (2026-12-13, issue #247), after the ages montage of task 247: military buildings grouped
+outside the cities near a fort, walls with gates and towers, aircraft from the Modern age and
+warships at sea within sight of the city. Four options of the brain (`showcase.rs`), each off by
+default and not saved, like the city spacing above; the computer players' own play, every hash
+and the duel are unchanged. The application turns them on for its autopilot with
+`--autopilot-garrison-outside`, `--autopilot-walls`, `--autopilot-air-patrol` and
+`--autopilot-sea-patrol`.
+
+- **Garrison outside** (`Brain::set_garrison_outside`). A building that trains soldiers (a Train
+  row of a military unit) or a fort (tag `fort`), and that may stand anywhere in the territory (no
+  `in_city_radius` or `adjacent_terrain` rule: a dock stays on its shore), is placed on the
+  garrison ground: beyond the farthest economic radius any own city can grow to (its type's own
+  plus `city.radius_from_buildings_max`) and 5 tiles more, within the city's border and 12 tiles
+  beyond (a fort's own border widens the land), the nearest spot to the fort out there, else to
+  the first garrison building, else to the city. Where no such spot is found it is placed as
+  before.
+- **City walls** (`Brain::set_city_walls`). Once the builders can lay a wall segment that has a
+  gate (`et_fortification`), the capital is ringed with it: an octagon two tiles beyond the
+  farthest economic radius, one line per face of the planet (a corner beyond a face's edge leaves
+  a gap), gates in the middle of the sides facing each quarter and the garrison ground, laid by
+  up to six builders, one stretch each. A site that would close on a building, a resource or a
+  gather site is left out, as for the lines of task 147b. The walls are upgraded with the age
+  techs (`upgrade_type`). Then towers (tag `tower`), two a gate, are built inside the ring beside
+  the gates. Own units pass the gates, so the town's people get in and out.
+- **Air patrol** (`Brain::set_air_patrol`). Once an own producer can train an aircraft (a type
+  that takes off and lands), the strongest is trained until four fly (an airfield first when
+  there is none); the first four aircraft by id are kept out of the armies and fly a loop of four
+  patrol points ten tiles round the capital.
+- **Sea patrol** (`Brain::set_sea_patrol`). Where a warship from the harbour can reach water
+  24 to 56 tiles from the capital, the best warship the player can train is trained until three
+  sail (a dock first when there is none); the first three warships by id are kept out of the navy
+  and patrol the nearest such water and the water in the directions either side of it.
+
+Every move is an ordinary order (`construct`, `train`, `patrol`). Tests: `tests/showcase.rs`, a
+behaviour test and a determinism test (the same start twice, equal hashes) per option.

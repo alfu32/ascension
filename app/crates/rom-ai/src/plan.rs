@@ -34,6 +34,8 @@ pub(crate) enum Act {
     Line(DefId),
     /// Lay a town's minefield of a mine type (task 147b).
     Minefield(DefId),
+    /// Ring the capital with walls of a segment type (task 248, a movie option).
+    Ring(DefId),
 }
 
 impl Act {
@@ -44,7 +46,8 @@ impl Act {
             | Act::Research(def)
             | Act::Construct(def)
             | Act::Line(def)
-            | Act::Minefield(def) => def,
+            | Act::Minefield(def)
+            | Act::Ring(def) => def,
         }
     }
 }
@@ -409,6 +412,7 @@ impl<'a> Plan<'a> {
             Act::Construct(building) => self.construct(building, wish, memory, rng),
             Act::Line(segment) => crate::fortify::lay_line(self, memory, segment, rng),
             Act::Minefield(mine) => crate::fortify::lay_mines(self, memory, mine, rng),
+            Act::Ring(segment) => crate::fortify::lay_ring(self, memory, segment, rng),
         }
     }
 

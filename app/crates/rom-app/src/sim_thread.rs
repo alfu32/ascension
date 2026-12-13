@@ -969,7 +969,7 @@ impl Game {
 type PilotExtras = (
     Option<(crate::computer::Spec, u64)>,
     Option<rom_sim::Side>,
-    (Option<i64>, bool),
+    (Option<i64>, bool, crate::autopilot::Showcase, bool),
     Option<std::path::PathBuf>,
 );
 
@@ -992,6 +992,11 @@ pub struct Extras {
     pub autopilot_side: Option<rom_sim::Side>,
     /// The autopilot's city spacing in milli-tiles and whether it is strict (task 245).
     pub autopilot_city_spacing: (Option<i64>, bool),
+    /// The autopilot's movie options (task 248).
+    pub autopilot_showcase: crate::autopilot::Showcase,
+    /// The camera director stays off even with an autopilot: the script moves the camera
+    /// (task 248).
+    pub no_camera_director: bool,
     /// Where the player's notable moments are written (task 198).
     pub event_log: Option<std::path::PathBuf>,
 }
@@ -1079,7 +1084,12 @@ impl SimThread {
                     (
                         extras.autopilot,
                         extras.autopilot_side,
-                        extras.autopilot_city_spacing,
+                        (
+                            extras.autopilot_city_spacing.0,
+                            extras.autopilot_city_spacing.1,
+                            extras.autopilot_showcase,
+                            extras.no_camera_director,
+                        ),
                         extras.event_log,
                     ),
                     &thread_link,
@@ -1133,7 +1143,12 @@ fn run(
     saving: Option<SaveSetup>,
     journals: Option<Sender<(Journal, u64)>>,
     dialog_holds: bool,
-    (autopilot, autopilot_side, (city_spacing, city_spacing_strict), event_log): PilotExtras,
+    (
+        autopilot,
+        autopilot_side,
+        (city_spacing, city_spacing_strict, showcase, no_director),
+        event_log,
+    ): PilotExtras,
     link: &SimLink,
     inbox: &Receiver<Command>,
     requests: &Receiver<SaveRequest>,
@@ -1149,6 +1164,7 @@ fn run(
                 pilot
                     .with_side(autopilot_side)
                     .with_city_spacing(city_spacing, city_spacing_strict)
+                    .with_showcase(showcase)
             })
     });
     // The autopilot plays its orders through the HUD like a person (selection, tab, page,
@@ -1157,9 +1173,9 @@ fn run(
         .then(crate::hud_driver::HudDriver::default);
     // The new-age splash is read for a few seconds, then closed by the same action as its button.
     let mut splash_since: Option<Instant> = None;
-    let mut director = autopilot
-        .is_some()
-        .then(|| crate::camera_director::Director::new(me));
+    // A script that moves the camera itself turns the director off (`--no-camera-director`).
+    let mut director =
+        (autopilot.is_some() && !no_director).then(|| crate::camera_director::Director::new(me));
     // The ascended powers wait here for the camera's shot of their target (task 240).
     let mut power_stage = director
         .is_some()

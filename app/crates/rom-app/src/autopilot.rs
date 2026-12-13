@@ -16,6 +16,20 @@ use rom_sim::{Command, PlayerId, Side, World};
 use crate::computer::Spec;
 use crate::selection::OrderSink;
 
+/// The autopilot's movie options (task 248), each the brain's own option of that name; all off
+/// by default.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Showcase {
+    /// `--autopilot-garrison-outside`: soldiers' buildings and forts outside the cities.
+    pub garrison_outside: bool,
+    /// `--autopilot-walls`: walls with gates and towers round the capital.
+    pub city_walls: bool,
+    /// `--autopilot-air-patrol`: aircraft patrolling over the capital.
+    pub air_patrol: bool,
+    /// `--autopilot-sea-patrol`: warships patrolling the water nearest the capital.
+    pub sea_patrol: bool,
+}
+
 /// A brain that plays one seat of this machine.
 #[derive(Debug)]
 pub struct Autopilot {
@@ -57,6 +71,16 @@ impl Autopilot {
     pub fn with_city_spacing(mut self, spacing: Option<i64>, strict: bool) -> Self {
         self.brain.set_city_spacing(spacing);
         self.brain.set_city_spacing_strict(strict);
+        self
+    }
+
+    /// Turns on the brain's movie options (task 248): the soldiers' buildings round a fort
+    /// outside the cities, walls round the capital, and aircraft and warships on patrol.
+    pub fn with_showcase(mut self, show: Showcase) -> Self {
+        self.brain.set_garrison_outside(show.garrison_outside);
+        self.brain.set_city_walls(show.city_walls);
+        self.brain.set_air_patrol(show.air_patrol);
+        self.brain.set_sea_patrol(show.sea_patrol);
         self
     }
 
