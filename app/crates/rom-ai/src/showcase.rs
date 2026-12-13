@@ -349,6 +349,9 @@ pub(crate) fn wishes(view: &View<'_>, wishes: &mut Vec<Wish>) {
             }
         }
     }
+    if show.air_patrol || show.sea_patrol {
+        upgrade_wishes(view, wishes);
+    }
     if show.air_patrol && capital(view).is_some() {
         let flying: i64 = view
             .have
@@ -371,6 +374,54 @@ pub(crate) fn wishes(view: &View<'_>, wishes: &mut Vec<Wish>) {
                 wishes.push(Wish {
                     score: PATROL_SCORE,
                     act: Act::Construct(field),
+                    reserve: false,
+                    opening: false,
+                });
+            }
+        }
+    }
+}
+
+/// Wishes to research the upgrades of the patrols' types (task 248): an age's aircraft or
+/// warship replaces the old one in place, so the patrol over the town looks its age.
+fn upgrade_wishes(view: &View<'_>, wishes: &mut Vec<Wish>) {
+    let rules = view.rules;
+    let patrolling: BTreeSet<DefId> = air_patrol_ids(view)
+        .into_iter()
+        .chain(crate::navy::sea_patrol_ids(view))
+        .filter_map(|id| view.world.entity(id).map(|e| e.type_id))
+        .collect();
+    if patrolling.is_empty() {
+        return;
+    }
+    let mut seen = BTreeSet::new();
+    for producer in view.own.iter().filter(|e| operational(e)) {
+        for row in rules
+            .production
+            .get(&producer.type_id)
+            .into_iter()
+            .flatten()
+        {
+            let tech = row.product_def_id;
+            if row.mode != ProductionMode::Research
+                || !seen.insert(tech)
+                || view.researched(tech)
+                || view.researching.contains(&tech)
+                || !view.unlocked(tech)
+            {
+                continue;
+            }
+            let upgrades_patrol = view
+                .cat
+                .upgrades
+                .get(&tech)
+                .into_iter()
+                .flatten()
+                .any(|(from, _)| patrolling.contains(from));
+            if upgrades_patrol {
+                wishes.push(Wish {
+                    score: PATROL_SCORE,
+                    act: Act::Research(tech),
                     reserve: false,
                     opening: false,
                 });

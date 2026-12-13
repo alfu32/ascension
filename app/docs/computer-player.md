@@ -2521,5 +2521,9 @@ and the duel are unchanged. The application turns them on for its autopilot with
   tiles counts); the first three warships by id of types not yet superseded are kept out of the navy
   and patrol the nearest such water and the water in the directions either side of it.
 
-Every move is an ordinary order (`construct`, `train`, `patrol`). Tests: `tests/showcase.rs`, a
+- **Upgrades of the patrols.** With either patrol on, the upgrades of the patrolling types
+  (`cat.upgrades`) are researched as soon as they can be, so the frigates of the Age of
+  Discovery do not still patrol in the Automation age.
+
+Every move is an ordinary order (`construct`, `train`, `research`, `patrol`). Tests: `tests/showcase.rs`, a
 behaviour test and a determinism test (the same start twice, equal hashes) per option.
