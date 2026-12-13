@@ -233,14 +233,17 @@ fn aircraft<'a>(view: &View<'a>) -> Vec<&'a Entity> {
         .collect()
 }
 
-/// The aircraft on patrol: the first [`AIR_PATROL`] own aircraft by id of types not yet
-/// superseded (an age's newer type takes over), with the option on.
+/// The aircraft on patrol: the first [`AIR_PATROL`] own aircraft by id of the strongest type
+/// the player trains now (an age's newer type takes over; before any, of types not yet
+/// superseded), with the option on.
 pub(crate) fn air_patrol_ids(view: &View<'_>) -> BTreeSet<EntityId> {
     if !view.showcase.air_patrol {
         return BTreeSet::new();
     }
+    let best = aircraft_type(view);
     aircraft(view)
         .into_iter()
+        .filter(|e| best.is_none_or(|t| e.type_id == t))
         .take(AIR_PATROL)
         .map(|e| e.id)
         .collect()
@@ -353,14 +356,19 @@ pub(crate) fn wishes(view: &View<'_>, wishes: &mut Vec<Wish>) {
         upgrade_wishes(view, wishes);
     }
     if show.air_patrol && capital(view).is_some() {
+        let best = aircraft_type(view);
         let flying: i64 = view
             .have
             .iter()
-            .filter(|(t, _)| view.world.is_aircraft_type(**t) && !view.obsolete(**t))
+            .filter(|(t, _)| {
+                view.world.is_aircraft_type(**t)
+                    && !view.obsolete(**t)
+                    && best.is_none_or(|b| **t == b)
+            })
             .map(|(_, n)| *n)
             .sum();
         if flying < AIR_PATROL as i64 {
-            if let Some(plane) = aircraft_type(view) {
+            if let Some(plane) = best {
                 wishes.push(Wish {
                     score: PATROL_SCORE,
                     act: Act::Train(plane),

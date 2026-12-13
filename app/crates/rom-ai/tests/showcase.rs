@@ -443,7 +443,9 @@ fn air_patrol_flies_aircraft_round_the_capital() {
 
 #[test]
 fn sea_patrol_sails_warships_off_the_capital() {
-    const TICKS: u64 = 5_000;
+    // The patrol's ships are upgraded with the ages (frigates to ironclads to dreadnoughts);
+    // after an upgrade the patrol is given again at the next thought.
+    const TICKS: u64 = 5_600;
     let on = Options {
         sea: true,
         ..Options::default()

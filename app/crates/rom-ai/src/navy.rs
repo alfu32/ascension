@@ -888,18 +888,37 @@ fn mend(plan: &mut Plan<'_>, hurt: &[&Entity], home: Pos) {
 const PATROL_REACH: [i64; 6] = [24_000, 30_000, 36_000, 42_000, 48_000, 56_000];
 
 /// The warships on patrol (task 248, `Brain::set_sea_patrol`): the first
-/// [`crate::showcase::SEA_PATROL`] own warships by id of types not yet superseded, with the
-/// option on.
+/// [`crate::showcase::SEA_PATROL`] own warships by id of the strongest type an own dock trains
+/// now (an age's newer type takes over), with the option on.
 pub(crate) fn sea_patrol_ids(view: &View<'_>) -> std::collections::BTreeSet<EntityId> {
     if !view.showcase.sea_patrol {
         return Default::default();
     }
+    let best = warship_type(view);
     ships(view)
         .into_iter()
-        .filter(|e| armed(view.rules, e.type_id) && !view.obsolete(e.type_id))
+        .filter(|e| {
+            armed(view.rules, e.type_id)
+                && !view.obsolete(e.type_id)
+                && best.is_none_or(|t| e.type_id == t)
+        })
         .take(crate::showcase::SEA_PATROL)
         .map(|e| e.id)
         .collect()
+}
+
+/// The strongest armed warship an own producer can train now (task 248).
+fn warship_type(view: &View<'_>) -> Option<DefId> {
+    let rules = view.rules;
+    view.owned
+        .iter()
+        .flat_map(|p| rules.production.get(p).into_iter().flatten())
+        .filter(|row| row.mode == ProductionMode::Train)
+        .map(|row| row.product_def_id)
+        .filter(|t| {
+            view.cat.is_sea_unit(*t) && armed(rules, *t) && view.unlocked(*t) && !view.obsolete(*t)
+        })
+        .max_by_key(|t| (crate::view::strength(rules, *t), std::cmp::Reverse(*t)))
 }
 
 /// Whether a type carries a weapon.
@@ -956,23 +975,22 @@ pub(crate) fn sea_patrol_wishes(view: &View<'_>, sea: &Sea, wishes: &mut Vec<Wis
         return;
     }
     let rules = view.rules;
+    let best = warship_type(view);
     let at_sea: i64 = view
         .have
         .iter()
-        .filter(|(t, _)| view.cat.is_sea_unit(**t) && armed(rules, **t) && !view.obsolete(**t))
+        .filter(|(t, _)| {
+            view.cat.is_sea_unit(**t)
+                && armed(rules, **t)
+                && !view.obsolete(**t)
+                && best.is_none_or(|b| **t == b)
+        })
         .map(|(_, n)| *n)
         .sum();
     if at_sea >= crate::showcase::SEA_PATROL as i64 || patrol_waters(view, sea).is_empty() {
         return;
     }
-    let foes: BTreeMap<DefId, i64> = sea.trainable.iter().map(|t| (*t, 1)).collect();
-    if let Some(ship) = sea
-        .trainable
-        .iter()
-        .copied()
-        .filter(|t| armed(rules, *t))
-        .max_by_key(|t| (value(view, &foes, *t), std::cmp::Reverse(*t)))
-    {
+    if let Some(ship) = best.filter(|t| sea.trainable.contains(t)) {
         wishes.push(Wish {
             score: crate::showcase::PATROL_SCORE,
             act: Act::Train(ship),
