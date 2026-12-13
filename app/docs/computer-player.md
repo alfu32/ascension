@@ -2512,12 +2512,13 @@ and the duel are unchanged. The application turns them on for its autopilot with
   the gates. Own units pass the gates, so the town's people get in and out.
 - **Air patrol** (`Brain::set_air_patrol`). Once an own producer can train an aircraft (a type
   that takes off and lands), the strongest is trained until four fly (an airfield first when
-  there is none); the first four aircraft by id are kept out of the armies and fly a loop of four
+  there is none); the first four aircraft by id of types not yet superseded (an age's newer
+  aircraft takes over, and the patrol is filled with it) are kept out of the armies and fly a loop of four
   patrol points ten tiles round the capital.
 - **Sea patrol** (`Brain::set_sea_patrol`). Where a warship from the harbour can reach water
   24 to 56 tiles from the capital, the best warship the player can train is trained until three
   sail (one dock first when there is none; before it, water beyond the navy's own search of 34
-  tiles counts); the first three warships by id are kept out of the navy
+  tiles counts); the first three warships by id of types not yet superseded are kept out of the navy
   and patrol the nearest such water and the water in the directions either side of it.
 
 Every move is an ordinary order (`construct`, `train`, `patrol`). Tests: `tests/showcase.rs`, a

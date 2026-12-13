@@ -225,6 +225,7 @@ fn aircraft<'a>(view: &View<'a>) -> Vec<&'a Entity> {
         .copied()
         .filter(|e| {
             view.world.is_aircraft_type(e.type_id)
+                && !view.obsolete(e.type_id)
                 && operational(e)
                 && e.hp > 0
                 && e.container_id.is_none()
@@ -232,7 +233,8 @@ fn aircraft<'a>(view: &View<'a>) -> Vec<&'a Entity> {
         .collect()
 }
 
-/// The aircraft on patrol: the first [`AIR_PATROL`] own aircraft by id, with the option on.
+/// The aircraft on patrol: the first [`AIR_PATROL`] own aircraft by id of types not yet
+/// superseded (an age's newer type takes over), with the option on.
 pub(crate) fn air_patrol_ids(view: &View<'_>) -> BTreeSet<EntityId> {
     if !view.showcase.air_patrol {
         return BTreeSet::new();
@@ -351,7 +353,7 @@ pub(crate) fn wishes(view: &View<'_>, wishes: &mut Vec<Wish>) {
         let flying: i64 = view
             .have
             .iter()
-            .filter(|(t, _)| view.world.is_aircraft_type(**t))
+            .filter(|(t, _)| view.world.is_aircraft_type(**t) && !view.obsolete(**t))
             .map(|(_, n)| *n)
             .sum();
         if flying < AIR_PATROL as i64 {
@@ -364,6 +366,7 @@ pub(crate) fn wishes(view: &View<'_>, wishes: &mut Vec<Wish>) {
                 });
             } else if let Some(field) = airfield_type(view)
                 && view.line_count(field) == 0
+                && !view.own.iter().any(|e| e.type_id == field)
             {
                 wishes.push(Wish {
                     score: PATROL_SCORE,

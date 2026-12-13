@@ -888,14 +888,15 @@ fn mend(plan: &mut Plan<'_>, hurt: &[&Entity], home: Pos) {
 const PATROL_REACH: [i64; 6] = [24_000, 30_000, 36_000, 42_000, 48_000, 56_000];
 
 /// The warships on patrol (task 248, `Brain::set_sea_patrol`): the first
-/// [`crate::showcase::SEA_PATROL`] own warships by id, with the option on.
+/// [`crate::showcase::SEA_PATROL`] own warships by id of types not yet superseded, with the
+/// option on.
 pub(crate) fn sea_patrol_ids(view: &View<'_>) -> std::collections::BTreeSet<EntityId> {
     if !view.showcase.sea_patrol {
         return Default::default();
     }
     ships(view)
         .into_iter()
-        .filter(|e| armed(view.rules, e.type_id))
+        .filter(|e| armed(view.rules, e.type_id) && !view.obsolete(e.type_id))
         .take(crate::showcase::SEA_PATROL)
         .map(|e| e.id)
         .collect()
@@ -958,7 +959,7 @@ pub(crate) fn sea_patrol_wishes(view: &View<'_>, sea: &Sea, wishes: &mut Vec<Wis
     let at_sea: i64 = view
         .have
         .iter()
-        .filter(|(t, _)| view.cat.is_sea_unit(**t) && armed(rules, **t))
+        .filter(|(t, _)| view.cat.is_sea_unit(**t) && armed(rules, **t) && !view.obsolete(**t))
         .map(|(_, n)| *n)
         .sum();
     if at_sea >= crate::showcase::SEA_PATROL as i64 || patrol_waters(view, sea).is_empty() {
