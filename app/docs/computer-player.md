@@ -2494,14 +2494,17 @@ and the duel are unchanged. The application turns them on for its autopilot with
 - **Garrison outside** (`Brain::set_garrison_outside`). A building that trains soldiers (a Train
   row of a military unit) or a fort (tag `fort`), and that may stand anywhere in the territory (no
   `in_city_radius` or `adjacent_terrain` rule: a dock stays on its shore), is placed on the
-  garrison ground: beyond the farthest economic radius any own city can grow to (its type's own
-  plus `city.radius_from_buildings_max`) and 5 tiles more, within the city's border and 12 tiles
+  garrison ground: beyond the economic radius a city can grow to (its type's own plus
+  `city.radius_from_buildings_max`, or its radius now if wider) and 5 tiles more, and beyond the
+  ring of walls by 2.5 tiles when that option is on, within the city's border and 12 tiles
   beyond (a fort's own border widens the land), the nearest spot to the fort out there, else to
   the first garrison building, else to the city. Where no such spot is found it is placed as
   before.
 - **City walls** (`Brain::set_city_walls`). Once the builders can lay a wall segment that has a
-  gate (`et_fortification`), the capital is ringed with it: an octagon two tiles beyond the
-  farthest economic radius, one line per face of the planet (a corner beyond a face's edge leaves
+  gate (`et_fortification`), the capital is ringed with it, once: an octagon at four fifths of
+  the city type's border radius (32 tiles; the economic radius grows with the ages' techs, to
+  about 31 tiles in the Modern age, and a ring laid round it was laid again each age), one line
+  per face of the planet (a corner beyond a face's edge leaves
   a gap), gates in the middle of the sides facing each quarter and the garrison ground, laid by
   up to six builders, one stretch each. A site that would close on a building, a resource or a
   gather site is left out, as for the lines of task 147b. The walls are upgraded with the age
@@ -2513,7 +2516,8 @@ and the duel are unchanged. The application turns them on for its autopilot with
   patrol points ten tiles round the capital.
 - **Sea patrol** (`Brain::set_sea_patrol`). Where a warship from the harbour can reach water
   24 to 56 tiles from the capital, the best warship the player can train is trained until three
-  sail (a dock first when there is none); the first three warships by id are kept out of the navy
+  sail (one dock first when there is none; before it, water beyond the navy's own search of 34
+  tiles counts); the first three warships by id are kept out of the navy
   and patrol the nearest such water and the water in the directions either side of it.
 
 Every move is an ordinary order (`construct`, `train`, `patrol`). Tests: `tests/showcase.rs`, a
