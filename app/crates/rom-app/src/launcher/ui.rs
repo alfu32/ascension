@@ -6,9 +6,11 @@ use std::path::PathBuf;
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
+use gpui::prelude::FluentBuilder;
 use gpui::{
     AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement,
-    Render, ScrollHandle, Styled, Subscription, Window, actions, div,
+    Render, ScrollHandle, StatefulInteractiveElement, Styled, Subscription, Window, actions, div,
+    px,
 };
 use gpui_component::{
     input::{InputEvent, InputState},
@@ -129,6 +131,8 @@ pub(super) struct Launcher {
     highlight: Option<String>,
     /// The scroll position of the simple forms, which a tour moves.
     form_scroll: ScrollHandle,
+    /// The "Buy me a coffee" pop-up is open (task 249).
+    coffee_open: bool,
 }
 
 /// Lists this short are drawn as a row of choices; longer ones as a dropdown.
@@ -188,6 +192,7 @@ impl Launcher {
             saves: Vec::new(),
             saves_note: None,
             report: None,
+            coffee_open: false,
             report_from: Screen::Home,
             screen: Screen::Home,
             focus: cx.focus_handle().tab_stop(false),
@@ -375,6 +380,8 @@ impl Launcher {
             })
             .detach();
         }
+        // Test hook (task 249): `ROM_LAUNCHER_COFFEE=1` opens the "Buy me a coffee" pop-up.
+        this.coffee_open = std::env::var_os("ROM_LAUNCHER_COFFEE").is_some();
         // Test hook: `ROM_LAUNCHER_MENU=1` opens the advanced launcher's "…" menu.
         this.menu_open = std::env::var_os("ROM_LAUNCHER_MENU").is_some();
         // Opt-in: open on another group (`ROM_LAUNCHER_GROUP=6` shows Models), for screenshots.
@@ -1564,12 +1571,15 @@ impl Render for Launcher {
             Screen::Advanced => self.render_advanced(window, cx),
             Screen::Report => self.render_report(cx),
         };
+        let coffee = super::coffee::offered(super::coffee::packaged());
         div()
             .id("launcher-root")
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &Back, window, cx| {
-                if matches!(this.screen, Screen::Form(_)) {
+                if std::mem::take(&mut this.coffee_open) {
+                    cx.notify();
+                } else if matches!(this.screen, Screen::Form(_)) {
                     this.go(Screen::Home, window, cx);
                 } else if this.screen == Screen::Report {
                     this.go(this.report_from, window, cx);
@@ -1583,7 +1593,25 @@ impl Render for Launcher {
                 }
             }))
             .size_full()
+            .relative()
             .child(body)
+            .when(coffee, |root| {
+                root.child(div().absolute().top(px(6.)).right(px(10.)).child(
+                    super::coffee::button().on_click(cx.listener(|this, _, _, cx| {
+                        this.coffee_open = true;
+                        cx.notify();
+                    })),
+                ))
+            })
+            .when(coffee && self.coffee_open, |root| {
+                let this = cx.entity();
+                root.child(super::coffee::dialog(move |_, cx| {
+                    this.update(cx, |this, cx| {
+                        this.coffee_open = false;
+                        cx.notify();
+                    })
+                }))
+            })
     }
 }
 
