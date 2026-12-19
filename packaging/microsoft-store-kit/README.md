@@ -23,6 +23,14 @@ rows in the template (values cleared) and rebuild.
 The packages are not part of this kit: upload `ascension-X.Y.Z-windows-x64.msix` and
 `ascension-X.Y.Z-windows-arm64.msix` from the GitHub release in the Packages section.
 
+## Donation button (task 249)
+
+The launcher's "Buy me a coffee" button is hidden when the program runs from an MSIX package
+(Microsoft Store policy 10.8.2 asks that donations go through the Store's payment request API).
+The program asks Windows for its package identity (`GetCurrentPackageFullName`); the GitHub
+release MSIX is the same package and hides it too. The owner can reverse this in
+`app/crates/rom-app/src/launcher/coffee.rs` (`offered`).
+
 ## Contents
 
 - `source/`: the template CSV, the English copy (`en-us.json`, `en.json`), the other 36

@@ -127,6 +127,10 @@ const PICTURES: &[(&str, &[u8])] = &[
     ),
     ("hero", include_bytes!("../../../assets/launcher/hero.jpg")),
     (
+        "coffee-qr",
+        include_bytes!("../../../assets/launcher/coffee-qr.png"),
+    ),
+    (
         "maps/map.galaxy",
         include_bytes!("../../../assets/launcher/maps/map.galaxy.jpg"),
     ),
@@ -405,6 +409,15 @@ fn slice(svg: &str, scale: f32, edge: [f32; 4]) -> Slices {
         }
     }
     Slices { parts, edge: drawn }
+}
+
+/// A capture or picture by name in a square of `size` pixels, kept whole.
+pub fn picture_box(name: &str, size: f32) -> Div {
+    div().w(px(size)).h(px(size)).flex_shrink_0().children(
+        chrome()
+            .picture(name)
+            .map(|i| picture(i, ObjectFit::Contain)),
+    )
 }
 
 /// A picture filling its box.

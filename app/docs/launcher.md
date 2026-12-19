@@ -155,6 +155,17 @@ screen; `ROM_LAUNCHER_PRESET=<name>` chooses a tile and puts it in the forms;
 `ROM_LAUNCHER_MENU=1` opens the advanced menu; `ROM_LAUNCHER_GROUP=<n>` opens a group;
 `ROM_LAUNCHER_SIZE=1920x1080` opens the window at that size.
 
+## Buy me a coffee (task 249)
+
+Every launcher page shows a yellow "Buy me a coffee" pill (cup icon, dark text, the launcher's
+own font) at the top right, as close as the window allows to the desktop's own title-bar
+buttons (a program cannot draw inside that bar). A click opens a dialog with the owner's QR
+picture (`assets/launcher/coffee-qr.png`, 300 px), the caption and the link
+`https://buymeacoffee.com/alfu32`, which opens in the default browser. Escape, Close or a click
+outside shut it. The button is not in the match HUD or the server window. It is hidden when the
+program runs with a Windows package identity (the Microsoft Store MSIX; policy 10.8.2 on
+donations): `launcher/coffee.rs`, `packaged()` asks `GetCurrentPackageFullName`.
+
 ## Music and the mixer (task 133)
 
 The launcher plays the main score, quietly: the main title, then each age's main theme and its
