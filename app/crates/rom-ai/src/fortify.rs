@@ -11,10 +11,12 @@ use crate::{
     Weights,
     memory::Memory,
     plan::{Act, Outcome, Plan, RETRY_TICKS, Wish},
+    showcase::{DIRECTIONS, capital, garrison_anchor, ring_radius, toward},
     view::{City, View},
 };
 use rom_rules::{DefId, ProductionMode};
 use rom_sim::{EntityId, LineSite, Pos, SimRng, integer_sqrt};
+use std::collections::BTreeSet;
 
 /// Score of a town's line: below every building the construction manager wants, above
 /// nothing at all; the profile's defence share adds to it.
@@ -194,30 +196,32 @@ pub(crate) fn wishes(view: &View<'_>, weights: &Weights, memory: &Memory, wishes
 /// fortifications), resources and gather sites: a line never shuts a way the player uses. A
 /// site that cooperative building would make an ally's (task 192) is not the town's (task 195).
 fn clear(view: &View<'_>, sites: &[LineSite]) -> bool {
+    !sites.is_empty() && sites.iter().all(|s| clear_one(view, s))
+}
+
+/// Whether one site can be placed and keeps clear, as [`clear`] asks of every site.
+fn clear_one(view: &View<'_>, s: &LineSite) -> bool {
     let rules = view.rules;
-    !sites.is_empty()
-        && sites.iter().all(|s| {
-            s.check.is_ok()
-                && view
-                    .world
-                    .construction_owner(view.me, s.subject, s.pos, s.facing)
-                    == view.me
-                && view
-                    .world
-                    .entities_in_radius(s.pos, CLEAR)
-                    .into_iter()
-                    .filter_map(|id| view.world.entity(id))
-                    .all(|e| {
-                        let et = &rules.entity_types[&e.type_id];
-                        let mine = e.owner == view.me;
-                        let resource = et.node.is_some() || et.gather_site.is_some();
-                        !resource
-                            && !(mine
-                                && et.class == rom_rules::EntityClass::Building
-                                && et.fortification.is_none()
-                                && et.minefield.is_none())
-                    })
-        })
+    s.check.is_ok()
+        && view
+            .world
+            .construction_owner(view.me, s.subject, s.pos, s.facing)
+            == view.me
+        && view
+            .world
+            .entities_in_radius(s.pos, CLEAR)
+            .into_iter()
+            .filter_map(|id| view.world.entity(id))
+            .all(|e| {
+                let et = &rules.entity_types[&e.type_id];
+                let mine = e.owner == view.me;
+                let resource = et.node.is_some() || et.gather_site.is_some();
+                !resource
+                    && !(mine
+                        && et.class == rom_rules::EntityClass::Building
+                        && et.fortification.is_none()
+                        && et.minefield.is_none())
+            })
 }
 
 /// The sites of the town's line, if one fits.
@@ -371,4 +375,226 @@ pub(crate) fn lay_mines(
     rng: &mut SimRng,
 ) -> Outcome {
     lay(plan, memory, mine, Work::Mines, rng)
+}
+
+/// Milli-tiles either side of the ring's radius within which fortifications count as its own.
+const RING_BAND: i64 = 3000;
+/// Fortifications, standing or ordered, that make a ring laid.
+const RING_LAID: usize = 8;
+/// Builders that share the ring.
+const RING_BUILDERS: usize = 6;
+/// Corners of the ring: one every second direction of [`DIRECTIONS`], an octagon.
+const RING_CORNERS: usize = 8;
+
+/// Whether an own fortification, standing or ordered, is a part of the ring round `city`.
+fn on_ring(view: &View<'_>, city: &City, radius: i64, p: Pos) -> bool {
+    p.body == city.pos.body
+        && view
+            .world
+            .distance(city.pos, p)
+            .is_some_and(|d| (d as i64 - radius).abs() <= RING_BAND)
+}
+
+/// Whether the city has its ring of walls (task 248), standing or ordered.
+pub(crate) fn has_ring(view: &View<'_>, city: &City) -> bool {
+    let radius = ring_radius(view, city);
+    let fortification = |t: DefId| is_work(view, t, Work::Line);
+    let standing = view
+        .own
+        .iter()
+        .filter(|e| fortification(e.type_id) && on_ring(view, city, radius, e.pos))
+        .count();
+    let ordered: usize = view
+        .own
+        .iter()
+        .map(|e| {
+            e.orders()
+                .iter()
+                .filter(|o| {
+                    o.kind == "construct"
+                        && o.subject.is_some_and(fortification)
+                        && o.target_pos.is_some_and(|p| on_ring(view, city, radius, p))
+                })
+                .count()
+        })
+        .sum();
+    standing + ordered >= RING_LAID
+}
+
+/// The corners of the ring by which its gates stand: the middle of the sides after them. A side
+/// faces each quarter, and one more faces the garrison ground when there is one.
+pub(crate) fn ring_gates(view: &View<'_>, city: &City) -> Vec<usize> {
+    let mut gates: Vec<usize> = vec![0, 2, 4, 6];
+    if let Some(anchor) = garrison_anchor(view, city)
+        && let Some((ax, ay)) = view.world.vector(city.pos, anchor)
+    {
+        // The side whose middle points nearest the garrison: the largest dot product.
+        let side = (0..RING_CORNERS)
+            .max_by_key(|k| {
+                let (dx, dy) = DIRECTIONS[(2 * k + 1) % DIRECTIONS.len()];
+                (dx * ax + dy * ay, std::cmp::Reverse(*k))
+            })
+            .unwrap_or(0);
+        if !gates.contains(&side) {
+            gates.push(side);
+            gates.sort_unstable();
+        }
+    }
+    gates
+}
+
+/// The middle of side `k` of the ring (between corners `k` and `k + 1`), `inset` milli-tiles in
+/// from the ring (negative: out), and the direction along the side there (× 1000).
+pub(crate) fn ring_side(view: &View<'_>, city: &City, k: usize, inset: i64) -> (Pos, (i64, i64)) {
+    let radius = ring_radius(view, city);
+    let (ax, ay) = DIRECTIONS[(2 * k) % DIRECTIONS.len()];
+    let (bx, by) = DIRECTIONS[(2 * k + 2) % DIRECTIONS.len()];
+    // The middle of the side lies cos(22.5°) = 924/1000 of the radius out, toward direction
+    // 2k + 1.
+    let (mx, my) = DIRECTIONS[(2 * k + 1) % DIRECTIONS.len()];
+    let out = radius * 924 / 1000 - inset;
+    let middle = view
+        .world
+        .offset(city.pos, mx * out / 1000, my * out / 1000);
+    let (sx, sy) = (bx - ax, by - ay);
+    let length = integer_sqrt((sx * sx + sy * sy) as u128) as i64;
+    (
+        middle,
+        (sx * 1000 / length.max(1), sy * 1000 / length.max(1)),
+    )
+}
+
+/// The sites of the ring round `city` of `segment` walls: an octagon at the ring's radius, its
+/// stretches on one face of the planet each (a corner beyond a face's edge leaves a gap), gates
+/// in the middle of the sides of [`ring_gates`]. Sites that cannot be placed or would shut a
+/// way the player uses (as a line's) are left out: the ring has gaps there.
+fn ring_sites(view: &View<'_>, city: &City, segment: DefId) -> Vec<LineSite> {
+    let world = view.world;
+    let radius = ring_radius(view, city);
+    let corners: Vec<Pos> = (0..=RING_CORNERS)
+        .map(|k| toward(view, city.pos, 2 * k, radius))
+        .collect();
+    let gates: Vec<(usize, Pos)> = ring_gates(view, city)
+        .into_iter()
+        .map(|k| (k, ring_side(view, city, k, 0).0))
+        .collect();
+    let mut sites: Vec<LineSite> = Vec::new();
+    let mut seen: BTreeSet<(u8, i32, i32)> = BTreeSet::new();
+    let mut stretch: Vec<usize> = Vec::new();
+    let mut lay = |stretch: &[usize], sites: &mut Vec<LineSite>| {
+        if stretch.len() < 2 {
+            return;
+        }
+        let points: Vec<Pos> = stretch.iter().map(|k| corners[*k]).collect();
+        let face = points[0].face;
+        let on: Vec<Pos> = gates
+            .iter()
+            .filter(|(k, p)| p.face == face && stretch.contains(k) && stretch.contains(&(k + 1)))
+            .map(|(_, p)| *p)
+            .collect();
+        if let Ok(laid) = world.line_sites(view.me, segment, &points, &on) {
+            for site in laid {
+                let tile = (
+                    site.pos.face,
+                    site.pos.x.div_euclid(1000),
+                    site.pos.y.div_euclid(1000),
+                );
+                if seen.insert(tile) && clear_one(view, &site) {
+                    sites.push(site);
+                }
+            }
+        }
+    };
+    for k in 0..=RING_CORNERS {
+        if let Some(&last) = stretch.last()
+            && corners[last].face != corners[k].face
+        {
+            lay(&stretch, &mut sites);
+            stretch.clear();
+        }
+        stretch.push(k);
+    }
+    lay(&stretch, &mut sites);
+    sites
+}
+
+/// Rings the capital with `segment` walls (task 248): each of a few builders lays a stretch.
+fn ring(plan: &mut Plan<'_>, memory: &mut Memory, segment: DefId, rng: &mut SimRng) -> Outcome {
+    let Some(city) = capital(&plan.view).copied() else {
+        return Outcome::Impossible;
+    };
+    let sites = ring_sites(&plan.view, &city, segment);
+    if sites.len() < RING_LAID {
+        memory
+            .blocked
+            .insert(segment.0, plan.view.tick + RETRY_TICKS);
+        return Outcome::Impossible;
+    }
+    let mut price: Vec<(DefId, i64)> = Vec::new();
+    for site in &sites {
+        for (resource, amount) in plan.price(site.subject) {
+            match price.iter_mut().find(|(r, _)| *r == resource) {
+                Some((_, n)) => *n += amount,
+                None => price.push((resource, amount)),
+            }
+        }
+    }
+    price.sort();
+    if !plan.affordable(&price) {
+        plan.lack(&price, false);
+        return Outcome::Unaffordable;
+    }
+    if !plan.decided(segment, &price, memory, rng) {
+        return Outcome::Deciding;
+    }
+    let first = sites[0].pos;
+    let mut builders: Vec<(bool, u64, EntityId)> = plan
+        .builders(segment)
+        .into_iter()
+        .filter(|e| e.pos.body == first.body)
+        .map(|e| {
+            (
+                !plan.view.is_idle(e),
+                plan.view.distance(e.pos, first),
+                e.id,
+            )
+        })
+        .collect();
+    builders.sort();
+    builders.truncate(RING_BUILDERS.min(plan.orders_left.max(0) as usize));
+    if builders.is_empty() {
+        return Outcome::Impossible;
+    }
+    let chunk = sites.len().div_ceil(builders.len());
+    for (n, chunk) in sites.chunks(chunk).enumerate() {
+        let builder = builders[n].2;
+        for (k, site) in chunk.iter().enumerate() {
+            let (subject, pos) = (Some(site.subject), Some(site.pos));
+            if k == 0 {
+                if !plan.order(builder, "construct", subject, None, pos) {
+                    return Outcome::Impossible;
+                }
+            } else {
+                plan.order_along(builder, "construct", subject, None, pos);
+            }
+            let command = plan.out.last_mut().expect("order written");
+            command.queue = k > 0;
+            command.facing = Some(site.facing);
+        }
+    }
+    memory.decisions.remove(&segment.0);
+    plan.pay(&price);
+    plan.view.note_planned(segment);
+    plan.started += 1;
+    Outcome::Ordered
+}
+
+/// Serves `Act::Ring`.
+pub(crate) fn lay_ring(
+    plan: &mut Plan<'_>,
+    memory: &mut Memory,
+    segment: DefId,
+    rng: &mut SimRng,
+) -> Outcome {
+    ring(plan, memory, segment, rng)
 }

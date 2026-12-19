@@ -123,6 +123,11 @@ pub struct Options {
     pub autopilot_city_spacing: Option<i64>,
     /// The spacing is strict: no city nearer is founded (`--autopilot-city-spacing-strict`).
     pub autopilot_city_spacing_strict: bool,
+    /// The autopilot's movie options (task 248): `--autopilot-garrison-outside`,
+    /// `--autopilot-walls`, `--autopilot-air-patrol` and `--autopilot-sea-patrol`.
+    pub autopilot_showcase: crate::autopilot::Showcase,
+    /// The camera director leaves the camera to the script (`--no-camera-director`, task 248).
+    pub no_camera_director: bool,
     /// Write this player's notable moments to this file, a JSON line each (task 198).
     pub event_log: Option<PathBuf>,
     /// Record the game's own frames at 30 frames a second to this file (`--record-video`).
@@ -311,6 +316,8 @@ impl Default for Options {
             autopilot_side: None,
             autopilot_city_spacing: None,
             autopilot_city_spacing_strict: false,
+            autopilot_showcase: crate::autopilot::Showcase::default(),
+            no_camera_director: false,
             event_log: None,
             record_video: None,
             audio_record: None,
@@ -616,6 +623,11 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
                 );
             }
             "--autopilot-city-spacing-strict" => options.autopilot_city_spacing_strict = true,
+            "--autopilot-garrison-outside" => options.autopilot_showcase.garrison_outside = true,
+            "--autopilot-walls" => options.autopilot_showcase.city_walls = true,
+            "--autopilot-air-patrol" => options.autopilot_showcase.air_patrol = true,
+            "--autopilot-sea-patrol" => options.autopilot_showcase.sea_patrol = true,
+            "--no-camera-director" => options.no_camera_director = true,
             "--universe" => options.universe = true,
             "--single-planet" => options.single_planet = true,
             "--zoom-all" => options.zoom_all = true,
@@ -1414,6 +1426,30 @@ mod tests {
         assert!(parse(args(&["--autopilot-city-spacing", "0"])).is_err());
         assert!(parse(args(&["--autopilot-city-spacing", "far"])).is_err());
         assert!(parse(args(&["--autopilot-city-spacing"])).is_err());
+        // The movie's options (task 248), off unless given.
+        let o = parse(args(&[])).unwrap();
+        assert_eq!(o.autopilot_showcase, crate::autopilot::Showcase::default());
+        assert!(!o.no_camera_director);
+        let o = parse(args(&[
+            "--autopilot-garrison-outside",
+            "--autopilot-walls",
+            "--autopilot-air-patrol",
+            "--autopilot-sea-patrol",
+            "--no-camera-director",
+        ]))
+        .unwrap();
+        assert_eq!(
+            o.autopilot_showcase,
+            crate::autopilot::Showcase {
+                garrison_outside: true,
+                city_walls: true,
+                air_patrol: true,
+                sea_patrol: true,
+            }
+        );
+        assert!(o.no_camera_director);
+        let o = parse(args(&["--autopilot-walls"])).unwrap();
+        assert!(o.autopilot_showcase.city_walls && !o.autopilot_showcase.garrison_outside);
     }
 
     #[test]

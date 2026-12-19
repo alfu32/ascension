@@ -97,6 +97,7 @@ recorder and edit; what is new:
 | Later start | `scripts/demo/tours/host-space.tour` is the host tour with `highlight age`, `set age 10` (the setup's start-age window; the tour's `highlight` now rings the age field too and `set age` shows the choice in its dropdown). `MOVIE=space scripts/demo/record-movie.sh` uses it with the guest's ordinary `join` tour. |
 | Paths | `--autopilot-side good\|evil` (`autopilot.rs`): the brain's own `ascend_good` or `ascend_evil` order is made the order of that side (the avatar stays the brain's choice); no simulation change. Without it the brain chooses: evil while a material enemy is left, good when none is (task 236). The recorder takes `SIDE1`, `SIDE2` for the two seats. |
 | Spacing and pacing (task 245) | `--autopilot-city-spacing <milli-tiles>` and `--autopilot-city-spacing-strict` set the brain's city spacing (task 241); the recorder passes 80000 and strict to both seats (`CITY_SPACING=` empty switches it off). The camera director lets a sequence finish: only a battle, an ascension or a power cuts in after three seconds; calm shots last 4.5 to 7 s, action 2.5 to 4.5 (mean about 5 over a trial). |
+| Movie options (task 248) | `--autopilot-garrison-outside`, `--autopilot-walls`, `--autopilot-air-patrol`, `--autopilot-sea-patrol` turn on the brain's options of the same names (`docs/computer-player.md`, task 248): soldiers' buildings round a fort outside the cities, a ring of walls with gates and towers round the capital, aircraft and warships on patrol near it. `--no-camera-director` leaves the camera to the script's `cam` lines even with an autopilot (the ages clips of task 248 turn steadily about the capital). |
 | Event log | new kinds: `starship` (a spacecraft of the player's has left the ground or is in a star's plane), `jump` (a ship sets out along a route), `colony` (a city on a body where the player had none), `claim` (a resource world kept by the player's ship), `ascend` (the ascension, then the path chosen), `avatar` (the avatar's arrival, and a fight in which an avatar strikes or is struck), `power` (a counter of the path advances: `terraform`, `create_body`, `create_star`, `destroy_city`, `destroy_planet`, `destroy_system`), `stellarator` (`placed`, `dialed`, `travelled`). Read-only on the world (`space_watch.rs`). |
 | Narration | first person, templates over names from the rules and the world: the path chosen ("I choose the good path: I heal worlds, make new ones, then light stars." or the evil's), and each power with its count toward the win it serves ("I light a new star! 3 of 5 wins the match."). |
 | Camera director | the moments above are shots (a position in a star's plane is the star-system view the camera flies to, another planet is flown to and the shot follows when its globe is the view); the avatar and the fleet are shots of their own; the zoom out, from the Fusion age, takes turns between the star system (eye distance 36 000 tiles) and the star map (the farthest the age allows); a battle on any body counts. |
@@ -136,3 +137,33 @@ scripts/demo/edit-movie.py ~/Videos/ascension-movie/<date> --title "Part two: th
 
 The recording takes both monitors for its length; the owner starts it.
 
+
+## The ages clips, second pass (task 248)
+
+The store's ages clips (`~/Videos/ascension-movie/store-scenes-v2/`, `age-00-ancient` to
+`age-14-federation`, each with its `.wav`) come from one continuous match, Ancient to Galactic
+Federation: the same capital seen growing. Task 247 had shot ages 9 to 11 and 12 to 14 in two
+further matches started in later ages, so its montage changed city at the Fusion cut.
+
+- **Run.** `rise-of-man --script <rich start: grant-age age.ancient, research-all 1, 1 000 000 of
+  each resource; 1 speed 400; 2 rankings; 3 hud assist-fold 0; 4 cam point 940,150; 5 cam turn
+  3; 6 cam dolly 0.0025> --size 1920x1080 --no-chrome --universe --seed 4 --players 2
+  --autopilot balanced:toughest --ai turtle:easiest --research-speed 200 --sun fixed
+  --autopilot-city-spacing 120000 --autopilot-city-spacing-strict --autopilot-garrison-outside
+  --autopilot-walls --autopilot-air-patrol --autopilot-sea-patrol --no-camera-director
+  --event-log … --record-video … --audio-record … --audio-silent`, with `ROM_NO_HUD_DRIVER=1`,
+  in the game's own window; about 290 s of wall time for all fifteen ages. Seed 4 puts the
+  capital on a coast, so the sea patrol is in the frame; at research speed 200 each age lasts 12
+  to 25 s.
+- **Cut.** One clip per age from 0.5 s before the age's `age` event to 14 s after it, or 0.3 s
+  before the next. The camera turns at a steady 3° a second about the capital and dollies out
+  slowly as the town grows, with no zoom cycle; the age panel closes by itself.
+- **Extra clips.** `extra-walls-close` (the Freedom-age capital close up, the defensive line and
+  its towers behind it, vehicles and a builder's crane at work; from a second run of the same
+  match fast-forwarded to the Modern age and zoomed in), `extra-aircraft-over-city` (the air
+  patrol over the Freedom-age capital) and `extra-ships-at-sea` (destroyers patrolling off the
+  Automation-age capital).
+- **The camera's stagger** in the 247 montage was the edit, not the game: each match started its
+  `cam turn` from the same heading, so where the montage joined clips of different matches
+  (Automation to Fusion, Expansion to Abundance) the view jumped back. Measured frame to frame in
+  the continuous recording, the turn keeps one direction through every age panel.

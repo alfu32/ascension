@@ -640,6 +640,8 @@ fn start_simulation(
                 options.autopilot_city_spacing,
                 options.autopilot_city_spacing_strict,
             ),
+            autopilot_showcase: options.autopilot_showcase,
+            no_camera_director: options.no_camera_director,
             event_log: options.event_log.clone(),
         },
     )
