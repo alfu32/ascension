@@ -383,7 +383,7 @@ fn affair_of(view: &View<'_>, act: Act) -> Option<Affair> {
     let rules = view.rules;
     match act {
         Act::Research(_) => Some(Affair::Research),
-        Act::Line(_) | Act::Minefield(_) => Some(Affair::Defense),
+        Act::Line(_) | Act::Minefield(_) | Act::Ring(_) => Some(Affair::Defense),
         Act::Train(unit) => {
             (!crate::production::is_military(rules, unit)).then_some(Affair::Civilian)
         }

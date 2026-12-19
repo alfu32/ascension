@@ -114,6 +114,11 @@ controls! {
     ("autopilot-side", 4, "", "The side the autopilot takes on ascending: good or evil (default: its own choice).", false),
     ("autopilot-city-spacing", 4, "", "The least distance, in milli-tiles, between the autopilot's cities (80000 is 80 tiles; default: the rules').", false),
     ("autopilot-city-spacing-strict", 4, "false", "Found no city nearer than the spacing, even when no site that far is left.", true),
+    ("autopilot-garrison-outside", 4, "false", "The autopilot builds its barracks, stables, airfields and forts outside its cities, round a fort (a movie).", true),
+    ("autopilot-walls", 4, "false", "The autopilot rings its capital with walls, gates and towers (a movie).", true),
+    ("autopilot-air-patrol", 4, "false", "The autopilot keeps a few aircraft patrolling over its capital (a movie).", true),
+    ("autopilot-sea-patrol", 4, "false", "The autopilot keeps a few warships patrolling the sea nearest its capital (a movie).", true),
+    ("no-camera-director", 4, "false", "With an autopilot, leave the camera to the script instead of the camera director.", true),
     ("event-log", 4, "", "Write the notable moments of your match, a JSON line each, to this file (a gameplay movie's edit).", false),
     ("record-video", 4, "", "Record the game's own frames at 30 a second to this file (needs ffmpeg).", false),
     ("audio-record", 4, "", "Record the final sound mix to this WAV file.", false),
@@ -689,6 +694,11 @@ mod tests {
             ("autopilot-side", "evil"),
             ("autopilot-city-spacing", "80000"),
             ("autopilot-city-spacing-strict", "true"),
+            ("autopilot-garrison-outside", "true"),
+            ("autopilot-walls", "true"),
+            ("autopilot-air-patrol", "true"),
+            ("autopilot-sea-patrol", "true"),
+            ("no-camera-director", "true"),
             ("event-log", "events.jsonl"),
             ("record-video", "game.mkv"),
             ("audio-record", "mix.wav"),
@@ -777,7 +787,7 @@ mod tests {
             );
         }
         assert!(CONTROLS.iter().any(|c| c.flag == "script"));
-        assert_eq!(CONTROLS.len(), 89);
+        assert_eq!(CONTROLS.len(), 94);
     }
 
     #[test]

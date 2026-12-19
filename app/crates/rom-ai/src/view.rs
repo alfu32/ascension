@@ -82,6 +82,8 @@ pub(crate) struct View<'a> {
     pub city_spacing: Option<i64>,
     /// Whether no site nearer than that is taken (`Brain::set_city_spacing_strict`).
     pub city_spacing_strict: bool,
+    /// The movie's options of the brain (task 248), all off by default.
+    pub showcase: crate::showcase::Showcase,
 }
 
 /// Whether an entity can take part in the economy or produce now.
@@ -183,6 +185,7 @@ impl<'a> View<'a> {
             busy: BTreeSet::new(),
             city_spacing: None,
             city_spacing_strict: false,
+            showcase: crate::showcase::Showcase::default(),
         })
     }
 

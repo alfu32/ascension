@@ -50,6 +50,7 @@ mod rebuild;
 mod research;
 mod rings;
 mod sealift;
+mod showcase;
 mod sites;
 mod survey;
 mod swimming;

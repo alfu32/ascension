@@ -664,7 +664,12 @@ pub(crate) fn command(
     weights: &Weights,
     difficulty: &AiDifficulty,
 ) {
-    let all = ships(&plan.view);
+    // The warships on the movie's patrol are not the navy's (task 248).
+    let patrol = sea_patrol_ids(&plan.view);
+    let all: Vec<&Entity> = ships(&plan.view)
+        .into_iter()
+        .filter(|e| !patrol.contains(&e.id))
+        .collect();
     let mut army = memory.armies.remove(&Role::Navy).unwrap_or_default();
     army.members = all.iter().map(|e| e.id.0).collect();
     let (Some(home), Some(probe)) = (sea.harbour.or(sea.home), sea.probe) else {
@@ -877,4 +882,153 @@ fn mend(plan: &mut Plan<'_>, hurt: &[&Entity], home: Pos) {
             return;
         }
     }
+}
+
+/// Distances from the capital, milli-tiles, at which the sea patrol looks for water.
+const PATROL_REACH: [i64; 6] = [24_000, 30_000, 36_000, 42_000, 48_000, 56_000];
+
+/// The warships on patrol (task 248, `Brain::set_sea_patrol`): the first
+/// [`crate::showcase::SEA_PATROL`] own warships by id of the strongest type an own dock trains
+/// now (an age's newer type takes over), with the option on.
+pub(crate) fn sea_patrol_ids(view: &View<'_>) -> std::collections::BTreeSet<EntityId> {
+    if !view.showcase.sea_patrol {
+        return Default::default();
+    }
+    let best = warship_type(view);
+    ships(view)
+        .into_iter()
+        .filter(|e| {
+            armed(view.rules, e.type_id)
+                && !view.obsolete(e.type_id)
+                && best.is_none_or(|t| e.type_id == t)
+        })
+        .take(crate::showcase::SEA_PATROL)
+        .map(|e| e.id)
+        .collect()
+}
+
+/// The strongest armed warship an own producer can train now (task 248).
+fn warship_type(view: &View<'_>) -> Option<DefId> {
+    let rules = view.rules;
+    view.owned
+        .iter()
+        .flat_map(|p| rules.production.get(p).into_iter().flatten())
+        .filter(|row| row.mode == ProductionMode::Train)
+        .map(|row| row.product_def_id)
+        .filter(|t| {
+            view.cat.is_sea_unit(*t) && armed(rules, *t) && view.unlocked(*t) && !view.obsolete(*t)
+        })
+        .max_by_key(|t| (crate::view::strength(rules, *t), std::cmp::Reverse(*t)))
+}
+
+/// Whether a type carries a weapon.
+fn armed(rules: &Rules, type_id: DefId) -> bool {
+    rules
+        .entity_types
+        .get(&type_id)
+        .is_some_and(|t| !t.weapons.is_empty())
+}
+
+/// The water the sea patrol sails (task 248): the nearest water to the capital in one of
+/// sixteen directions that a ship from the harbour can reach, and the reachable water in the
+/// directions either side of it, in turn round the capital; empty without such water.
+fn patrol_waters(view: &View<'_>, sea: &Sea) -> Vec<Pos> {
+    let (Some(city), Some(probe)) = (crate::showcase::capital(view), sea.probe) else {
+        return Vec::new();
+    };
+    // Before a dock, water farther than the navy's own search counts too: the nearest found.
+    let Some(home) = sea.harbour.or(sea.home).or_else(|| {
+        PATROL_REACH.iter().find_map(|reach| {
+            (0..DIRECTIONS.len())
+                .map(|k| tile_centre(crate::showcase::toward(view, city.pos, k, *reach)))
+                .find(|at| at.body == city.pos.body && is_water(view, probe, *at))
+        })
+    }) else {
+        return Vec::new();
+    };
+    let water = |k: usize| {
+        PATROL_REACH.iter().find_map(|reach| {
+            let at = tile_centre(crate::showcase::toward(view, city.pos, k, *reach));
+            (at.body == home.body && is_water(view, probe, at) && sails(view, probe, home, at))
+                .then_some((*reach, at))
+        })
+    };
+    let found: Vec<Option<(i64, Pos)>> = (0..DIRECTIONS.len()).map(water).collect();
+    let Some(near) = (0..DIRECTIONS.len())
+        .filter_map(|k| found[k].map(|(reach, _)| (reach, k)))
+        .min()
+        .map(|(_, k)| k)
+    else {
+        return Vec::new();
+    };
+    let n = DIRECTIONS.len();
+    [n - 1, 0, 1]
+        .into_iter()
+        .filter_map(|d| found[(near + d) % n].map(|(_, at)| at))
+        .collect()
+}
+
+/// Wishes of the sea patrol (task 248): warships until the patrol is full, the best the
+/// player can train against one of every warship it could field; a dock first if it has none.
+pub(crate) fn sea_patrol_wishes(view: &View<'_>, sea: &Sea, wishes: &mut Vec<Wish>) {
+    if !view.showcase.sea_patrol || crate::showcase::capital(view).is_none() {
+        return;
+    }
+    let rules = view.rules;
+    let best = warship_type(view);
+    let at_sea: i64 = view
+        .have
+        .iter()
+        .filter(|(t, _)| {
+            view.cat.is_sea_unit(**t)
+                && armed(rules, **t)
+                && !view.obsolete(**t)
+                && best.is_none_or(|b| **t == b)
+        })
+        .map(|(_, n)| *n)
+        .sum();
+    if at_sea >= crate::showcase::SEA_PATROL as i64 || patrol_waters(view, sea).is_empty() {
+        return;
+    }
+    if let Some(ship) = best.filter(|t| sea.trainable.contains(t)) {
+        wishes.push(Wish {
+            score: crate::showcase::PATROL_SCORE,
+            act: Act::Train(ship),
+            reserve: false,
+            opening: false,
+        });
+    } else if docks(view).is_empty()
+        && let Some(dock) = crate::construction::constructible(view)
+            .into_iter()
+            .find(|b| {
+                rules.production.get(b).into_iter().flatten().any(|row| {
+                    row.mode == ProductionMode::Train
+                        && view.cat.is_sea_unit(row.product_def_id)
+                        && armed(rules, row.product_def_id)
+                })
+            })
+        && view.line_count(dock) == 0
+        && !view.own.iter().any(|e| e.type_id == dock)
+    {
+        wishes.push(Wish {
+            score: crate::showcase::PATROL_SCORE,
+            act: Act::Construct(dock),
+            reserve: false,
+            opening: false,
+        });
+    }
+}
+
+/// Orders of the sea patrol (task 248): each warship on patrol not yet on it sails the loop of
+/// [`patrol_waters`].
+pub(crate) fn sea_patrol(plan: &mut Plan<'_>, sea: &Sea) {
+    if !plan.view.showcase.sea_patrol {
+        return;
+    }
+    let ships: Vec<EntityId> = sea_patrol_ids(&plan.view).into_iter().collect();
+    if ships.is_empty() {
+        return;
+    }
+    let waters = patrol_waters(&plan.view, sea);
+    crate::showcase::patrol(plan, &ships, &waters);
 }

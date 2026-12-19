@@ -81,6 +81,8 @@ pub struct Brain {
     city_spacing: Option<i64>,
     /// Whether that spacing is never given up (`set_city_spacing_strict`); not saved.
     city_spacing_strict: bool,
+    /// The movie's options (task 248): garrison outside, walls, air and sea patrols; not saved.
+    showcase: crate::showcase::Showcase,
 }
 
 fn weight(rules: &Rules, profile: &str, key: &'static str) -> Result<i64, AiError> {
@@ -183,6 +185,7 @@ impl Brain {
             memory,
             city_spacing: None,
             city_spacing_strict: false,
+            showcase: crate::showcase::Showcase::default(),
         })
     }
 
@@ -213,6 +216,57 @@ impl Brain {
     /// Whether the spacing is strict ([`Brain::set_city_spacing_strict`]).
     pub fn city_spacing_strict(&self) -> bool {
         self.city_spacing_strict
+    }
+
+    /// Puts the brain's military production buildings and forts outside its cities' built-up
+    /// area, grouped around a fort (task 248, for the movie): the buildings that train soldiers
+    /// (by their production rows) and the forts (tag `fort`) are placed beyond the farthest
+    /// economic radius a city can grow to, in its own territory, nearest the fort it has there.
+    /// Where no such spot is left they are placed as before. Off by default; not saved.
+    pub fn set_garrison_outside(&mut self, on: bool) {
+        self.showcase.garrison_outside = on;
+    }
+
+    /// Whether [`Brain::set_garrison_outside`] is on.
+    pub fn garrison_outside(&self) -> bool {
+        self.showcase.garrison_outside
+    }
+
+    /// Has the brain ring its capital with the age's walls once it can build them, with gates
+    /// all round and towers beside the gates (task 248, for the movie): the wall segments and
+    /// gates come from the `et_fortification` rows, the towers are the buildings tagged `tower`.
+    /// Off by default; not saved.
+    pub fn set_city_walls(&mut self, on: bool) {
+        self.showcase.city_walls = on;
+    }
+
+    /// Whether [`Brain::set_city_walls`] is on.
+    pub fn city_walls(&self) -> bool {
+        self.showcase.city_walls
+    }
+
+    /// Keeps a few aircraft patrolling over the capital once the player can train them (task
+    /// 248, for the movie): they are trained, kept out of the armies and flown round the city.
+    /// Off by default; not saved.
+    pub fn set_air_patrol(&mut self, on: bool) {
+        self.showcase.air_patrol = on;
+    }
+
+    /// Whether [`Brain::set_air_patrol`] is on.
+    pub fn air_patrol(&self) -> bool {
+        self.showcase.air_patrol
+    }
+
+    /// Keeps a few warships patrolling the water nearest the capital once the player can train
+    /// them (task 248, for the movie): they are trained, kept out of the navy and sailed back and
+    /// forth within sight of the city. Off by default; not saved.
+    pub fn set_sea_patrol(&mut self, on: bool) {
+        self.showcase.sea_patrol = on;
+    }
+
+    /// Whether [`Brain::set_sea_patrol`] is on.
+    pub fn sea_patrol(&self) -> bool {
+        self.showcase.sea_patrol
     }
 
     /// The player this brain plays.
@@ -473,6 +527,7 @@ impl Brain {
         };
         view.city_spacing = self.city_spacing;
         view.city_spacing_strict = self.city_spacing_strict;
+        view.showcase = self.showcase;
         let memory = &mut self.memory;
         memory.stats.thinks += 1;
         let mut rng = SimRng::new(memory.rng);
@@ -572,6 +627,11 @@ impl Brain {
         );
         army::wishes(&plan.view, &self.weights, memory, &mut wishes);
         navy::wishes(&plan.view, &self.weights, &sea, &mut wishes);
+        // The movie's options (task 248), when a host turned them on.
+        if plan.view.showcase.any() {
+            crate::showcase::wishes(&plan.view, &mut wishes);
+            navy::sea_patrol_wishes(&plan.view, &sea, &mut wishes);
+        }
         let lift = crate::sealift::Lift::new(&plan.view, memory);
         crate::sealift::wishes(&plan.view, &lift, memory, &mut wishes);
         fleet::wishes(&plan.view, &self.weights, memory, &mut wishes);
@@ -650,6 +710,10 @@ impl Brain {
             army::command(&mut plan, memory, &command);
         }
         navy::command(&mut plan, memory, &sea, &self.weights, d);
+        if plan.view.showcase.any() {
+            crate::showcase::command(&mut plan);
+            navy::sea_patrol(&mut plan, &sea);
+        }
         crate::sealift::command(&mut plan, memory, &lift, d);
         crate::airlift::command(&mut plan, memory);
         fleet::command(&mut plan, memory, &self.weights, d);

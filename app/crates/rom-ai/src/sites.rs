@@ -515,6 +515,20 @@ pub(crate) fn find_site(view: &View<'_>, ground: &Ground, subject: DefId) -> Sit
     {
         return Site::Nowhere;
     }
+    // The movie's options (task 248): soldiers' buildings and forts on the garrison ground,
+    // towers beside the gates of the ring.
+    if view.showcase.garrison_outside && crate::showcase::is_garrison(view, subject) {
+        match garrison_site(view, ground, &needs, subject) {
+            Site::Nowhere => {}
+            found => return found,
+        }
+    }
+    if view.showcase.city_walls && crate::showcase::is_tower(view, subject) {
+        match tower_site(view, ground, &needs, subject) {
+            Site::Nowhere => {}
+            found => return found,
+        }
+    }
     let root = view.cat.root_of(subject);
     let node = needs
         .et
@@ -634,6 +648,101 @@ pub(crate) fn find_site(view: &View<'_>, ground: &Ground, subject: DefId) -> Sit
     } else {
         Site::Nowhere
     }
+}
+
+/// Milli-tiles a tower stands inside the ring of walls, and either side of a gate.
+const TOWER_INSET: i64 = 3500;
+const TOWER_BESIDE: i64 = 4000;
+
+/// A site on a city's garrison ground (task 248, `Brain::set_garrison_outside`): beyond the
+/// farthest economic radius any own city can grow to, in the player's territory, the nearest
+/// to the fort out there (or the first garrison building), else the nearest to the city; the
+/// capital's ground first.
+fn garrison_site(view: &View<'_>, ground: &Ground, needs: &Needs<'_>, subject: DefId) -> Site {
+    use crate::showcase::{GARRISON_REACH, garrison_anchor, garrison_inner};
+    let half = needs.et.footprint_w.max(needs.et.footprint_h).max(1) * 710;
+    // Outside every own city's grown radius, not only the one searched round.
+    let outside = |pos: Pos| {
+        view.cities.iter().all(|c| {
+            c.pos.body != pos.body
+                || view.distance(c.pos, pos) as i64 + 1000 >= garrison_inner(view, c) + half
+        })
+    };
+    for city in view.cities.iter().filter(|c| c.complete) {
+        let inner = garrison_inner(view, city) + half;
+        let outer = city.border + GARRISON_REACH - half;
+        if inner > outer {
+            continue;
+        }
+        let anchor = garrison_anchor(view, city).and_then(|a| view.world.vector(city.pos, a));
+        let r = (outer / 1000) as i32;
+        let mut spots: Vec<(i64, i32, i32)> = Vec::new();
+        for dy in -r..=r {
+            for dx in -r..=r {
+                let (mx, my) = (i64::from(dx) * 1000, i64::from(dy) * 1000);
+                let d2 = mx * mx + my * my;
+                if d2 < inner * inner || d2 > outer * outer {
+                    continue;
+                }
+                let key = anchor.map_or(d2, |(ax, ay)| (mx - ax).pow(2) + (my - ay).pow(2));
+                spots.push((key, dy, dx));
+            }
+        }
+        spots.sort_unstable();
+        for (_, dy, dx) in spots {
+            if !ground.spend(0) {
+                return Site::Later;
+            }
+            let at = view
+                .world
+                .offset(city.pos, i64::from(dx) * 1000, i64::from(dy) * 1000);
+            let Some(pos) = fits(view, ground, needs, at, true, true, Keep::All) else {
+                continue;
+            };
+            if !outside(pos) || ground.danger(pos) > 0 {
+                continue;
+            }
+            match ground.preview(view, subject, pos) {
+                Site::Nowhere => {}
+                found => return found,
+            }
+        }
+    }
+    Site::Nowhere
+}
+
+/// A site for a tower beside a gate of the capital's ring of walls (task 248,
+/// `Brain::set_city_walls`): inside the ring, either side of each gate in turn.
+fn tower_site(view: &View<'_>, ground: &Ground, needs: &Needs<'_>, subject: DefId) -> Site {
+    let Some(city) = crate::showcase::capital(view) else {
+        return Site::Nowhere;
+    };
+    for k in crate::fortify::ring_gates(view, city) {
+        let (middle, (sx, sy)) = crate::fortify::ring_side(view, city, k, TOWER_INSET);
+        for side in [1, -1] {
+            let at = view.world.offset(
+                middle,
+                side * sx * TOWER_BESIDE / 1000,
+                side * sy * TOWER_BESIDE / 1000,
+            );
+            let Some(pos) = fits(
+                view,
+                ground,
+                needs,
+                at,
+                true,
+                needs.own_territory,
+                Keep::All,
+            ) else {
+                continue;
+            };
+            match ground.preview(view, subject, pos) {
+                Site::Nowhere => {}
+                found => return found,
+            }
+        }
+    }
+    Site::Nowhere
 }
 
 /// A site exactly at `at`, where a lost building of the line stood (task 152): the ground must
