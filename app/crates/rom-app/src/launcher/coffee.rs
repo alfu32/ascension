@@ -21,9 +21,17 @@ pub(super) fn offered(packaged: bool) -> bool {
     !packaged
 }
 
-/// Whether the program runs with a Windows package identity (the MSIX the Store installs).
+/// Whether the program runs with a Windows package identity (the MSIX the Store installs),
+/// asked once per run.
 #[cfg(windows)]
 pub(super) fn packaged() -> bool {
+    static PACKAGED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *PACKAGED.get_or_init(package_identity)
+}
+
+/// Asks Windows whether this process has a package identity.
+#[cfg(windows)]
+fn package_identity() -> bool {
     unsafe extern "system" {
         fn GetCurrentPackageFullName(length: *mut u32, name: *mut u16) -> i32;
     }
@@ -79,6 +87,8 @@ pub(super) fn dialog(
     div()
         .id("coffee-shade")
         .absolute()
+        .top_0()
+        .left_0()
         .size_full()
         .flex()
         .items_center()
