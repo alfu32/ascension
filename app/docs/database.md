@@ -4747,3 +4747,8 @@ the seed loads.
   technologies). At the owner's checkpoint, before the survey, the hashes were
   `fa15e1888b30cf3b` and `9466feb4e5f41810`; the code alone changed nothing then (the same build
   on the seed before the task gave the old hashes).
+
+- **Save format 41 (task 252):** `ascended_path` gains `grace_end_tick` (the tick the avatar's
+  arrival grace ends on, 0 for none; default 0). `game_constant` rows
+  `ascended.avatar_grace_ticks` = 6000 ticks and `ascended.avatar_hp_pct` = 300 %, both from
+  `db/content/generate.py`.

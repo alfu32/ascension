@@ -279,10 +279,26 @@ fn scenario(restore_at: Option<u64>) -> Vec<u64> {
     assert_eq!(lowest, before, "the soldier never hurt the avatar");
     hashes.push(w.hash());
 
-    // The avatars fight: player one's goes for player two's, until it falls.
+    // Arrival grace (task 252): nothing harms an avatar at first, and an avatar that attacks
+    // another loses its own grace at once. Player one's goes for player two's; the blows stay
+    // short of it (and the walk takes less than the grace) until player two's grace is over.
+    let grace_end = w.ascended_path(P2).unwrap().grace_end;
+    assert!(w.grace_ticks_left(a1) > 0 && w.grace_ticks_left(a2) > 0);
     let mut attack = command(P1, a1, "attack");
     attack.target_entity = Some(a2);
     w.submit(attack).unwrap();
+    let full = w.entity(a2).unwrap().max_hp;
+    while w.tick() < grace_end {
+        w.step();
+        assert_eq!(
+            w.entity(a2).unwrap().hp,
+            full,
+            "player two's avatar is safe"
+        );
+        assert_eq!(w.grace_ticks_left(a2), grace_end - w.tick());
+    }
+    assert_eq!(w.grace_ticks_left(a1), 0, "its attack ended its grace");
+    assert_eq!(w.grace_ticks_left(a2), 0);
     let mut restored = false;
     let start = w.tick();
     let limit = start + 20_000;
@@ -328,6 +344,60 @@ fn two_avatars_fight_one_falls_and_its_player_is_defeated_deterministically() {
     // Restored from a snapshot in the middle of the fight, it ends alike.
     let c = scenario(Some(40));
     assert_eq!(a, c);
+}
+
+#[test]
+fn an_avatar_is_safe_for_its_grace_and_has_three_times_the_hit_points() {
+    let mut w = world();
+    let choices = armed_choices(&w, P1);
+    let kind = choices[0];
+    choose(&mut w, P1, Side::Good, Some(kind)).unwrap();
+    choose(&mut w, P2, Side::Evil, Some(kind)).unwrap();
+    w.step();
+    let a1 = w.avatar(P1).unwrap();
+    // Hit points: the type's, three times, full.
+    let base = w.rules.entity_types[&kind].hp;
+    let pct = w.rules.constant("ascended.avatar_hp_pct").unwrap();
+    assert_eq!(pct, 300);
+    let e = w.entity(a1).unwrap();
+    assert_eq!((e.max_hp, e.hp), (base * 3, base * 3));
+    // The heal scales with the new maximum: 2 % of it each game second.
+    w.entities[a1.0 as usize].as_mut().unwrap().hp = base;
+    while !w.tick().is_multiple_of(20) {
+        w.step();
+    }
+    let before = w.entity(a1).unwrap().hp;
+    for _ in 0..20 {
+        w.step();
+    }
+    let rate = w.rules.constant("ascended.avatar_heal_pct").unwrap();
+    assert_eq!(w.entity(a1).unwrap().hp, before + base * 3 * rate / 100);
+    // The grace: the appearing tick plus the constant; nothing wounds it, then everything does.
+    let grace = w.rules.constant("ascended.avatar_grace_ticks").unwrap() as u64;
+    assert_eq!(grace, 6000);
+    let end = w.ascended_path(P1).unwrap().grace_end;
+    assert!(
+        (grace..=grace + 1).contains(&end),
+        "from the tick it appeared"
+    );
+    while w.tick() < end - 1 {
+        w.step();
+    }
+    assert_eq!(w.grace_ticks_left(a1), end - w.tick());
+    assert!(w.grace_ticks_left(a1) > 0 && !w.may_wound(P2, a1));
+    w.step();
+    assert_eq!(w.grace_ticks_left(a1), 0);
+    assert!(w.may_wound(P2, a1), "one tick after the grace");
+    // Material players never harm an avatar, grace or none.
+    assert!(!w.may_wound(P3, a1));
+    // A save and a restore keep the grace on the same tick.
+    let mut fresh = world();
+    choose(&mut fresh, P1, Side::Good, Some(kind)).unwrap();
+    fresh.step();
+    let want = fresh.ascended_path(P1).unwrap().grace_end;
+    let back = World::restore(fresh.rules.clone(), fresh.snapshot()).unwrap();
+    assert_eq!(back.ascended_path(P1).unwrap().grace_end, want);
+    assert_eq!(back.hash(), fresh.hash());
 }
 
 #[test]

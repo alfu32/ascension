@@ -632,7 +632,7 @@ fn write_players(
         // progression (task 233, format 38) and the evil's (task 234, format 39).
         if let Some(path) = p.path {
             tx.execute(
-                "INSERT INTO ascended_path VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO ascended_path VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 params![
                     id.0,
                     path.side.key(),
@@ -648,7 +648,8 @@ fn write_players(
                     w(path.city_ready),
                     w(path.planet_ready),
                     w(path.system_ready),
-                    w(path.stellarator_ready)
+                    w(path.stellarator_ready),
+                    w(path.grace_end)
                 ],
             )?;
         }

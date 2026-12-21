@@ -1358,6 +1358,10 @@ def ascension(row, tech):
         note='an ascended player chooses the evil path and its avatar (subject: a land unit type); no executor')
     row('game_constant', key='ascended.avatar_heal_pct', value=2, unit='%',
         note='Empyrean heals an avatar by this share of its hit points every game second, in combat too')
+    row('game_constant', key='ascended.avatar_grace_ticks', value=6000, unit='ticks',
+        note="a new avatar cannot be harmed for this long from the tick it appears (5 game minutes); it ends at once when the avatar attacks an avatar (task 252)")
+    row('game_constant', key='ascended.avatar_hp_pct', value=300, unit='%',
+        note="an avatar's maximum hit points, as a share of its type's (task 252)")
     # Task 233 (docs/ascended-play.md, section 2): the good terraforms, then creates planet bodies,
     # then stars; its stars win the match. The powers are orders applied at once, with cooldowns.
     row('order_kind', key='create_body', needs='', target='point',

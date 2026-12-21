@@ -66,6 +66,18 @@ tunes them.
   - The galactic-centre system, its black hole and Empyrean cannot be destroyed (section 3).
 - **Healing.** The planet heals an avatar by `ascended.avatar_heal_pct` = 2 % of its hit points
   per game second *(constant)*, in combat too.
+- **Hit points (task 252).** An avatar's maximum hit points are its type's frozen stats times
+  `ascended.avatar_hp_pct` = 300 % *(constant)*, set when it appears (it starts full) and kept
+  when technologies change the type's. The heal scales with the new maximum.
+- **Arrival grace (task 252).**
+  - A new avatar cannot be harmed for `ascended.avatar_grace_ticks` = 6000 ticks (5 game
+    minutes) *(constant)* from the tick it appears, so that an ascended player already on the
+    planet cannot kill a newcomer who has not yet looked around.
+  - The grace ends at once, for good, when the protected avatar itself fires on another avatar
+    (or at the ground), so a protected avatar never strikes without risk.
+  - The tick it ends on is kept in the ascended path (`grace_end_tick`, save format 41), so
+    saves keep it; descending and ascending again makes a new avatar with a new grace.
+  - The views read the ticks left from `World::grace_ticks_left(entity)` (0 when none).
 - **Elimination.**
   - An ascended player whose avatar is killed is **defeated**: the status `Defeated`, with the
     defeat tick and the killer in the tally.
