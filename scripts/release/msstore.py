@@ -46,6 +46,8 @@ def release_notes(body):
     head = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", head)  # pictures
     head = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", head)  # links keep their text
     head = re.sub(r"^#+\s*", "", head, flags=re.M)
+    head = re.sub(r"^\s*(\|.*|-{3,}|\*{3,})\s*$", "", head, flags=re.M)  # tables, rules
+    head = head.replace("**", "").replace("__", "")  # bold
     text = re.sub(r"\n{3,}", "\n\n", head).strip()
     if len(text) > NOTES_LIMIT:
         text = text[: NOTES_LIMIT - 1].rstrip() + "…"

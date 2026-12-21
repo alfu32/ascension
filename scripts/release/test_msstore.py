@@ -44,5 +44,11 @@ class MsstoreTests(unittest.TestCase):
         self.assertEqual(kept["listings"]["en-us"]["baseListing"]["releaseNotes"], "old")
 
 
+    def test_release_notes_drop_tables_rules_and_bold(self):
+        body = ("## What's new\n\n- **Coffee**: a button.\n\n| | |\n| --- | --- |\n"
+                "| ![a](x.png) | ![b](y.png) |\n\n---\n\nAscension \u2014 Rise of Man 1.2.3.\n- downloads\n")
+        self.assertEqual(msstore.release_notes(body), "What's new\n\n- Coffee: a button.")
+
+
 if __name__ == "__main__":
     unittest.main()
