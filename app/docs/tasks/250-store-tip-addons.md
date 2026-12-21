@@ -58,7 +58,16 @@ Background:
   target is installed, or that the `cfg(windows)` code is reached by CI. Say plainly what could
   not be run.
 
+## Windows compile check in CI (added 2026-12-21)
+
+CI (`.github/workflows/ci.yml`) builds only on Linux, so `cfg(windows)` code is compiled only by
+the Release workflow. Add a CI job on `windows-latest` that runs
+`cargo check -p rom-app --locked` (and `cargo clippy -p rom-app --locked -- -D warnings` if it
+fits in time), so the Store code is compiled on every push. Reuse the toolchain and cache setup
+of the Release workflow's `desktop` job.
+
 ## Order
 
-After task 249 is merged: both change the launcher's coffee button. The code can land before the
+Task 249 is merged (0.211.0). The owner created the three add-ons on 2026-12-21 (coffee, lunch,
+dinner; icons and descriptions in `packaging/microsoft-store-kit/artwork/addons/`). The code can land before the
 IDs arrive; the button turns on in the Store package once the owner's IDs are in the file.
