@@ -105,6 +105,7 @@ impl World {
         let maximum = self
             .effective_stat(id, "hp", self.rules.entity_types[&e.type_id].hp)
             .max(1);
+        let maximum = (i128::from(maximum) * i128::from(self.max_hp_pct(id)) / 100).max(1) as i64;
         let los = self
             .effective_stat(id, "los", self.rules.entity_types[&e.type_id].los)
             .max(0);
@@ -672,6 +673,7 @@ impl World {
                 return;
             }
             let owner = attacker.owner;
+            self.end_grace_on_attack(id, Some(hit_target));
             let damage = self.effective_stat(id, "attack", weapon.damage).max(0);
             // How well the weapon hits this layer (a drone: the air) scales its accuracy.
             let drone = aim.drone.filter(|_| strike.is_none());

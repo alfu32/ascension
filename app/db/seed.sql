@@ -3346,6 +3346,8 @@ INSERT INTO game_constant(key,value,unit,note) VALUES ('celestial.planet_orbit',
 INSERT INTO order_kind(key,needs,target,note) VALUES ('ascend_good','','def','an ascended player chooses the good path and its avatar (subject: a land unit type); no executor');
 INSERT INTO order_kind(key,needs,target,note) VALUES ('ascend_evil','','def','an ascended player chooses the evil path and its avatar (subject: a land unit type); no executor');
 INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.avatar_heal_pct',2,'%','Empyrean heals an avatar by this share of its hit points every game second, in combat too');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.avatar_grace_ticks',6000,'ticks','a new avatar cannot be harmed for this long from the tick it appears (5 game minutes); it ends at once when the avatar attacks an avatar (task 252)');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.avatar_hp_pct',300,'%','an avatar''s maximum hit points, as a share of its type''s (task 252)');
 INSERT INTO order_kind(key,needs,target,note) VALUES ('create_body','','point','an ascended player of the good creates a planet body on a free orbit (the point of a system''s plane): a dormant barren surface; no executor, no cost');
 INSERT INTO order_kind(key,needs,target,note) VALUES ('create_star','','none','an ascended player of the good creates a star system at a point of the star map (the order''s text, x,y,z map units) joined by the route rule; no executor, no cost');
 INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.good_terraform_n',5,'bodies','task 233: bodies the good brings to life before it may create planet bodies (every resource body of a map with fewer)');

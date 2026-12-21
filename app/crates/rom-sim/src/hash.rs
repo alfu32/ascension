@@ -723,6 +723,8 @@ impl StateHash {
                     self.u64(path.system_ready);
                     // Task 235: the stellarator's wait.
                     self.u64(path.stellarator_ready);
+                    // Task 252: the arrival grace.
+                    self.u64(path.grace_end);
                 }
             }
         }

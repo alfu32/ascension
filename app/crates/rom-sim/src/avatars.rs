@@ -114,6 +114,9 @@ pub struct AscendedPath {
     pub system_ready: u64,
     /// The tick from which it may place a stellarator again (task 235).
     pub stellarator_ready: u64,
+    /// The tick the avatar's arrival grace ends on (task 252): it cannot be harmed before it;
+    /// 0 when it has none (ended early by its own attack, or never given).
+    pub grace_end: u64,
 }
 
 impl AscendedPath {
@@ -134,6 +137,7 @@ impl AscendedPath {
             planet_ready: 0,
             system_ready: 0,
             stellarator_ready: 0,
+            grace_end: 0,
         }
     }
 }
@@ -342,9 +346,20 @@ impl World {
                 }
             }
         };
-        self.ascension
-            .paths
-            .insert(player, AscendedPath::new(side, avatar));
+        let mut path = AscendedPath::new(side, avatar);
+        if avatar.is_some() {
+            let grace = self
+                .rules
+                .constant("ascended.avatar_grace_ticks")
+                .unwrap_or(0)
+                .max(0) as u64;
+            path.grace_end = self.tick.saturating_add(grace);
+        }
+        self.ascension.paths.insert(player, path);
+        // Now an avatar: its hit points are raised to the avatar's maximum, full.
+        if let Some(id) = avatar {
+            self.refresh_entity_stats(id);
+        }
         self.stats.orders_done += 1;
     }
 
@@ -456,7 +471,47 @@ impl World {
     /// beings).
     pub(crate) fn may_wound(&self, attacker: PlayerId, target: EntityId) -> bool {
         // Nothing harms a stellarator (task 235).
-        !self.is_stellarator(target) && (!self.is_avatar(target) || self.is_ascended(attacker))
+        !self.is_stellarator(target)
+            && (!self.is_avatar(target) || self.is_ascended(attacker))
+            && self.grace_ticks_left(target) == 0
+    }
+
+    /// The ticks of arrival grace `id` has left (task 252): 0 when it is no avatar, has none or
+    /// its grace is over. Nothing harms an avatar in its grace.
+    pub fn grace_ticks_left(&self, id: EntityId) -> u64 {
+        self.ascension
+            .paths
+            .values()
+            .find(|p| p.avatar == Some(id))
+            .map_or(0, |p| p.grace_end.saturating_sub(self.tick))
+    }
+
+    /// An avatar that fires on another avatar, or on the ground, loses its grace for good.
+    pub(crate) fn end_grace_on_attack(&mut self, attacker: EntityId, target: Option<EntityId>) {
+        if target.is_some_and(|t| !self.is_avatar(t)) {
+            return;
+        }
+        if let Some(path) = self
+            .ascension
+            .paths
+            .values_mut()
+            .find(|p| p.avatar == Some(attacker))
+        {
+            path.grace_end = 0;
+        }
+    }
+
+    /// The share of its type's hit points an entity has at most, in percent: an avatar's
+    /// `ascended.avatar_hp_pct` (task 252), 100 for anything else.
+    pub(crate) fn max_hp_pct(&self, id: EntityId) -> i64 {
+        if self.is_avatar(id) {
+            self.rules
+                .constant("ascended.avatar_hp_pct")
+                .unwrap_or(100)
+                .max(1)
+        } else {
+            100
+        }
     }
 
     /// Notes an avatar that lost its last hit points, with whoever killed it; the player is

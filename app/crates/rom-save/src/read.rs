@@ -1140,22 +1140,27 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
         // progression (task 233, format 38) and the evil's (task 234, format 39); earlier
         // saves have none.
         if format >= 37 {
-            let sql = if format >= 40 {
+            let sql = if format >= 41 {
                 "SELECT player_id, side, avatar_entity_id, terraformed, created_living, stars, \
                  body_ready_tick, star_ready_tick, cities_destroyed, planets_destroyed, \
                  systems_destroyed, city_ready_tick, planet_ready_tick, system_ready_tick, \
-                 stellarator_ready_tick FROM ascended_path ORDER BY player_id"
+                 stellarator_ready_tick, grace_end_tick FROM ascended_path ORDER BY player_id"
+            } else if format >= 40 {
+                "SELECT player_id, side, avatar_entity_id, terraformed, created_living, stars, \
+                 body_ready_tick, star_ready_tick, cities_destroyed, planets_destroyed, \
+                 systems_destroyed, city_ready_tick, planet_ready_tick, system_ready_tick, \
+                 stellarator_ready_tick, 0 FROM ascended_path ORDER BY player_id"
             } else if format >= 39 {
                 "SELECT player_id, side, avatar_entity_id, terraformed, created_living, stars, \
                  body_ready_tick, star_ready_tick, cities_destroyed, planets_destroyed, \
-                 systems_destroyed, city_ready_tick, planet_ready_tick, system_ready_tick, 0 \
+                 systems_destroyed, city_ready_tick, planet_ready_tick, system_ready_tick, 0, 0 \
                  FROM ascended_path ORDER BY player_id"
             } else if format >= 38 {
                 "SELECT player_id, side, avatar_entity_id, terraformed, created_living, stars, \
-                 body_ready_tick, star_ready_tick, 0, 0, 0, 0, 0, 0, 0 FROM ascended_path \
+                 body_ready_tick, star_ready_tick, 0, 0, 0, 0, 0, 0, 0, 0 FROM ascended_path \
                  ORDER BY player_id"
             } else {
-                "SELECT player_id, side, avatar_entity_id, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 \
+                "SELECT player_id, side, avatar_entity_id, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 \
                  FROM ascended_path ORDER BY player_id"
             };
             for (player, path) in query_vec(conn, sql, |r| {
@@ -1175,6 +1180,7 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
                 path.planet_ready = u(int(r, 12)?);
                 path.system_ready = u(int(r, 13)?);
                 path.stellarator_ready = u(int(r, 14)?);
+                path.grace_end = u(int(r, 15)?);
                 Ok((uint::<u32>(r, 0, "path player")?, path))
             })? {
                 players

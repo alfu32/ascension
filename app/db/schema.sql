@@ -1482,7 +1482,9 @@ CREATE TABLE ascended_path (
   planet_ready_tick INTEGER NOT NULL DEFAULT 0,
   system_ready_tick INTEGER NOT NULL DEFAULT 0,
   -- Task 235 (format 40): the tick the good may place a stellarator again.
-  stellarator_ready_tick INTEGER NOT NULL DEFAULT 0
+  stellarator_ready_tick INTEGER NOT NULL DEFAULT 0,
+  -- Task 252 (format 41): the tick the avatar's arrival grace ends on (0: none).
+  grace_end_tick INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 
 -- The stellarators (task 235, format 40): each one's `entity` row is an ordinary building of the

@@ -261,6 +261,7 @@ impl World {
             return;
         }
         let (owner, type_id) = (attacker.owner, attacker.type_id);
+        self.end_grace_on_attack(id, None);
         let damage = self.effective_stat(id, "attack", weapon.damage).max(0);
         let layer = self.ground_layer(at).expect("checked ground");
         let hit_pct = weapon
