@@ -1636,7 +1636,11 @@ impl Render for Launcher {
             Screen::Report => self.render_report(cx),
         };
         let tips = super::tips::offered();
-        let offer = super::coffee::offer(super::coffee::packaged(), tips.len());
+        // Test hook (task 250): `ROM_LAUNCHER_STORE=1` draws the Store package's tips pop-up on
+        // any system (the Store calls then find no prices and no purchase goes through).
+        let packaged =
+            super::coffee::packaged() || std::env::var_os("ROM_LAUNCHER_STORE").is_some();
+        let offer = super::coffee::offer(packaged, tips.len());
         let coffee = offer != super::coffee::Offer::Hidden;
         div()
             .id("launcher-root")
