@@ -1,0 +1,8 @@
+{
+  "format": "ascension store tips 1",
+  "tips": [
+    { "storeId": "9NJ1RD86GJ3R", "label": "Buy me a coffee", "icon": "tips/coffee" },
+    { "storeId": "9NVN7SQ6CMPC", "label": "Buy me lunch", "icon": "tips/lunch" },
+    { "storeId": "9N09BSW4PV1F", "label": "Buy me dinner", "icon": "tips/dinner" }
+  ]
+}

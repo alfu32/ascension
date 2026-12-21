@@ -31,3 +31,42 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo run -p rom-cli --locked -- build-rules --schema db/schema.sql --seed db/seed.sql --out target/rules.db
+
+  # The Windows-only code (the Store tips of task 250, `cfg(windows)`) is compiled on every push,
+  # not only by the Release workflow. Same image, toolchain, flags and compilers as the Release
+  # workflow's `desktop` job, so a pass here predicts the Windows release build.
+  windows-check:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99.1"
+          components: clippy
+      - name: Windows compiler, static C runtime, libclang and the GPUI shader compiler
+        shell: pwsh
+        run: |
+          "RUSTFLAGS=-C target-feature=+crt-static" >> $env:GITHUB_ENV
+          # CMake >= 3.15 selects its own MSVC runtime; Rust's /MT flag alone is not enough for raylib.
+          $toolchain = (Join-Path $env:GITHUB_WORKSPACE 'packaging/windows/static-crt.cmake').Replace('\','/')
+          "CMAKE_TOOLCHAIN_FILE=$toolchain" >> $env:GITHUB_ENV
+          $llvm = Join-Path $env:ProgramFiles 'LLVM\bin'
+          if (-not (Test-Path "$llvm\libclang.dll")) { throw 'LLVM libclang.dll is required for raylib bindgen' }
+          "LIBCLANG_PATH=$llvm" >> $env:GITHUB_ENV
+          $fxc = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter fxc.exe |
+            Where-Object { $_.FullName -match '\\x64\\' } | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $fxc) { throw 'Windows SDK fxc.exe is required by GPUI shaders' }
+          "GPUI_FXC_PATH=$($fxc.FullName)" >> $env:GITHUB_ENV
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app -> target
+          key: ci-windows-check
+      - name: Check rom-app for Windows
+        working-directory: app
+        shell: bash
+        run: cargo check -p rom-app --locked
+      - name: Clippy rom-app for Windows
+        working-directory: app
+        shell: bash
+        run: cargo clippy -p rom-app --locked -- -D warnings

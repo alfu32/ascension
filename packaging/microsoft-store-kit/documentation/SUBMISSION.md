@@ -31,5 +31,12 @@ Store ID `9NMRFVFPS745`, package identity `K3D0.Ascension-CE`, publisher
    (`packaging/windows/store-identity.json`, `displayName`), a name reserved for this
    product in Partner Center. The builder refuses a listing whose title differs. Do not
    change it without reserving the new name first.
+7. **Tip add-ons** (task 250). Three consumable add-ons, "Buy me a coffee", "Buy me lunch" and
+   "Buy me dinner": developer-managed, a price tier each, all markets, the description that
+   says the tip unlocks nothing and the 300 x 300 icon from `artwork/addons/` (its
+   `README.md`). Their Store IDs go in `app/assets/launcher/store-tips.json` (`storeId`; an
+   empty ID hides that tip). The payment is Microsoft's own purchase dialog, so no third-party
+   payment option is checked. Steps and testing: the kit's `README.md`, "Tips through Store
+   add-ons".
 
 Nothing in this kit talks to Partner Center; import and submission are done by hand.

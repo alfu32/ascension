@@ -5153,6 +5153,7 @@ version = "0.211.0"
 dependencies = [
  "gpui",
  "gpui-component",
+ "raw-window-handle",
  "resvg 0.47.0",
  "rom-ai",
  "rom-audio",
@@ -5167,6 +5168,8 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "toml 0.8.23",
+ "windows 0.62.2",
+ "windows-collections 0.3.2",
  "x11rb",
 ]
 
