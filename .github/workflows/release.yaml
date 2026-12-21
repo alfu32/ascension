@@ -9,12 +9,20 @@
 # a Store-associated MSIX for Windows x64 and arm64 (signed and test-installed when
 # the ASCENSION_PFX_* secrets exist) with portable zips, and portable archives for
 # macOS arm64 and x86_64. The release is created only when every job passed.
+# After that the job `msstore` submits the Store packages (task 251) when the MSSTORE_*
+# secrets exist and the variable MSSTORE_PUBLISH is `true`; started by hand with a
+# `version` input, only that job runs, for the published release of that version.
 name: Release
 
 on:
   push:
     tags: ['[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Only submit this already published release to the Microsoft Store (builds nothing)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -29,6 +37,7 @@ env:
 
 jobs:
   tag:
+    if: inputs.version == ''
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.v.outputs.version }}
@@ -296,3 +305,49 @@ jobs:
           sed -i 's/^          //' notes.md
           gh release create "$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
             --title "Ascension $VERSION" --notes-file notes.md
+
+  msstore:
+    needs: [tag, publish]
+    # Runs after the release is out (a Store failure never undoes it), or alone for a version
+    # given by hand. The secrets cannot be tested here: the first step reads them.
+    if: >-
+      !cancelled() && vars.MSSTORE_PUBLISH == 'true' &&
+      (needs.publish.result == 'success' || (github.event_name == 'workflow_dispatch' && inputs.version != ''))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    concurrency:
+      group: msstore
+      cancel-in-progress: false
+    env:
+      VERSION: ${{ inputs.version || needs.tag.outputs.version }}
+      MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+      MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+      MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+      MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+    steps:
+      - id: gate
+        run: |
+          if [ -z "$MSSTORE_TENANT_ID" ] || [ -z "$MSSTORE_CLIENT_ID" ] || [ -z "$MSSTORE_CLIENT_SECRET" ] || [ -z "$MSSTORE_SELLER_ID" ]; then
+            echo "::notice::Microsoft Store submission skipped: the MSSTORE_* secrets are not all set."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          ref: ${{ env.VERSION }}
+      - name: Download the Store packages and the release notes
+        if: steps.gate.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$VERSION" --repo "$GITHUB_REPOSITORY" --dir dist \
+            --pattern "ascension-$VERSION-windows-x64.msix" --pattern "ascension-$VERSION-windows-arm64.msix"
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+          ls -la dist
+      - name: Submit to the Microsoft Store
+        if: steps.gate.outputs.run == 'true'
+        run: python3 -I scripts/release/msstore.py --version "$VERSION" --dist dist --notes-file notes.md

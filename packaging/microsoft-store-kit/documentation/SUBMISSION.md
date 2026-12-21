@@ -3,7 +3,7 @@
 Store ID `9NMRFVFPS745`, package identity `K3D0.Ascension-CE`, publisher
 `CN=7F0CBC95-8035-4AF2-9B17-C38D58351CE5` (`packaging/msstore-identity.txt`).
 
-1. **Packages.** Download `ascension-X.Y.Z-windows-x64.msix` and
+1. **Packages.** The Release workflow can submit them (see "Release to the Microsoft Store" in the kit's `README.md`); by hand: download `ascension-X.Y.Z-windows-x64.msix` and
    `ascension-X.Y.Z-windows-arm64.msix` from the GitHub release and upload both in the
    submission's Packages section. The Store re-signs them. The package version is the app
    version with 1 added to the major number (app 0.0.113 is package 1.0.113.0; app 0.149.0 is package 1.149.0.0).
