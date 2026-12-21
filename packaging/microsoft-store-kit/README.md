@@ -20,8 +20,55 @@ from an export of another listing on the same account, with its values cleared. 
 Ascension's listing once from Partner Center; if its rows or columns differ, put the export's
 rows in the template (values cleared) and rebuild.
 
-The packages are not part of this kit: upload `ascension-X.Y.Z-windows-x64.msix` and
-`ascension-X.Y.Z-windows-arm64.msix` from the GitHub release in the Packages section.
+The packages are not part of this kit. The Release workflow submits them (next section); by hand,
+upload `ascension-X.Y.Z-windows-x64.msix` and `ascension-X.Y.Z-windows-arm64.msix` from the GitHub
+release in the Packages section.
+
+## Release to the Microsoft Store (task 251)
+
+After the GitHub release is published, the job `msstore` of `.github/workflows/release.yaml` runs
+`scripts/release/msstore.py`, which uses the documented Microsoft Store submission API
+(Partner Center, Entra ID client credentials):
+
+1. It downloads the x64 and arm64 `.msix` of the release (package version `X+1.Y.Z.0`, see
+   `SUBMISSION.md`) and the release notes.
+2. It creates a submission, which Partner Center clones from the last published one, and changes
+   only the packages (both architectures in one submission; the old ones are removed) and
+   "What's new". The text above the workflow's "Ascension — Rise of Man X" line of the release
+   notes (the changelog) becomes the release notes in every language; with no changelog they
+   are left as they were. Listing text, pictures, prices and age rating stay as they are.
+3. It commits the submission, so it goes to certification. The job summary shows the submission
+   id and its status.
+
+**A pending submission.** A draft (`PendingCommit`) or a failed one (`CommitFailed`,
+`PreProcessingFailed`, `CertificationFailed`, `ReleaseFailed`, `PublishFailed`) is deleted and
+replaced. One in certification or publishing is never cancelled: the job ends with a
+`::warning::` naming the version and the state, and the next release submits. A Store failure
+never blocks or undoes the GitHub release (the job runs after `publish`).
+
+**One-time setup (owner).**
+
+1. Make one submission by hand in Partner Center, with the age-rating questionnaire (the API
+   needs it). Afterwards change submissions that the workflow created only through the API:
+   editing one in Partner Center stops the API from committing it (delete it there, then re-run).
+2. Partner Center, Account settings → User management → Microsoft Entra applications: add (or
+   create) an application and give it the **Manager** role. Open it: copy the **Tenant ID** and
+   **Client ID**, and use **Add new key** to create the client secret (copy it at once; it
+   cannot be shown again). Note the expiry date; the job fails with "Entra ID token request
+   failed" when the secret has expired, so create a new one and replace the GitHub secret.
+3. The **Seller ID** is under Account settings → Organization profile → Legal info (Developer
+   tab), "Microsoft Store seller ID".
+4. GitHub repository → Settings → Secrets and variables → Actions: secrets `MSSTORE_TENANT_ID`,
+   `MSSTORE_CLIENT_ID`, `MSSTORE_CLIENT_SECRET`, `MSSTORE_SELLER_ID`, and the variable
+   `MSSTORE_PUBLISH` set to `true`. Without all four secrets and the variable the job is skipped
+   with one notice line. (Submission API v1 identifies the app by its Store ID from
+   `packaging/windows/store-identity.json`; the seller ID is required for the gate and reserved.)
+
+**Older version by hand.** Actions → Release → Run workflow, with the input `version` set to a
+published release (for example `0.211.0`). Only the `msstore` job runs, on that release's assets.
+
+**Limits.** Apps with mandatory updates, Store-managed consumables or Pricing Version 2 get HTTP 409
+from this API; the job then fails with the message and the upload stays manual.
 
 ## Donation button (task 249)
 
