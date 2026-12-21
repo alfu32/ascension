@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<title>Buy me a coffee</title>
+<defs>
+<linearGradient id="goldv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3dba3"/><stop offset="0.45" stop-color="#c99a52"/><stop offset="1" stop-color="#7a5524"/></linearGradient>
+<linearGradient id="panel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16202b"/><stop offset="1" stop-color="#0c1118"/></linearGradient>
+<radialGradient id="glow" cx="0.5" cy="0.45" r="0.5"><stop offset="0" stop-color="#1c4a66" stop-opacity="0.9"/><stop offset="1" stop-color="#0c1118" stop-opacity="0"/></radialGradient>
+</defs>
+<rect x="8" y="8" width="496" height="496" rx="96" fill="url(#panel)" stroke="url(#goldv)" stroke-width="10"/>
+<circle cx="256" cy="236" r="190" fill="url(#glow)"/>
+<path d="M222 190 c-16 -20 16 -36 0 -58 c-14 -20 14 -32 2 -50" fill="none" stroke="url(#goldv)" stroke-width="12" stroke-linecap="round"/>
+<path d="M256 190 c-16 -20 16 -36 0 -58 c-14 -20 14 -32 2 -50" fill="none" stroke="url(#goldv)" stroke-width="12" stroke-linecap="round"/>
+<path d="M290 190 c-16 -20 16 -36 0 -58 c-14 -20 14 -32 2 -50" fill="none" stroke="url(#goldv)" stroke-width="12" stroke-linecap="round"/>
+<path d="M150 206 h190 v26 c0 72 -40 118 -95 118 c-55 0 -95 -46 -95 -118 z" fill="url(#goldv)" stroke="#2e1e0a" stroke-width="4" stroke-linejoin="round"/>
+<path d="M338 232 c46 -6 62 26 52 50 c-10 24 -36 34 -62 32" fill="none" stroke="url(#goldv)" stroke-width="16" stroke-linecap="round"/>
+<ellipse cx="245" cy="364" rx="130" ry="20" fill="url(#goldv)" stroke="#2e1e0a" stroke-width="4" stroke-linejoin="round"/>
+<path d="M256.0 418 l16 22 l-16 22 l-16 -22 z" fill="url(#goldv)" stroke="#2e1e0a" stroke-width="4" stroke-linejoin="round"/>
+</svg>
