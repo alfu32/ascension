@@ -154,3 +154,17 @@ main.catalogue { display: grid; gap: 28px; }
 .lib-group h3 { margin: 0; font-size: 20px; }
 .nojs { color: var(--muted); }
 .js .nojs { display: none; }
+
+/* Home: the gameplay banner and the downloads (owner, 2026-12-21) */
+.banner { margin: 1.5em 0 1em; }
+.banner video { display: block; width: 100%; height: auto; border-radius: 8px; background: #000; }
+.downloads { margin: 0 0 2em; padding: 4px 20px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.downloads h2 { margin-top: .7em; }
+.downloads ul { list-style: none; padding: 0; margin: .5em 0; }
+.downloads li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.downloads li:last-child { border-bottom: none; }
+.downloads li strong { min-width: 6em; }
+.downloads li > span:not(.links) { color: var(--muted); flex: 1 1 16em; }
+.downloads .links { display: flex; gap: 8px; flex-wrap: wrap; }
+.downloads .button { display: inline-block; padding: 6px 14px; border: 1px solid var(--brass); border-radius: 6px; text-decoration: none; font-weight: 600; }
+.downloads .button:hover { background: var(--brass-soft); }

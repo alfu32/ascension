@@ -80,3 +80,10 @@ for (const btn of document.querySelectorAll("button.play[data-keys]")) {
   const keys = btn.dataset.keys.split(" ");
   btn.addEventListener("click", () => playKey(keys[Math.floor(Math.random() * keys.length)], btn));
 }
+
+// The home page's gameplay banner stays still for readers who ask for less motion.
+const banner = document.querySelector(".banner video");
+if (banner && matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  banner.removeAttribute("autoplay");
+  banner.pause();
+}
