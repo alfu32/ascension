@@ -51,7 +51,20 @@ EVENTS = [("select", "Selected"), ("move", "Move"), ("attack", "Attack"), ("buil
           ("fire", "Firing"), ("fight", "Fighting"), ("moving", "Moving"), ("active", "Working"),
           ("train_done", "Unit ready"), ("build_done", "Build finished"),
           ("research_done", "Research finished")]
-NAV = [("index.html", "Home"), ("catalogue.html", "Catalogue"), ("privacy.html", "Privacy")]
+NAV = [("index.html", "Home"), ("index.html#download", "Download"), ("catalogue.html", "Catalogue"),
+       ("privacy.html", "Privacy")]
+# The home page's downloads (owner, 2026-12-21): GitHub's latest-download links, which redirect
+# to the newest release; the Release workflow publishes these version-free copies with each one.
+LATEST = "https://github.com/alfu32/ascension/releases/latest/download"
+DOWNLOADS = [
+    ("Windows", "the installer (Start menu; uninstall from Settings)",
+     [("x64", "ascension-windows-x64.msi"), ("Arm64", "ascension-windows-arm64.msi")]),
+    ("Linux", "the AppImage (make it executable, then run it)",
+     [("x86_64", "ascension-linux-x86_64.AppImage"), ("aarch64", "ascension-linux-aarch64.AppImage")]),
+    ("macOS", "a portable archive (unsigned: right-click, Open the first time)",
+     [("Apple silicon", "ascension-aarch64-apple-darwin.tar.gz"),
+      ("Intel", "ascension-x86_64-apple-darwin.tar.gz")]),
+]
 # What the review page carries and the public page must not: its review elements and the
 # authoring words around them, model ids as text, and anything private.
 REVIEW_WORDS = re.compile(r"\b(review|round|fingerprint|verdict|approved|draft|needs work|"
@@ -238,8 +251,8 @@ def slug(text: str) -> str:
 
 def home(dist: Dist, ctx: dict, cache: Path):
     text = (REPO / "README.md").read_text()
-    # The owner (2026-11-23): no download link or button on the site, only the GitHub link at
-    # the end of every page. The README's centred download line is left out here.
+    # The README's centred download line is left out here: the site has its own downloads
+    # section under the banner (owner, 2026-12-21; before that, 2026-11-23, no downloads at all).
     text, n = re.subn(r'<p align="center">\s*<a href="[^"]*/releases/latest">.*?</p>\s*', "", text,
                       count=1, flags=re.S)
     if n != 1:
@@ -250,6 +263,12 @@ def home(dist: Dist, ctx: dict, cache: Path):
                       count=1, flags=re.S)
     if n != 1:
         sys.exit("README.md: the store badges to leave out were not found")
+    # The banner (owner, 2026-12-21): the short gameplay montage, playing muted in a loop, in
+    # place of the README's first picture; the downloads follow it.
+    text, n = re.subn(r'<p align="center">\s*<img src="app/docs/img/ai-army-at-rally\.png"[^>]*>\s*</p>',
+                      "<!--banner-->", text, count=1)
+    if n != 1:
+        sys.exit("README.md: the banner picture to replace was not found")
     body = md(text)
     web = cache / "readme"
     web.mkdir(parents=True, exist_ok=True)
@@ -275,9 +294,34 @@ def home(dist: Dist, ctx: dict, cache: Path):
     body = re.sub(r'\b(src|href)="([^"]+)"', link, body)
     body = re.sub(r"<img ", '<img loading="lazy" decoding="async" ', body)
     body = wrap_tables(body)
+    body = body.replace("<!--banner-->", banner(dist) + "\n" + downloads(), 1)
     page(dist, ctx, "index.html", "Ascension — Rise of Man",
          "A real-time strategy game from the first villages to an age of galactic empires.",
          f'<article class="md">\n{body}\n</article>', "prose")
+
+
+def banner(dist: Dist) -> str:
+    """The gameplay montage: muted so browsers let it start on its own, with controls for sound."""
+    video = dist.asset(SITE / "media" / "gameplay.mp4", "media", "gameplay")
+    poster = dist.asset(SITE / "media" / "gameplay-poster.webp", "media", "gameplay-poster")
+    return (f'<figure class="banner"><video src="{video}" poster="{poster}" width="1280" '
+            f'height="720" autoplay muted loop playsinline controls preload="auto" '
+            f'aria-label="Ascension gameplay: the ages from the first cities to the star map">'
+            f'</video></figure>')
+
+
+def downloads() -> str:
+    rows = []
+    for system, what, files in DOWNLOADS:
+        links = " ".join(f'<a class="button" href="{LATEST}/{name}">{html.escape(label)}</a>'
+                         for label, name in files)
+        rows.append(f'<li><strong>{system}</strong> <span>{html.escape(what)}</span> '
+                    f'<span class="links">{links}</span></li>')
+    return ('<section class="downloads" id="download">\n<h2>Download</h2>\n'
+            '<p>Free to play. Each button fetches the newest version.</p>\n'
+            f'<ul>\n{chr(10).join(rows)}\n</ul>\n'
+            f'<p>The snap, the MSIX, portable archives and checksums are on '
+            f'<a href="{GITHUB}/releases/latest">the latest release</a>.</p>\n</section>')
 
 
 def privacy(dist: Dist, ctx: dict):

@@ -281,6 +281,19 @@ jobs:
           pattern: release-*
           path: dist
           merge-multiple: true
+      # The site's downloads link to GitHub's latest-download address, which needs file names
+      # without the version: one copy of each main download per release.
+      - name: Version-free copies of the main downloads
+        env:
+          VERSION: ${{ needs.tag.outputs.version }}
+        run: |
+          cd dist
+          for f in "ascension-$VERSION-windows-x64.msi" "ascension-$VERSION-windows-arm64.msi" \
+                   "ascension-$VERSION-linux-x86_64.AppImage" "ascension-$VERSION-linux-aarch64.AppImage" \
+                   "ascension-$VERSION-aarch64-apple-darwin.tar.gz" "ascension-$VERSION-x86_64-apple-darwin.tar.gz"; do
+            test -f "$f" || { echo "::error::missing $f"; exit 1; }
+            cp "$f" "${f/-$VERSION/}"
+          done
       - name: Checksums
         run: |
           cd dist
@@ -299,6 +312,8 @@ jobs:
           - Linux: \`ascension-$VERSION-linux-<arch>.AppImage\` (with zsync update information), the snap \`ascension_${VERSION}_<arch>.snap\`, or the portable \`.tar.gz\`.
           - Windows: the \`.msi\` installer (Program Files, Start menu), the Store-associated \`.msix\`, or the portable \`.zip\`. A signed package comes with its public certificate (\`.cer\`) for sideloading.
           - macOS: portable \`.tar.gz\` archives (unsigned).
+
+          The same installers without the version in their names (\`ascension-windows-x64.msi\` and so on) serve the site's latest-download links.
 
           Checksums: \`SHA256SUMS.txt\`.
           EOF

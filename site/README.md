@@ -9,6 +9,7 @@ scripts or fonts from elsewhere.
 | --- | --- |
 | `build.py` | builds the site from the repository into `dist/` (ignored by git) |
 | `templates/page.html` | the page shell: header, navigation, footer |
+| `media/` | the home page's gameplay banner and its still picture |
 | `static/site.css`, `static/site.js` | the look (navy and brass, light and dark; the catalogue in the model review page's layout) and the sound and music players |
 | `deploy.sh` | uploads `dist/` to the server and switches to it atomically |
 | `nginx/ascension.conf` | the server's nginx site: the static site and the game server's two paths |
@@ -17,7 +18,7 @@ scripts or fonts from elsewhere.
 
 | Page | Made from |
 | --- | --- |
-| `index.html` | `README.md`; its pictures converted to WebP, links to files in the repository turned into links to GitHub |
+| `index.html` | `README.md`; its pictures converted to WebP, links to files in the repository turned into links to GitHub. Its first picture is replaced by the gameplay banner (`media/gameplay.mp4`, the ages montage of task 247 at 720p with its game sound; it plays muted in a loop, with controls for sound, and stays still for readers who ask for less motion) and a downloads section: GitHub's `releases/latest/download/<file>` links, which always lead to the newest release, for the version-free copies of the main installers that the Release workflow publishes with each release |
 | `privacy.html` | `packaging/microsoft-store-kit/documentation/PRIVACY.md` (the Store listing's privacy URL) |
 | `catalogue.html` | the model review page's presentation without its review elements. The main title (`app/assets/music/title.ogg`) opens it; then one chapter per age in the game's order: its number, name and era, its story (`app/assets/text/ages.toml`, the italic "Story" of `app/docs/ages-story.md`) and its main theme (`app/assets/music/<age>.theme.ogg`), then its models by kind (units, buildings, sites). Each model's card has its sheet from the game (`rise-of-man --model <id> --screenshot`), its facts and its type's sounds (`app/tools/sounds/assignment.json`, played from the review page's sprites, `app/docs/art/review-page/sprites.py`). A chapter for the models of every age and the shared cues close it |
 | `story.html`, `units.html`, `sounds.html` | task 135's pages, now a plain link to the catalogue for old links |
