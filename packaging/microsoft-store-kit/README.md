@@ -70,13 +70,38 @@ published release (for example `0.211.0`). Only the `msstore` job runs, on that 
 **Limits.** Apps with mandatory updates, Store-managed consumables or Pricing Version 2 get HTTP 409
 from this API; the job then fails with the message and the upload stays manual.
 
-## Donation button (task 249)
+## Tips through Store add-ons (tasks 249 and 250)
 
-The launcher's "Buy me a coffee" button is hidden when the program runs from an MSIX package
-(Microsoft Store policy 10.8.2 asks that donations go through the Store's payment request API).
-The program asks Windows for its package identity (`GetCurrentPackageFullName`); the GitHub
-release MSIX is the same package and hides it too. The owner can reverse this in
-`app/crates/rom-app/src/launcher/coffee.rs` (`offered`).
+Outside a package the launcher's yellow "Buy me a coffee" button opens the buymeacoffee.com QR
+(task 249). In the MSIX (the program has a Windows package identity, `GetCurrentPackageFullName`)
+the same button opens the **tip add-ons**, paid through Microsoft's own purchase dialog
+(`Windows.Services.Store`), as Microsoft Store policy 10.8.2 asks of games. The tips unlock
+nothing.
+
+**Creating the add-ons in Partner Center** (done for the first three on 2026-12-21):
+
+1. Apps and games → Ascension-CE → Add-ons → *Create a new add-on*, product type **Consumable**
+   (choose **Developer-managed** when asked: the game reports each purchase fulfilled at once
+   with quantity 1; a Store-managed consumable also works, the game then fulfils its whole
+   balance, but the Release workflow's submission API refuses apps with Store-managed
+   consumables, see "Limits" above). Product ID: any (`tip.coffee`); the game uses the Store ID.
+2. Pricing and availability: a price tier per tip, rising from coffee to dinner; all markets.
+3. Store listing: the name ("Buy me a coffee", "Buy me lunch", "Buy me dinner"), the
+   description that says it unlocks nothing, and the 300 x 300 icon, all in
+   `artwork/addons/` (its `README.md`).
+4. Submit. Each add-on's Store ID (`9N…`, 12 characters) is on its overview page.
+
+**Where the IDs go:** `app/assets/launcher/store-tips.json`, one entry per tip (`storeId`,
+`label`, `icon`). A tip with an empty `storeId` is not shown; with none the Store package hides
+the button. No third-party payment option is needed in Partner Center: the payment is Microsoft's
+own. The code is `app/crates/rom-app/src/launcher/tips.rs` and `store.rs`; `app/docs/launcher.md`
+describes the pop-up.
+
+**Testing a purchase** works only from a Store-installed package: the app must be published
+(it may be hidden from search, or a package flight for the owner's account), installed from the
+Store and started once. A sideloaded MSIX from the GitHub release has a package identity too,
+so it shows the tips, but the Store does not sell to it; a purchase there ends with "The purchase
+did not go through".
 
 ## Contents
 

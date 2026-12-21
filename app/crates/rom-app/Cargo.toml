@@ -46,3 +46,16 @@ serde_json = "=1.0.154"
 toml = "=0.8.23"
 # The launcher, lobby and server window rasterise the HUD chrome as the HUD atlas does.
 resvg.workspace = true
+
+# Tips through Microsoft Store add-ons in the Store package (task 250, `launcher/store.rs`):
+# `Windows.Services.Store` and `IInitializeWithWindow`, with the launcher window's handle. The
+# versions are the ones already in the lock file (cpal's `windows`, GPUI's `raw-window-handle`).
+[target.'cfg(windows)'.dependencies]
+windows = { version = "=0.62.2", features = [
+    "Foundation",
+    "Services_Store",
+    "Win32_Foundation",
+    "Win32_UI_Shell",
+] }
+windows-collections = "=0.3.2"
+raw-window-handle = "=0.6.2"

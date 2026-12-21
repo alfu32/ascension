@@ -10,6 +10,9 @@ mod presets;
 mod scripts;
 mod servers;
 mod simple;
+#[cfg(windows)]
+mod store;
+mod tips;
 mod tour;
 mod ui;
 

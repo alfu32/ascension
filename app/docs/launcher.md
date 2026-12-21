@@ -162,9 +162,24 @@ own font) at the top right, as close as the window allows to the desktop's own t
 buttons (a program cannot draw inside that bar). A click opens a dialog with the owner's QR
 picture (`assets/launcher/coffee-qr.png`, 300 px), the caption and the link
 `https://buymeacoffee.com/alfu32`, which opens in the default browser. Escape, Close or a click
-outside shut it. The button is not in the match HUD or the server window. It is hidden when the
-program runs with a Windows package identity (the Microsoft Store MSIX; policy 10.8.2 on
-donations): `launcher/coffee.rs`, `packaged()` asks `GetCurrentPackageFullName`.
+outside shut it. The button is not in the match HUD or the server window. When the program runs
+with a Windows package identity (the Microsoft Store MSIX; policy 10.8.2 on donations;
+`launcher/coffee.rs`, `packaged()` asks `GetCurrentPackageFullName`), the same button opens the
+Store tips instead (task 250), or is hidden while no tip has a Store ID (`coffee::offer`).
+
+**Store tips (task 250).** The tip add-ons are listed in `assets/launcher/store-tips.json`
+(format `ascension store tips 1`; per tip its Partner Center Store ID `storeId`, its `label` and
+its `icon`, a launcher picture from `assets/launcher/tips/`). A tip with an empty `storeId` is
+not shown. The pop-up shows one tile per tip with the price the Store gives for the player's
+market (`GetStoreProductsAsync`; no price is written in the file). A click opens Microsoft's own
+purchase dialog (`StoreContext.RequestPurchaseAsync`, owned by the launcher window through
+`IInitializeWithWindow`); afterwards the pop-up says thank you, or in plain words that the
+purchase was cancelled, the Store could not be reached or the purchase did not go through. A
+bought tip is reported fulfilled at once (`ReportConsumableFulfillmentAsync`: quantity 1 for a
+developer-managed consumable, the remaining balance for a Store-managed one), so it can be
+bought again; a purchase the Store still holds open is fulfilled on the next try. The tips
+unlock nothing. The Store calls are in `launcher/store.rs` (Windows only); the file, the
+decision and the messages in `launcher/tips.rs`. Every other build keeps Buy Me a Coffee.
 
 ## Music and the mixer (task 133)
 

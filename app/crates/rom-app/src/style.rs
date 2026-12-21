@@ -131,6 +131,18 @@ const PICTURES: &[(&str, &[u8])] = &[
         include_bytes!("../../../assets/launcher/coffee-qr.png"),
     ),
     (
+        "tips/coffee",
+        include_bytes!("../../../assets/launcher/tips/coffee.png"),
+    ),
+    (
+        "tips/lunch",
+        include_bytes!("../../../assets/launcher/tips/lunch.png"),
+    ),
+    (
+        "tips/dinner",
+        include_bytes!("../../../assets/launcher/tips/dinner.png"),
+    ),
+    (
         "maps/map.galaxy",
         include_bytes!("../../../assets/launcher/maps/map.galaxy.jpg"),
     ),

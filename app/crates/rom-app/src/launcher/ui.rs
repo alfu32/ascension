@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement,
-    Render, ScrollHandle, StatefulInteractiveElement, Styled, Subscription, Window, actions, div,
-    px,
+    Render, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Window,
+    actions, div, px,
 };
 use gpui_component::{
     input::{InputEvent, InputState},
@@ -131,8 +131,15 @@ pub(super) struct Launcher {
     highlight: Option<String>,
     /// The scroll position of the simple forms, which a tour moves.
     form_scroll: ScrollHandle,
-    /// The "Buy me a coffee" pop-up is open (task 249).
+    /// The "Buy me a coffee" pop-up is open (task 249), or in the Store package the tips pop-up
+    /// (task 250).
     coffee_open: bool,
+    /// The Store's prices and kinds of the tip add-ons, by Store ID, once asked (task 250).
+    tip_listings: Option<BTreeMap<String, super::tips::Listing>>,
+    /// A Store purchase is under way.
+    tip_busy: bool,
+    /// The tips pop-up's last line: waiting, thanks, cancelled or a plain error.
+    tip_message: Option<SharedString>,
 }
 
 /// Lists this short are drawn as a row of choices; longer ones as a dropdown.
@@ -193,6 +200,9 @@ impl Launcher {
             saves_note: None,
             report: None,
             coffee_open: false,
+            tip_listings: None,
+            tip_busy: false,
+            tip_message: None,
             report_from: Screen::Home,
             screen: Screen::Home,
             focus: cx.focus_handle().tab_stop(false),
@@ -1560,6 +1570,60 @@ impl Launcher {
     }
 }
 
+/// The Microsoft Store tips (task 250).
+impl Launcher {
+    /// Asks the Store once per run for the tips' prices and kinds.
+    fn ask_tip_prices(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tip_listings.is_some() {
+            return;
+        }
+        self.tip_listings = Some(BTreeMap::new());
+        let ids = super::tips::offered()
+            .iter()
+            .map(|t| t.store_id.clone())
+            .collect();
+        let found = super::tips::listings(window, ids);
+        cx.spawn(async move |this, cx| {
+            let found = found.await;
+            let _ = this.update(cx, |this, cx| {
+                this.tip_listings = Some(
+                    found
+                        .into_iter()
+                        .map(|listing| (listing.store_id.clone(), listing))
+                        .collect(),
+                );
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Opens Microsoft's purchase dialog for tip `id` and shows how it ended.
+    fn buy_tip(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tip_busy {
+            return;
+        }
+        self.tip_busy = true;
+        self.tip_message = Some(super::tips::WAITING.into());
+        let kind = self
+            .tip_listings
+            .as_ref()
+            .and_then(|l| l.get(&id))
+            .map(|l| l.kind.clone());
+        let purchase = super::tips::purchase(window, id, kind);
+        cx.spawn(async move |this, cx| {
+            let outcome = purchase.await;
+            let _ = this.update(cx, |this, cx| {
+                this.tip_busy = false;
+                this.tip_message = Some(outcome.message().into());
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+}
+
 impl Render for Launcher {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if std::mem::take(&mut self.stale_fields) {
@@ -1571,13 +1635,22 @@ impl Render for Launcher {
             Screen::Advanced => self.render_advanced(window, cx),
             Screen::Report => self.render_report(cx),
         };
-        let coffee = super::coffee::offered(super::coffee::packaged());
+        let tips = super::tips::offered();
+        // Test hook (task 250): `ROM_LAUNCHER_STORE=1` draws the Store package's tips pop-up on
+        // any system (the Store calls then find no prices and no purchase goes through).
+        let packaged =
+            super::coffee::packaged() || std::env::var_os("ROM_LAUNCHER_STORE").is_some();
+        let offer = super::coffee::offer(packaged, tips.len());
+        let coffee = offer != super::coffee::Offer::Hidden;
         div()
             .id("launcher-root")
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &Back, window, cx| {
                 if std::mem::take(&mut this.coffee_open) {
+                    if !this.tip_busy {
+                        this.tip_message = None;
+                    }
                     cx.notify();
                 } else if matches!(this.screen, Screen::Form(_)) {
                     this.go(Screen::Home, window, cx);
@@ -1597,21 +1670,62 @@ impl Render for Launcher {
             .child(body)
             .when(coffee, |root| {
                 root.child(div().absolute().top(px(6.)).right(px(10.)).child(
-                    super::coffee::button().on_click(cx.listener(|this, _, _, cx| {
+                    super::coffee::button().on_click(cx.listener(move |this, _, window, cx| {
                         this.coffee_open = true;
+                        if offer == super::coffee::Offer::StoreTips {
+                            this.ask_tip_prices(window, cx);
+                        }
                         cx.notify();
                     })),
                 ))
             })
-            .when(coffee && self.coffee_open, |root| {
-                let this = cx.entity();
-                root.child(super::coffee::dialog(move |_, cx| {
-                    this.update(cx, |this, cx| {
-                        this.coffee_open = false;
-                        cx.notify();
-                    })
-                }))
-            })
+            .when(
+                offer == super::coffee::Offer::BuyMeACoffee && self.coffee_open,
+                |root| {
+                    let this = cx.entity();
+                    root.child(super::coffee::dialog(move |_, cx| {
+                        this.update(cx, |this, cx| {
+                            this.coffee_open = false;
+                            cx.notify();
+                        })
+                    }))
+                },
+            )
+            .when(
+                offer == super::coffee::Offer::StoreTips && self.coffee_open,
+                |root| {
+                    let tiles = tips
+                        .iter()
+                        .map(|&tip| super::tips::Tile {
+                            tip: tip.clone(),
+                            price: self
+                                .tip_listings
+                                .as_ref()
+                                .and_then(|l| l.get(&tip.store_id))
+                                .map(|l| l.price.clone())
+                                .filter(|p| !p.is_empty()),
+                        })
+                        .collect();
+                    let (buyer, closer) = (cx.entity(), cx.entity());
+                    root.child(super::tips::dialog(
+                        tiles,
+                        self.tip_message.clone(),
+                        self.tip_busy,
+                        move |id, window, cx| {
+                            buyer.update(cx, |this, cx| this.buy_tip(id, window, cx));
+                        },
+                        move |_, cx| {
+                            closer.update(cx, |this, cx| {
+                                this.coffee_open = false;
+                                if !this.tip_busy {
+                                    this.tip_message = None;
+                                }
+                                cx.notify();
+                            })
+                        },
+                    ))
+                },
+            )
     }
 }
 

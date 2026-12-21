@@ -1,6 +1,7 @@
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! The "Buy me a coffee" button and its pop-up (task 249): a yellow pill at the launcher's top
-//! right, a dialog with the QR picture and the link. Hidden in the Microsoft Store package.
+//! right, a dialog with the QR picture and the link. In the Microsoft Store package the same button
+//! opens the Store tip add-ons instead (task 250, `tips.rs`).
 
 use gpui::{
     Div, FontWeight, InteractiveElement, IntoElement, ParentElement, StatefulInteractiveElement,
@@ -13,12 +14,28 @@ use crate::style::{self, Look};
 pub(super) const URL: &str = "https://buymeacoffee.com/alfu32";
 
 /// The button's yellow and the dark of its text.
-const YELLOW: u32 = 0xffdd00;
+pub(super) const YELLOW: u32 = 0xffdd00;
 const INK: u32 = 0x1a1a1a;
 
-/// Whether the button is offered: not in a package (Microsoft Store policy 10.8.2 on donations).
-pub(super) fn offered(packaged: bool) -> bool {
-    !packaged
+/// What the yellow button opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Offer {
+    /// The QR picture and the buymeacoffee.com link (every build outside a package).
+    BuyMeACoffee,
+    /// The Microsoft Store tip add-ons (the Store package, task 250).
+    StoreTips,
+    /// No button: a package without add-on IDs (Microsoft Store policy 10.8.2 on donations).
+    Hidden,
+}
+
+/// The button's offer: outside a package Buy Me a Coffee; in a package the Store tips, while at
+/// least one tip has its Store ID.
+pub(super) fn offer(packaged: bool, tips_with_ids: usize) -> Offer {
+    match (packaged, tips_with_ids) {
+        (false, _) => Offer::BuyMeACoffee,
+        (true, 0) => Offer::Hidden,
+        (true, _) => Offer::StoreTips,
+    }
 }
 
 /// Whether the program runs with a Windows package identity (the MSIX the Store installs),
@@ -140,9 +157,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn button_is_hidden_only_in_a_package() {
-        assert!(offered(false));
-        assert!(!offered(true));
+    fn the_store_package_offers_its_tips_or_nothing() {
+        assert_eq!(offer(false, 0), Offer::BuyMeACoffee);
+        assert_eq!(offer(false, 3), Offer::BuyMeACoffee);
+        assert_eq!(offer(true, 0), Offer::Hidden);
+        assert_eq!(offer(true, 1), Offer::StoreTips);
+        assert_eq!(offer(true, 3), Offer::StoreTips);
     }
 
     #[test]
