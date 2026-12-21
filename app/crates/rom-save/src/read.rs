@@ -817,13 +817,18 @@ fn stellarators(conn: &Connection) -> Result<rom_sim::StellaratorSnapshot, SaveE
     Ok(rom_sim::StellaratorSnapshot {
         rings: query_vec(
             conn,
-            "SELECT entity_id, player_id, tick FROM stellarator ORDER BY entity_id",
+            if format >= 42 {
+                "SELECT entity_id, player_id, tick, ordinal FROM stellarator ORDER BY entity_id"
+            } else {
+                "SELECT entity_id, player_id, tick, 0 FROM stellarator ORDER BY entity_id"
+            },
             |r| {
                 Ok((
                     EntityId(uint(r, 0, "stellarator")?),
                     rom_sim::PlacedStellarator {
                         by: PlayerId(uint(r, 1, "stellarator placer")?),
                         tick: u(int(r, 2)?),
+                        ordinal: uint(r, 3, "stellarator number")?,
                     },
                 ))
             },

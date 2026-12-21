@@ -4692,6 +4692,10 @@ lint views stay empty and the seed loads.
 
 ## Ascended play: the stellarator (task 235)
 
+Task 254 (save format 42): `stellarator` gains `ordinal` (which one on its planet, from 1 in the
+order placed; it numbers the name from the second on); formats 13 to 41 are numbered on load in
+id order per planet. `ascended.stellarator_cooldown` is 0.
+
 Owner, chat 2026-12-09, and issue #235 (addresses, the address book, the survey)
 (`docs/ascended-play.md`, section 4). Deliberate schema change; both lint views stay empty and
 the seed loads.
@@ -4722,7 +4726,7 @@ the seed loads.
   gives it the jump detector's acknowledgment ("Sensors online. Listening.") and work loop, so
   every building has both (rom-app's sound book test). Its own need a bake (`tools/sounds/`,
   "Baking only new types"); remove the entry first so `assign.py` plans them.
-- **`game_constant` rows:** `ascended.stellarator_cooldown` = 6 000 ticks,
+- **`game_constant` rows:** `ascended.stellarator_cooldown` = 0 ticks (6 000 before task 254),
   `stellarator.link_days` = 2 (the link's time limit is this many `world.day_ticks`),
   `stellarator.dial_ticks` = 100 ticks (the dialing before a link opens; chosen by the task).
 - **Save format 40:**

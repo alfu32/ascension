@@ -1255,8 +1255,9 @@ mod tests {
             "{lines:?}"
         );
         let palette = ctl.hud_palette(&world).expect("the ascended palette");
+        // No wait since task 254: the button stays ready.
         assert!(
-            palette.buttons[4]
+            !palette.buttons[4]
                 .state
                 .reason()
                 .starts_with("Ready again in"),
