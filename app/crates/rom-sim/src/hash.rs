@@ -1045,6 +1045,7 @@ impl StateHash {
                 self.u32(ring.0);
                 self.u32(placed.by.0);
                 self.u64(placed.tick);
+                self.u32(placed.ordinal);
             }
             self.u64(st.links.len() as u64);
             for (from, link) in &st.links {

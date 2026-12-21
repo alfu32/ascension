@@ -1294,7 +1294,7 @@ CELESTIAL_PLANET_ORBIT = 6000           # system units from the black hole
 # smallest whose opening clears the widest land or air unit's model (the bomber, 4.0 tiles across
 # and 2.2 high) and the tallest (the laser battery, 3.9 high): a clear circle 2.9 tiles in radius
 # about a centre 2.0 tiles up, inside a knot reaching 4.0 tiles from it.
-STELLARATOR_COOLDOWN = 6000
+STELLARATOR_COOLDOWN = 0                # task 254: anytime, no wait
 STELLARATOR_LINK_DAYS = 2
 STELLARATOR_DIAL_TICKS = 100
 STELLARATOR_FOOTPRINT = 8
@@ -1410,7 +1410,7 @@ def ascension(row, tech):
     row('order_kind', key='go_through', needs='movement', target='entity', line='move',
         note='a unit walks to a stellarator dialing out and steps through: it comes out at the far ring on free tiles at once; spacecraft cannot')
     for key, value, unit, note in [
-        ('ascended.stellarator_cooldown', STELLARATOR_COOLDOWN, 'ticks', 'task 235: wait after placing a stellarator before the next'),
+        ('ascended.stellarator_cooldown', STELLARATOR_COOLDOWN, 'ticks', 'task 235, 254: wait after placing a stellarator before the next (0: none)'),
         ('stellarator.link_days', STELLARATOR_LINK_DAYS, 'days', 'task 235: a link closes by itself this many revolutions (world.day_ticks) after it opened'),
         ('stellarator.dial_ticks', STELLARATOR_DIAL_TICKS, 'ticks', "task 235: dialing lights the knot's sections one after another this long before the link opens"),
     ]:

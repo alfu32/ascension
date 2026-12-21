@@ -16,6 +16,10 @@
 //! front of it, on the first free tiles, with no travel time. Travel is one way; spacecraft cannot
 //! pass.
 //!
+//! Placing a stellarator writes its address into the placer's book at once, and every
+//! stellarator has a readable name ([`World::stellarator_name`], task 254): its planet's display
+//! name, with " 2", " 3" and so on from the second one placed on that planet.
+//!
 //! A link that opens writes its address into the dialing player's address book; the Stellarator
 //! Survey (rule `stellarator_survey`) and ascension show every address that has a stellarator.
 //!
@@ -24,7 +28,9 @@
 //! hashed.
 
 use crate::construction::footprint;
-use crate::{Command, EntityId, Order, OrderId, OrderStatus, PlayerId, Pos, SimError, World};
+use crate::{
+    BodyId, Command, EntityId, Order, OrderId, OrderStatus, PlayerId, Pos, SimError, World,
+};
 use rom_rules::{BodyKind, DefId, EntityClass};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -104,6 +110,9 @@ pub struct PlacedStellarator {
     pub by: PlayerId,
     /// The tick it was placed.
     pub tick: u64,
+    /// Which one on its planet it was, from 1 in the order placed (task 254); fixed at
+    /// placement. It numbers the name from the second on.
+    pub ordinal: u32,
 }
 
 /// A link from a dialing stellarator to a receiving one.
@@ -246,7 +255,7 @@ impl World {
         self.stellarator_constant("stellarator.dial_ticks", DIAL_TICKS) as u64
     }
 
-    /// The wait after placing a stellarator before the next, ticks.
+    /// The wait after placing a stellarator before the next, ticks (0: none, task 254).
     pub(crate) fn stellarator_cooldown(&self) -> u64 {
         self.stellarator_constant("ascended.stellarator_cooldown", COOLDOWN) as u64
     }
@@ -254,7 +263,7 @@ impl World {
     /// Checks that `player` may place a stellarator centred near `at`, facing `facing`, now and
     /// returns its snapped centre: an ascended player of the good whose wait is over, open land
     /// clear of buildings on a planet with a surface (habitable, or brought to life; never
-    /// Empyrean).
+    /// Empyrean). Any planet counts, of any player, explored or not, terraformed or not.
     pub fn stellarator_site(
         &self,
         player: PlayerId,
@@ -365,6 +374,38 @@ impl World {
             return Some(0);
         }
         self.body(body).map(|b| b.system)
+    }
+
+    /// The readable name of stellarator `ring` (task 254): its planet's display name, the
+    /// system's name and the planet's numeral ("Asellus Australis I"), with " 2", " 3" and so on
+    /// from the second one placed on that planet. `None` when `ring` is not a stellarator.
+    pub fn stellarator_name(&self, ring: EntityId) -> Option<String> {
+        let placed = self.stellarators.rings.get(&ring)?;
+        let body = self.entity(ring)?.pos.body;
+        let base = self
+            .body(body)
+            .map_or_else(|| "Planet".to_owned(), |b| b.name.clone());
+        Some(if placed.ordinal > 1 {
+            format!("{base} {}", placed.ordinal)
+        } else {
+            base
+        })
+    }
+
+    /// The stellarators at `address`, in id order, with their readable names (the address book's
+    /// names, task 254); empty when none stands at it.
+    pub fn stellarator_names_at(&self, address: StellaratorAddress) -> Vec<(EntityId, String)> {
+        let addresses = self.stellarator_addresses();
+        self.stellarators
+            .rings
+            .keys()
+            .filter(|ring| {
+                self.system_of_entity(**ring)
+                    .and_then(|s| addresses.get(&s))
+                    .is_some_and(|a| *a == address)
+            })
+            .filter_map(|ring| Some((*ring, self.stellarator_name(*ring)?)))
+            .collect()
     }
 
     /// The address of the star system stellarator `ring` stands in.
@@ -501,14 +542,39 @@ impl World {
         let id = self.spawn_turned(type_id, PlayerId(0), pos, false, facing)?;
         self.clear_footprint(id);
         let tick = self.tick;
-        self.stellarators
-            .rings
-            .insert(id, PlacedStellarator { by: player, tick });
+        let ordinal = self.next_stellarator_ordinal(pos.body);
+        self.stellarators.rings.insert(
+            id,
+            PlacedStellarator {
+                by: player,
+                tick,
+                ordinal,
+            },
+        );
+        // Its address goes into the placer's book at once (task 254).
+        if let Some(address) = self.stellarator_address(id) {
+            self.stellarators
+                .book
+                .entry(player)
+                .or_default()
+                .insert(address);
+        }
         let cooldown = self.stellarator_cooldown();
         if let Some(path) = self.ascension.paths.get_mut(&player) {
             path.stellarator_ready = tick + cooldown;
         }
         Ok(())
+    }
+
+    /// The number the next stellarator placed on `body` takes: one above the highest standing.
+    fn next_stellarator_ordinal(&self, body: BodyId) -> u32 {
+        self.stellarators
+            .rings
+            .iter()
+            .filter(|(id, _)| self.entity(**id).is_some_and(|e| e.pos.body == body))
+            .map(|(_, placed)| placed.ordinal)
+            .max()
+            .map_or(1, |n| n + 1)
     }
 
     /// At the start of a tick: forgets stellarators that are gone (with a destroyed planet) and
@@ -749,7 +815,25 @@ impl World {
         }) {
             return Err(bad("a stellarator that is not one"));
         }
-        let rings: BTreeMap<EntityId, PlacedStellarator> = snapshot.rings.into_iter().collect();
+        let mut rings: BTreeMap<EntityId, PlacedStellarator> = snapshot.rings.into_iter().collect();
+        // A save from before the names has no number: they are given in id order per planet.
+        let ids: Vec<EntityId> = rings.keys().copied().collect();
+        for id in ids {
+            if rings[&id].ordinal == 0 {
+                let body = self.entity(id).map(|e| e.pos.body);
+                let ordinal = rings
+                    .iter()
+                    .filter(|(other, p)| {
+                        **other < id
+                            && p.ordinal > 0
+                            && self.entity(**other).map(|e| e.pos.body) == body
+                    })
+                    .map(|(_, p)| p.ordinal)
+                    .max()
+                    .map_or(1, |n| n + 1);
+                rings.get_mut(&id).expect("listed").ordinal = ordinal;
+            }
+        }
         let mut busy = BTreeSet::new();
         for (from, link) in &snapshot.links {
             if !rings.contains_key(from)

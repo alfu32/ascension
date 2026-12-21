@@ -2315,6 +2315,9 @@ fn stellarators_saved_mid_link() {
     .unwrap();
     let rings: Vec<EntityId> = w.stellarators().map(|(r, _)| r).collect();
     assert_eq!(rings.len(), 2);
+    // Both on one planet (task 254): the second's name carries its number, which is saved.
+    let first = w.stellarator_name(rings[0]).unwrap();
+    assert_eq!(w.stellarator_name(rings[1]), Some(format!("{first} 2")));
     // One system, so its address reaches the other stellarator of the planet.
     let address = w.stellarator_address(rings[0]).unwrap();
     assert_eq!(address.to_string(), "000");

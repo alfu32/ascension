@@ -249,7 +249,8 @@ The evil cannot terraform, paint or create.
 - **Placing.**
   - Only the good may place one, on open land of any planet with a surface (habitable, or
     brought to life), clear of buildings.
-  - It costs nothing. Cooldown: `ascended.stellarator_cooldown` = 6 000 ticks *(constant)*.
+  - It costs nothing. Cooldown: `ascended.stellarator_cooldown` = 0 *(constant, task 254: the
+    mechanism stays, the wait is none)*.
 - **Use.**
   - Every player may use every stellarator; it belongs to no one.
   - Owner, issue #235: every star system has an **address**, three symbols 0-9A-Z from its
@@ -303,9 +304,11 @@ The evil cannot terraform, paint or create.
   - **Placing.** `place_stellarator` is an order without an executor: a point and a facing
     (snapped to 45°; the ring's front, where travellers come out, is the side the facing turns
     to). It is checked and applied at once: an ascended player of the good whose wait
-    (`ascended.stellarator_cooldown`) is over; open land of a habitable planet or of a body
-    brought to life (never Empyrean, never a star system's plane), clear of buildings and on
-    passable ground, as a building's placement; no territory rule (it belongs to nobody). The
+    (`ascended.stellarator_cooldown`, 0 since task 254) is over; open land of a habitable planet
+    or of a body brought to life (never Empyrean, never a star system's plane), clear of
+    buildings and on passable ground, as a building's placement; no territory rule (it belongs to
+    nobody). Any planet of any player counts, home worlds included, explored or not, terraformed
+    or not (owner, issue #252, task 254), and one may follow another at once. The
     palette of the good shows *Place a stellarator* beside its other powers; it arms a ghost the
     person turns with R and clicks down, red where it may not stand with the reason.
   - **Addresses (owner, issue #235).** Every star system has an address of three symbols from
@@ -329,8 +332,16 @@ The evil cannot terraform, paint or create.
     `stellarator.link_days` × `world.day_ticks` = 12 000 ticks from the moment it opens and
     never closes by itself sooner. `close_stellarator` closes it (or the dial) early, only by
     the player who dialed and from the dialing side. Travel is one way.
-  - **The address book.** A link that opens writes its address into the dialing player's book
-    (state, saved and hashed). The research **Stellarator Survey** (`tech.stellarator_survey`,
+  - **The address book.** A link that opens writes its address into the dialing player's book,
+    and placing a stellarator writes its address into the placer's book at once, with or without
+    the survey (task 254; state, saved and hashed).
+  - **The names (task 254).** Every stellarator is named for its planet's display name, the
+    system's name and the planet's numeral, as the minimap shows it ("Asellus Australis I"; a
+    body brought to life uses its own name). A second or later one on the same planet adds " 2",
+    " 3" and so on, in the order placed; the number is fixed at placement and stays when an
+    earlier one goes. `World::stellarator_name(ring)` gives a name and
+    `World::stellarator_names_at(address)` the `(ring, name)` pairs at an address, for the book
+    and the label above the gate. The research **Stellarator Survey** (`tech.stellarator_survey`,
     rule `stellarator_survey`, at the spaceport in the Age of Galactic War, 950 ticks, 14 000
     wealth and 7 000 knowledge: the age and price of the Automated Route Survey, the other survey
     of the spaceport) puts into the book every address that has a stellarator, now and as new
@@ -368,7 +379,7 @@ The evil cannot terraform, paint or create.
   - **State.** The stellarators (who placed each and when), the links (dialing player, address,
     the stellarator that answered once it has, the ticks dialed, open and closing) and the
     address books are hashed once a stellarator exists, so matches without one keep their
-    hashes; they are saved (format 40).
+    hashes; they are saved (format 40; the number of each, format 42).
   - **Pictures:** `docs/img/235-dialing.png` (the knot half lit while it dials),
     `235-link.png` (the open link, its opening lensed), `235-arrival.png` (the receiving ring
     in amber with the column just out of it), `235-dialpad.png` (the dial pad, 7T9 typed) and

@@ -29,6 +29,10 @@ const HOME_ADDRESS: &str = "000";
 const FAR_ADDRESS: &str = "Z00";
 
 fn rules() -> Arc<Rules> {
+    rules_with(COOLDOWN)
+}
+
+fn rules_with(cooldown: u64) -> Arc<Rules> {
     let db = build_rules_db(
         include_str!("../../../db/schema.sql"),
         include_str!("../../../db/seed.sql"),
@@ -36,7 +40,7 @@ fn rules() -> Arc<Rules> {
     .unwrap();
     let mut rules = Rules::load(&db).unwrap();
     for (key, value) in [
-        ("ascended.stellarator_cooldown", COOLDOWN as i64),
+        ("ascended.stellarator_cooldown", cooldown as i64),
         ("stellarator.dial_ticks", DIAL as i64),
         ("stellarator.link_days", 1),
     ] {
@@ -49,7 +53,10 @@ fn rules() -> Arc<Rules> {
 /// ascended (it will choose the good); players two and three are material, each with a unit on
 /// the home planet.
 fn world() -> World {
-    let rules = rules();
+    world_with(rules())
+}
+
+fn world_with(rules: Arc<Rules>) -> World {
     let plain = rules.id_of("ter.plain").unwrap();
     let body = |id: u32, system: u32, kind: BodyKind| BodyInfo {
         id: BodyId(id),
@@ -351,7 +358,7 @@ fn the_seed_has_the_owner_s_numbers() {
     .unwrap();
     let rules = Rules::load(&db).unwrap();
     for (key, value) in [
-        ("ascended.stellarator_cooldown", 6000),
+        ("ascended.stellarator_cooldown", 0),
         ("stellarator.link_days", 2),
         ("stellarator.dial_ticks", 100),
     ] {
@@ -382,6 +389,101 @@ fn stellarators_place_dial_carry_and_close_deterministically() {
         let rings = placed(&mut w);
         travel(&mut w, rings);
         closing(&mut w, rings);
+        w.hash()
+    };
+    assert_eq!(run(), run());
+}
+
+/// A good ascended world with no wait, as the seed has it (task 254).
+fn good_world() -> World {
+    let mut w = world_with(rules_with(0));
+    w.submit(command(P1, Side::Good.order_kind())).unwrap();
+    w.step();
+    w
+}
+
+#[test]
+fn a_stellarator_goes_on_any_habitable_planet_at_once_one_after_another() {
+    let mut w = good_world();
+    // The far planet is another player's, never visited, never terraformed by player one.
+    assert_eq!(w.good_progress(P1).unwrap().terraformed, 0);
+    let first = place(&mut w, P1, Pos::on(FAR, 0, 12_000, 12_000)).unwrap();
+    // Home worlds count too, and the next one needs no wait.
+    let second = place(&mut w, P1, Pos::on(FAR, 0, 20_000, 12_000)).unwrap();
+    let third = place(&mut w, P1, Pos::on(HOME, 0, 12_000, 12_000)).unwrap();
+    assert_eq!(w.good_progress(P1).unwrap().stellarator_ready, w.tick());
+    assert_eq!(w.stellarators().count(), 3);
+    assert!([first, second, third].iter().all(|r| w.is_stellarator(*r)));
+    // Never a system's plane (the Empyrean's, a star's), never on a planet by anyone else.
+    let plane = w.body_position(w.space_of(1).unwrap()).unwrap();
+    assert_eq!(place(&mut w, P1, plane), Err(SimError::NoStellaratorSite));
+    assert_eq!(
+        place(&mut w, P2, Pos::on(HOME, 0, 5_000, 5_000)),
+        Err(SimError::OrdersClosed)
+    );
+}
+
+#[test]
+fn a_placed_stellarator_s_address_is_in_the_placer_s_book_at_once() {
+    let mut w = good_world();
+    assert!(w.stellarators.book.is_empty());
+    place(&mut w, P1, Pos::on(FAR, 0, 12_000, 12_000)).unwrap();
+    assert_eq!(
+        w.stellarators.book[&P1],
+        [address(FAR_ADDRESS)].into_iter().collect()
+    );
+    place(&mut w, P1, Pos::on(HOME, 0, 12_000, 12_000)).unwrap();
+    assert_eq!(w.stellarators.book[&P1].len(), 2);
+    // Nobody else's book gets it.
+    assert!(!w.stellarators.book.contains_key(&P2));
+}
+
+#[test]
+fn stellarators_are_named_for_their_planet_and_numbered_from_the_second() {
+    let mut w = good_world();
+    let a = place(&mut w, P1, Pos::on(FAR, 0, 12_000, 12_000)).unwrap();
+    let b = place(&mut w, P1, Pos::on(FAR, 0, 20_000, 12_000)).unwrap();
+    let h = place(&mut w, P1, Pos::on(HOME, 0, 12_000, 12_000)).unwrap();
+    let c = place(&mut w, P1, Pos::on(FAR, 0, 4_000, 4_000)).unwrap();
+    assert_eq!(w.stellarator_name(a).as_deref(), Some("Body 5"));
+    assert_eq!(w.stellarator_name(b).as_deref(), Some("Body 5 2"));
+    assert_eq!(w.stellarator_name(c).as_deref(), Some("Body 5 3"));
+    assert_eq!(w.stellarator_name(h).as_deref(), Some("Body 2"));
+    assert_eq!(w.stellarator_name(EntityId(1)), None);
+    assert_eq!(
+        w.stellarator_names_at(address(FAR_ADDRESS)),
+        vec![
+            (a, "Body 5".to_owned()),
+            (b, "Body 5 2".to_owned()),
+            (c, "Body 5 3".to_owned())
+        ]
+    );
+    assert_eq!(
+        w.stellarator_names_at(address(HOME_ADDRESS)),
+        vec![(h, "Body 2".to_owned())]
+    );
+    assert!(w.stellarator_names_at(address("123")).is_empty());
+    // An earlier one going leaves the numbers of the others, and the next takes the next number.
+    w.despawn(a).unwrap();
+    w.step();
+    assert_eq!(w.stellarator_name(b).as_deref(), Some("Body 5 2"));
+    let d = place(&mut w, P1, Pos::on(FAR, 0, 4_000, 20_000)).unwrap();
+    assert_eq!(w.stellarator_name(d).as_deref(), Some("Body 5 4"));
+    // The names survive a save and a load.
+    let restored = World::restore(Arc::clone(&w.rules), w.snapshot()).unwrap();
+    assert_eq!(restored.hash(), w.hash());
+    for ring in [b, c, d, h] {
+        assert_eq!(restored.stellarator_name(ring), w.stellarator_name(ring));
+    }
+}
+
+#[test]
+fn placing_without_a_wait_is_deterministic() {
+    let run = || {
+        let mut w = good_world();
+        place(&mut w, P1, Pos::on(FAR, 0, 12_000, 12_000)).unwrap();
+        place(&mut w, P1, Pos::on(FAR, 0, 20_000, 12_000)).unwrap();
+        place(&mut w, P1, Pos::on(HOME, 0, 12_000, 12_000)).unwrap();
         w.hash()
     };
     assert_eq!(run(), run());

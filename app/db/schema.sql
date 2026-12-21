@@ -1495,7 +1495,9 @@ CREATE TABLE ascended_path (
 CREATE TABLE stellarator (
   entity_id  INTEGER PRIMARY KEY,
   player_id  INTEGER NOT NULL,
-  tick       INTEGER NOT NULL
+  tick       INTEGER NOT NULL,
+  -- Task 254 (format 42): which one on its planet, from 1 in the order placed; it numbers the name.
+  ordinal    INTEGER NOT NULL DEFAULT 1 CHECK (ordinal >= 1)
 ) STRICT;
 
 CREATE TABLE stellarator_link (

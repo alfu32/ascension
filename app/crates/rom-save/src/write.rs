@@ -1100,8 +1100,8 @@ fn write_space(tx: &Transaction, s: &Snapshot) -> Result<(), SaveError> {
     // Task 235: the stellarators, their links and the address books.
     for (ring, placed) in &s.stellarators.rings {
         tx.execute(
-            "INSERT INTO stellarator VALUES (?,?,?)",
-            params![ring.0, placed.by.0, w(placed.tick)],
+            "INSERT INTO stellarator VALUES (?,?,?,?)",
+            params![ring.0, placed.by.0, w(placed.tick), placed.ordinal],
         )?;
     }
     for (from, l) in &s.stellarators.links {

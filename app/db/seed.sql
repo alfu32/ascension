@@ -3371,7 +3371,7 @@ INSERT INTO order_kind(key,needs,target,note) VALUES ('place_stellarator','','po
 INSERT INTO order_kind(key,needs,target,note) VALUES ('dial_stellarator','','none','any player dials a star system''s address (the text: three symbols 0-9A-Z) from an idle stellarator (the executor, belonging to no one): after stellarator.dial_ticks the link opens, that player''s, to an idle stellarator of that system chosen at random, or nothing answers');
 INSERT INTO order_kind(key,needs,target,note) VALUES ('close_stellarator','','none','the player whose link it is closes it from the dialing stellarator (the executor); applied at once');
 INSERT INTO order_kind(key,needs,target,line,note) VALUES ('go_through','movement','entity','move','a unit walks to a stellarator dialing out and steps through: it comes out at the far ring on free tiles at once; spacecraft cannot');
-INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.stellarator_cooldown',6000,'ticks','task 235: wait after placing a stellarator before the next');
+INSERT INTO game_constant(key,value,unit,note) VALUES ('ascended.stellarator_cooldown',0,'ticks','task 235, 254: wait after placing a stellarator before the next (0: none)');
 INSERT INTO game_constant(key,value,unit,note) VALUES ('stellarator.link_days',2,'days','task 235: a link closes by itself this many revolutions (world.day_ticks) after it opened');
 INSERT INTO game_constant(key,value,unit,note) VALUES ('stellarator.dial_ticks',100,'ticks','task 235: dialing lights the knot''s sections one after another this long before the link opens');
 INSERT INTO def(kind,key,name) VALUES ('entity_type','unit.ship_of_the_line','Men-of-War');
