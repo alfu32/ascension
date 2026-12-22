@@ -1,6 +1,6 @@
 # Task 257: inhibited systems are entered and left at their edge; a clear notice with advice
 
-Owner, 2026-12-22, issue #254 (in chat after issue #253 (cancelled as task 256). Their ships could not leave
+Owner, 2026-12-22, issue #254, in chat after issue #253 (cancelled as task 256). Their ships could not leave
 a system because an enemy who shared their planet had built a jump inhibitor there. Ships built
 in a system have no arrival route, so the old rule ("leave only back the way you came") refused
 every destination, and the refusal was a small event line that went unnoticed.
