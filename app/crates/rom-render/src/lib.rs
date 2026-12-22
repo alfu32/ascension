@@ -11,6 +11,7 @@
 
 mod aim;
 mod bars;
+mod beacon;
 mod camera;
 mod capitals;
 pub mod climate;
@@ -84,6 +85,7 @@ pub use world_data::{
 };
 
 pub use aim::{AimView, Aiming};
+pub use beacon::{EdgeArrow, HudBeacon, edge_arrow, edge_point};
 pub use camera::{
     Camera, CameraController, InputEvent, Key, Modifiers, PointerButton, TurnSettings, WheelGate,
 };
@@ -135,8 +137,8 @@ pub use terrain::{
 };
 pub use vision::{EXPLORED, UNEXPLORED, VISIBLE, VisionMap};
 pub use worker::{
-    MAX_RENDER_SCALE, MIN_RENDER_SCALE, OrbitSettings, RenderBridge, RenderWorker, ShutdownHandle,
-    UniverseSettings, scaled_size,
+    JourneyRequest, MAX_RENDER_SCALE, MIN_RENDER_SCALE, OrbitSettings, RenderBridge, RenderWorker,
+    ShutdownHandle, UniverseSettings, scaled_size,
 };
 pub use zoom::Level;
 

@@ -73,6 +73,8 @@ pub enum HudRegionKind {
     AscendAvatar,
     /// The ascension dialog's confirm button (task 232).
     AscendConfirm,
+    /// The "Find my avatar" button over the minimap (task 253).
+    FindAvatar,
     /// Any other HUD surface; it consumes the press.
     Panel,
 }
@@ -326,6 +328,13 @@ impl View {
     pub fn per_pixel(&self, point: [f32; 3]) -> f32 {
         let d = sub(point, self.eye);
         dot(d, d).sqrt() * 2.0 * self.tan / self.size.1.max(1.0)
+    }
+
+    /// Where `point` lies on the picture from its middle, as right and down distances in the
+    /// camera's own axes: a direction that holds for a point behind the camera too (task 253).
+    pub fn across(&self, point: [f32; 3]) -> (f32, f32) {
+        let d = sub(point, self.eye);
+        (dot(d, self.right), -dot(d, self.up))
     }
 
     /// Unit direction the camera looks along.
@@ -601,6 +610,10 @@ pub fn hud_target(
         if at.panel.contains(x, y) {
             return target(HudRegionKind::Panel, 0);
         }
+    }
+    // The "Find my avatar" button stands over the world, above the minimap (task 253).
+    if hud.find_avatar && crate::hud::find_avatar_button(layout).contains(x, y) {
+        return target(HudRegionKind::FindAvatar, 0);
     }
     if !layout.contains_hud(x, y) {
         return None;

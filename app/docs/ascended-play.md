@@ -101,6 +101,35 @@ tunes them.
     end.
   - What the player created or destroyed stays as it is in the world.
   - A later ascension chooses again and starts from zero.
+- **Presentation (task 253, issue #251).** Nothing here changes the game; the camera gives no
+  order.
+  - **The journey.** When the person's avatar appears on Empyrean the camera flies there in one
+    readable move of about eight seconds: it leaves the home planet and rises to the star map
+    (2 s), crosses to the galactic centre (2 s), comes in until the black hole and Empyrean
+    show (2 s), and descends onto the planet (2 s), ending framed on the avatar at the usual
+    play distance (48 tiles, the first view of a match). A caption under the title says where
+    it goes ("Ascending to Empyrean, at the galactic centre"); any key, click or wheel step
+    skips to the end. The match keeps running meanwhile. The avatar is selected, so orders can
+    be given at once. A player who descends gets the same journey back to its new home
+    ("Descending to …"). The age's zoom cap does not hold the journey back. Under the camera
+    director (an autopilot's film) there is no journey: the director has its own shots.
+  - **The marker.** The person's own avatar carries a beacon: a column of light rising from a
+    ring on the ground, in the player's colour, with a ripple spreading from the ring. It is
+    drawn over the picture, so no hill or forest hides it, at one size on screen from the
+    ground to the system view (faint on the far side of the planet). When the avatar is off
+    the picture an arrow at the edge of the world area points to it. A larger dot with a ring
+    and a ripple marks it on Empyrean's minimap. Other avatars have no beacon.
+  - **Find my avatar.** A button over the minimap, "FIND MY AVATAR (F10)", and the F10 key fly
+    the camera to the avatar (the same journey, without a caption, only the descent when the
+    camera is over Empyrean already) and select it.
+  - **The grace.** While an avatar is in its arrival grace (task 252) a soft shield shimmers
+    over it: a faint bubble in a pale tone of its player's colour, its rim breathing and three
+    glints sweeping round it. Every avatar in its grace shows it, not only the person's own, so
+    attackers know. The person's own grace counts down in the banner under the title,
+    "Protected: 4:59" (game time, rounded up), until it ends or the avatar fires.
+  - Built in `rom-render` (`zoom/journey.rs`: the journey's phases on the zoom camera;
+    `beacon.rs`: the beacon, the edge arrow and the grace shield) and `rom-app` (`journey_view.rs`: when a
+    journey starts, the HUD's beacon, button and caption).
 
 ## 2. The good path (task 233)
 

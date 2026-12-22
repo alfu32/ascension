@@ -27,6 +27,10 @@ use std::sync::Arc;
 
 use std::collections::VecDeque;
 
+mod journey;
+
+pub use journey::{PLAY_DISTANCE, Phase as JourneyPhase};
+
 use crate::camera::TurnSettings;
 use crate::galaxy::{DISK_ELEVATION, GalaxyLayout, LEVEL_GAP, Ladder, MORPH_SPAN};
 pub use crate::layers::Fades;
@@ -827,6 +831,8 @@ pub struct ZoomCamera {
     /// The system camera of direct control (task 201): behind a spaceship, in place of the
     /// camera's own. Only a copy made by [`ZoomCamera::chased`] has one.
     chase: Option<SpaceView>,
+    /// The journey under way to the person's avatar or new home (task 253).
+    journey: Option<journey::Journey>,
 }
 
 impl ZoomCamera {
@@ -898,6 +904,7 @@ impl ZoomCamera {
             planet_frame: PlanetFrame::default(),
             known: None,
             chase: None,
+            journey: None,
         };
         camera.l = camera.l.min(camera.l_cap());
         camera
@@ -964,6 +971,7 @@ impl ZoomCamera {
         if lost_planet || lost_system {
             self.stop_flight();
             self.glide = None;
+            self.journey = None;
             self.want_surface = None;
             self.align_pending = None;
             self.body = None;
@@ -1156,6 +1164,10 @@ impl ZoomCamera {
     /// Sets the farthest level; a camera beyond it is brought back to it.
     pub fn set_cap(&mut self, cap: Level) {
         self.cap = cap;
+        // A journey crosses any cap (task 253): it is only a picture.
+        if self.journey.is_some() {
+            return;
+        }
         self.l = self.l.min(self.l_cap());
         self.goal = self.goal.map(|g| g.min(self.l_cap()));
     }
@@ -1164,6 +1176,9 @@ impl ZoomCamera {
     /// `None` leaves the globe cap. Only the globe level is limited: space levels keep their caps.
     pub fn set_globe_limit(&mut self, distance: Option<f32>) {
         self.globe_limit = distance;
+        if self.journey.is_some() {
+            return;
+        }
         self.l = self.l.min(self.l_cap());
         self.goal = self.goal.map(|g| g.min(self.l_cap()));
     }
@@ -1371,6 +1386,7 @@ impl ZoomCamera {
         // the frames changes to the new planet's.
         let distance = self.scale.system_distance(self.l);
         let in_space = self.l >= self.space_floor();
+        let before = self.l;
         self.scale = ZoomScale::new(
             globe_radius * HOME_PLANET_RADIUS / drawn.max(1.0),
             max_distance,
@@ -1379,6 +1395,20 @@ impl ZoomCamera {
         self.surface_body = Some(index);
         if self.want_surface == Some(body) {
             self.want_surface = None;
+        }
+        if self.journey.is_some() {
+            // A journey goes on from the picture as it is (task 253).
+            if in_space {
+                self.l = self.keep_distance(distance);
+            }
+            if anchored {
+                self.align_pending = Some(shown);
+            } else {
+                orbit.look_at(dir);
+            }
+            self.rescale_journey(self.l - before);
+            self.l = self.l.max(self.l_min());
+            return;
         }
         if anchored {
             // The planet camera starts from the pose the system view shows (once the new planet's
@@ -1417,6 +1447,7 @@ impl ZoomCamera {
     pub fn interrupt(&mut self) {
         self.stop_flight();
         self.glide = None;
+        self.journey = None;
     }
 
     /// Stops a flight under way, leaving a wheel glide alone.
@@ -1881,6 +1912,7 @@ impl ZoomCamera {
         {
             self.align_orbit(orbit, pose);
         }
+        self.run_journey(orbit);
         self.run_legs(orbit);
         if let Some(goal) = self.look {
             let settle = 1.0 - (-FLY_RATE * self.seconds.max(0.0)).exp();
@@ -1913,7 +1945,11 @@ impl ZoomCamera {
     /// Takes over a change that the planet camera made itself (a camera reset): in the planet
     /// range the orbit distance is the truth.
     pub fn adopt_orbit(&mut self, orbit: &OrbitCamera) {
-        if self.l <= orbit.max_distance.ln() + 1e-3 && self.goal.is_none() && self.legs.is_empty() {
+        if self.l <= orbit.max_distance.ln() + 1e-3
+            && self.goal.is_none()
+            && self.legs.is_empty()
+            && self.journey.is_none()
+        {
             self.l = self.clamp_l(orbit.distance.ln());
         }
     }
@@ -2373,6 +2409,7 @@ impl ZoomCamera {
     /// system shown, or fly the camera through the free star map.
     pub fn advance(&mut self, seconds: f32) {
         self.seconds = seconds;
+        self.tick_journey(seconds);
         if let Some((from, t)) = self.level_ease {
             let t = t + seconds.max(0.0) / LEVEL_SECONDS;
             self.level_ease = (t < 1.0).then_some((from, t));
@@ -2387,6 +2424,9 @@ impl ZoomCamera {
             }
         }
         self.offset = scale3(self.offset, 1.0 - settle);
+        if self.journey.is_some() {
+            return;
+        }
         if self.sky.is_some() {
             let [up, down, left, right, _, _] = self.held.map(f32::from);
             self.turn_sky(
@@ -2475,7 +2515,10 @@ impl ZoomCamera {
 
     /// Whether a flight is under way.
     pub fn flying(&self) -> bool {
-        self.goal.is_some() || !self.legs.is_empty() || self.look.is_some()
+        self.goal.is_some()
+            || !self.legs.is_empty()
+            || self.look.is_some()
+            || self.journey.is_some()
     }
 
     fn fly_to(&mut self, l: f32) {
@@ -2571,16 +2614,21 @@ impl ZoomCamera {
     /// Flies out to the star map, if needed, before the camera crosses to system `index`: high
     /// enough that the crossing glides over a picture wider than the way.
     fn out_to_map(&self, index: usize, orbit: &OrbitCamera) -> Leg {
+        Leg::Zoom {
+            to: self.map_l_toward(index, orbit),
+            out_only: true,
+        }
+    }
+
+    /// The log-distance of the star map from which a crossing to system `index` glides over a
+    /// picture wider than the way.
+    fn map_l_toward(&self, index: usize, orbit: &OrbitCamera) -> f32 {
         let from = self.map_target(orbit);
         let to = self.layout.cluster.get(index).copied().unwrap_or(from);
         let way = length3(sub3(to, from));
         let fit = self.scale.l_system_map + (way * 1.5 / MAP_MIN_DISTANCE).max(1.0).ln();
-        Leg::Zoom {
-            to: fit
-                .max(self.scale.l_system_map + FADE_HALF + 0.1)
-                .min(self.scale.l_end),
-            out_only: true,
-        }
+        fit.max(self.scale.l_system_map + FADE_HALF + 0.1)
+            .min(self.scale.l_end)
     }
 
     /// Whether the cap lets the camera into cluster group `group` (task 163): below the quadrant
@@ -2880,7 +2928,11 @@ impl ZoomCamera {
     /// Keeps `place` centred without changing level (the follow toggle): only when the camera
     /// already shows it and no flight is under way.
     pub fn follow(&mut self, place: FocusPlace) {
-        if self.goal.is_some() || !self.legs.is_empty() || self.drag.is_some() {
+        if self.goal.is_some()
+            || !self.legs.is_empty()
+            || self.drag.is_some()
+            || self.journey.is_some()
+        {
             return;
         }
         let settle = 1.0 - (-FLY_RATE * self.seconds.max(0.0)).exp();
@@ -4942,5 +4994,108 @@ mod tests {
         assert!(zoom.level() >= Level::Cluster, "{:?}", zoom.level());
         run(&mut zoom, &mut orbit, 20);
         assert!(zoom.l().is_finite());
+    }
+
+    /// Task 253: the journey starts at the home planet, rises to the star map, crosses to the
+    /// other system and comes down onto the target planet, ending framed on the target at the
+    /// usual play distance after about eight seconds; nothing jumps on the way (the globe
+    /// arriving keeps the picture), and the age's cap does not hold it back.
+    #[test]
+    fn the_journey_flies_from_the_home_planet_to_the_target_without_a_cut() {
+        let (mut zoom, mut orbit) = camera(Level::Globe);
+        zoom.set_view(Level::Globe, &mut orbit);
+        run(&mut zoom, &mut orbit, 5);
+        let home = zoom.scene().body_index(2);
+        assert_eq!(zoom.anchor_body(), home);
+        let target = zoom.scene().body_index(6).unwrap();
+        let dir = unit3([0.3, 0.5, 0.8]).unwrap();
+        let start = zoom.l();
+        assert!(zoom.start_journey(6, None, &mut orbit));
+        assert_eq!(zoom.journey_phase(), Some(JourneyPhase::Rise));
+        let radius = crate::globe::planet_radius(140);
+        let mut globe = OrbitCamera::new(radius, 3.0 * radius);
+        let mut loaded = false;
+        let mut last = (zoom.l(), zoom.map_target(&orbit));
+        let mut highest = Level::Surface;
+        let mut frames = 0;
+        while zoom.journey_active() && frames < 400 {
+            let o = if loaded { &mut globe } else { &mut orbit };
+            run(&mut zoom, o, 1);
+            frames += 1;
+            if frames == 1 {
+                assert!((zoom.l() - start).abs() < 0.05, "it starts where it was");
+            }
+            highest = highest.max(zoom.level());
+            let now = (zoom.l(), zoom.map_target(o));
+            assert!((now.0 - last.0).abs() < 0.5, "zoom cut at frame {frames}");
+            let step = length(sub3(now.1, last.1));
+            let seen = zoom.scale().map_distance(zoom.l().max(last.0));
+            assert!(step < 0.25 * seen, "focus cut at frame {frames}");
+            last = now;
+            if !loaded && zoom.want_surface() == Some(6) {
+                // The globe arrives while the camera is out in space: the picture stays.
+                let distance = zoom.scale().system_distance(zoom.l());
+                zoom.surface_ready(6, radius, 3.0 * radius, [0.0, 0.0, 1.0], &mut globe);
+                assert!((zoom.scale().system_distance(zoom.l()) - distance).abs() < 0.5);
+                zoom.set_journey_dir(dir);
+                assert_eq!(zoom.journey_needs_dir(), None);
+                loaded = true;
+                last = (zoom.l(), zoom.map_target(&globe));
+            }
+        }
+        assert!(loaded, "the target's globe was asked for");
+        assert!(highest >= Level::Cluster, "it rose to the star map");
+        let seconds = frames as f32 * 0.05;
+        assert!((7.5..=9.0).contains(&seconds), "{seconds} s");
+        assert_eq!(zoom.system(), 1);
+        assert_eq!(zoom.anchor_body(), Some(target));
+        assert!(zoom.anchored_at_surface());
+        assert!(dot3(globe.dir, dir) > 0.9999);
+        assert!((globe.distance - PLAY_DISTANCE).abs() < 0.5);
+        assert!(zoom.level() <= Level::Globe);
+    }
+
+    /// Task 253: a skip places the camera at the journey's end at once, or as soon as the
+    /// target's globe is there; a second skip gives the journey up.
+    #[test]
+    fn skipping_the_journey_goes_to_its_end() {
+        let (mut zoom, mut orbit) = camera(Level::Galaxy);
+        zoom.set_view(Level::Globe, &mut orbit);
+        let dir = unit3([-0.4, 0.2, 0.9]).unwrap();
+        assert!(zoom.start_journey(6, Some(dir), &mut orbit));
+        run(&mut zoom, &mut orbit, 10);
+        zoom.skip_journey(&mut orbit);
+        run(&mut zoom, &mut orbit, 1);
+        // The globe is not there yet: the camera waits over the target's system.
+        assert!(zoom.journey_active());
+        assert_eq!(zoom.journey_phase(), Some(JourneyPhase::Descend));
+        assert_eq!(zoom.system(), 1);
+        assert_eq!(zoom.want_surface(), Some(6));
+        let radius = crate::globe::planet_radius(140);
+        let mut globe = OrbitCamera::new(radius, 3.0 * radius);
+        zoom.surface_ready(6, radius, 3.0 * radius, [0.0, 0.0, 1.0], &mut globe);
+        run(&mut zoom, &mut globe, 1);
+        assert!(!zoom.journey_active());
+        assert!(zoom.anchored_at_surface());
+        assert!(dot3(globe.dir, dir) > 0.9999);
+        assert!((globe.distance - PLAY_DISTANCE).abs() < 0.5);
+        // On the planet already, a journey is only the descent.
+        zoom.set_l(zoom.l() + 1.5);
+        zoom.sync_orbit(&mut globe);
+        assert!(globe.distance > PLAY_DISTANCE + 10.0);
+        assert!(zoom.start_journey(6, Some(dir), &mut globe));
+        run(&mut zoom, &mut globe, 1);
+        assert_eq!(zoom.journey_phase(), Some(JourneyPhase::Descend));
+        zoom.skip_journey(&mut globe);
+        run(&mut zoom, &mut globe, 1);
+        assert!(!zoom.journey_active());
+        assert!((globe.distance - PLAY_DISTANCE).abs() < 0.5);
+        // A journey waiting for a globe that does not come is given up by a second skip.
+        let (mut zoom, mut orbit) = camera(Level::Galaxy);
+        assert!(zoom.start_journey(6, Some(dir), &mut orbit));
+        zoom.skip_journey(&mut orbit);
+        assert!(zoom.journey_active());
+        zoom.skip_journey(&mut orbit);
+        assert!(!zoom.journey_active());
     }
 }

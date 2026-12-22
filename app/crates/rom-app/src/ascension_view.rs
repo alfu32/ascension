@@ -774,7 +774,7 @@ fn side_note(world: &World, player: PlayerId) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::match_setup::build_universe_match;
 
@@ -826,6 +826,17 @@ mod tests {
                 .expect("a library");
         }
         (game.world, [PlayerId(2)].into(), content.universe)
+    }
+
+    /// Task 253: player one ascended, still choosing its side and avatar.
+    pub(crate) fn ascended_choosing() -> World {
+        let (mut world, _, _) = ready_with_universe();
+        crate::script::ascend(&mut crate::selection::OrderSink::Lead(&mut world), PLAYER).unwrap();
+        while !world.is_ascended(PLAYER) {
+            world.step();
+            assert!(world.tick() < 20_000);
+        }
+        world
     }
 
     /// Task 232: the person ascends; the dialog stands over the world until it has chosen;

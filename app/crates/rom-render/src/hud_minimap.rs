@@ -547,6 +547,59 @@ pub fn alert_marks(
     marks
 }
 
+/// The person's own avatar on the minimap of its planet (task 253): a dot in its colour inside a
+/// dark ring and a bright one, with a ripple spreading from it (`pulse`, 0 to 1), bigger than any
+/// unit's dot so it is found at a glance.
+pub fn avatar_marks(
+    beacon: &crate::HudBeacon,
+    area: Rect,
+    globe: &crate::Globe,
+    scale: f32,
+    pulse: f32,
+) -> Vec<MapMark> {
+    use crate::Footing;
+    let (x, y) = (beacon.x as f32 / 1000.0, beacon.y as f32 / 1000.0);
+    let at = dir_to_minimap(globe.point(beacon.face, x, y, (0.0, 0.0), 0.0), area);
+    let rgb = crate::owner_color(beacon.owner).map(|c| (c * 255.0).round() as u8);
+    let bright = rgb.map(|c| c + (255 - c) / 2);
+    let dot = 7.0 * scale;
+    let mut marks = vec![
+        MapMark::Dot(
+            Rect::new(
+                at.0 - dot / 2.0 - scale,
+                at.1 - dot / 2.0 - scale,
+                dot + 2.0 * scale,
+                dot + 2.0 * scale,
+            ),
+            [8, 10, 18, 255],
+        ),
+        MapMark::Dot(
+            Rect::new(at.0 - dot / 2.0, at.1 - dot / 2.0, dot, dot),
+            [rgb[0], rgb[1], rgb[2], 255],
+        ),
+    ];
+    let pulse = pulse.clamp(0.0, 1.0);
+    let ring = 9.0 * scale;
+    for step in [0.0, 1.0] {
+        marks.push(MapMark::Ring(
+            at,
+            ring + step,
+            [bright[0], bright[1], bright[2], 255],
+        ));
+        marks.push(MapMark::Ring(
+            at,
+            ring + 14.0 * scale * pulse + step,
+            [
+                bright[0],
+                bright[1],
+                bright[2],
+                (230.0 * (1.0 - pulse)) as u8,
+            ],
+        ));
+    }
+    marks
+}
+
 /// The planet as an equirectangular RGBA image of [`GLOBE_MINIMAP_SIZE`]: longitude runs left to
 /// right, latitude from the north pole at the top.
 pub fn planet_pixels(planet: &crate::globe::PlanetScene) -> (u32, u32, Vec<u8>) {
