@@ -5511,6 +5511,11 @@ impl Controller {
         });
         hud.capitals = crate::capital_view::shown_capitals(world, me, self.view.planet);
         hud.city_names = crate::city_view::shown_names(world, me, self.view.planet, &hud.capitals);
+        hud.city_names.extend(crate::stellarator_view::shown_labels(
+            world,
+            me,
+            self.view.planet,
+        ));
         hud.city_radii = world
             .entities()
             .filter(|e| e.pos.body == self.view.planet)
