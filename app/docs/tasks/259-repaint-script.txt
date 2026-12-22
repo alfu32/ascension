@@ -1,0 +1,32 @@
+# Task 259, a repaint after another globe was loaded.
+# Replayed by --script in universe mode (--players 2 --ai none, seed 1, --sun fixed, 1672 x 941):
+# player one starts with everything the library offers and a library and orders the Ascension at
+# tick 5; once ascended it takes the good and an avatar, and the camera's journey flies to the
+# avatar on Empyrean and loads its globe ("planet-mesh n=128" in the log). Meanwhile the avatar
+# brings the ore asteroid nearest the home planet to life (Bring life, slot 1). Once the journey
+# has ended, the camera visits the moon (its globe is loaded: "planet-mesh n=64"), the person
+# opens the Build tab, takes the first Land brush and paints one stroke ("planet-repaint" in the
+# log). Before task 259 the view showed the moon's far-away sphere; now its globe stays. The game
+# all but stops at tick 8 200.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1672x941 \
+#     --script app/docs/tasks/259-repaint-script.txt --after 100 \
+#     --screenshot app/docs/img/259-after.png
+0 grant-age age.federation
+0 ascension-ready 1
+0 place 1 bld.library @12,0
+5 ascend 1
+6 speed 1000
+7460 speed 100
+7560 hud ascend-side 0
+7570 hud ascend-avatar 7
+7580 hud ascend-confirm 0
+7590 box builder1
+7600 hud slot 1
+7602 orbit rock1
+7820 visit rock1
+8060 look 0:32,32
+8070 hud tab 0
+8090 hud slot 1
+8100 click 0:32,32
+8110 escape
+8200 speed 1

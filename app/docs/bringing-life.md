@@ -157,11 +157,11 @@ Pictures (`docs/tasks/258-*-script.txt`, as the task 77 scripts: universe mode, 
 | `258-world-1.png`, `258-world-2.png`, `258-world-3.png` | the same planet after three successive generations |
 | `258-painted.png` | a generated world after a few brush strokes |
 
-Known renderer fault (found in task 258, not fixed there): once the camera has loaded another
-planet's globe (the journey to the avatar on Empyrean reaching it), repainting the planet shown
-afterwards (painting or generating) leaves the view on its far-away sphere instead of the globe.
-The scripts cut the journey short with a visit; a run in which it still reaches Empyrean
-(`planet-mesh n=128` in the log) is taken again.
+Renderer fault found in task 258, fixed in task 259: once the camera had loaded another system's
+globe (the journey to the avatar on Empyrean reaching it), a flight back to a body of the first
+system (a visit) anchored the body without crossing to its system, so its globe, though loaded,
+was never drawn and the view showed its far-away sphere (seen after the repaint that followed).
+A flight to a body of another system now goes out to the star map and across first.
 
 ## Settling
 
