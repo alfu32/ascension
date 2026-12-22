@@ -529,15 +529,21 @@ CREATE TABLE et_orbiter (
                                        -- orbit; it may do so before the space ages
 ) STRICT;
 
-CREATE TABLE et_inhibitor (            -- jump inhibitor (task 70): holds enemy ships where it stands
+CREATE TABLE et_inhibitor (            -- jump inhibitor (task 70): holds enemy ships near its planet
   entity_type_id INTEGER PRIMARY KEY REFERENCES entity_type(id),
   reach          TEXT NOT NULL DEFAULT 'system' CHECK (reach IN ('system')),
-                                       -- 'system': every enemy ship in the star system of the
-                                       -- planet it stands on may depart only back along the
-                                       -- route it arrived by
+                                       -- 'system': it acts in the star system of the planet it
+                                       -- stands on (task 257: within its field, see field_radius)
+  field_radius   INTEGER NOT NULL DEFAULT 0 CHECK (field_radius >= 0),
+                                       -- task 257: base radius (milli-tiles of the system's plane)
+                                       -- of its field around its planet, stat `field_radius`,
+                                       -- widened by research; no enemy jump starts or ends inside
+                                       -- it: enemy ships fly out to its boundary to jump and come
+                                       -- in at it; past the system's rim the boundary is the edge
   charge_pct     INTEGER NOT NULL DEFAULT 0 CHECK (charge_pct >= 0),
-                                       -- extra jump charge time of those ships, percent; several
-                                       -- inhibitors do not stack (the largest applies)
+                                       -- extra jump charge time of the enemy ships anywhere in
+                                       -- its system, percent; several inhibitors do not stack
+                                       -- (the largest applies)
   arrival_damage INTEGER NOT NULL DEFAULT 0 CHECK (arrival_damage >= 0),
                                        -- task 104: hit points an enemy ship loses, once, when it
                                        -- jumps into that star system; a fixed blow, not through
@@ -1762,13 +1768,6 @@ CREATE TABLE player_route (
   system_b  INTEGER NOT NULL,
   PRIMARY KEY (player_id, system_a, system_b)
 ) STRICT, WITHOUT ROWID;
-
--- The system a ship last arrived from (task 70): under an enemy jump inhibitor it may
--- depart only back along that route.
-CREATE TABLE entity_arrival (
-  entity_id INTEGER PRIMARY KEY REFERENCES entity(id),
-  system_id INTEGER NOT NULL
-) STRICT;
 
 -- A ship in orbit retains its system-plane position in entity; this row records
 -- its body and moving surface footprint. Shots retain the last fire-time target.

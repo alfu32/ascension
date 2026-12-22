@@ -250,8 +250,6 @@ pub struct SpaceSnapshot {
     /// Routes each player has charted or had revealed: player, then the two systems (lower
     /// id first), ascending.
     pub charted: Vec<(PlayerId, u32, u32)>,
-    /// The system each ship last arrived from, by ship id.
-    pub arrivals: Vec<(EntityId, u32)>,
 }
 
 /// An in-flight path request.
@@ -1043,7 +1041,6 @@ impl World {
                     .iter()
                     .flat_map(|(player, routes)| routes.iter().map(|(a, b)| (*player, *a, *b)))
                     .collect(),
-                arrivals: space.arrivals.iter().map(|(id, s)| (*id, *s)).collect(),
             },
             viewers: self
                 .vision
@@ -1378,7 +1375,6 @@ impl World {
                     charted
                 },
             ),
-            arrivals: space.arrivals.into_iter().collect(),
         };
         let slots = next_entity_id as usize;
         world.entities = vec![None; slots];

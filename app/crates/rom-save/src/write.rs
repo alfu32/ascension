@@ -909,12 +909,6 @@ fn write_entities(tx: &Transaction, s: &Snapshot) -> Result<(), SaveError> {
             params![player.0, a, b],
         )?;
     }
-    for (ship, system) in &s.space.arrivals {
-        tx.execute(
-            "INSERT INTO entity_arrival VALUES (?,?)",
-            params![ship.0, system],
-        )?;
-    }
     for (producer, rally) in &s.rallies {
         let (target, at) = match rally {
             Rally::Entity(target) => (Some(target.0), [None; 4]),

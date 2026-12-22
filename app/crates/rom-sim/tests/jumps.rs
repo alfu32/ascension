@@ -212,7 +212,6 @@ fn a_first_voyage_charts_the_route_slowly_and_the_next_is_quick() {
         run_until(&mut w, 100, |w| w.entity(ship).is_some());
         assert!(w.knows_route(P1, 2, 1));
         assert_eq!(w.known_routes(P1), vec![(1, 2)]);
-        assert_eq!(w.arrived_from(ship), Some(1));
         travel(&mut w, ship, 1).unwrap();
         run_until(&mut w, 400, |w| in_transit(w, ship));
         assert_eq!(leg_ticks(&w, ship), 8);
@@ -382,133 +381,330 @@ fn a_group_departs_together_once_its_slowest_ship_has_charged() {
     assert_eq!(w.transits().count(), 2);
 }
 
-#[test]
-fn an_enemy_inhibitor_holds_ships_but_lets_them_retreat() {
-    let rules = rules();
-    let w = twice(|| {
-        let mut w = world(&rules, "age.expansion", &[]);
-        let inhibitor = w
-            .place_for_setup(
-                rules.id_of("bld.jump_inhibitor").unwrap(),
-                P2,
-                Pos::on(BodyId(2), 0, 30_500, 30_500),
-            )
-            .unwrap();
-        // A ship of player one comes into system 1 from system 2 (a cruiser: it survives the
-        // inhibitor's blow on arrival, task 104).
-        let ship = {
-            let at = w.system_edge(2, 1).unwrap();
-            spawn(&mut w, "unit.space_cruiser", P1, at)
-        };
-        travel(&mut w, ship, 1).unwrap();
-        run_until(&mut w, 1000, |w| {
-            w.entity(ship).is_some_and(|e| e.pos.body == BodyId(1))
-        });
-        let held = w.inhibition(P1, 1).expect("held");
-        assert_eq!(
-            (held.inhibitor, held.owner, held.charge_pct),
-            (inhibitor, P2, 50)
+// Task 257: a jump inhibitor holds a field around its planet, widened by research from the
+// planetary tier to the wider orbit and the solar tier. No enemy jump starts or ends inside it.
+
+/// The inhibitor's tiers: the researches its owner has, and the field radius they give.
+const TIERS: [(&[&str], i64); 3] = [
+    (&[], 8_000),
+    (&["tech.wider_orbit_inhibition"], 12_000),
+    (
+        &["tech.wider_orbit_inhibition", "tech.solar_inhibition"],
+        1_000_000,
+    ),
+];
+
+/// A jump inhibitor of player one on planet 2 (system 1), the planet every player shares.
+fn inhibitor_of(w: &mut World, owner: PlayerId) -> EntityId {
+    let kind = w.rules().id_of("bld.jump_inhibitor").unwrap();
+    w.place_for_setup(kind, owner, Pos::on(BodyId(2), 0, 30_500, 30_500))
+        .unwrap()
+}
+
+/// How near the edge point a ship counts as at the edge (`space.orbit_reach`).
+fn edge_reach(w: &World) -> u64 {
+    w.rules().constant("space.orbit_reach").unwrap() as u64
+}
+
+/// Checks that `ship` stands where a held ship may charge toward `toward`: just outside a field
+/// of `radius` about planet 2, or at the edge of system 1 for the solar tier.
+fn clear_of_the_field(w: &World, ship: EntityId, radius: i64, toward: u32) {
+    let at = w.entity(ship).unwrap().pos;
+    if radius > 100_000 {
+        let edge = w.system_edge(1, toward).unwrap();
+        assert!(
+            at.distance(edge) <= edge_reach(w),
+            "{at:?} is not at the edge"
         );
-        assert!(w.inhibition(P2, 1).is_none(), "own ships are free");
-        assert!(w.inhibition(P1, 2).is_none(), "only in its own system");
-        // Another route is refused with a reason; the way back is open, charging longer.
-        let before = w.hash();
-        assert_eq!(travel(&mut w, ship, 4), Err(SimError::HeldByInhibitor));
-        assert_eq!(w.hash(), before);
-        travel(&mut w, ship, 2).unwrap();
-        run_until(&mut w, 2000, |w| w.jump_charge(ship).is_some());
-        let charge = charge_of(&w, "unit.space_cruiser");
-        assert_eq!(w.jump_charge(ship).unwrap().required, charge * 3 / 2);
-        run_until(&mut w, 2000, |w| in_transit(w, ship));
-        // A ship of the inhibitor's owner leaves along any route.
-        let own = {
-            let at = w.system_edge(1, 4).unwrap();
-            spawn(&mut w, "unit.survey_ship", P2, at)
-        };
-        travel(&mut w, own, 4).unwrap();
-        run_until(&mut w, 1000, |w| in_transit(w, own));
-        w
-    });
-    assert!(w.knows_route(P1, 1, 2));
+    } else {
+        let out = at.distance(planet_2(w));
+        assert!(
+            out >= radius as u64 && out <= radius as u64 + 1_000,
+            "charged {out} from the planet, field {radius}"
+        );
+    }
 }
 
 #[test]
-fn a_queued_route_under_an_inhibitor_fails_when_it_comes_up() {
+fn the_owners_case_ships_built_beside_an_enemy_inhibitor_fly_out_and_jump_any_route() {
     let rules = rules();
-    let mut w = world(&rules, "age.expansion", &[]);
-    w.place_for_setup(
-        rules.id_of("bld.jump_inhibitor").unwrap(),
-        P2,
-        Pos::on(BodyId(2), 0, 30_500, 30_500),
-    )
-    .unwrap();
-    // Built in the held system, it arrived by no route: every route is closed to it.
-    let ship = {
-        let at = w.system_edge(1, 2).unwrap();
-        spawn(&mut w, "unit.survey_ship", P1, at)
-    };
-    assert_eq!(travel(&mut w, ship, 2), Err(SimError::HeldByInhibitor));
-    let to = star(&w, 2);
+    for (techs, radius) in TIERS {
+        let w = twice(|| {
+            let mut w = world(&rules, "age.galactic", techs);
+            let inhibitor = inhibitor_of(&mut w, P1);
+            assert_eq!(w.field_radius(inhibitor), Some(radius));
+            assert_eq!(w.holding_fields(P2, 1).len(), 1);
+            assert!(w.holding_fields(P1, 1).is_empty() && w.holding_fields(P3, 2).is_empty());
+            // Player two's frigates, built on the planet it shares with player one, stand in its
+            // orbit. They came by no route; any route out is open: back toward system 2 is not
+            // a way they came, nor is system 4.
+            let planet = planet_2(&w);
+            let east = spawn(&mut w, "unit.space_frigate", P2, planet);
+            let north = spawn(&mut w, "unit.space_frigate", P2, planet);
+            travel(&mut w, east, 2).unwrap();
+            travel(&mut w, north, 4).unwrap();
+            w.step();
+            let leg = w.field_leg(east).expect("flying out of the field");
+            assert!(!leg.inbound);
+            assert_eq!(leg.to_edge, radius > 100_000);
+            assert!(w.jump_charge(east).is_none());
+            let started = w.tick();
+            run_until(&mut w, 4000, |w| w.jump_charge(east).is_some());
+            let flown = w.tick() - started;
+            assert!(
+                flown.abs_diff(leg.ticks) <= 2,
+                "flew {flown} ticks, told {}",
+                leg.ticks
+            );
+            clear_of_the_field(&w, east, radius, 2);
+            // The charge penalty applies at the boundary too.
+            let charge = charge_of(&w, "unit.space_frigate");
+            assert_eq!(w.jump_charge(east).unwrap().required, charge * 3 / 2);
+            run_until(&mut w, 4000, |w| w.jump_charge(north).is_some());
+            clear_of_the_field(&w, north, radius, 4);
+            run_until(&mut w, 4000, |w| {
+                w.entity(east).is_some_and(|e| e.pos.body == BodyId(10))
+                    && w.entity(north).is_some_and(|e| e.pos.body == BodyId(30))
+            });
+            w
+        });
+        assert_eq!(w.transits_done(), 2);
+    }
+}
+
+#[test]
+fn own_and_allied_ships_charge_at_once_and_a_ship_just_outside_the_field_too() {
+    let rules = rules();
+    let w = twice(|| {
+        let mut w = world(&rules, "age.expansion", &[]);
+        let inhibitor = inhibitor_of(&mut w, P2);
+        let radius = w.field_radius(inhibitor).unwrap() as i32;
+        let planet = planet_2(&w);
+        let own = spawn(&mut w, "unit.space_frigate", P2, planet);
+        let allied = spawn(&mut w, "unit.space_frigate", P3, planet);
+        // On the boundary, on the side away from system 2: outside the field.
+        let outside = Pos {
+            x: planet.x - radius,
+            ..planet
+        };
+        let beyond = spawn(&mut w, "unit.space_frigate", P1, outside);
+        let inside = spawn(
+            &mut w,
+            "unit.space_frigate",
+            P1,
+            Pos {
+                y: planet.y + radius - 1,
+                ..planet
+            },
+        );
+        for ship in [own, allied, beyond, inside] {
+            travel(&mut w, ship, 2).unwrap();
+        }
+        w.step();
+        for ship in [own, allied, beyond] {
+            assert!(w.field_leg(ship).is_none(), "{ship:?} is held");
+            assert_eq!(w.jump_charge(ship).unwrap().progress, 0);
+        }
+        assert_eq!(w.entity(beyond).unwrap().pos, outside);
+        assert!(w.field_leg(inside).is_some() && w.jump_charge(inside).is_none());
+        w
+    });
+    assert!(w.inhibition(P2, 1).is_none() && w.inhibition(P1, 1).is_some());
+}
+
+#[test]
+fn a_jump_aimed_inside_a_field_comes_out_at_its_boundary_and_flies_in() {
+    let rules = rules();
+    let damage = arrival_damage(&rules);
+    for (techs, radius) in TIERS {
+        let w = twice(|| {
+            let mut w = world(&rules, "age.galactic", techs);
+            inhibitor_of(&mut w, P1);
+            let planet = planet_2(&w);
+            // Beside the planet, inside every tier's field and within the strike's radius.
+            let near_aim = Pos {
+                x: planet.x - 5_000,
+                ..planet
+            };
+            // The star, 20 tiles from the planet: outside the planetary and wider orbit fields
+            // and the strike, inside the solar field.
+            let far_aim = star(&w, 1);
+            let from_2 = near_star(&w, 2, 0, 3_000);
+            let near = spawn(&mut w, "unit.space_cruiser", P2, from_2);
+            let far = spawn(&mut w, "unit.space_cruiser", P2, from_2);
+            let full = w.entity(near).unwrap().max_hp;
+            travel_to(&mut w, near, near_aim).unwrap();
+            travel_to(&mut w, far, far_aim).unwrap();
+            let solar = radius > 100_000;
+            let entry = if solar {
+                w.system_edge(1, 2).unwrap()
+            } else {
+                Pos {
+                    x: planet.x + radius as i32 + 500,
+                    ..planet
+                }
+            };
+            run_until(&mut w, 4000, |w| {
+                [near, far]
+                    .iter()
+                    .all(|s| w.entity(*s).is_some_and(|e| e.pos.body == BodyId(1)))
+            });
+            // Both arrived on the same tick: the one aimed inside came out at the boundary
+            // facing system 2 and was struck there; the other is spared.
+            assert_eq!(w.entity(near).unwrap().pos, entry);
+            assert_eq!(w.entity(near).unwrap().hp, full - damage);
+            assert_eq!(w.entity(far).unwrap().hp, full);
+            let strikes: Vec<_> = w
+                .arrival_strikes()
+                .iter()
+                .map(|s| (s.ship, s.pos))
+                .collect();
+            assert_eq!(strikes, [(near, entry)]);
+            let leg = w.field_leg(near).expect("flying in");
+            assert!(leg.inbound && leg.goal == near_aim);
+            if solar {
+                assert_eq!(w.entity(far).unwrap().pos, entry);
+                assert!(w.field_leg(far).is_some_and(|l| l.inbound));
+            } else {
+                assert_eq!(w.entity(far).unwrap().pos, far_aim);
+                assert!(w.entity(far).unwrap().orders().is_empty());
+            }
+            run_until(&mut w, 4000, |w| {
+                [(near, near_aim), (far, far_aim)].iter().all(|(s, at)| {
+                    w.entity(*s)
+                        .is_some_and(|e| e.pos == *at && e.orders().is_empty())
+                })
+            });
+            assert_eq!(w.arrival_strikes().len(), 1, "struck once");
+            w
+        });
+        assert_eq!(w.transits_done(), 2);
+    }
+}
+
+#[test]
+fn a_voyage_through_a_solar_field_crosses_it_edge_to_edge_and_goes_on() {
+    let rules = rules();
+    let (techs, _) = TIERS[2];
+    let w = twice(|| {
+        let mut w = world(&rules, "age.galactic", techs);
+        inhibitor_of(&mut w, P1);
+        let ship = {
+            let at = near_star(&w, 2, 0, 3_000);
+            spawn(&mut w, "unit.space_frigate", P2, at)
+        };
+        let to = star(&w, 4);
+        travel_to(&mut w, ship, to).unwrap();
+        assert_eq!(w.travel_path(P2, 2, 4), Some(vec![2, 1, 4]));
+        run_until(&mut w, 4000, |w| {
+            w.entity(ship).is_some_and(|e| e.pos.body == BodyId(1))
+        });
+        assert_eq!(w.entity(ship).unwrap().pos, w.system_edge(1, 2).unwrap());
+        w.step();
+        let leg = w.field_leg(ship).expect("crossing the system");
+        assert!(!leg.inbound && leg.to_edge);
+        assert_eq!(leg.goal, w.system_edge(1, 4).unwrap());
+        run_until(&mut w, 4000, |w| w.jump_charge(ship).is_some());
+        clear_of_the_field(&w, ship, 1_000_000, 4);
+        let charge = w.jump_charge(ship).unwrap();
+        assert_eq!(charge.toward, 4);
+        assert_eq!(charge.required, charge_of(&w, "unit.space_frigate") * 3 / 2);
+        run_until(&mut w, 4000, |w| {
+            w.entity(ship).is_some_and(|e| e.pos.body == BodyId(30))
+        });
+        w
+    });
+    assert_eq!(w.transits_done(), 2);
+}
+
+#[test]
+fn destroying_the_inhibitor_mid_leg_makes_the_ship_charge_where_it_is() {
+    let rules = rules();
+    let (techs, _) = TIERS[2];
+    let w = twice(|| {
+        let mut w = world(&rules, "age.galactic", techs);
+        let inhibitor = inhibitor_of(&mut w, P1);
+        let planet = planet_2(&w);
+        let ship = spawn(&mut w, "unit.space_cruiser", P2, planet);
+        travel(&mut w, ship, 2).unwrap();
+        run(&mut w, 30);
+        assert!(w.field_leg(ship).is_some() && w.jump_charge(ship).is_none());
+        w.despawn(inhibitor).unwrap();
+        let at = w.entity(ship).unwrap().pos;
+        w.step();
+        // Free at once: it charges where it is, for its usual time.
+        assert!(w.field_leg(ship).is_none());
+        let charge = charge_of(&w, "unit.space_cruiser");
+        assert_eq!(w.jump_charge(ship).unwrap().required, charge);
+        assert!(w.entity(ship).unwrap().pos.distance(at) <= 1_000);
+        assert!(w.inhibition(P2, 1).is_none());
+        run_until(&mut w, 2000, |w| in_transit(w, ship));
+        w
+    });
+    assert_eq!(w.transits().count(), 1);
+}
+
+/// Submits a research of `tech` at `building`.
+fn research(w: &mut World, building: EntityId, tech: &str) -> Result<rom_sim::OrderId, SimError> {
+    let subject = w.rules().id_of(tech).unwrap();
     w.submit(Command {
-        player: P1,
-        executor: ship,
-        kind: "travel".into(),
-        subject: None,
+        player: w.entity(building).unwrap().owner,
+        executor: building,
+        kind: "research".into(),
+        subject: Some(subject),
         target_entity: None,
-        target_pos: Some(to),
-        queue: true,
+        target_pos: None,
+        queue: false,
         text: None,
         facing: None,
     })
-    .unwrap();
-    run(&mut w, 3);
-    assert!(w.entity(ship).unwrap().orders().is_empty());
-    assert!(
-        w.order_failures(P1)
-            .any(|f| f.kind == "travel" && f.reason == "inhibited")
-    );
 }
 
 #[test]
-fn destroying_the_inhibitor_mid_charge_lifts_it_at_once() {
+fn each_tier_comes_with_its_research_in_its_own_age_and_widens_existing_fields() {
     let rules = rules();
+    let field = |age: &str, techs: &[&str]| {
+        let mut w = world(&rules, age, techs);
+        for resource in rules.resources.keys() {
+            w.grant(P1, *resource, 100_000).unwrap();
+        }
+        let inhibitor = inhibitor_of(&mut w, P1);
+        (w, inhibitor)
+    };
+    // Neither research before its age; the solar field needs the wider orbit first.
+    let (mut w, inhibitor) = field("age.expansion", &[]);
+    assert!(research(&mut w, inhibitor, "tech.wider_orbit_inhibition").is_err());
+    let (mut w, inhibitor) = field("age.abundance", &["tech.wider_orbit_inhibition"]);
+    assert!(research(&mut w, inhibitor, "tech.solar_inhibition").is_err());
+    let (mut w, inhibitor) = field("age.galactic", &[]);
+    assert!(research(&mut w, inhibitor, "tech.solar_inhibition").is_err());
+    // In its age, at the inhibitor: the field of the inhibitor already standing widens as soon
+    // as each research completes.
     let w = twice(|| {
-        let mut w = world(&rules, "age.expansion", &[]);
-        let inhibitor = w
-            .place_for_setup(
-                rules.id_of("bld.jump_inhibitor").unwrap(),
-                P2,
-                Pos::on(BodyId(2), 0, 30_500, 30_500),
-            )
-            .unwrap();
-        let ship = {
-            let at = w.system_edge(2, 1).unwrap();
-            spawn(&mut w, "unit.space_cruiser", P1, at)
-        };
-        travel(&mut w, ship, 1).unwrap();
-        run_until(&mut w, 1000, |w| {
-            w.entity(ship).is_some_and(|e| e.pos.body == BodyId(1))
+        let (mut w, inhibitor) = field("age.galactic", &[]);
+        assert_eq!(w.field_radius(inhibitor), Some(TIERS[0].1));
+        research(&mut w, inhibitor, "tech.wider_orbit_inhibition").unwrap();
+        run_until(&mut w, 4000, |w| {
+            w.field_radius(inhibitor) != Some(TIERS[0].1)
         });
-        travel(&mut w, ship, 2).unwrap();
-        run_until(&mut w, 2000, |w| {
-            w.jump_charge(ship).is_some_and(|c| c.progress >= 30)
+        assert_eq!(w.field_radius(inhibitor), Some(TIERS[1].1));
+        research(&mut w, inhibitor, "tech.solar_inhibition").unwrap();
+        run_until(&mut w, 4000, |w| {
+            w.field_radius(inhibitor) != Some(TIERS[1].1)
         });
-        let charge = charge_of(&w, "unit.space_cruiser");
-        assert_eq!(w.jump_charge(ship).unwrap().required, charge * 3 / 2);
-        w.despawn(inhibitor).unwrap();
-        w.step();
-        // The charge needs its usual time again, and every route is open.
-        assert_eq!(w.jump_charge(ship).unwrap().required, charge);
-        assert!(w.inhibition(P1, 1).is_none());
-        let other = {
-            let at = w.system_edge(1, 4).unwrap();
-            spawn(&mut w, "unit.survey_ship", P1, at)
+        assert_eq!(w.field_radius(inhibitor), Some(TIERS[2].1));
+        let width = {
+            let rom_sim::Topology::Flat { width, .. } =
+                w.surface(star(&w, 1).body).unwrap().topology()
+            else {
+                panic!("a system's plane is flat");
+            };
+            i64::from(width) * 1000
         };
-        travel(&mut w, other, 4).unwrap();
-        run_until(&mut w, 2000, |w| in_transit(w, ship));
+        assert!(w.inhibitor_fields(1)[0].covers_plane(width));
         w
     });
-    assert!(w.transits().count() >= 1);
+    assert!(w.holding_fields(P2, 1)[0].radius > 100_000);
 }
 
 /// The fixed blow of a jump inhibitor's type (`et_inhibitor.arrival_damage`).
@@ -733,46 +929,35 @@ fn a_freighter_trades_between_star_systems_after_the_research() {
 }
 
 #[test]
-fn an_inhibitor_holds_a_freighter_like_any_ship() {
+fn a_freighter_flies_out_of_an_enemy_field_and_still_trades() {
     let rules = rules();
-    let (mut w, freighter, _, far) = trade_world(&rules);
-    let tech = rules.id_of("tech.interstellar_trade").unwrap();
-    let port = w
-        .place_for_setup(
-            rules.id_of("bld.spaceport").unwrap(),
-            P1,
-            Pos::on(BodyId(2), 0, 34_000, 20_000),
-        )
-        .unwrap();
-    w.submit(Command {
-        player: P1,
-        executor: port,
-        kind: "research".into(),
-        subject: Some(tech),
-        target_entity: None,
-        target_pos: None,
-        queue: false,
-        text: None,
-        facing: None,
-    })
-    .unwrap();
-    run_until(&mut w, 3000, |w| {
-        w.rule_enabled(P1, rom_sim::RULE_INTERSTELLAR_TRADE)
+    let w = twice(|| {
+        let (mut w, freighter, _, far) = trade_world(&rules);
+        let port = w
+            .place_for_setup(
+                rules.id_of("bld.spaceport").unwrap(),
+                P1,
+                Pos::on(BodyId(2), 0, 34_000, 20_000),
+            )
+            .unwrap();
+        research(&mut w, port, "tech.interstellar_trade").unwrap();
+        run_until(&mut w, 3000, |w| {
+            w.rule_enabled(P1, rom_sim::RULE_INTERSTELLAR_TRADE)
+        });
+        // Player two's inhibitor on the planet the freighter trades from.
+        let inhibitor = inhibitor_of(&mut w, P2);
+        let radius = w.field_radius(inhibitor).unwrap();
+        order(&mut w, freighter, "trade", Some(far), None).unwrap();
+        // It lands at its home city, lifts off, flies out of the field and charges there.
+        run_until(&mut w, 4000, |w| w.jump_charge(freighter).is_some());
+        clear_of_the_field(&w, freighter, radius, 2);
+        // It delivers at the far city. (Its way home is aimed beside the inhibitor's planet, so
+        // the blow there would destroy it, task 111; that is not this test.)
+        run_until(&mut w, 40_000, |w| w.stats().trade_trips >= 1);
+        assert!(w.order_failures(P1).next().is_none());
+        w
     });
-    w.place_for_setup(
-        rules.id_of("bld.jump_inhibitor").unwrap(),
-        P2,
-        Pos::on(BodyId(2), 0, 40_500, 40_500),
-    )
-    .unwrap();
-    order(&mut w, freighter, "trade", Some(far), None).unwrap();
-    // It lands at its home city, lifts off for the other system and is held.
-    run(&mut w, 600);
-    assert_eq!(w.transits().count(), 0);
-    assert!(
-        w.order_failures(P1)
-            .any(|f| f.kind == "trade" && f.reason == "inhibited")
-    );
+    assert_eq!(w.stats().trade_trips, 1);
 }
 
 // Task 111: a jump from anywhere in a system, to the edge of an unexplored system or anywhere in
@@ -980,7 +1165,13 @@ fn an_inhibitor_strikes_an_arrival_inside_its_radius_and_not_one_outside() {
             .iter()
             .map(|s| (s.ship, s.pos))
             .collect();
-        assert_eq!(strikes, [(near, inside)]);
+        // It came out at the boundary of the planetary field facing system 2, struck there.
+        let radius = w.field_radius(inhibitor).unwrap() as i32;
+        let entry = Pos {
+            x: planet.x + radius + 500,
+            ..planet
+        };
+        assert_eq!(strikes, [(near, entry)]);
         w
     });
     assert_eq!(w.arrival_strikes().len(), 1);

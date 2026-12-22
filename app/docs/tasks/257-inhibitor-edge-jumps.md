@@ -227,3 +227,11 @@ the card stays, with **"the edge" read as "the boundary of the held field"**.
    - `world-model.md` and `database.md` describe the tiers.
    - Add the two techs to the technology list in the docs, wherever the spaceport techs are
      listed.
+9. **Each tier with its age (owner, same day).** Each research is enabled by the age advance:
+   Wider Orbit Inhibition Field only from the abundance age, Solar Inhibition Field only in the
+   galactic age and after the wider orbit (the usual age prerequisite); a test shows neither can
+   be researched in the age before its own.
+10. **Names (owner, same day).** The tiers are **planetary**, **wider orbit** and **solar**
+    wherever players read them ("Jump inhibitor field (Romans): wider orbit, 12 tiles"); the
+    researches are **Wider Orbit Inhibition Field** (`tech.wider_orbit_inhibition`) and **Solar
+    Inhibition Field** (`tech.solar_inhibition`), replacing the names above.

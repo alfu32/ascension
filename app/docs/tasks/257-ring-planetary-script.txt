@@ -1,0 +1,9 @@
+# Task 257, replayed by --script in --universe mode (--players 2 --ai none, seed 1, --view
+# system,home): player two, an ally of player one, has a jump inhibitor on player one's home
+# planet and every research of the age (expansion), so its field is at the planetary tier. The system view
+# shows the field's ring in player two's colour (blue), apart from player one's red city rings.
+# Screenshot: --size 1280x800 --after 10 (docs/img/257-ring-planetary.png).
+0 grant-age age.expansion
+0 team 2 1
+0 research-all 2
+0 place 2 bld.jump_inhibitor @30,10

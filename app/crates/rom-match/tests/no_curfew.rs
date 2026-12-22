@@ -9,14 +9,16 @@
 //! (0x8b1b_68c6_f875_0aec before), and in task 227, which removes enemy-territory attrition (no
 //! longer hashed per unit) and lets every unit take on what its weapons reach
 //! (0xedd3_4b4a_c82c_1a7c before), and in task 235, whose new definitions (the stellarator and
-//! its survey research) move later ids (0xeb38_6d2d_6d4d_aa3c before).
+//! its survey research) move later ids (0xeb38_6d2d_6d4d_aa3c before), and in task 257, whose
+//! jump inhibitor field researches move them again (0x36c9_ac22_230e_c2d6 before).
 
 use rom_match::{ContentRequest, MapKind, MatchSettings};
 
 /// The state hash this match reaches without a roster (0.163.0's, with rivers since task 205 and
 /// the late economy since task 214, the space centre since task 215 and the capital succession
-/// since task 221, without attrition since task 227, the stellarator's definitions since task 235).
-const BEFORE_THE_CURFEW: u64 = 0x36c9_ac22_230e_c2d6;
+/// since task 221, without attrition since task 227, the stellarator's definitions since task 235,
+/// the inhibitor field researches since task 257).
+const BEFORE_THE_CURFEW: u64 = 0x6c73_3804_fd1c_f3dd;
 
 #[test]
 fn a_computer_match_without_a_roster_keeps_its_hash() {

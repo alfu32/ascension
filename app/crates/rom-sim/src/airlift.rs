@@ -334,12 +334,10 @@ impl World {
             return Err(SimError::BeyondReach);
         }
         if needed == 2 {
-            let path = self
-                .travel_path(e.owner, here, target.system)
+            // An enemy inhibitor's field refuses no route: the building flies out of it first
+            // (task 257).
+            self.travel_path(e.owner, here, target.system)
                 .ok_or_else(|| self.unreachable_reason(e.owner, here, target.system))?;
-            if self.jump_refused(id, here, path[1]) {
-                return Err(SimError::HeldByInhibitor);
-            }
             if self.too_damaged_to_jump(id) {
                 return Err(SimError::TooDamagedToJump);
             }
@@ -771,7 +769,22 @@ impl World {
         if here.is_none() || there.is_none() {
             return self.abandon_flight(flight);
         }
-        if here != there {
+        if let (Some(here), Some(there)) = (here, there)
+            && here != there
+        {
+            // Inside an enemy inhibitor's field it flies out to the boundary first (task 257).
+            let owner = self.entity(id).expect("building in space").owner;
+            let exit = self
+                .travel_path(owner, here, there)
+                .and_then(|path| path.get(1).copied())
+                .and_then(|next| self.jump_exit(owner, here, pos, next));
+            if let Some(goal) = exit {
+                let speed = self.building_space_speed();
+                if !self.step_building(id, &mut flight, goal, speed) {
+                    return self.abandon_flight(flight);
+                }
+                return flight;
+            }
             flight.stage = FlightStage::Charging;
             flight.stage_ticks = 0;
             return flight;
@@ -804,8 +817,9 @@ impl World {
     }
 
     /// One tick of a charge in a system's plane (task 170b), under the jump rules of ships: a
-    /// route it may take (the cluster tier), no enemy inhibitor holding it on that route, and
-    /// at least half its hit points; it departs in [`World::depart_buildings`].
+    /// route it may take (the cluster tier), outside every enemy inhibitor field (task 257: it
+    /// flies out first), and at least half its hit points; it departs in
+    /// [`World::depart_buildings`].
     fn charge_building(&mut self, id: EntityId, mut flight: BuildingFlight) -> BuildingFlight {
         let e = self.entity(id).expect("charging building");
         let (owner, body) = (e.owner, e.pos.body);
@@ -822,11 +836,21 @@ impl World {
             flight.stage_ticks = 0;
             return flight;
         }
-        let open = self
+        let Some(next) = self
             .travel_path(owner, here, there)
-            .is_some_and(|path| !self.jump_refused(id, here, path[1]));
-        if !open || self.lift_reach(id) < 2 || self.too_damaged_to_jump(id) {
+            .and_then(|path| path.get(1).copied())
+        else {
             return self.abandon_flight(flight);
+        };
+        if self.lift_reach(id) < 2 || self.too_damaged_to_jump(id) {
+            return self.abandon_flight(flight);
+        }
+        // A field raised about it while it charges: it flies out first (task 257).
+        let pos = self.entity(id).expect("charging building").pos;
+        if self.jump_exit(owner, here, pos, next).is_some() {
+            flight.stage = FlightStage::Space;
+            flight.stage_ticks = 0;
+            return flight;
         }
         flight.stage_ticks = flight.stage_ticks.saturating_add(1);
         flight
@@ -887,27 +911,29 @@ impl World {
         }
     }
 
-    /// Where building `id`, arriving from `origin` in `system`, comes out (task 170b): on the
-    /// last leg where it is bound if its player has explored that system, at the edge facing
-    /// `origin` otherwise. It flies on in the plane.
+    /// Where building `id`, arriving from `origin` in `system`, comes out, with where its jump
+    /// was aimed (task 170b): on the last leg where it is bound if its player has explored that
+    /// system, at the edge facing `origin` otherwise; an aim inside an enemy inhibitor's field
+    /// comes out at its boundary (task 257). It flies on in the plane.
     pub(crate) fn building_arrival(
         &mut self,
         id: EntityId,
         owner: crate::PlayerId,
         origin: u32,
         system: u32,
-    ) -> Pos {
+    ) -> (Pos, Pos) {
         let edge = self.system_edge(system, origin).expect("arrival edge");
         let Some(flight) = self.lifted.get_mut(&id) else {
-            return edge;
+            return (edge, edge);
         };
         flight.stage = FlightStage::Space;
         flight.stage_ticks = 0;
         let target = flight.target();
-        target
+        let aim = target
             .filter(|t| self.body(t.body).is_some_and(|b| b.system == system))
             .and_then(|t| self.plane_point(t))
             .and_then(|wanted| self.jump_arrival(owner, origin, system, wanted))
-            .unwrap_or(edge)
+            .unwrap_or(edge);
+        (self.jump_entry(owner, origin, system, aim), aim)
     }
 }

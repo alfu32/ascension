@@ -2321,13 +2321,22 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
                             !hud_snapshot.selected.is_empty(),
                             &space_snapshot,
                         )),
-                        // In a system a jump inhibitor holds, the help says so.
-                        None => match space_snapshot
-                            .system
-                            .filter(|_| zoom.level() == Level::System)
-                            .and_then(|id| space_snapshot.hold_of(id))
-                        {
-                            Some(hold) => Some(crate::space::hold_text(hold)),
+                        // On a jump inhibitor's field ring its label (task 257); in a system a
+                        // jump inhibitor holds, the help says so.
+                        None => match orbit
+                            .as_ref()
+                            .and_then(|orbit| {
+                                field_hover(zoom, orbit, &space_snapshot, &canvas, hud_visible)
+                            })
+                            .map(|label| (label, String::new()))
+                            .or_else(|| {
+                                space_snapshot
+                                    .system
+                                    .filter(|_| zoom.level() == Level::System)
+                                    .and_then(|id| space_snapshot.hold_of(id))
+                                    .map(crate::space::hold_text)
+                            }) {
+                            Some(help) => Some(help),
                             None => level_help(zoom.level(), zoom.cap(), turn.middle_pans),
                         },
                     });
@@ -3198,6 +3207,39 @@ fn space_hover(
                 .map(SpaceHover::Target)
         })?;
     Some((hover, cursor))
+}
+
+/// The label of the jump inhibitor field whose ring the pointer rests on in the system view
+/// (task 257), if any.
+fn field_hover(
+    zoom: &ZoomCamera,
+    orbit: &OrbitCamera,
+    space: &SpaceSnapshot,
+    layout: &HudLayout,
+    hud_visible: bool,
+) -> Option<String> {
+    let cursor = zoom.pointer()?;
+    if zoom.level() != Level::System || zoom.pans_planet() || zoom.dragging() {
+        return None;
+    }
+    let system = space.system?;
+    let view = zoom.space_view_at(
+        orbit,
+        (layout.width, layout.height),
+        centre_of(layout, hud_visible),
+    );
+    let point = crate::space::plane_point(&view, cursor.0, cursor.1)?;
+    let scene = zoom.scene();
+    let placed = scene.place_system(system);
+    // About a pixel and a half at the pointer's distance from the eye.
+    let eye = view.eye();
+    let slack = (0..3)
+        .map(|i| (eye[i] - point[i]).powi(2))
+        .sum::<f32>()
+        .sqrt()
+        * 0.012;
+    crate::space::field_at(scene, &placed, &space.fields, system, point, slack)
+        .map(|f| f.label.clone())
 }
 
 /// The name of where the camera is: the planet, the system or the star map.

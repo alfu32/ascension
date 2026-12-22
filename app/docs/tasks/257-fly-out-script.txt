@@ -1,0 +1,14 @@
+# Task 257, replayed by --script in --universe mode (--players 2 --ai none, seed 1, --view
+# system,home): player two's jump inhibitor on player one's home planet holds a solar field
+# (player two has every research). A space frigate of player one in orbit over the planet is
+# sent to the nearest system: it flies to the edge of the system before it charges, and its card
+# says so. The notice is opened and closed first (OK).
+# Screenshot: --size 1280x800 --after 20 (docs/img/257-flying-to-the-edge.png).
+0 grant-age age.galactic
+0 research-all 2
+0 place 2 bld.jump_inhibitor @30,10
+0 place-orbit 1 unit.space_frigate @0,-30
+2 ships
+20 hud inhibitor-notice
+60 hud notice 2
+100 travel system1

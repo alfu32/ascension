@@ -85,8 +85,6 @@ pub(crate) struct Space {
     pub landed: BTreeSet<EntityId>,
     /// Routes each player has charted or had revealed, as system pairs (lower id first).
     pub charted: BTreeMap<PlayerId, BTreeSet<(u32, u32)>>,
-    /// The system each ship last arrived from along a route.
-    pub arrivals: BTreeMap<EntityId, u32>,
 }
 
 /// Sine in millionths using the integer Bhaskara approximation on a half turn.
@@ -383,7 +381,7 @@ impl World {
 
     /// The system a ship may set out from along a route: the one whose plane it flies in, or,
     /// for a ship landed on a planet, the planet's.
-    pub(crate) fn ship_system(&self, ship: &Entity) -> Option<u32> {
+    pub fn ship_system(&self, ship: &Entity) -> Option<u32> {
         self.system_space(ship.pos.body).or_else(|| {
             self.is_landed(ship.id)
                 .then(|| self.body(ship.pos.body).map(|b| b.system))
@@ -475,13 +473,10 @@ impl World {
             if origin == destination {
                 return Err(SimError::InvalidTravelTarget);
             }
-            let path = self
-                .travel_path(ship.owner, origin, destination)
+            // An enemy inhibitor's field refuses no route: the ship flies out of it first (task
+            // 257).
+            self.travel_path(ship.owner, origin, destination)
                 .ok_or_else(|| self.unreachable_reason(ship.owner, origin, destination))?;
-            // Held by an enemy inhibitor: only the way it came is open.
-            if !command.queue && self.jump_refused(ship.id, origin, path[1]) {
-                return Err(SimError::HeldByInhibitor);
-            }
         } else if let Some(target) = command.target_entity {
             if !self.space.markers.values().any(|m| *m == target)
                 || self
@@ -723,6 +718,17 @@ impl World {
             .system_space(order.target_pos.expect("travel target").body)
             .expect("destination");
         if origin == destination {
+            // Come out at the boundary of an enemy inhibitor's field, it flies in to the point
+            // its jump was aimed at (task 257; `home` is where it came out).
+            if order.home.is_some()
+                && let Some(aim) = order.target_pos.filter(|p| p.body == ship.pos.body)
+            {
+                if self.walk(id, order, aim, None, false) == crate::movement::Walk::Arrived {
+                    order.movement = None;
+                    order.status = OrderStatus::Done;
+                }
+                return;
+            }
             order.status = OrderStatus::Done;
             return;
         }
@@ -731,13 +737,6 @@ impl World {
             order.status = OrderStatus::Failed("no_path".into());
             return;
         };
-        // An enemy inhibitor raised after the order was given ends it (and any charge).
-        if self.jump_refused(id, origin, path[1]) {
-            order.total_ticks = None;
-            order.progress_ticks = 0;
-            order.status = OrderStatus::Failed("inhibited".into());
-            return;
-        }
         // A landed ship lifts off to orbit first, as its `lift` order would (task 111).
         if self.is_landed(id) {
             order.progress_ticks = order.progress_ticks.saturating_add(1);
@@ -751,8 +750,21 @@ impl World {
             }
             return;
         }
+        // Inside an enemy inhibitor's field it flies out to the boundary facing the route's next
+        // system first, at its own speed; a charge it had begun starts again there (task 257).
+        let pos = self.entity(id).expect("ship").pos;
+        if let Some(goal) = self.jump_exit(owner, origin, pos, path[1]) {
+            order.total_ticks = None;
+            order.progress_ticks = 0;
+            if order.movement.as_ref().is_some_and(|m| m.goal != goal) {
+                order.movement = None;
+            }
+            order.status = OrderStatus::Active;
+            self.walk(id, order, goal, None, false);
+            return;
+        }
         // The ship charges where it is, unable to move or fire, until it may jump (task 111:
-        // anywhere in its system's space, no longer at the edge).
+        // anywhere in its system's space outside enemy inhibitor fields).
         self.advance_charge(id, order, origin);
     }
     pub(crate) fn depart_ships(&mut self) {
@@ -895,9 +907,10 @@ impl World {
     }
     /// Brings home the ships whose route leg ends now, in id order: at the point their order
     /// names on the last leg (decided on departure, task 111), at the edge facing the system
-    /// they came from otherwise. An enemy jump inhibitor whose radius covers that point strikes
-    /// each once (tasks 104 and 111); what that destroys is removed at once, so no ship stands
-    /// at zero hit points into the next tick.
+    /// they came from otherwise; a point inside an enemy inhibitor's field moves out to its
+    /// boundary, and the ship flies in from there (task 257). An enemy jump inhibitor whose
+    /// radius covers the aimed point strikes each once (tasks 104 and 111); what that destroys
+    /// is removed at once, so no ship stands at zero hit points into the next tick.
     pub(crate) fn arrive_transits(&mut self) {
         let mut destroyed = false;
         let mut arrived = Vec::new();
@@ -910,18 +923,17 @@ impl World {
             .collect();
         for id in due {
             let transit = self.space.transits.remove(&id).expect("due ship");
-            // The voyage charts the route for the ship's player and is the way back out.
+            // The voyage charts the route for the ship's player.
             self.chart(transit.entity.owner, transit.origin, transit.destination);
-            self.space.arrivals.insert(id, transit.origin);
             let mut entity = transit.entity;
             let space = self.space_of(transit.destination).expect("arrival space");
             // A building that lifted off (task 170b) flies on to where it is bound; its queue
             // stays as it is.
             let building = self.airborne(id);
-            let pos = if building {
+            let (pos, aim) = if building {
                 self.building_arrival(id, entity.owner, transit.origin, transit.destination)
             } else {
-                match entity
+                let aim = match entity
                     .orders
                     .front()
                     .and_then(|o| o.target_pos)
@@ -931,13 +943,21 @@ impl World {
                     None => self
                         .system_edge(transit.destination, transit.origin)
                         .expect("arrival edge"),
-                }
+                };
+                let pos = self.jump_entry(entity.owner, transit.origin, transit.destination, aim);
+                (pos, aim)
             };
             entity.pos = pos;
-            if let Some(mut order) = entity
-                .orders
-                .pop_front_if(|o| !building && o.target_pos.is_some_and(|p| p.body == pos.body))
+            let ends_here = |o: &Order| !building && o.target_pos.is_some_and(|p| p.body == space);
+            if pos != aim
+                && let Some(order) = entity.orders.front_mut().filter(|o| ends_here(o))
             {
+                // Out of the field it flies in to where its jump was aimed (task 257).
+                order.target_pos = Some(aim);
+                order.home = Some(pos);
+                order.movement = None;
+                order.status = OrderStatus::Active;
+            } else if let Some(mut order) = entity.orders.pop_front_if(|o| ends_here(o)) {
                 order.status = OrderStatus::Done;
                 self.finish_order(&order);
             }
@@ -951,7 +971,7 @@ impl World {
             self.economy.dirty.insert(id);
             self.space.transits_done += 1;
             arrived.push((id, transit.destination));
-            destroyed |= self.strike_arrival(id, transit.destination);
+            destroyed |= self.strike_arrival(id, transit.destination, aim);
         }
         // Detectors see the ships arrive, those the blow destroyed too (task 118).
         self.detect_arrivals(&arrived);
@@ -1148,12 +1168,6 @@ mod tests {
                 .entry(PlayerId(1))
                 .or_default()
                 .insert((2, 3));
-        });
-        changes(&mut w, |w| {
-            w.space.arrivals.insert(EntityId(1), 2);
-        });
-        changes(&mut w, |w| {
-            w.space.arrivals.insert(EntityId(1), 3);
         });
         changes(&mut w, |w| {
             w.space.transits.get_mut(&EntityId(1)).unwrap().origin += 1;

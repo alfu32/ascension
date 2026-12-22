@@ -847,6 +847,7 @@ def generate():
     space_centre(definition, row, tag, need, produce, cost)
     capital_succession(definition, row, tag)
     stellarator(definition, row, tech)
+    inhibitor_fields(row, tech, need)
     research = [r for r in research if r[3] not in transport_research]
     # Library grid: one row per age, the advance in column 0 and the tracks in 1-4,
     # three ages per page. Other research is listed by the age it needs.
@@ -1012,6 +1013,19 @@ INHIBITOR_ARRIVAL_DAMAGE = 1000
 INHIBITOR_ARRIVAL_RADIUS = 12_000
 # Task 118: the age the jump inhibitor comes in (it was starfaring until then).
 INHIBITOR_AGE = 'expansion'
+# Task 257 (owner, 2026-12-22): the inhibitor holds a field around its planet (milli-tiles of the
+# system's plane), widened by two researches at the inhibitor; its tiers are planetary, wider orbit
+# and solar. As built (planetary) it covers the planet and its orbit: ships hold within `space.orbit_reach` (6 tiles) of the planet, the largest hull reaches
+# a little over 2 tiles from there in the system view, so 8 tiles. The wider-orbit field is the
+# arrival strike's 12 tiles (the planet's moons too). The solar field is wider than any
+# system (rims at about 256 tiles from the star, the outermost planet at 240), so its boundary is
+# the system's edge.
+INHIBITOR_FIELD_RADIUS = 8_000
+INHIBITOR_FIELD_RESEARCH = [
+    # key, name, age, field radius it gives, the research it needs
+    ('wider_orbit_inhibition', 'Wider Orbit Inhibition Field', 'abundance', INHIBITOR_ARRIVAL_RADIUS, None),
+    ('solar_inhibition', 'Solar Inhibition Field', 'galactic', 1_000_000, 'wider_orbit_inhibition'),
+]
 # Spaceport research: key, name, age, the rule it enables.
 ROUTE_RESEARCH = [
     ('enhanced_sensors', 'Enhanced Sensors', 'expansion', 'route_sensors'),
@@ -1043,9 +1057,11 @@ def jumps_and_inhibitors(definition, row, tag, need, produce, cost, tech, emit):
         produce('unit.' + builder, full, 'construct', 'military')
     row('placement_rule', entity_type_id=Ref(full), rule='in_own_territory')
     row('placement_rule', entity_type_id=Ref(full), rule='on_terrain', ref_def_id=Ref('ter.plain'))
-    # Its reach is the whole star system of the planet it stands on.
-    row('et_inhibitor', entity_type_id=Ref(full), reach='system', charge_pct=INHIBITOR_CHARGE_PCT,
-        arrival_damage=INHIBITOR_ARRIVAL_DAMAGE, arrival_radius=INHIBITOR_ARRIVAL_RADIUS)
+    # It acts in the star system of the planet it stands on: its field around that planet, the
+    # charge penalty in the whole system (task 257).
+    row('et_inhibitor', entity_type_id=Ref(full), reach='system', field_radius=INHIBITOR_FIELD_RADIUS,
+        charge_pct=INHIBITOR_CHARGE_PCT, arrival_damage=INHIBITOR_ARRIVAL_DAMAGE,
+        arrival_radius=INHIBITOR_ARRIVAL_RADIUS)
     for key, name, age_key, rule in ROUTE_RESEARCH:
         age = AGES.index(age_key)
         full = 'tech.' + key
@@ -1322,6 +1338,28 @@ def stellarator(definition, row, tech):
          {'wealth': 100 * (age + 1), 'knowledge': 50 * (age + 1)})
     row('tech_effect', tech_id=Ref('tech.stellarator_survey'), effect='enable_rule',
         rule_key='stellarator_survey')
+
+
+def inhibitor_fields(row, tech, need):
+    """Task 257: the stat of the jump inhibitor's field and the two researches at the inhibitor
+    that widen it, each in its own age (the second needs the first), priced as the spaceport's
+    route research of that age. Written after every other definition so earlier ids stay."""
+    row('stat', key='field_radius', scope='entity',
+        note='milli-tiles of the system plane around its planet a jump inhibitor holds (et_inhibitor.field_radius)')
+    # The inhibitor researches them (it takes research orders, no rally point: it trains nothing).
+    row('et_producer', entity_type_id=Ref('bld.jump_inhibitor'), has_rally=0)
+    radius = INHIBITOR_FIELD_RADIUS
+    for key, name, age_key, wide, needs in INHIBITOR_FIELD_RESEARCH:
+        age = AGES.index(age_key)
+        full = 'tech.' + key
+        tech(full, name, age, 'jump_inhibitor', 300 + age * 50,
+             {'wealth': 100 * (age + 1), 'knowledge': 50 * (age + 1)})
+        if needs:
+            # Its own group: the age and the earlier research are both needed.
+            need(full, 'tech.' + needs, 1)
+        row('modifier', source_def_id=Ref(full), target_def_id=Ref('bld.jump_inhibitor'),
+            stat_key='field_radius', op='add', value=wide - radius)
+        radius = wide
 
 
 def ascension(row, tech):

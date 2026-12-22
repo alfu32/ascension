@@ -420,7 +420,8 @@ impl crate::load::SqlEnum for TechEffectKind {
 /// Where a jump inhibitor's effect reaches (`et_inhibitor.reach`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum InhibitorReach {
-    /// SQL value `system`: the whole star system of the planet it stands on.
+    /// SQL value `system`: the star system of the planet it stands on (its charge penalty;
+    /// its field covers part or all of that system, task 257).
     System,
 }
 impl crate::load::SqlEnum for InhibitorReach {
@@ -1633,6 +1634,9 @@ pub struct Inhibitor {
     pub entity_type_id: DefId,
     /// The `reach` column.
     pub reach: InhibitorReach,
+    /// The `field_radius` column: base radius of its field around its planet, milli-tiles of
+    /// the system's plane (stat `field_radius`, task 257).
+    pub field_radius: i64,
     /// The `charge_pct` column: extra jump charge time of the enemy ships it holds.
     pub charge_pct: i64,
     /// The `arrival_damage` column: hit points an enemy ship loses on jumping into its system.

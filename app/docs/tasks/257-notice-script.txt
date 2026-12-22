@@ -1,0 +1,11 @@
+# Task 257, replayed by --script in --universe mode (--players 2 --ai none, seed 1, --view
+# system,home): player two's jump inhibitor stands on player one's home planet (planetary field,
+# 8 tiles). Two space frigates of player one in orbit over the planet are sent to the nearest
+# system: they fly out of the field first, and the notice opens the first time.
+# Screenshot: --size 1280x800 --after 14 (docs/img/257-notice.png).
+0 grant-age age.expansion
+0 place 2 bld.jump_inhibitor @30,10
+0 place-orbit 1 unit.space_frigate @0,-30
+0 place-orbit 1 unit.space_frigate @4,-30
+2 ships
+100 travel system1

@@ -126,7 +126,7 @@ pub use rom_geo::SurfacePos;
 pub use sites::SiteLook;
 pub use space::{
     AlertView, CapitalView, ChargeView, ClaimState, ClaimView, ColonyView, CountdownView,
-    FLASH_TICKS, FlashView, HoldView, ResidenceSide, ResidenceView, ResourceBodyView,
+    FLASH_TICKS, FieldView, FlashView, HoldView, ResidenceSide, ResidenceView, ResourceBodyView,
     STRIKE_FLASH_TICKS, ShipView, SpaceSnapshot, StrikeView, TransitView,
 };
 pub use stats::RenderStats;
@@ -146,8 +146,9 @@ pub use direct::{DriveView, FlightPhase, HudDirect, Steer};
 
 pub use hud::{
     ASCEND_COLUMNS, CHAT_HISTORY_ROWS, HudAgeDialog, HudAscendChoice, HudAscendDialog, HudAssist,
-    HudChat, HudChatHistory, HudChatLine, HudCurfew, HudDiplomacy, HudDiplomacyLine, HudPanel,
-    HudRanking, HudResearch, HudResource, HudSelection, HudSnapshot, HudToggle, RankStanding,
+    HudChat, HudChatHistory, HudChatLine, HudCurfew, HudDiplomacy, HudDiplomacyLine,
+    HudNoticeDialog, HudPanel, HudRanking, HudResearch, HudResource, HudSelection, HudSnapshot,
+    HudToggle, RankStanding,
 };
 pub use hud_model::{
     AlertMark, ButtonState, HudAlert, HudBlast, HudButton, HudCapital, HudCard, HudCityName,

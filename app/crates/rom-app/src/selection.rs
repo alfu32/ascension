@@ -1052,6 +1052,11 @@ impl Controller {
         self.set_selection(vec![id]);
     }
 
+    /// Selects `ids` (task 257: the ships the inhibitor notice sends to attack it).
+    pub fn select_these(&mut self, ids: Vec<EntityId>) {
+        self.set_selection(ids);
+    }
+
     fn set_selection(&mut self, mut ids: Vec<EntityId>) {
         ids.sort();
         ids.dedup();
@@ -5053,13 +5058,15 @@ impl Controller {
                 "Patrol: click a point; hold Shift to add more points and patrol the loop".into()
             };
         }
-        // A jump inhibitor says what it does to enemy ships (task 104), from its component.
+        // A jump inhibitor says its field's tier and radius, what it does to enemy ships and
+        // the research that widens it (tasks 104 and 257).
         if hud.help.is_empty()
-            && let Some(inhibitor) = own
+            && let Some(help) = own
                 .iter()
-                .find_map(|e| rules.entity_types[&e.type_id].inhibitor.as_ref())
+                .filter(|e| rules.entity_types[&e.type_id].inhibitor.is_some())
+                .find_map(|e| crate::inhibitor_view::inhibitor_help(world, e.id))
         {
-            hud.help = inhibitor_help(inhibitor);
+            hud.help = help;
         }
         // A market says how its prices work (task 107).
         if hud.help.is_empty()
@@ -5242,6 +5249,7 @@ impl Controller {
                     }
                     if !foreign {
                         lines.extend(crate::space_view::charge_line(world, e));
+                        lines.extend(crate::inhibitor_view::leg_line(world, e.id));
                         lines.extend(crate::space_view::flight_line(world, e));
                     }
                     lines
@@ -5651,21 +5659,6 @@ fn trade_button(
     };
 }
 
-fn inhibitor_help(inhibitor: &rom_rules::Inhibitor) -> String {
-    let mut help = format!(
-        "Enemy ships in this star system may leave only the way they came, charging {} % longer",
-        inhibitor.charge_pct.max(0)
-    );
-    if inhibitor.arrival_damage > 0 {
-        help.push_str(&format!(
-            "; each that jumps in is struck for {} hit points (craft aboard a carrier are \
-             sheltered)",
-            inhibitor.arrival_damage
-        ));
-    }
-    help
-}
-
 /// Why a jump to another star cluster is refused (task 163): "Other clusters open in the Age of
 /// Abundance", naming the first age of the galactic tier from the rules.
 pub(crate) fn cluster_closed_message(rules: &rom_rules::Rules) -> String {
@@ -5829,10 +5822,6 @@ fn rejection_message(
         }
         SimError::BoundToOrbit => "A satellite moves only within its orbit".into(),
         SimError::ClusterClosed => cluster_closed_message(world.rules()),
-        SimError::HeldByInhibitor => {
-            "An enemy jump inhibitor holds this system: leave the way you came, or destroy it"
-                .into()
-        }
         SimError::NeedsMarketTrading => format!(
             "Trading at the market needs {}",
             crate::hud::rule_tech_name(world, rom_sim::RULE_MARKET_TRADING)

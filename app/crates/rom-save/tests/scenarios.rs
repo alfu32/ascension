@@ -343,11 +343,59 @@ fn a_save_during_a_jump_charge() {
     run_until(&mut w, 4000, |w| {
         w.jump_charge(ship).is_some_and(|c| c.progress >= 20)
     });
-    assert_eq!(w.arrived_from(ship), Some(1));
     assert!(!w.known_routes(P1).is_empty());
     let charge = w.jump_charge(ship).unwrap();
     assert!(charge.progress < charge.required);
     check("jump_charge", &rules, w, charge.required + 200, |_| {});
+}
+
+/// Task 257: player two's jump inhibitor on the home planet both players share (every research
+/// done: its field is the whole system) and a cruiser of player one, sent `out` of the system
+/// from the planet or in to its star from system 2.
+fn field_leg_world(
+    rules: &std::sync::Arc<rom_rules::Rules>,
+    out: bool,
+) -> (World, rom_sim::EntityId) {
+    let mut w = universe(rules);
+    w.place_for_setup(id(&w, "bld.jump_inhibitor"), P2, at(HOME, 40_500, 20_500))
+        .unwrap();
+    let space = |w: &World, system| w.space_of(system).unwrap();
+    let (from, to) = if out {
+        (
+            w.body_position(HOME).unwrap(),
+            w.body_position(space(&w, 2)).unwrap(),
+        )
+    } else {
+        (
+            w.system_edge(2, 1).unwrap(),
+            w.body_position(space(&w, 1)).unwrap(),
+        )
+    };
+    let ship = w.spawn(id(&w, "unit.space_cruiser"), P1, from).unwrap();
+    order(&mut w, ship, "travel", None, Some(to));
+    (w, ship)
+}
+
+#[test]
+fn a_save_on_a_field_leg_out_of_an_inhibited_system() {
+    let rules = rules();
+    let (mut w, ship) = field_leg_world(&rules, true);
+    ticks(&mut w, 20);
+    let leg = w.field_leg(ship).expect("flying out to the edge");
+    assert!(!leg.inbound && leg.to_edge);
+    check("field_leg_out", &rules, w, leg.ticks + 400, |_| {});
+}
+
+#[test]
+fn a_save_on_a_field_leg_into_an_inhibited_system() {
+    let rules = rules();
+    let (mut w, ship) = field_leg_world(&rules, false);
+    run_until(&mut w, 4000, |w| {
+        w.field_leg(ship).is_some_and(|l| l.inbound)
+    });
+    ticks(&mut w, 10);
+    let leg = w.field_leg(ship).expect("flying in from the edge");
+    check("field_leg_in", &rules, w, leg.ticks + 40, |_| {});
 }
 
 /// Two transports at another planet: one landed with its units out, one descending with

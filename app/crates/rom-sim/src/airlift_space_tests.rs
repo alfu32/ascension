@@ -395,7 +395,6 @@ fn jump_scenario() -> (u64, Vec<Result<(), SimError>>, u64) {
     let e = w.entity(barracks).unwrap();
     assert_eq!(w.system_space(e.pos.body), Some(2));
     assert_eq!(stage(&w, barracks), Some(FlightStage::Space));
-    assert_eq!(w.arrived_from(barracks), Some(1));
     until(&mut w, 2000, "at the star", |w| {
         w.building_flight(barracks)
             .is_some_and(|f| f.goal.is_none())
@@ -465,28 +464,46 @@ fn space_weapons_reach_a_building_in_space() {
     assert_eq!(space_fight(), (hash, hp));
 }
 
-/// An enemy jump inhibitor in its system holds it as it holds a ship: it may leave only the way
-/// it came, and it came by no route.
-fn held_scenario() -> (u64, Result<(), SimError>, Result<(), SimError>) {
+/// An enemy jump inhibitor's field holds it as it holds a ship (task 257): risen into the orbit
+/// of the inhibitor's planet it flies out of the field before it charges, and still reaches the
+/// other star. Returns the hash, where it charged and how far that is from the planet.
+fn held_scenario() -> (u64, Pos, u64) {
     let rules = rules();
     let mut w = world(&rules, "age.galactic", &[SYSTEM, STARS]);
-    let barracks = lifted_barracks(&mut w);
-    let free = to_star(&mut w, barracks, 2);
-    order(&mut w, barracks, "fly", Some(on(2, 16, 30))).unwrap();
     let inhibitor = w.rules.id_of("bld.jump_inhibitor").unwrap();
-    w.spawn(inhibitor, P2, on(2, 40, 40)).unwrap();
-    ticks(&mut w, 2);
-    let held = to_star(&mut w, barracks, 2);
-    ticks(&mut w, 20);
-    (w.hash(), free, held)
+    let inhibitor = w.spawn(inhibitor, P2, on(2, 40, 40)).unwrap();
+    let barracks = lifted_barracks(&mut w);
+    let field = w.inhibitor_fields(1);
+    assert_eq!(field.len(), 1);
+    assert_eq!(field[0].inhibitor, inhibitor);
+    to_star(&mut w, barracks, 2).unwrap();
+    until(&mut w, 6000, "charging", |w| {
+        stage(w, barracks) == Some(FlightStage::Charging)
+    });
+    let at = w.entity(barracks).unwrap().pos;
+    let planet = w.body_position(BodyId(2)).unwrap();
+    until(&mut w, 6000, "arrived at the other star", |w| {
+        w.entity(barracks)
+            .is_some_and(|e| w.system_space(e.pos.body) == Some(2))
+    });
+    (w.hash(), at, at.distance(planet))
 }
 
 #[test]
-fn an_enemy_inhibitor_holds_a_building_as_a_ship() {
-    let (hash, free, held) = held_scenario();
-    assert_eq!(free, Ok(()));
-    assert_eq!(held, Err(SimError::HeldByInhibitor));
-    assert_eq!(held_scenario().0, hash);
+fn an_enemy_inhibitor_field_holds_a_building_as_a_ship() {
+    let (hash, at, out) = held_scenario();
+    let rules = rules();
+    let base = rules.entity_types[&rules.id_of("bld.jump_inhibitor").unwrap()]
+        .inhibitor
+        .as_ref()
+        .unwrap()
+        .field_radius as u64;
+    // It charged just outside the planetary field, not in its planet's orbit.
+    assert!(
+        out >= base && out <= base + 1000,
+        "charged {out} from the planet"
+    );
+    assert_eq!(held_scenario(), (hash, at, out));
 }
 
 /// The pool of shield `id`, if it has one.

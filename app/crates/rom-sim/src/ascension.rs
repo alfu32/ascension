@@ -325,7 +325,6 @@ impl World {
                 let e = &transit.entity;
                 self.types
                     .remove(e.owner, e.type_id, e.id, e.build_progress.is_some());
-                self.space.arrivals.remove(&id);
                 self.stats.orders_cancelled += e.orders.len() as u64;
             }
             self.players
