@@ -1205,20 +1205,47 @@ impl Scene {
                         ));
                     }
                 }
-                // A system a jump inhibitor holds: a faint boundary at its rim.
-                if let Some(hold) = state.snapshot.hold_of(system_id) {
-                    let [r, g, b] = if hold.enemy {
+                // Jump inhibitor fields (task 257): a faint ring in the owner's colour (red for
+                // an enemy's) about the planet at the field's radius; a field over the whole
+                // system is the boundary at the rim, where jumps happen.
+                for field in state
+                    .snapshot
+                    .fields
+                    .iter()
+                    .filter(|f| f.system == system_id)
+                {
+                    let [r, g, b] = if field.enemy {
                         HOLD_ENEMY
                     } else {
-                        owner_rgb(hold.owner)
+                        owner_rgb(field.owner)
                     };
-                    for (radius, alpha) in [(1.06, 120.0), (1.09, 60.0)] {
+                    if field.solar {
+                        for (radius, alpha) in [(crate::space::FIELD_RIM, 120.0), (1.09, 60.0)] {
+                            overlay.tris.extend(annulus(
+                                [0.0, 0.3, 0.0],
+                                SYSTEM_RADIUS * radius,
+                                thickness * 1.6,
+                                [r, g, b, (alpha * detail) as u8],
+                                180,
+                            ));
+                        }
+                        continue;
+                    }
+                    let Some(at) = universe
+                        .body_index(field.planet)
+                        .and_then(|index| bodies_placed.iter().find(|p| p.body == index))
+                    else {
+                        continue;
+                    };
+                    let radius =
+                        crate::space::field_ring_radius(at, field.reaches) * grown(field.planet);
+                    for (grow, alpha) in [(1.0, 130.0), (1.03, 60.0)] {
                         overlay.tris.extend(annulus(
-                            [0.0, 0.3, 0.0],
-                            SYSTEM_RADIUS * radius,
-                            thickness * 1.6,
+                            [at.pos[0], 0.35, at.pos[2]],
+                            radius * grow,
+                            thickness * 1.1,
                             [r, g, b, (alpha * detail) as u8],
-                            180,
+                            120,
                         ));
                     }
                 }

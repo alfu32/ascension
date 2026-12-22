@@ -137,6 +137,8 @@ pub struct HudSnapshot {
     pub age_dialog: Option<HudAgeDialog>,
     /// The ascension dialog (task 232): an ascended person chooses its side and its avatar.
     pub ascend_dialog: Option<HudAscendDialog>,
+    /// A notice with advice over the world (task 257: an enemy jump inhibitor's field).
+    pub notice_dialog: Option<HudNoticeDialog>,
     /// The entity the pointer rests on in the world, its side and what a right click on it
     /// does (task 151).
     pub pointer: Option<crate::HudPointer>,
@@ -316,6 +318,111 @@ pub struct HudAscendChoice {
     pub detail: String,
     /// Chosen: drawn lit.
     pub chosen: bool,
+}
+
+/// A notice over the world with what to do and buttons (task 257: an enemy jump inhibitor's
+/// field holds the person's ships), until a button closes it. Text is formatted by the app.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HudNoticeDialog {
+    /// The title, "Enemy jump inhibitor".
+    pub title: String,
+    /// What happened and what it means, one paragraph.
+    pub text: String,
+    /// The heading over the advice, "What to do".
+    pub heading: String,
+    /// The advice, one paragraph each.
+    pub advice: Vec<String>,
+    /// The buttons, left to right: [`crate::HudRegionKind::NoticeButton`] by index.
+    pub buttons: Vec<String>,
+}
+
+/// Where the notice dialog's parts are drawn on screen.
+pub(crate) struct NoticeLayout {
+    pub panel: Rect,
+    pub title: Rect,
+    /// The paragraph's area, its lines from the top.
+    pub text: Rect,
+    pub heading: Rect,
+    /// Each advice paragraph's area.
+    pub advice: Vec<Rect>,
+    pub buttons: Vec<Rect>,
+}
+
+/// Height of a line of small text in the notice dialog, at scale 1.
+const NOTICE_LINE: f32 = 22.0;
+
+/// The lines a paragraph takes at `width` pixels, counted from its length with a margin over
+/// the small font's mean advance of about 5.8 pixels (the layout is worked out where no font is
+/// at hand: the pointer's picking).
+fn notice_lines(text: &str, width: f32, s: f32) -> usize {
+    let per_line = (width / (6.5 * s)).max(12.0) as usize;
+    text.chars().count().div_ceil(per_line).max(1)
+}
+
+/// Lays out the notice dialog for this screen: centred, the title, the paragraph, the heading
+/// and the advice, and the buttons side by side at the bottom.
+pub(crate) fn notice_layout(l: &HudLayout, dialog: &HudNoticeDialog) -> NoticeLayout {
+    let s = l.scale.max(0.1);
+    let width = (760.0 * s).min(l.width - 32.0);
+    let margin = 40.0 * s;
+    let inner = width - 2.0 * margin;
+    let line = NOTICE_LINE * s;
+    let bullet = 18.0 * s;
+    let text_lines = notice_lines(&dialog.text, inner, s);
+    let advice: Vec<usize> = dialog
+        .advice
+        .iter()
+        .map(|a| notice_lines(a, inner - bullet, s))
+        .collect();
+    let (button_h, gap) = (34.0 * s, 10.0 * s);
+    let height = (26.0 + 44.0) * s
+        + text_lines as f32 * line
+        + 16.0 * s
+        + line
+        + advice.iter().sum::<usize>() as f32 * line
+        + advice.len() as f32 * 6.0 * s
+        + 18.0 * s
+        + button_h
+        + 28.0 * s;
+    let height = height.min(l.height - 16.0);
+    let x = ((l.width - width) / 2.0).max(0.0);
+    let y = ((l.height - height) / 2.0).max(8.0);
+    let title = Rect::new(x, y + 26.0 * s, width, 40.0 * s);
+    let mut at = y + (26.0 + 44.0) * s;
+    let text = Rect::new(x + margin, at, inner, text_lines as f32 * line);
+    at += text_lines as f32 * line + 16.0 * s;
+    let heading = Rect::new(x + margin, at, inner, line);
+    at += line;
+    let advice = advice
+        .iter()
+        .map(|n| {
+            let rect = Rect::new(x + margin + bullet, at, inner - bullet, *n as f32 * line);
+            at += *n as f32 * line + 6.0 * s;
+            rect
+        })
+        .collect();
+    at += 18.0 * s;
+    let count = dialog.buttons.len().max(1) as f32;
+    let button_w = ((inner - gap * (count - 1.0)) / count).min(260.0 * s);
+    let row = button_w * count + gap * (count - 1.0);
+    let buttons = (0..dialog.buttons.len())
+        .map(|i| {
+            Rect::new(
+                x + (width - row) / 2.0 + i as f32 * (button_w + gap),
+                at,
+                button_w,
+                button_h,
+            )
+        })
+        .collect();
+    NoticeLayout {
+        panel: Rect::new(x, y, width, height),
+        title,
+        text,
+        heading,
+        advice,
+        buttons,
+    }
 }
 
 /// Avatar buttons in a row of the ascension dialog.
@@ -513,6 +620,7 @@ impl Default for HudSnapshot {
             chat: HudChat::default(),
             age_dialog: None,
             ascend_dialog: None,
+            notice_dialog: None,
             pointer: None,
             flashes: Vec::new(),
             sides: Vec::new(),
@@ -3030,6 +3138,9 @@ impl HudPainter {
         if let Some(dialog) = &h.ascend_dialog {
             self.ascend_dialog(l, dialog, overlay);
         }
+        if let Some(dialog) = &h.notice_dialog {
+            self.notice_dialog(l, dialog, overlay);
+        }
         if let Some(dialog) = &h.age_dialog {
             self.age_dialog(l, dialog);
         }
@@ -3458,6 +3569,97 @@ impl HudPainter {
             Align::Centre,
             MUTED,
         );
+    }
+}
+
+impl HudPainter {
+    /// The notice dialog (task 257): the world dimmed, a framed panel in the middle with the
+    /// title, the paragraph, "What to do" and its advice, and the buttons; a hovered button is
+    /// lit, the last (the one that only closes it) drawn plainer.
+    fn notice_dialog(&mut self, l: &HudLayout, dialog: &HudNoticeDialog, overlay: &HudOverlay) {
+        let s = l.scale.max(0.1);
+        let layout = notice_layout(l, dialog);
+        let line = NOTICE_LINE * s;
+        self.solid(Rect::new(0.0, 0.0, l.width, l.height), [2, 4, 8, 120]);
+        let p = layout.panel;
+        self.solid(p, [12, 17, 24, 245]);
+        self.frame(p, (3.0 * s).max(1.0), [184, 138, 69, 255]);
+        let inset = 7.0 * s;
+        self.frame(
+            Rect::new(
+                p.x + inset,
+                p.y + inset,
+                p.w - 2.0 * inset,
+                p.h - 2.0 * inset,
+            ),
+            (1.0 * s).max(1.0),
+            [232, 201, 138, 150],
+        );
+        self.text_scaled(
+            &dialog.title,
+            layout.title,
+            (TextSize::Large, 1.4),
+            Align::Centre,
+            GOLD,
+        );
+        let paragraph = |hud: &mut Self, text: &str, area: Rect, colour| {
+            for (i, row) in hud
+                .wrap(text, area.w, TextSize::Small, 1.0)
+                .iter()
+                .enumerate()
+            {
+                let rect = Rect::new(area.x, area.y + i as f32 * line, area.w, line);
+                hud.text(row, rect, TextSize::Small, Align::Left, colour);
+            }
+        };
+        paragraph(self, &dialog.text, layout.text, WHITE);
+        self.text(
+            &dialog.heading,
+            layout.heading,
+            TextSize::Small,
+            Align::Left,
+            CYAN,
+        );
+        for (advice, area) in dialog.advice.iter().zip(&layout.advice) {
+            let dot = 6.0 * s;
+            self.solid(
+                Rect::new(area.x - 13.0 * s, area.y + (line - dot) / 2.0, dot, dot),
+                [63, 208, 255, 220],
+            );
+            paragraph(self, advice, *area, WHITE);
+        }
+        let last = dialog.buttons.len().saturating_sub(1);
+        for (i, (rect, label)) in layout.buttons.iter().zip(&dialog.buttons).enumerate() {
+            let lit = overlay
+                .hover
+                .is_some_and(|t| t.region == crate::HudRegionKind::NoticeButton && t.index == i);
+            let fill = match (i == last, lit) {
+                (_, true) => [58, 70, 88, 250],
+                (true, false) => [30, 32, 38, 235],
+                (false, false) => [26, 40, 56, 240],
+            };
+            self.solid(*rect, fill);
+            self.frame(
+                *rect,
+                (1.5 * s).max(1.0),
+                [232, 201, 138, if lit { 255 } else { 170 }],
+            );
+            let factor = self
+                .fit_factor(label, rect.w - 8.0 * s, TextSize::Small)
+                .min(1.0);
+            self.text_scaled(
+                label,
+                Rect::new(
+                    rect.x + 4.0 * s,
+                    rect.y + 6.0 * s,
+                    rect.w - 8.0 * s,
+                    rect.h - 8.0 * s,
+                ),
+                (TextSize::Small, factor),
+                Align::Centre,
+                if lit { WHITE } else { GOLD },
+            );
+        }
     }
 }
 

@@ -762,6 +762,7 @@ fn load_et_inhibitor(conn: &Connection) -> Result<Vec<Inhibitor>, RulesError> {
             Ok(Inhibitor {
                 entity_type_id: DefId(row.get("entity_type_id")?),
                 reach: enum_value(row, "reach", "et_inhibitor", &identity)?,
+                field_radius: row.get("field_radius")?,
                 charge_pct: row.get("charge_pct")?,
                 arrival_damage: row.get("arrival_damage")?,
                 arrival_radius: row.get("arrival_radius")?,

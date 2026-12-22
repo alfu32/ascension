@@ -185,17 +185,45 @@ pub struct ChargeView {
 }
 
 /// A star system where a jump inhibitor stands that player one knows of.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HoldView {
     /// The system.
     pub system: u32,
     /// The inhibitor's owner.
     pub owner: u8,
+    /// The owner's name, "Romans (2)", or "You" for player one's own.
+    pub owner_name: String,
     /// Whether it holds player one's ships (an enemy's); otherwise it is player one's or an
     /// ally's and holds their enemies.
     pub enemy: bool,
-    /// Hit points an enemy ship loses on jumping into the system (task 104); 0 strikes none.
+    /// Hit points an enemy ship loses on jumping in near its planet (task 104); 0 strikes none.
     pub arrival_damage: u32,
+    /// How much longer enemy ships charge in the system, percent.
+    pub charge_pct: u32,
+    /// Its field (task 257), as a phrase: "a 12-tile field around Sol III (wider orbit)".
+    pub field: String,
+}
+
+/// A jump inhibitor's field the player knows of (task 257): a faint ring in the owner's colour
+/// about its planet in the system view, or the ring at the rim for a field over the whole
+/// system.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FieldView {
+    /// The system.
+    pub system: u32,
+    /// The planet the inhibitor stands on.
+    pub planet: u32,
+    /// The inhibitor's owner.
+    pub owner: u8,
+    /// Whether it holds player one's ships (an enemy's).
+    pub enemy: bool,
+    /// Its radius in orbit reaches (`space.orbit_reach`): the unit of a ship's offset beside a
+    /// body ([`ShipView::x`]).
+    pub reaches: f32,
+    /// Whether it covers the whole system (the solar tier).
+    pub solar: bool,
+    /// The words on hover: "Jump inhibitor field (Romans): wider orbit, 12 tiles".
+    pub label: String,
 }
 
 /// A jump inhibitor's blow on a ship that jumped into its system (task 104), seen as a flash
@@ -349,6 +377,8 @@ pub struct SpaceSnapshot {
     pub charges: Vec<ChargeView>,
     /// Systems with a jump inhibitor the player knows of, ascending by system.
     pub holds: Vec<HoldView>,
+    /// The fields of the jump inhibitors the player knows of (task 257), by system.
+    pub fields: Vec<FieldView>,
     /// Blasts on planets the player sees, newest last (task 75).
     pub flashes: Vec<FlashView>,
     /// Blows of jump inhibitors on arriving ships the player sees, oldest first (task 104).
@@ -622,34 +652,85 @@ pub fn arc(
         .collect()
 }
 
-/// The words for a system's jump inhibitor in the pointer's tooltip, if it has one.
+/// The words for a system's jump inhibitor in the pointer's tooltip, if it has one (task 257:
+/// the rule in one line, then the strike).
 pub fn hold_text(hold: &HoldView) -> (String, String) {
     let strike = |whose: &str| match hold.arrival_damage {
         0 => String::new(),
         damage => format!(
-            "{whose} ships jumping in near its planet are struck for {damage} hit points \
-             (craft aboard a carrier are sheltered) · "
+            " · {whose} ships jumping in near its planet are struck for {damage} hit points"
         ),
     };
+    let charge = hold.charge_pct;
     if hold.enemy {
         (
-            format!("Held by a jump inhibitor of player {}", hold.owner),
             format!(
-                "{}Your ships here may leave only the way they came, after a longer charge · \
-                 destroy or capture it to free them",
+                "{} hold {} with a jump inhibitor",
+                hold.owner_name, hold.field
+            ),
+            format!(
+                "Your ships fly out of it to jump and come in at its edge, charging {charge} % \
+                 longer here{}",
                 strike("Your")
             ),
         )
     } else {
         (
-            "Your jump inhibitor holds this system".to_owned(),
+            match hold.owner_name.as_str() {
+                "You" | "" => format!("Your jump inhibitor holds {}", hold.field),
+                ally => format!(
+                    "{ally}, your ally, hold {} with a jump inhibitor",
+                    hold.field
+                ),
+            },
             format!(
-                "{}Enemy ships here may leave only the way they came, after a longer charge",
+                "Enemy ships fly out of it to jump and come in at its edge, charging {charge} % \
+                 longer here{}",
                 strike("Enemy")
             ),
         )
     }
 }
+
+/// How large a field's ring is drawn about its planet placed as `at`: its radius in orbit
+/// reaches at the scale ships beside the planet are drawn ([`ship_frame_pos`]), and never inside
+/// the planet's clear zone.
+pub fn field_ring_radius(at: &PlacedBody, reaches: f32) -> f32 {
+    let step = at.radius.max(CLUSTER_MIN_RADIUS) * CLUSTER_RADII;
+    (reaches * step).max(at.radius * CLEAR_RADII * 1.1)
+}
+
+/// The field whose ring the frame point `point` (on the system plane) lies on, in system
+/// `system` laid out as `placed`: within `slack` system units of the ring, or of the rim for a
+/// field over the whole system (drawn at [`FIELD_RIM`] times the system's radius).
+pub fn field_at<'a>(
+    scene: &UniverseScene,
+    placed: &[PlacedBody],
+    fields: &'a [FieldView],
+    system: u32,
+    point: [f32; 3],
+    slack: f32,
+) -> Option<&'a FieldView> {
+    fields.iter().filter(|f| f.system == system).find(|f| {
+        let (centre, radius) = if f.solar {
+            ([0.0; 3], crate::universe::SYSTEM_RADIUS * FIELD_RIM)
+        } else {
+            let Some(at) = scene
+                .body_index(f.planet)
+                .and_then(|index| placed.iter().find(|p| p.body == index))
+            else {
+                return false;
+            };
+            (at.pos, field_ring_radius(at, f.reaches))
+        };
+        let d = (point[0] - centre[0]).hypot(point[2] - centre[2]);
+        (d - radius).abs() <= slack.max(radius * 0.08)
+    })
+}
+
+/// The share of the system's radius at which the ring of a field over the whole system is
+/// drawn.
+pub const FIELD_RIM: f32 = 1.06;
 
 /// [`hover_help`] with what the snapshot adds: a system with a jump inhibitor, or a star in
 /// one, says what it does.
@@ -2643,8 +2724,11 @@ mod tests {
             holds: vec![HoldView {
                 system: id,
                 owner: 2,
+                owner_name: "Romans (2)".into(),
                 enemy: true,
                 arrival_damage: 1000,
+                charge_pct: 50,
+                field: "a 12-tile field around S2 b (wider orbit)".into(),
             }],
             ..SpaceSnapshot::default()
         };
@@ -2656,7 +2740,16 @@ mod tests {
             &snapshot,
         );
         assert!(name.starts_with("S2 (star system)") && name.contains("jump inhibitor"));
-        assert!(action.contains("only the way they came"));
+        // Task 257: the field, its tier and the edge rule in one line.
+        assert!(
+            name.contains("Romans (2) hold a 12-tile field around S2 b (wider orbit)"),
+            "{name}"
+        );
+        assert!(
+            action.starts_with("Your ships fly out of it to jump and come in at its edge")
+                && action.contains("charging 50 % longer"),
+            "{action}"
+        );
         // Task 104: and that ships jumping in are struck, for how much.
         assert!(action.contains("struck for 1000 hit points"));
         let (_, plain) = space_hover_help(

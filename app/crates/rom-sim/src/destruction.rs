@@ -539,7 +539,6 @@ impl World {
             let e = &transit.entity;
             self.types
                 .remove(e.owner, e.type_id, e.id, e.build_progress.is_some());
-            self.space.arrivals.remove(&id);
             self.stats.orders_cancelled += e.orders.len() as u64;
             *self.stats.losses.entry(e.owner).or_default() += 1;
         }
@@ -716,7 +715,6 @@ impl World {
         self.blasts.retain(|b| !gone.bodies.contains(&b.pos.body));
         self.wrecks.retain(|w| !gone.bodies.contains(&w.pos.body));
         self.strikes.retain(|s| !gone.systems.contains(&s.system));
-        self.space.arrivals.retain(|_, s| !gone.systems.contains(s));
     }
 
     /// The evil path's state for a snapshot.

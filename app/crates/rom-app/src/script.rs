@@ -21,7 +21,9 @@
 //! then takes `type` and `key` as the chat does, task 144), `top` (the buttons beside the clock:
 //! `top 0` opens the diplomacy panel), `diplomacy` (the n-th button of the diplomacy panel),
 //! `diplomacy-close` (task 196), `assist` (the n-th toggle of the assistant's panel),
-//! `assist-fold` (task 193) and `find-avatar` (the "Find my avatar" button, task 253). `brush-down <point>`, `brush-move <point>` and `brush-up` press,
+//! `assist-fold` (task 193), `find-avatar` (the "Find my avatar" button, task 253) and `notice`
+//! (the n-th button of the enemy jump inhibitor notice, task 257; `hud inhibitor-notice` opens
+//! that notice for the first enemy field that holds player one). `brush-down <point>`, `brush-move <point>` and `brush-up` press,
 //! drag and release the left button with a brush in hand (task 150).
 //!
 //! Live names (resolved at the step, in entity id order): `relicN` = free carry nodes,
@@ -71,7 +73,8 @@
 //! `good <player id>` has that ascended player take the good with its first avatar choice, and
 //! `stellarator <player id> <point> [facing]` has it place a stellarator there on player one's
 //! home planet (ordinary orders, task 235); `stellaratorN` names the N-th stellarator, whoever
-//! placed it, for `click`, `rclick` and `point`.
+//! placed it, for `click`, `rclick` and `point`; `inhibitorN` the N-th jump inhibitor, whoever
+//! built it (task 257).
 //!
 //! `rankings` shows or hides the rankings panel, as F8 does (task 160). `age-close` closes the
 //! new-age dialog if it is open, as a click does (task 193).
@@ -210,6 +213,9 @@ pub enum ScriptAction {
     ToggleRankings,
     /// Close the new-age dialog if it is open, as a click does (task 193's screenshot).
     CloseAgeDialog,
+    /// Open the enemy jump inhibitor notice for the first enemy field that holds player one
+    /// (task 257's picture): `hud inhibitor-notice`.
+    InhibitorNotice,
     /// The player orders the ascension at its library (task 76).
     Ascend(rom_sim::PlayerId),
     /// The ascended player takes the good, with its first avatar choice (task 235).
@@ -414,6 +420,10 @@ impl Script {
                 }
                 (Some(tick), Some("age-close")) => {
                     actions.push((tick, ScriptAction::CloseAgeDialog));
+                    continue;
+                }
+                (Some(tick), Some("hud")) if words.get(2) == Some(&"inhibitor-notice") => {
+                    actions.push((tick, ScriptAction::InhibitorNotice));
                     continue;
                 }
                 (Some(tick), Some("researchers")) => {
@@ -828,6 +838,7 @@ fn parse_line(
                 "ascend-avatar" => HudRegionKind::AscendAvatar,
                 "ascend-confirm" => HudRegionKind::AscendConfirm,
                 "find-avatar" => HudRegionKind::FindAvatar,
+                "notice" => HudRegionKind::NoticeButton,
                 "assist" => HudRegionKind::AssistButton,
                 "assist-fold" => HudRegionKind::AssistFold,
                 "chat" => HudRegionKind::ChatLine,
@@ -1128,6 +1139,7 @@ fn dynamic_name(word: &str) -> bool {
         "avatar",
         "rival",
         "stellarator",
+        "inhibitor",
     ]
     .iter()
     .any(|prefix| {
@@ -1331,6 +1343,7 @@ pub fn live_pick(
         "avatar",
         "rival",
         "stellarator",
+        "inhibitor",
     ]
     .iter()
     .find_map(|name| {
@@ -1360,6 +1373,10 @@ pub fn live_pick(
             // Task 235: any stellarator, whoever placed it.
             if name == "stellarator" {
                 return world.is_stellarator(e.id);
+            }
+            // Task 257: any jump inhibitor, whoever built it.
+            if name == "inhibitor" {
+                return et.inhibitor.is_some();
             }
             // Task 232: another player's avatar on Empyrean.
             if name == "rival" {

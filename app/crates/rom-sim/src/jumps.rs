@@ -7,12 +7,17 @@
 //! to orbit) for its `jump_charge` time (task 111); the charge lives in its travel order
 //! (`total_ticks` the ticks it needs, `progress_ticks` the ticks charged). It arrives at the
 //! point its order names when the player has explored the system it is bound for, and at the
-//! edge facing the system it came from otherwise, or when it only passes through. An enemy jump
-//! inhibitor in the system lets a ship leave only back along the route it arrived by, and
-//! lengthens its charge; an enemy ship that jumps in near the inhibitor's planet takes its fixed
-//! blow on arrival (tasks 104 and 111).
+//! edge facing the system it came from otherwise, or when it only passes through.
+//!
+//! A jump inhibitor holds a field around its planet (task 257: its `field_radius`, widened by
+//! research from the planetary tier to the wider orbit and the solar tier, the whole system). No
+//! enemy jump starts or ends inside it: a ship inside flies to the field's boundary facing the
+//! route's next system before it charges, and a jump aimed inside comes out at the boundary facing
+//! where it came from, the ship then flying in; past the system's rim the boundary is the edge.
+//! An enemy inhibitor anywhere in the system lengthens the charge, and an enemy ship whose jump
+//! is aimed near the inhibitor's planet takes its fixed blow on arrival (tasks 104 and 111).
 
-use crate::{EntityId, Order, OrderStatus, PlayerId, Pos, World};
+use crate::{BodyId, EntityId, Order, OrderStatus, PlayerId, Pos, World};
 use rom_rules::{BodyKind, DefId, InhibitorReach, TechEffectKind};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -53,6 +58,54 @@ pub struct Inhibition {
     pub charge_pct: i64,
 }
 
+/// The field of a jump inhibitor in its star system's plane (task 257): a circle about the place
+/// of the planet it stands on. No jump of an enemy ship starts or ends inside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InhibitorField {
+    /// The inhibitor.
+    pub inhibitor: EntityId,
+    /// Its owner.
+    pub owner: PlayerId,
+    /// The planet it stands on.
+    pub planet: BodyId,
+    /// The star system.
+    pub system: u32,
+    /// The planet's place in the system's plane, the field's centre.
+    pub centre: Pos,
+    /// The field's radius, milli-tiles of the plane (stat `field_radius`).
+    pub radius: i64,
+}
+
+impl InhibitorField {
+    /// Whether `pos` lies inside the field (strictly within its radius, on the same plane).
+    pub fn covers(&self, pos: Pos) -> bool {
+        pos.body == self.centre.body && pos.distance(self.centre) < self.radius.max(0) as u64
+    }
+
+    /// Whether the field covers the whole plane of its system, a square of `width` milli-tiles
+    /// (the solar tier): its boundary is then the system's edge.
+    pub fn covers_plane(&self, width: i64) -> bool {
+        let far = |c: i32| i64::from(c).max(width - i64::from(c));
+        let (x, y) = (far(self.centre.x), far(self.centre.y));
+        i128::from(x) * i128::from(x) + i128::from(y) * i128::from(y)
+            < i128::from(self.radius) * i128::from(self.radius)
+    }
+}
+
+/// A leg a ship of a held player flies in its system's plane on a voyage (task 257): out to
+/// the boundary of an enemy inhibitor's field before it jumps, or in from it after.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FieldLeg {
+    /// Whether the ship is flying in, after arriving at the boundary; out to jump otherwise.
+    pub inbound: bool,
+    /// Where it flies.
+    pub goal: Pos,
+    /// Whether that is the system's edge (the field reaches past its rim).
+    pub to_edge: bool,
+    /// Ticks the leg still takes at the ship's speed.
+    pub ticks: u64,
+}
+
 /// The blow an enemy jump inhibitor deals a player's ship that jumps in near its planet (tasks
 /// 104 and 111).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,13 +136,17 @@ pub struct ArrivalStrike {
     pub ship_type: DefId,
     /// The system it jumped into.
     pub system: u32,
-    /// Where it arrived in the system's plane.
+    /// Where it came out in the system's plane.
     pub pos: Pos,
     /// Hit points it lost.
     pub damage: i64,
     /// Whether the blow destroyed it.
     pub destroyed: bool,
 }
+
+/// How far outside a field's radius its boundary point lies, milli-tiles: a ship that reaches
+/// it is clear of the field.
+const FIELD_SLACK: i128 = 500;
 
 /// A route as a pair of system ids, the lower first.
 pub(crate) fn route_key(a: u32, b: u32) -> (u32, u32) {
@@ -436,14 +493,15 @@ impl World {
     }
 
     /// Strikes a ship that has just jumped in with the blow of the enemy inhibitor whose radius
-    /// covers where it arrived, if any: it loses the fixed hit points once, and what dies is
-    /// credited to the inhibitor's owner. Returns whether the blow destroyed it.
-    pub(crate) fn strike_arrival(&mut self, ship: EntityId, system: u32) -> bool {
+    /// covers `aim`, where its jump was aimed (task 257: it comes out at a field's boundary, the
+    /// blow lands there), if any: it loses the fixed hit points once, and what dies is credited
+    /// to the inhibitor's owner. Returns whether the blow destroyed it.
+    pub(crate) fn strike_arrival(&mut self, ship: EntityId, system: u32, aim: Pos) -> bool {
         let Some(e) = self.entity(ship) else {
             return false;
         };
         let (ship_owner, ship_type, pos) = (e.owner, e.type_id, e.pos);
-        let Some(blow) = self.arrival_blow(ship_owner, pos) else {
+        let Some(blow) = self.arrival_blow(ship_owner, aim) else {
             return false;
         };
         let e = self.entities[ship.0 as usize]
@@ -499,22 +557,184 @@ impl World {
         found.into_iter()
     }
 
-    /// The system a ship last arrived from along a route.
-    pub fn arrived_from(&self, ship: EntityId) -> Option<u32> {
-        self.space.arrivals.get(&ship).copied()
+    /// The radius of inhibitor `inhibitor`'s field: its type's `field_radius` after its owner's
+    /// modifiers (task 257); `None` for anything else.
+    pub fn field_radius(&self, inhibitor: EntityId) -> Option<i64> {
+        let e = self.entity(inhibitor)?;
+        let base = self.rules.entity_types[&e.type_id]
+            .inhibitor
+            .as_ref()?
+            .field_radius;
+        Some(self.effective_stat(inhibitor, "field_radius", base).max(0))
     }
 
-    /// Whether an enemy inhibitor forbids `ship` to leave `origin` along the route to `next`:
-    /// held ships may leave only back along the route they arrived by.
-    pub fn jump_refused(&self, ship: EntityId, origin: u32, next: u32) -> bool {
-        let Some(owner) = self
-            .entity(ship)
-            .map(|e| e.owner)
-            .or_else(|| self.space.transits.get(&ship).map(|t| t.entity.owner))
-        else {
-            return false;
+    /// The fields of the complete, active jump inhibitors in `system`, any owner's, in
+    /// inhibitor id order (task 257).
+    pub fn inhibitor_fields(&self, system: u32) -> Vec<InhibitorField> {
+        self.jump_inhibitors()
+            .filter_map(|(e, _)| {
+                let planet = self.body(e.pos.body).filter(|b| b.system == system)?;
+                let centre = self.body_position(planet.id)?;
+                let radius = self.field_radius(e.id)?;
+                (radius > 0).then_some(InhibitorField {
+                    inhibitor: e.id,
+                    owner: e.owner,
+                    planet: planet.id,
+                    system,
+                    centre,
+                    radius,
+                })
+            })
+            .collect()
+    }
+
+    /// The fields in `system` that hold `player`'s ships: those of its enemies' inhibitors.
+    pub fn holding_fields(&self, player: PlayerId, system: u32) -> Vec<InhibitorField> {
+        let mut fields = self.inhibitor_fields(system);
+        fields.retain(|f| self.enemies(player, f.owner));
+        fields
+    }
+
+    /// The first point outside every field of `fields` on the way out of the field that covers
+    /// `start`, each step to the boundary of the field it stands in on the side facing `dir`;
+    /// `edge` when that boundary lies past the plane's rim or the steps go round. `None` when
+    /// `start` lies outside every field.
+    fn way_out(
+        &self,
+        fields: &[InhibitorField],
+        start: Pos,
+        dir: (i64, i64),
+        edge: Pos,
+    ) -> Option<Pos> {
+        let mut at = start;
+        let mut passed = BTreeSet::new();
+        while let Some(field) = fields.iter().find(|f| f.covers(at)) {
+            if !passed.insert(field.inhibitor) {
+                return Some(edge);
+            }
+            match self.field_boundary(field, dir) {
+                Some(point) => at = point,
+                None => return Some(edge),
+            }
+        }
+        (at != start).then_some(at)
+    }
+
+    /// The point just outside `field` facing `dir` from its centre; `None` past the plane.
+    fn field_boundary(&self, field: &InhibitorField, dir: (i64, i64)) -> Option<Pos> {
+        let length = crate::math::integer_sqrt(
+            (i128::from(dir.0) * i128::from(dir.0) + i128::from(dir.1) * i128::from(dir.1)) as u128,
+        )
+        .max(1) as i128;
+        let out = i128::from(field.radius) + FIELD_SLACK;
+        let point = Pos::on(
+            field.centre.body,
+            0,
+            (i128::from(field.centre.x) + i128::from(dir.0) * out / length)
+                .clamp(i128::from(i32::MIN), i128::from(i32::MAX)) as i32,
+            (i128::from(field.centre.y) + i128::from(dir.1) * out / length)
+                .clamp(i128::from(i32::MIN), i128::from(i32::MAX)) as i32,
+        );
+        self.geo(field.centre.body).contains(point).then_some(point)
+    }
+
+    /// The direction in the plane of `system` toward the neighbouring system `toward`, as
+    /// [`World::system_edge`] takes it.
+    fn route_direction(&self, system: u32, toward: u32) -> Option<(i64, i64)> {
+        let a = self.systems().iter().find(|s| s.id == system)?;
+        let b = self.systems().iter().find(|s| s.id == toward)?;
+        let d = (
+            i64::from(b.x) - i64::from(a.x),
+            i64::from(b.y) - i64::from(a.y),
+        );
+        Some(if d == (0, 0) {
+            (if system < toward { 1 } else { -1 }, 0)
+        } else {
+            d
+        })
+    }
+
+    /// Where a ship of `player` at `pos` in the plane of `system` must fly before it may charge
+    /// a jump toward the neighbouring system `toward` (task 257): the boundary of the enemy
+    /// inhibitor field it stands in, facing that system, or the system's edge when the field
+    /// reaches past the rim. `None` when it may charge where it stands: outside every enemy
+    /// field, or already at that edge.
+    pub fn jump_exit(&self, player: PlayerId, system: u32, pos: Pos, toward: u32) -> Option<Pos> {
+        if self.system_space(pos.body) != Some(system) {
+            return None;
+        }
+        let fields = self.holding_fields(player, system);
+        if fields.is_empty() {
+            return None;
+        }
+        let edge = self.system_edge(system, toward)?;
+        let dir = self.route_direction(system, toward)?;
+        let goal = self.way_out(&fields, pos, dir, edge)?;
+        let at_edge = goal == edge && self.geo(pos.body).within(pos, edge, self.edge_reach());
+        (!at_edge).then_some(goal)
+    }
+
+    /// Where a jump of `player` from the neighbouring system `from` aimed at `aim` in the plane
+    /// of `system` comes out (task 257): at the aim, or, when it lies inside an enemy inhibitor
+    /// field, at that field's boundary facing `from` (the system's edge past the rim).
+    pub fn jump_entry(&self, player: PlayerId, from: u32, system: u32, aim: Pos) -> Pos {
+        let fields = self.holding_fields(player, system);
+        if fields.is_empty() {
+            return aim;
+        }
+        let (Some(edge), Some(dir)) = (
+            self.system_edge(system, from),
+            self.route_direction(system, from),
+        ) else {
+            return aim;
         };
-        self.inhibition(owner, origin).is_some() && self.arrived_from(ship) != Some(next)
+        self.way_out(&fields, aim, dir, edge).unwrap_or(aim)
+    }
+
+    /// How near the edge point a ship held by a field that reaches past the rim counts as at the
+    /// edge: the orbit hold (`space.orbit_reach`), so ships sent there together all count.
+    fn edge_reach(&self) -> i64 {
+        self.rules.constant("space.orbit_reach").unwrap_or(6000)
+    }
+
+    /// The leg `ship` flies in its system's plane because of an enemy inhibitor field (task
+    /// 257), if it is on one: out to the boundary to jump, or in from where it came out.
+    pub fn field_leg(&self, ship: EntityId) -> Option<FieldLeg> {
+        let e = self.entity(ship)?;
+        let order = e.orders.front().filter(|o| o.kind == "travel")?;
+        let system = self.system_space(e.pos.body)?;
+        let target = order.target_pos?;
+        let destination = self.system_space(target.body)?;
+        let (inbound, goal, to_edge) = if destination == system {
+            order.home?;
+            (true, target, false)
+        } else {
+            if order.total_ticks.is_some() {
+                return None;
+            }
+            let next = *self.travel_path(e.owner, system, destination)?.get(1)?;
+            let goal = self.jump_exit(e.owner, system, e.pos, next)?;
+            (false, goal, Some(goal) == self.system_edge(system, next))
+        };
+        let speed = self.rules.entity_types[&e.type_id].movement.as_ref()?.speed;
+        let speed = self.effective_stat(ship, "speed", speed).max(1);
+        // A ship flying out is clear once past the radius, short of the boundary point, or
+        // within the edge reach of the edge.
+        let slack = if inbound {
+            0
+        } else if to_edge {
+            self.edge_reach().max(0) as u64
+        } else {
+            FIELD_SLACK as u64
+        };
+        let distance = e.pos.distance(goal).saturating_sub(slack);
+        let ticks = (u128::from(distance) * self.tick_rate.max(1) as u128).div_ceil(speed as u128);
+        Some(FieldLeg {
+            inbound,
+            goal,
+            to_edge,
+            ticks: ticks.min(u128::from(u64::MAX)) as u64,
+        })
     }
 
     /// Ticks `ship` must charge in `system` before a jump: its type's `jump_charge` (or the

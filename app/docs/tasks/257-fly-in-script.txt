@@ -1,0 +1,15 @@
+# Task 257, replayed by --script in --universe mode (--players 2 --ai none, seed 1, --view
+# system,home): player two's jump inhibitor on player one's home planet holds a solar field. A
+# space frigate of player one jumps home from the nearest system: it comes out at the edge of the
+# system, facing where it came from, and flies in to the planet; its card says so. Struck once
+# for 1 000 hit points as it comes out (its jump was aimed beside the planet).
+# Screenshot: --size 1280x800 --after 25 (docs/img/257-flying-in-from-the-edge.png).
+0 grant-age age.galactic
+0 research-all 2
+0 place 2 bld.jump_inhibitor @30,10
+0 jump-in 1 unit.space_frigate
+1 speed 400
+2 ships
+5 hud inhibitor-notice
+10 hud notice 2
+600 speed 100

@@ -58,6 +58,7 @@ const STAT_WORDS: &[(&str, &str, Unit)] = &[
     ("market_spread", "market spread", Unit::Percent),
     ("shield_pool", "shield pool", Unit::Percent),
     ("jump_charge", "jump charge time", Unit::Seconds),
+    ("field_radius", "jump inhibitor field", Unit::Tiles),
     ("detector", "jump detection", Unit::Flag),
     ("mine_detection", "mine detection", Unit::Flag),
     ("jump_range", "jump range", Unit::Tiles),

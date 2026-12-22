@@ -409,16 +409,48 @@ shape that (values and tables in `database.md`, "Routes and jumps"):
   (four ships jumped home, out beside the home planet rather than at the rim).
 - **Jump inhibitors.** A building of the age of expansion (since task 118; it came with the
   first starships before: owner, issue #3, "it doesn't make sense to have them before you can even
-  travel in hyperspace"), on a planet: enemy ships in its star system
-  may leave only back the way they came, charge half as long again, and are told why when another
-  route is refused. Several do not stack; destroying the building frees them at once. A system so
-  held shows a six-sided ring on the star map and a faint boundary at its rim; hovering it explains.
+  travel in hyperspace"), on a planet. Since task 257 (owner, 2026-12-22, issue #254) it holds a
+  **field** around its planet, a circle of the system's plane (stat `field_radius`, base
+  `et_inhibitor.field_radius`), and no jump of an enemy ship starts or ends inside it:
+  - a ship inside sent to another system flies at its own speed to the field's boundary, at the
+    point facing the route's next system, then charges and jumps along **any** route; the order
+    stays one order, the simulation runs the legs;
+  - a jump aimed inside comes out at the boundary facing where the ship came from (even into an
+    explored system), and the ship flies in to the point it was sent to; a voyage passing through
+    crosses the field the same way;
+  - when the field reaches past the system's rim its boundary is the system's edge; with several
+    inhibitors the ship must stand outside all their fields;
+  - enemy ships anywhere in the system charge half as long again (`charge_pct`), at the boundary
+    too; several do not stack; own and allied ships are never held; destroying the inhibitor frees
+    the system at once (a ship on a leg no longer needed charges where it is).
+
+  The field grows with research at the inhibitor (owner: "first planet, then close orbit then
+  system, with radiuses clearly displayed"), each in its own age and data only (`modifier` rows on
+  `field_radius`):
+
+  | Tier | Radius | Comes with |
+  | --- | --- | --- |
+  | planetary | 8 tiles: the planet and the orbit where ships hold over it | the building (expansion age) |
+  | wider orbit | 12 tiles: the planet's orbit and its moons | **Wider Orbit Inhibition Field** (abundance age) |
+  | solar | the whole system: its boundary is the system's edge | **Solar Inhibition Field** (galactic age, after the wider orbit) |
+
+  Until task 257 a held ship could leave only back along the route it arrived by. Ships built in
+  the held system had come by no route, so every destination was refused; when an enemy who shared
+  the owner's planet built an inhibitor there, the owner's ships could not leave at all, and the
+  refusal was a small event line that went unnoticed. That rule was dropped for the edge rule.
+  Each field is a faint ring in the owner's colour (red for an enemy's) about its planet in the
+  system view, the solar field the ring at the rim; its hover names it ("Jump inhibitor field
+  (Romans): wider orbit, 12 tiles"). The star map's six-sided ring and its hover name the field
+  ("Romans (2) hold a 12-tile field around Sol III (wider orbit) with a jump inhibitor"). The
+  first time the person's ships fly out of, into or through an enemy field a notice opens with
+  what it means and what to do (`hud.md`, "The jump inhibitor notice").
   Since task 104 (owner, 2026-11-19) it also strikes an enemy ship that jumps into its system,
-  once, on arrival: since task 111 only one that comes out near the inhibitor's planet, within 12
-  tiles of it (`et_inhibitor.arrival_radius`: the planet's orbit and its moons, not the system as a
-  whole; the owner: "the adversary will still be able to jump inside the system but further away
-  from the planet(s) with inhibitor(s)"), so a ship arriving at the edge or beside another planet
-  is spared. The blow is a fixed 1 000 hit points (data: `et_inhibitor.arrival_damage`) that
+  once, on arrival: since task 111 only one whose jump is aimed near the inhibitor's planet, within
+  12 tiles of it (`et_inhibitor.arrival_radius`: the planet's orbit and its moons, not the system
+  as a whole; the owner: "the adversary will still be able to jump inside the system but further
+  away from the planet(s) with inhibitor(s)"), so a ship sent to the edge or beside another planet
+  is spared; since task 257 the blow lands where the ship comes out, at the field's boundary. The
+  blow is a fixed 1 000 hit points (data: `et_inhibitor.arrival_damage`) that
   destroys the light hulls (space freighter, corvette, survey ship) and leaves the line ships hurt
   but alive (frigate and transport with a quarter to a third, cruiser and carrier half, battleship
   72 %). Ships built there, or already there when it is completed, are not struck; craft aboard
@@ -452,7 +484,7 @@ Screenshots (scripts `tasks/70-*-script.txt`, universe seed 1, `--ai none`):
 `img/jump-routes-sensors.png` and `img/jump-routes-survey.png` (the star map with Enhanced Sensors
 and with Automated Route Survey), `img/jump-interstellar-trade.png` (a freighter's route card:
 "Gamma Canis Minoris → Tarf, 1 jump (1 to chart)"), `img/jump-inhibitor-refused.png` (a route
-refused under an enemy inhibitor, the boundary at the rim, the help line) and
+refused under an enemy inhibitor before task 257, the boundary at the rim, the help line) and
 `img/jump-inhibitor-star-map.png` (its mark), `img/jump-inhibitor-model.png` (the first-look model).
 
 ### Big starships on the planet (task 72)

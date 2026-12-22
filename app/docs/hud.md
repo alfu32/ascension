@@ -931,3 +931,57 @@ the minimap, the avatar's dot at the minimap's left edge); `tasks/253-edge-arrow
 avatar); `img/253-grace.png` and `img/253-grace-close.png` (`tasks/253-journey-script.txt`
 after the arrival: "Protected: 3:35" under the title, the shield over the avatar, 552 hit
 points).
+
+## The jump inhibitor notice (task 257)
+
+An enemy jump inhibitor's field (`world-model.md`, "Jump inhibitors") makes ships fly out of it
+before they jump and come in at its boundary. The person is told so plainly:
+
+- **The notice.** The first time ships of the person fly out of, into or through an enemy field
+  (a field leg begins), a dialog opens over the world, drawn as the ascension dialog is (dimmed
+  world, gold double frame): the title **Enemy jump inhibitor**; a paragraph, "Romans (2) hold a
+  12-tile field around Sol III (wider orbit) with a jump inhibitor. Your ships cannot jump inside
+  it: they fly out of it first (about 6 s here), charge 50 % longer in the Sol system, and come in
+  at its edge too. Ships jumping in close to Sol III are struck for 1 000 hit points." (for the
+  solar tier: "hold the whole Sol system (solar field) … they fly to the edge of the system first
+  … come in at the edge too"); **What to do**: "Destroy the inhibitor: bombard it with cruisers
+  or battleships, or land troops from a transport." and "Or jump to the edge or to another planet
+  of the system, out of its strike." Buttons: **Show the inhibitor** (the camera flies to it, as
+  the journey does), **Select ships to attack it** (selects the person's ships in that system;
+  "You have no ships in that system" otherwise) and **OK**. Each closes the dialog. It opens once
+  per system and inhibitor; another system or a new inhibitor shows it again. It does not pause
+  the match. Script: `hud inhibitor-notice` opens it for the first enemy field that holds the
+  person; `hud notice <index>` presses a button.
+- **The event line** gains a line each time the rule applies to an order (ships ordered together
+  are told once): "Ships flying to the edge of Sol to jump (enemy inhibitor)", "Ships flying out of
+  the field around Sol III to jump (enemy inhibitor)", "Ships flying in from the edge of Sol (enemy
+  inhibitor)". Clicking it goes to the ship.
+- **The ship's card** on a field leg: "Flying to the system edge to jump: 32 s", "Flying out of
+  the inhibitor field to jump: 6 s", "Flying in from the edge: 20 s".
+- **The inhibitor's card** names its tier and radius, what it does and the research that widens
+  it: "Field: wider orbit, 12 tiles around Sol III · enemy ships neither jump out of nor into it,
+  and charge 50 % longer in this system · a jump aimed near its planet is struck for 1000 hit
+  points · Solar Inhibition Field widens it". Its research page holds the two field researches.
+- **The rings.** In the system view each field the person knows of (its own, an ally's, or one on
+  ground it has explored) is a faint ring in the owner's colour (red for an enemy's) about the
+  planet, at the scale ships beside the planet are drawn; a solar field is the ring at the
+  system's rim. The pointer on a ring shows "Jump inhibitor field (Romans): wider orbit, 12 tiles".
+- **The star map's hover** over a held system names the field and the rule in one line, then the
+  strike: "Romans (2) hold a 12-tile field around Sol III (wider orbit) with a jump inhibitor" /
+  "Your ships fly out of it to jump and come in at its edge, charging 50 % longer here · Your
+  ships jumping in near its planet are struck for 1000 hit points".
+
+Pictures (`rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --view system,home
+--size 1280x800 --script <script>`, the `--after` in each script): `img/257-notice.png`
+(`tasks/257-notice-script.txt`: two frigates leave a planetary field, the notice open),
+`img/257-flying-to-the-edge.png` (`tasks/257-fly-out-script.txt`: a solar field, the frigate on
+its way to the edge, its card "Flying to the system edge to jump: 32 s", the hover's help in the
+help line), `img/257-flying-in-from-the-edge.png` (`tasks/257-fly-in-script.txt`: the frigate
+came out at the edge, struck to 300 hit points, "Flying in from the edge: 17 s"),
+`img/257-star-map-hover.png` (`tasks/257-star-map-script.txt`: the hover over the held home
+system at the cluster view, a wider orbit field), `img/257-ring-planetary.png`,
+`img/257-ring-wider-orbit.png` (the pointer on the ring: "Jump inhibitor field (Humanity): wider
+orbit, 12 tiles") and `img/257-ring-solar.png` (`tasks/257-ring-*-script.txt`: an ally's field
+in blue at each tier), `img/257-inhibitor-card.png` (`tasks/257-card-script.txt`: player one's
+own inhibitor selected, "Field: wider orbit, 12 tiles around Beta Trianguli I", its research
+page).

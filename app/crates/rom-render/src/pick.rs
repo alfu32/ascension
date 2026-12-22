@@ -73,6 +73,8 @@ pub enum HudRegionKind {
     AscendAvatar,
     /// The ascension dialog's confirm button (task 232).
     AscendConfirm,
+    /// A button of the notice dialog (task 257), by index from the left.
+    NoticeButton,
     /// The "Find my avatar" button over the minimap (task 253).
     FindAvatar,
     /// Any other HUD surface; it consumes the press.
@@ -550,6 +552,10 @@ fn over_panel(layout: &HudLayout, hud: &HudSnapshot, x: f32, y: f32) -> bool {
         .as_ref()
         .is_some_and(|d| crate::hud::ascend_layout(layout, d).panel.contains(x, y))
         || hud
+            .notice_dialog
+            .as_ref()
+            .is_some_and(|d| crate::hud::notice_layout(layout, d).panel.contains(x, y))
+        || hud
             .diplomacy_panel
             .as_ref()
             .is_some_and(|p| crate::hud::diplomacy_layout(layout, p).panel.contains(x, y))
@@ -580,6 +586,16 @@ pub fn hud_target(
         }
         if at.confirm.contains(x, y) {
             return target(HudRegionKind::AscendConfirm, 0);
+        }
+        if at.panel.contains(x, y) {
+            return target(HudRegionKind::Panel, 0);
+        }
+    }
+    // The notice dialog lies over the world (task 257); a press elsewhere on it is taken.
+    if let Some(dialog) = &hud.notice_dialog {
+        let at = crate::hud::notice_layout(layout, dialog);
+        if let Some(i) = at.buttons.iter().position(|b| b.contains(x, y)) {
+            return target(HudRegionKind::NoticeButton, i);
         }
         if at.panel.contains(x, y) {
             return target(HudRegionKind::Panel, 0);
@@ -2193,5 +2209,61 @@ mod tests {
             );
             assert!(up.is_empty(), "no world click under the dialog");
         }
+    }
+
+    /// The jump inhibitor notice (task 257): its three buttons are picked by index, and a press
+    /// elsewhere on it never reaches the world.
+    #[test]
+    fn a_press_on_the_inhibitor_notice_reaches_its_buttons() {
+        let dialog = crate::hud::HudNoticeDialog {
+            title: "Enemy jump inhibitor".into(),
+            text: "Romans (2) hold a 12-tile field around Sol III (wider orbit).".into(),
+            heading: "What to do".into(),
+            advice: vec![
+                "Destroy the inhibitor.".into(),
+                "Or jump to the edge.".into(),
+            ],
+            buttons: vec!["Show the inhibitor".into(), "Select".into(), "OK".into()],
+        };
+        let cam = camera();
+        let hud = HudSnapshot {
+            notice_dialog: Some(dialog.clone()),
+            ..HudSnapshot::default()
+        };
+        let ctx = context(&[], &hud, &cam);
+        let at = crate::hud::notice_layout(&layout(), &dialog);
+        assert_eq!(at.buttons.len(), 3);
+        let mut controller = PickController::default();
+        let mut camera = cam;
+        let press = |controller: &mut PickController, camera: &mut _, (x, y): (f32, f32)| {
+            controller.handle(
+                InputEvent::ButtonDown {
+                    button: PointerButton::Left,
+                    x,
+                    y,
+                    mods: Modifiers::default(),
+                },
+                &ctx,
+                camera,
+            )
+        };
+        for (index, rect) in at.buttons.iter().enumerate() {
+            assert_eq!(
+                press(&mut controller, &mut camera, rect.centre()),
+                vec![PickEvent::HudClick {
+                    region: HudRegionKind::NoticeButton,
+                    index,
+                    button: PointerButton::Left,
+                    modifiers: Modifiers::default(),
+                }]
+            );
+        }
+        // A press on the paragraph is taken by the dialog: nothing reaches the world under it.
+        let (x, y) = (at.panel.x + 30.0, at.panel.y + 40.0);
+        assert!(press(&mut controller, &mut camera, (x, y)).is_empty());
+        assert_eq!(
+            hud_target(&layout(), &hud, (256, 256), x, y).map(|t| t.region),
+            Some(HudRegionKind::Panel)
+        );
     }
 }

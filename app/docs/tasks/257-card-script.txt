@@ -1,0 +1,10 @@
+# Task 257, replayed by --script in --universe mode (--players 2 --ai none, seed 1, --view
+# system,home): player one's own jump inhibitor on its home planet, widened to the wider orbit
+# tier by its research. The inhibitor is selected: the help line gives its card's words, the tier,
+# the radius, what it does and the research that widens it next; the research page holds the
+# next field research. Its ring (red, player one's colour) is the widest about the planet.
+# Screenshot: --size 1280x800 --after 10 (docs/img/257-inhibitor-card.png).
+0 grant-age age.abundance
+0 grant-tech tech.wider_orbit_inhibition
+0 place 1 bld.jump_inhibitor @30,10
+20 click inhibitor1

@@ -1375,16 +1375,6 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
                 ))
             },
         )?,
-        arrivals: query_vec(
-            conn,
-            "SELECT entity_id, system_id FROM entity_arrival ORDER BY entity_id",
-            |r| {
-                Ok((
-                    EntityId(uint(r, 0, "arrival entity")?),
-                    uint(r, 1, "arrival system")?,
-                ))
-            },
-        )?,
     };
     let mut viewers = vec![None; viewer_slots];
     let mut orbit_viewers = Vec::new();

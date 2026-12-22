@@ -813,7 +813,6 @@ impl World {
         }
         self.space.orbits.remove(&id);
         self.space.landed.remove(&id);
-        self.space.arrivals.remove(&id);
         self.capture.neutralised.remove(&id);
         self.capture.assimilating.remove(&id);
         self.capture.sieges.remove(&id);

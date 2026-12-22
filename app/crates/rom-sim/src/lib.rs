@@ -103,8 +103,8 @@ pub use intel::{
     RULE_CAPITAL_PLANET, RULE_CAPITAL_SYSTEM, RULE_PLANET_SURVEY,
 };
 pub use jumps::{
-    ArrivalBlow, ArrivalStrike, Inhibition, JumpCharge, RULE_INTERSTELLAR_TRADE,
-    RULE_ROUTE_SENSORS, RULE_ROUTE_SURVEY,
+    ArrivalBlow, ArrivalStrike, FieldLeg, Inhibition, InhibitorField, JumpCharge,
+    RULE_INTERSTELLAR_TRADE, RULE_ROUTE_SENSORS, RULE_ROUTE_SURVEY,
 };
 pub use leap::Leap;
 pub use life::{DormantSurface, Living};
@@ -411,10 +411,6 @@ pub enum SimError {
     /// `guard` takes an own or allied entity other than the guard itself.
     #[error("invalid guard target")]
     InvalidGuardTarget,
-    /// An enemy jump inhibitor holds the ship in its system: it may leave only back along the
-    /// route it arrived by.
-    #[error("an enemy jump inhibitor holds this ship: it may leave only the way it came")]
-    HeldByInhibitor,
     /// Task 163: the voyage jumps between star clusters, which opens only with the galactic
     /// map-scale tier (`rom_rules::CLUSTER_JUMP_RANK`).
     #[error("jumps to other star clusters open in a later age")]

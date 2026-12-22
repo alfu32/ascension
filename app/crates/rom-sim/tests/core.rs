@@ -1043,6 +1043,12 @@ fn every_vocabulary_kind_validates_its_component_and_target() {
                     ));
                     needs_space = true;
                 }
+                // A producer that trains nothing has no rally point (task 257: the jump
+                // inhibitor only researches its field).
+                Err(SimError::NoRallyPoint) => {
+                    assert_eq!(kind.key, "set_rally");
+                    assert!(et.producer.as_ref().is_some_and(|p| !p.has_rally));
+                }
                 other => panic!("unexpected result for {}: {other:?}", kind.key),
             }
         }

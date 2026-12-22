@@ -483,6 +483,10 @@ pub struct SimLink {
     free_seats: Arc<Mutex<Vec<u32>>>,
     /// The new-age dialog (task 133): the simulation thread opens it, the window closes it.
     age_dialog: Arc<Mutex<AgeDialogSlot>>,
+    /// The enemy jump inhibitor notice (task 257) while it is open, and a count of its changes.
+    notice: Arc<Mutex<(Option<crate::inhibitor_view::FieldNotice>, u64)>>,
+    /// "Show the inhibitor" was pressed: where the camera flies (task 257).
+    notice_trip: Arc<Mutex<Option<crate::journey_view::Trip>>>,
     /// The live rankings, worked out once per game second (task 160).
     rankings: Arc<crate::ranking_view::RankingBoard>,
     /// The diplomacy panel (task 196): open or not, and what its buttons do.
@@ -677,6 +681,30 @@ impl SimLink {
         }
     }
 
+    /// Opens the enemy jump inhibitor notice (task 257), in place of one open.
+    fn open_notice(&self, notice: crate::inhibitor_view::FieldNotice) {
+        if let Ok(mut slot) = self.notice.lock() {
+            slot.0 = Some(notice);
+            slot.1 += 1;
+        }
+    }
+
+    /// Closes the enemy jump inhibitor notice.
+    fn close_notice(&self) {
+        if let Ok(mut slot) = self.notice.lock()
+            && slot.0.take().is_some()
+        {
+            slot.1 += 1;
+        }
+    }
+
+    /// The enemy jump inhibitor notice while it is open, and the count of its changes.
+    fn notice(&self) -> (Option<crate::inhibitor_view::FieldNotice>, u64) {
+        self.notice
+            .lock()
+            .map_or((None, 0), |slot| (slot.0.clone(), slot.1))
+    }
+
     /// The dialog to draw and the count of its changes.
     fn age_dialog(&self) -> (Option<rom_render::HudAgeDialog>, u64) {
         self.age_dialog
@@ -720,6 +748,8 @@ impl SimLink {
             vacate: Arc::default(),
             free_seats: Arc::default(),
             age_dialog: Arc::default(),
+            notice: Arc::default(),
+            notice_trip: Arc::default(),
             rankings: Arc::default(),
             diplomacy: Arc::default(),
             ascend: Arc::default(),
@@ -1079,6 +1109,8 @@ impl SimThread {
             vacate: Arc::default(),
             free_seats: Arc::default(),
             age_dialog: Arc::default(),
+            notice: Arc::default(),
+            notice_trip: Arc::default(),
             rankings: Arc::default(),
             diplomacy: Arc::default(),
             ascend: Arc::default(),
@@ -1264,6 +1296,9 @@ fn run(
     let mut frames: BTreeMap<u32, Option<SpaceFrame>> = BTreeMap::new();
     notices.update(game.world());
     notices.alerts(game.world());
+    // The edge rule of enemy jump inhibitors (task 257): lines, and the notice once a field.
+    let mut fields = crate::inhibitor_view::FieldWatch::default();
+    fields.update(game.world(), me);
     let computers = match &game {
         Game::Lead(core) => core.computers().players().collect(),
         Game::Follow(net) => net.computer_players().into_iter().collect(),
@@ -1575,7 +1610,7 @@ fn run(
                 line_changed = true;
             }
         }
-        let changes = link.age_dialog().1;
+        let changes = link.age_dialog().1 + link.notice().1;
         let dialog_changed = std::mem::replace(&mut dialog_seen, changes) != changes;
         if (interacted || typing || line_changed || dialog_changed) && ticks == 0 {
             publish_hud(
@@ -1668,6 +1703,15 @@ fn run(
                         }
                         ScriptAction::ToggleRankings => bridge.toggle_rankings(),
                         ScriptAction::CloseAgeDialog => link.close_age_dialog(),
+                        ScriptAction::InhibitorNotice => {
+                            match crate::inhibitor_view::FieldNotice::any(world, me) {
+                                Some(notice) => {
+                                    fields.shown(notice.system, notice.inhibitor);
+                                    link.open_notice(notice);
+                                }
+                                None => eprintln!("script: no enemy jump inhibitor holds you"),
+                            }
+                        }
                         ScriptAction::Visit(body) => bridge.fly_to_body(body),
                         ScriptAction::VisitStar(name) => {
                             let star = world
@@ -1826,6 +1870,16 @@ fn run(
                     None => controller.notify(world, notice.text),
                 }
             }
+            let (lines, opened) = fields.update(world, me);
+            for notice in lines {
+                match notice.about {
+                    Some(id) => controller.notify_about(world, notice.text, id),
+                    None => controller.notify(world, notice.text),
+                }
+            }
+            if let Some(notice) = opened {
+                link.open_notice(notice);
+            }
             // Alerts last in the line as long as their markers (task 118).
             for notice in notices.alerts(world) {
                 let life = crate::alert_view::marker_ticks(world);
@@ -1919,6 +1973,9 @@ fn run(
             .filter(|_| director.is_none());
         if link.find_avatar.swap(false, Ordering::AcqRel) {
             trip = crate::journey_view::find_avatar(world, me).or(trip);
+        }
+        if let Some(shown) = link.notice_trip.lock().ok().and_then(|mut t| t.take()) {
+            trip = Some(shown);
         }
         if let Some(trip) = trip {
             if let Ok(mut caption) = link.journey_caption.lock() {
@@ -2293,6 +2350,40 @@ fn handle_pick(
         }
         return false;
     }
+    // The enemy jump inhibitor notice (task 257): show the inhibitor, select the ships to
+    // attack it, or close it.
+    if let PickEvent::HudClick {
+        region: HudRegionKind::NoticeButton,
+        index,
+        button: PointerButton::Left,
+        ..
+    } = &pick
+    {
+        use crate::inhibitor_view::{SELECT_BUTTON, SHOW_BUTTON, ships_in_system, show_trip};
+        if let Some(notice) = link.notice().0 {
+            let me = controller.me();
+            match *index {
+                SHOW_BUTTON => {
+                    if let Some(trip) = show_trip(world, notice.inhibitor)
+                        && let Ok(mut request) = link.notice_trip.lock()
+                    {
+                        *request = Some(trip);
+                    }
+                }
+                SELECT_BUTTON => {
+                    let ships = ships_in_system(world, me, notice.system);
+                    if ships.is_empty() {
+                        controller.notify(world, "You have no ships in that system");
+                    } else {
+                        controller.select_these(ships);
+                    }
+                }
+                _ => {}
+            }
+        }
+        link.close_notice();
+        return false;
+    }
     // The diplomacy panel (task 196): its buttons give the person's orders.
     if let PickEvent::HudClick {
         region: region @ (HudRegionKind::DiplomacyButton | HudRegionKind::DiplomacyClose),
@@ -2418,6 +2509,7 @@ fn publish(
     let mut hud = crate::hud::snapshot_of(world, me);
     hud.rankings = link.rankings.rows(world, me);
     hud.age_dialog = link.age_dialog().0;
+    hud.notice_dialog = link.notice().0.map(|n| n.dialog);
     hud.rename = link.rename_view();
     controller.fill(world, &mut hud);
     link.aiming
@@ -2540,6 +2632,7 @@ fn publish_hud(
     let mut hud = crate::hud::snapshot_of(world, me);
     hud.rankings = link.rankings.rows(world, me);
     hud.age_dialog = link.age_dialog().0;
+    hud.notice_dialog = link.notice().0.map(|n| n.dialog);
     hud.rename = link.rename_view();
     controller.fill(world, &mut hud);
     link.aiming

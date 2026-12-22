@@ -65,7 +65,7 @@ def ─┬─ age            ordinal, era, map scale
      │                 ├─ et_call_up       a worker called up as militia (task 141)
      │                 ├─ et_gather_site   farm, mine, camp, university
      │                 ├─ et_view_scale    drawn size in the space views (presentation)
-     │                 ├─ et_inhibitor     jump inhibitor: holds and strikes enemy ships in its system
+     │                 ├─ et_inhibitor     jump inhibitor: its field holds enemy jumps, strikes arrivals
      │                 ├─ et_colony        automated colony: wealth, the sites its governor keeps
      │                 └─ et_node          deposit placed by the map generator
      ├─ tech           age | track | upgrade | unit_upgrade | government | project | evolution
@@ -1110,6 +1110,14 @@ code looks for the key, never the technology):
 | `tech.interstellar_trade` Interstellar Trade | abundance | `interstellar_trade` | a space freighter may run a route to an own or allied city in another star system |
 | `tech.automated_route_survey` Automated Route Survey | galactic | `route_survey` | every route is known |
 
+**Research at the jump inhibitor** (task 257; data only: `modifier` rows on the stat
+`field_radius` of `bld.jump_inhibitor`, priced as the spaceport research of the same age):
+
+| Technology | Age | Needs | Effect |
+| --- | --- | --- | --- |
+| `tech.wider_orbit_inhibition` Wider Orbit Inhibition Field | abundance | the age | `field_radius` + 4 000: the wider orbit tier, 12 tiles |
+| `tech.solar_inhibition` Solar Inhibition Field | galactic | the age and Wider Orbit Inhibition Field (`prerequisite.alt_group` 1) | `field_radius` + 988 000: the solar tier, past every system's rim |
+
 **Charging a jump.** A ship ordered along a route charges where it is (task 111; until then it
 first flew to the edge of its system toward the next system) for its stat `jump_charge` (new
 entity stat): the new nullable
@@ -1172,13 +1180,23 @@ along a route to a connected system, and a voyage over several systems is severa
 build time stay those it was given for starfaring), 3 × 3, 3 000 hp, 500 metal and 300 energy,
 built by citizens and worker drones in own territory on plain ground; no weapon). New component
 table `et_inhibitor(entity_type_id, reach, charge_pct)` (since tasks 104 and 111 also
-`arrival_damage` and `arrival_radius`): `reach = 'system'` (the only value)
-covers the whole star system of the planet it stands on; `charge_pct` 50. While a complete,
-active one stands, ships of its owner's enemies in that system may depart only back along the
-route they arrived by (the new PART B table `entity_arrival` records it; a ship built there may
-not leave at all) and charge `charge_pct` longer. Several do not stack (the largest applies).
-Own and allied ships are free. A refused route is `SimError::HeldByInhibitor` at submission; a
-queued or running travel order ends `failed: inhibited` (a freighter's trade order likewise).
+`arrival_damage` and `arrival_radius`, since task 257 `field_radius`): `reach = 'system'` (the
+only value) means it acts in the star system of the planet it stands on; `charge_pct` 50.
+
+Since task 257 (owner, 2026-12-22) a complete, active one holds a **field**: a circle of the
+system's plane about its planet's place, of radius stat `field_radius` (base
+`et_inhibitor.field_radius`, milli-tiles; `bld.jump_inhibitor` 8 000). No jump of a ship of its
+owner's enemies starts or ends inside it (`World::jump_exit`, `World::jump_entry`): a ship inside
+flies out to the boundary facing the route's next system before it charges, and a jump aimed
+inside comes out at the boundary facing where it came from, the ship flying in afterwards (the
+travel order stays, `home` holds where it came out; `World::field_leg` tells the views). Past the
+system's rim the boundary is the edge. Enemy ships charge `charge_pct` longer anywhere in the
+system. Several do not stack (the largest penalty applies; a ship must stand outside every
+field). Own and allied ships are free. Its tiers, read from the radius: **planetary** at the base
+radius, **wider orbit** when research widened it, **solar** when it covers the whole plane. Every
+route out is open: the rule of task 70 that a held ship may leave only back along the route it
+arrived by (table `entity_arrival`, `SimError::HeldByInhibitor`, the order failure `inhibited`)
+is gone, because ships built in a held system had arrived by no route and could not leave at all.
 Destroying it lifts the effect on the next tick; it has hit points like any building, so
 bombardment from orbit or troops on the ground answer it (task 71's rule: it has no weapon, so
 it is no strength that needs a counter).
@@ -1228,6 +1246,11 @@ the route, takes longer.
 
 Schema and save format (deliberate):
 
+- **Task 257.** Column `et_inhibitor.field_radius` and stat `field_radius` (deliberate schema
+  change; lint views empty, seed loads); `bld.jump_inhibitor` takes research orders
+  (`et_producer`, no rally point). Table `entity_arrival` removed with the rule it served. **Save
+  format 43**: nothing new is written (a field leg is the travel order, its `home` the point the
+  ship came out at); a format 13 to 42 save loads, its `entity_arrival` rows unread.
 - **Task 111.** Column `et_inhibitor.arrival_radius` (deliberate schema change; lint views
   empty, seed loads; the value comes from `db/content/generate.py`). No new state: explored
   systems are read from the fog of the system planes, and the arrival point is the travel

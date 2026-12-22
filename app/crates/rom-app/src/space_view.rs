@@ -365,6 +365,7 @@ pub fn space_snapshot_with(
     snapshot.charted = Some(world.known_routes(me));
     snapshot.charges = charges(me, world, &snapshot.ships);
     snapshot.holds = holds(me, world, index);
+    snapshot.fields = crate::inhibitor_view::field_views(world, me);
     snapshot
 }
 
@@ -438,16 +439,21 @@ pub fn holds(me: PlayerId, world: &World, index: &SystemIndex) -> Vec<HoldView> 
                 || world.entities().any(|own| {
                     own.owner == me && index.star(system).is_some_and(|star| own.pos.body == star)
                 });
+            let rule = world.rules().entity_types[&e.type_id].inhibitor.as_ref();
+            let field = world
+                .inhibitor_fields(system)
+                .into_iter()
+                .find(|f| f.inhibitor == e.id)?;
             known.then(|| HoldView {
                 system,
                 owner: u8::try_from(e.owner.0).unwrap_or(u8::MAX),
+                owner_name: crate::ascension_view::player_name(world, me, e.owner),
                 enemy,
-                arrival_damage: world.rules().entity_types[&e.type_id]
-                    .inhibitor
-                    .as_ref()
-                    .map_or(0, |i| {
-                        u32::try_from(i.arrival_damage.max(0)).unwrap_or(u32::MAX)
-                    }),
+                arrival_damage: rule.map_or(0, |i| {
+                    u32::try_from(i.arrival_damage.max(0)).unwrap_or(u32::MAX)
+                }),
+                charge_pct: rule.map_or(0, |i| u32::try_from(i.charge_pct.max(0)).unwrap_or(0)),
+                field: crate::inhibitor_view::field_phrase(world, &field),
             })
         })
         .collect();
@@ -461,6 +467,13 @@ pub fn holds(me: PlayerId, world: &World, index: &SystemIndex) -> Vec<HoldView> 
         )
     });
     out.dedup_by_key(|h| (h.system, h.enemy));
+    // The field named is the widest that holds the person's ships (or that holds its enemies,
+    // of its own side's).
+    for hold in out.iter_mut().filter(|h| h.enemy) {
+        if let Some(field) = crate::inhibitor_view::hold_field(world, me, hold.system) {
+            hold.field = crate::inhibitor_view::field_phrase(world, &field);
+        }
+    }
     out
 }
 
@@ -758,8 +771,6 @@ pub struct Notices {
     reach: Option<i64>,
     /// The routes player one knows.
     charted: BTreeSet<(u32, u32)>,
-    /// Orders of player one that an enemy jump inhibitor ended, already told.
-    held: BTreeSet<rom_sim::OrderId>,
     /// The tick of the latest arrival strike already told (task 104).
     struck: u64,
     /// The tick of player one's latest alert already told (task 118).
@@ -819,7 +830,6 @@ impl Notices {
             travelling: BTreeMap::new(),
             reach: None,
             charted: BTreeSet::new(),
-            held: BTreeSet::new(),
             struck: 0,
             alerted: 0,
             alerts_started: false,
@@ -910,22 +920,7 @@ impl Notices {
                     about: None,
                 }),
             }
-            for failure in world
-                .order_failures(self.me)
-                .filter(|f| f.reason == "inhibited" && !self.held.contains(&f.order))
-            {
-                notices.push(Notice {
-                    text: "Held by an enemy jump inhibitor: leave the way you came, or destroy it"
-                        .to_owned(),
-                    about: Some(failure.executor),
-                });
-            }
         }
-        self.held = world
-            .order_failures(self.me)
-            .filter(|f| f.reason == "inhibited")
-            .map(|f| f.order)
-            .collect();
         if self.started {
             notices.extend(strike_notices(self.me, world, self.struck));
         }

@@ -824,19 +824,12 @@ impl World {
         };
         if origin != there {
             let owner = self.entity(unit).expect("freighter").owner;
-            let Some(next) = self
-                .travel_path(owner, origin, there)
-                .and_then(|path| path.get(1).copied())
-            else {
+            if self.travel_path(owner, origin, there).is_none() {
                 order.status = OrderStatus::Failed("no_path".into());
                 return;
-            };
-            // An enemy inhibitor holds freighters like any ship.
-            if self.jump_refused(unit, origin, next) {
-                order.status = OrderStatus::Failed("inhibited".into());
-                return;
             }
-            // It jumps to the planet if its player has explored that system, to the edge if
+            // An enemy inhibitor's field holds freighters like any ship: the travel leg flies
+            // out of it first and in again after (task 257). It jumps to the planet if its player has explored that system, to the edge if
             // not (task 111).
             let planet = self.body_position(at.body);
             self.trade_leg(unit, order, "travel", planet);

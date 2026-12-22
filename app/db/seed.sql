@@ -3241,7 +3241,7 @@ INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_ro
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='unit.worker_drone'),(SELECT id FROM def WHERE key='bld.jump_inhibitor'),'construct','military_2',2,0);
 INSERT INTO placement_rule(entity_type_id,rule) VALUES ((SELECT id FROM def WHERE key='bld.jump_inhibitor'),'in_own_territory');
 INSERT INTO placement_rule(entity_type_id,rule,ref_def_id) VALUES ((SELECT id FROM def WHERE key='bld.jump_inhibitor'),'on_terrain',(SELECT id FROM def WHERE key='ter.plain'));
-INSERT INTO et_inhibitor(entity_type_id,reach,charge_pct,arrival_damage,arrival_radius) VALUES ((SELECT id FROM def WHERE key='bld.jump_inhibitor'),'system',50,1000,12000);
+INSERT INTO et_inhibitor(entity_type_id,reach,field_radius,charge_pct,arrival_damage,arrival_radius) VALUES ((SELECT id FROM def WHERE key='bld.jump_inhibitor'),'system',8000,50,1000,12000);
 INSERT INTO def(kind,key,name) VALUES ('tech','tech.enhanced_sensors','Enhanced Sensors');
 INSERT INTO tech(id,kind,track,level,research_ticks) VALUES ((SELECT id FROM def WHERE key='tech.enhanced_sensors'),'upgrade','',0,850);
 INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='tech.enhanced_sensors'),(SELECT id FROM def WHERE key='res.wealth'),12000,0);
@@ -4189,6 +4189,18 @@ INSERT INTO tech(id,kind,track,level,research_ticks) VALUES ((SELECT id FROM def
 INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='tech.stellarator_survey'),(SELECT id FROM def WHERE key='res.wealth'),14000,0);
 INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='tech.stellarator_survey'),(SELECT id FROM def WHERE key='res.knowledge'),7000,0);
 INSERT INTO tech_effect(tech_id,effect,rule_key) VALUES ((SELECT id FROM def WHERE key='tech.stellarator_survey'),'enable_rule','stellarator_survey');
+INSERT INTO stat(key,scope,note) VALUES ('field_radius','entity','milli-tiles of the system plane around its planet a jump inhibitor holds (et_inhibitor.field_radius)');
+INSERT INTO et_producer(entity_type_id,has_rally) VALUES ((SELECT id FROM def WHERE key='bld.jump_inhibitor'),0);
+INSERT INTO def(kind,key,name) VALUES ('tech','tech.wider_orbit_inhibition','Wider Orbit Inhibition Field');
+INSERT INTO tech(id,kind,track,level,research_ticks) VALUES ((SELECT id FROM def WHERE key='tech.wider_orbit_inhibition'),'upgrade','',0,900);
+INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='tech.wider_orbit_inhibition'),(SELECT id FROM def WHERE key='res.wealth'),13000,0);
+INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='tech.wider_orbit_inhibition'),(SELECT id FROM def WHERE key='res.knowledge'),6500,0);
+INSERT INTO modifier(source_def_id,target_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='tech.wider_orbit_inhibition'),(SELECT id FROM def WHERE key='bld.jump_inhibitor'),'field_radius','add',4000);
+INSERT INTO def(kind,key,name) VALUES ('tech','tech.solar_inhibition','Solar Inhibition Field');
+INSERT INTO tech(id,kind,track,level,research_ticks) VALUES ((SELECT id FROM def WHERE key='tech.solar_inhibition'),'upgrade','',0,950);
+INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='tech.solar_inhibition'),(SELECT id FROM def WHERE key='res.wealth'),14000,0);
+INSERT INTO cost(def_id,resource_id,amount,ramp) VALUES ((SELECT id FROM def WHERE key='tech.solar_inhibition'),(SELECT id FROM def WHERE key='res.knowledge'),7000,0);
+INSERT INTO modifier(source_def_id,target_def_id,stat_key,op,value) VALUES ((SELECT id FROM def WHERE key='tech.solar_inhibition'),(SELECT id FROM def WHERE key='bld.jump_inhibitor'),'field_radius','add',988000);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.military.1'),'research','research',1,0);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.civic.1'),'research','research',2,0);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.commerce.1'),'research','research',3,0);
@@ -4381,6 +4393,7 @@ INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_ro
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.science.13'),'research','research_5',4,0);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.age.galactic'),'research','research_5',0,0);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.spaceport'),(SELECT id FROM def WHERE key='tech.interstellar_trade'),'research','research',0,1);
+INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.jump_inhibitor'),(SELECT id FROM def WHERE key='tech.wider_orbit_inhibition'),'research','research',0,0);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.military.14'),'research','research_5',1,1);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.civic.14'),'research','research_5',2,1);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.commerce.14'),'research','research_5',3,1);
@@ -4389,6 +4402,7 @@ INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_ro
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.spaceport'),(SELECT id FROM def WHERE key='tech.automated_route_survey'),'research','research',1,1);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.jump_detector'),(SELECT id FROM def WHERE key='tech.total_network'),'research','research',0,0);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.spaceport'),(SELECT id FROM def WHERE key='tech.stellarator_survey'),'research','research',2,1);
+INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.jump_inhibitor'),(SELECT id FROM def WHERE key='tech.solar_inhibition'),'research','research',1,0);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.library'),(SELECT id FROM def WHERE key='tech.ascension'),'research','projects',2,0);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.barracks'),(SELECT id FROM def WHERE key='tech.mine_detectors'),'research','research_2',0,2);
 INSERT INTO production(producer_type_id,product_def_id,mode,ui_page,ui_col,ui_row) VALUES ((SELECT id FROM def WHERE key='bld.city'),(SELECT id FROM def WHERE key='tech.missile_shield'),'research','research',2,0);
@@ -5133,6 +5147,9 @@ INSERT INTO prerequisite(def_id,requires_def_id,alt_group) VALUES ((SELECT id FR
 INSERT INTO prerequisite(def_id,requires_def_id,alt_group) VALUES ((SELECT id FROM def WHERE key='unit.navigation_satellite'),(SELECT id FROM def WHERE key='age.information'),0);
 INSERT INTO prerequisite(def_id,requires_def_id,alt_group) VALUES ((SELECT id FROM def WHERE key='unit.deep_space_probe'),(SELECT id FROM def WHERE key='age.information'),0);
 INSERT INTO prerequisite(def_id,requires_def_id,alt_group) VALUES ((SELECT id FROM def WHERE key='tech.stellarator_survey'),(SELECT id FROM def WHERE key='age.galactic'),0);
+INSERT INTO prerequisite(def_id,requires_def_id,alt_group) VALUES ((SELECT id FROM def WHERE key='tech.wider_orbit_inhibition'),(SELECT id FROM def WHERE key='age.abundance'),0);
+INSERT INTO prerequisite(def_id,requires_def_id,alt_group) VALUES ((SELECT id FROM def WHERE key='tech.solar_inhibition'),(SELECT id FROM def WHERE key='age.galactic'),0);
+INSERT INTO prerequisite(def_id,requires_def_id,alt_group) VALUES ((SELECT id FROM def WHERE key='tech.solar_inhibition'),(SELECT id FROM def WHERE key='tech.wider_orbit_inhibition'),1);
 INSERT INTO constellation(id,abbr,name,genitive) VALUES (1,'And','Andromeda','Andromedae');
 INSERT INTO constellation(id,abbr,name,genitive) VALUES (2,'Ant','Antlia','Antliae');
 INSERT INTO constellation(id,abbr,name,genitive) VALUES (3,'Aps','Apus','Apodis');
