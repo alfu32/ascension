@@ -467,3 +467,197 @@ fn every_brush_of_the_rules_paints() {
     };
     assert_eq!(run(), run());
 }
+
+/// A stand-in for the planet generator of `rom-mapgen` (task 258): face 0 deep sea, the other
+/// faces plain with heights that follow the seed, and one relic site where the seed says on face
+/// 2.
+fn test_generator(
+    rules: &Rules,
+    _style: DefId,
+    n: u32,
+    seed: u64,
+) -> Result<crate::GeneratedSurface, String> {
+    let key = |k: &str| rules.id_of(k).ok_or_else(|| k.to_owned());
+    let (plain, deep, relics) = (key("ter.plain")?, key("ter.deep")?, key("node.relics")?);
+    let face = (n * n) as usize;
+    let tiles = 6 * face;
+    Ok(crate::GeneratedSurface {
+        terrain: (0..tiles)
+            .map(|i| if i < face { deep } else { plain })
+            .collect(),
+        heights: (0..tiles)
+            .map(|i| {
+                if i < face {
+                    40
+                } else {
+                    130 + ((seed as usize ^ i) % 100) as u8
+                }
+            })
+            .collect(),
+        sea: 128,
+        nodes: vec![(relics, 2 * face + (seed % face as u64) as usize)],
+    })
+}
+
+fn regenerate(w: &mut World, player: PlayerId) -> Result<crate::OrderId, SimError> {
+    let marker = w.body_marker(MOON).unwrap();
+    w.submit(Command {
+        target_entity: Some(marker),
+        ..order(player, crate::REGENERATE)
+    })
+}
+
+fn style(w: &World) -> DefId {
+    *w.rules.map_styles.keys().next().unwrap()
+}
+
+fn relic_sites(w: &World) -> Vec<Pos> {
+    let relics = id(w, "node.relics");
+    w.entities()
+        .filter(|e| e.type_id == relics && e.pos.body == MOON)
+        .map(|e| e.pos)
+        .collect()
+}
+
+/// Task 258: a planet generated at random takes the generator's terrain, heights (on the
+/// planet's scale) and deposits; the old deposits go, tiles under a unit or a building keep their
+/// ground, the movement grids follow, and each generation counts as a stroke.
+#[test]
+fn generating_at_random_replaces_the_surface_but_not_the_ground_held() {
+    let run = || {
+        let mut w = world();
+        bring_life(&mut w, P1).unwrap();
+        w.step();
+        // A world never given a generator refuses the order.
+        assert_eq!(regenerate(&mut w, P1), Err(SimError::NoSurfaceGenerator));
+        assert!(!w.has_surface_generator());
+        let style = style(&w);
+        w.set_surface_generator(style, test_generator);
+        for (brush, at) in [
+            ("brush.land.huge", moon(0, 16, 16)),
+            ("brush.deposit.relics.small", moon(1, 16, 16)),
+        ] {
+            paint(&mut w, P1, brush, at).unwrap();
+            w.step();
+        }
+        assert_eq!(relic_sites(&w), vec![moon(1, 16, 16)]);
+        let held = moon(0, 16, 16);
+        w.place_for_setup(id(&w, "unit.citizen"), P2, held).unwrap();
+        let barracks = id(&w, "bld.barracks");
+        let site = w
+            .place_for_setup(barracks, P2, Pos::on(MOON, 0, 22_000, 16_000))
+            .unwrap();
+        let under = w.entity(site).unwrap().pos;
+        regenerate(&mut w, P1).unwrap();
+        // Applied at the next tick.
+        assert_eq!(w.living(MOON).unwrap().generations, 0);
+        w.step();
+        let sea = w.sea_height();
+        let plain = id(&w, "ter.plain");
+        assert_eq!(terrain(&w, held), plain, "the tile under the unit");
+        assert_eq!(terrain(&w, under), plain, "the tile under the building");
+        assert_eq!(terrain(&w, moon(0, 4, 4)), id(&w, "ter.deep"));
+        assert!(height(&w, moon(0, 4, 4)) < sea);
+        assert_eq!(terrain(&w, moon(1, 16, 16)), plain);
+        assert!(height(&w, moon(1, 16, 16)) >= w.ground_height() as u8);
+        // The old relic site went; the generator's stands on face 2.
+        let sites = relic_sites(&w);
+        assert_eq!(sites.len(), 1);
+        assert_eq!(sites[0].face, 2);
+        // The movement grids follow the new terrain.
+        let et = &w.rules.entity_types[&id(&w, "unit.citizen")];
+        let class = et.movement.as_ref().unwrap().movement_class_id;
+        let pathing = &w.surfaces[w.slot(MOON)].pathing;
+        assert_eq!(pathing.speed_pct(class, moon(0, 4, 4)), 0);
+        assert!(pathing.speed_pct(class, moon(3, 4, 4)) > 0);
+        let living = w.living(MOON).unwrap();
+        assert_eq!((living.generations, living.strokes), (1, 3));
+        // As often as wanted, a new world each time.
+        regenerate(&mut w, P1).unwrap();
+        w.step();
+        let living = w.living(MOON).unwrap();
+        assert_eq!((living.generations, living.strokes), (2, 4));
+        assert_ne!(relic_sites(&w), sites);
+        // Painting goes on over it.
+        paint(&mut w, P1, "brush.land.large", moon(0, 6, 6)).unwrap();
+        w.step();
+        assert_eq!(terrain(&w, moon(0, 6, 6)), plain);
+        for _ in 0..30 {
+            w.step();
+        }
+        w.hash()
+    };
+    assert_eq!(run(), run());
+}
+
+/// Task 258: only where it may paint: its own living planet, before a city stands there.
+#[test]
+fn generating_at_random_only_where_the_good_may_paint() {
+    let mut w = world();
+    let style = style(&w);
+    w.set_surface_generator(style, test_generator);
+    // Not before the moon lives.
+    assert_eq!(regenerate(&mut w, P1), Err(SimError::NotYourLiving));
+    bring_life(&mut w, P1).unwrap();
+    w.step();
+    // Not a material player.
+    assert_eq!(regenerate(&mut w, P2), Err(SimError::OrdersClosed));
+    // Not the home planet (it has no marker of a living body).
+    let home = w.body_marker(HOME).unwrap();
+    assert_eq!(
+        w.submit(Command {
+            target_entity: Some(home),
+            ..order(P1, crate::REGENERATE)
+        }),
+        Err(SimError::NotYourLiving)
+    );
+    // Not with a point or a subject.
+    assert_eq!(
+        w.submit(Command {
+            target_pos: Some(moon(0, 4, 4)),
+            ..order(P1, crate::REGENERATE)
+        }),
+        Err(SimError::WrongTargetShape)
+    );
+    // An order given before a city was founded fails when it comes up.
+    regenerate(&mut w, P1).unwrap();
+    paint(&mut w, P1, "brush.land.huge", moon(0, 16, 16)).unwrap();
+    w.step();
+    regenerate(&mut w, P1).unwrap();
+    w.place_for_setup(id(&w, "bld.city"), P2, Pos::on(MOON, 0, 16_000, 16_000))
+        .unwrap();
+    let failed = w.stats().orders_failed;
+    w.step();
+    assert_eq!(w.stats().orders_failed, failed + 1);
+    assert_eq!(w.living(MOON).unwrap().generations, 1);
+    assert_eq!(regenerate(&mut w, P1), Err(SimError::Settled));
+}
+
+/// Task 258: a world restored in the middle has no generator until one is installed, then
+/// generates alike.
+#[test]
+fn a_restored_world_generates_alike_once_given_the_generator() {
+    let mut original = world();
+    bring_life(&mut original, P1).unwrap();
+    original.step();
+    let style = style(&original);
+    original.set_surface_generator(style, test_generator);
+    regenerate(&mut original, P1).unwrap();
+    original.step();
+    regenerate(&mut original, P1).unwrap();
+    let mut restored = World::restore(original.rules.clone(), original.snapshot()).unwrap();
+    assert_eq!(restored.hash(), original.hash());
+    assert!(!restored.has_surface_generator());
+    restored.set_surface_generator(style, test_generator);
+    for w in [&mut original, &mut restored] {
+        w.step();
+        regenerate(w, P1).unwrap();
+        w.step();
+        for _ in 0..20 {
+            w.step();
+        }
+    }
+    assert_eq!(restored.hash(), original.hash());
+    assert_eq!(original.living(MOON).unwrap().generations, 3);
+    assert_eq!(restored.living(MOON), original.living(MOON));
+}

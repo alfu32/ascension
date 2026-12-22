@@ -1120,13 +1120,14 @@ fn write_space(tx: &Transaction, s: &Snapshot) -> Result<(), SaveError> {
     }
     for (body, l) in &s.living {
         tx.execute(
-            "INSERT INTO body_life VALUES (?,?,?,?,?)",
+            "INSERT INTO body_life VALUES (?,?,?,?,?,?)",
             params![
                 body.0,
                 l.by.0,
                 w(l.since),
                 w(l.strokes),
                 codec::encode_runs(l.heights.iter().map(|h| u32::from(*h))),
+                w(l.generations),
             ],
         )?;
     }

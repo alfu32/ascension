@@ -3552,6 +3552,8 @@ fn painter_world(alive: bool) -> (World, BodyId, BodyId) {
         }
     }
     let mut world = World::restore(rules, snapshot).expect("restore");
+    // As `load_match` does for a restored world (task 258).
+    world.set_surface_generator(content.universe.style, rom_mapgen::generate_surface);
     assert!(world.is_ascended(PLAYER));
     let home = world.home_body(PLAYER).unwrap();
     let (moon, _) = world.dormant_bodies().next().expect("a dormant body");
@@ -3632,10 +3634,19 @@ fn every_brush_is_in_the_ascended_palette_by_its_family() {
         let (palette, actions) = ctl.palette(&world).expect("a palette");
         assert!(palette.groups[family].current);
         assert_eq!(palette.groups.iter().filter(|g| g.current).count(), 1);
-        assert_eq!(palette.groups[family].count, actions.len());
+        // Beside the brushes, Generate at random in the last slot (task 258).
+        assert_eq!(actions.last(), Some(&(14, Action::Regenerate)));
+        assert_eq!(palette.groups[family].count, actions.len() - 1);
         for ((slot, action), button) in actions.iter().zip(&palette.buttons) {
             let Action::Brush(brush) = action else {
-                panic!("only brushes on the Build tab");
+                assert_eq!(
+                    *action,
+                    Action::Regenerate,
+                    "only brushes and the generator"
+                );
+                assert_eq!(button.name, "Generate at random");
+                assert!(button.state.enabled(), "{:?}", button.state);
+                continue;
             };
             assert_eq!(rules.brushes[brush].family, {
                 let first = actions.iter().find_map(|(_, a)| match a {
@@ -3686,12 +3697,59 @@ fn every_brush_is_in_the_ascended_palette_by_its_family() {
     // Sizes tell the brushes of one terrain apart: land 1, 2, 3.
     let sizes: Vec<u8> = actions
         .iter()
-        .map(|(_, a)| match a {
-            Action::Brush(b) => brush_size(&rules, *b),
-            _ => 0,
+        .filter_map(|(_, a)| match a {
+            Action::Brush(b) => Some(brush_size(&rules, *b)),
+            _ => None,
         })
         .collect();
     assert_eq!(sizes, [1, 2, 3]);
+}
+
+/// Task 258: "Generate at random" beside the brushes gives one `regenerate` order for the planet
+/// shown; the next tick lays a new world, the event line counts it, and a world without the
+/// planet generator locks the button with the reason.
+#[test]
+fn the_generate_button_makes_a_new_world_of_the_planet_shown() {
+    let (mut world, _, moon) = painter_world(true);
+    let mut ctl = painter(&world, moon);
+    let mut events = crate::ascension_view::AscensionView::new(BTreeSet::new(), PLAYER);
+    events.update(&world);
+    hud_click(&mut ctl, &mut world, HudRegionKind::PaletteTab, 0);
+    let barren = world.surface(moon).unwrap().terrain().to_vec();
+    ctl.handle(
+        &mut world,
+        PickEvent::Hotkey {
+            ch: 'b',
+            modifiers: Modifiers::default(),
+        },
+    );
+    assert_eq!(
+        world.living(moon).unwrap().generations,
+        0,
+        "at the next tick"
+    );
+    world.step();
+    assert_eq!(world.living(moon).unwrap().generations, 1);
+    assert_ne!(world.surface(moon).unwrap().terrain(), &barren[..]);
+    let name = world.body(moon).unwrap().name.clone();
+    assert!(
+        events
+            .update(&world)
+            .contains(&format!("{name} regenerated (world 1)")),
+    );
+    let (palette, _) = ctl.palette(&world).unwrap();
+    let button = palette.buttons.iter().find(|b| b.slot == 14).unwrap();
+    assert_eq!(button.price, "World 1");
+    assert!(button.effects[0].starts_with("Replace this planet's geography and resources"));
+    // Without the generator the button says why.
+    let rules = world.rules().clone();
+    let world = World::restore(rules, world.snapshot()).unwrap();
+    let (palette, _) = ctl.palette(&world).unwrap();
+    let button = palette.buttons.iter().find(|b| b.slot == 14).unwrap();
+    assert_eq!(
+        button.state.reason(),
+        "This match cannot generate a world at random"
+    );
 }
 
 #[test]

@@ -97,6 +97,72 @@ Desert (`ter.desert`) and snow (`ter.snow`) are ground terrains like barren rock
 plain, but no building stands on them, since every building needs the plain. A painter who
 wants a settled planet paints land or grass where the cities are to stand.
 
+## Generating at random (task 258)
+
+The owner (2026-12-22, issue #255): "when terraforming a planet i want the option to generate
+geography and resource randomly (using the internal algorithm), we can use it as many times as we
+want on the same planet or any other."
+
+- **Where.** On every planet the player may paint (`World::paint_check`): a body the good brought
+  to life (a planet the good created counts once it is brought to life), while no city stands
+  there. Not home worlds, inhabited planets or Empyrean.
+- **The button.** **Generate at random** in the last slot (B) of the Build tab, beside the
+  brushes of every family (`docs/hud.md`, "The ascended palette"). Its rollover: "Replace this
+  planet's geography and resources with a new random world. Use it as often as you like." Its
+  price line counts the worlds made ("World 3"). No confirmation.
+- **The order.** One `regenerate` order (an `order_kind` row with no executor; the target is the
+  planet's marker), applied at the next tick by `World::apply_regenerate`. The world's seed is
+  drawn then from the simulation's own random generator, so every peer and every replay makes the
+  same world, and each click makes a different one.
+- **The world.** The planet generator that makes the habitable planets before play
+  (`rom_mapgen::expand_planet`, for a planet nobody starts on) at the planet's face size
+  (`life_n`) in the match's map style: its share of land, terrain mix, relief and deposits.
+  Generated heights are put on the painted scale: ground from `life.ground_height` up to 255,
+  water from 0 to just under `life.sea_height`.
+- **Laid like a stroke over every tile.** The old surface's deposits (map nodes a brush sets,
+  not carried) leave; every tile not under a building or a unit takes the new terrain and height;
+  the new deposits are set on free land, each kept its own size from every other node. Then the
+  movement grids (`Pathing::refresh_terrain`), the land count for the territory victory and the
+  repaint handed to the render thread (`RenderBridge::publish_repaint`, which re-bakes every
+  chunk the new world changed: all of them). Painting goes on as before on the new surface.
+- **Counting.** It changes nothing in the good's counts (a body is terraformed when brought to
+  life). It counts as one stroke (`Living::strokes`, what the views follow) and one generation
+  (`Living::generations`). The event line says "Tarf II moon regenerated (world 7)", 7 counting
+  that planet's generations.
+- **The hook.** `rom-mapgen` depends on `rom-sim`, so the simulation calls the generator through
+  a hook: `rom_sim::SurfaceGenerator`, a `fn` taking the rules, the map style, the face size and
+  a seed and returning terrain, heights, the generator's sea level and deposits per tile
+  (`GeneratedSurface`). `rom_mapgen::generate_surface` implements it on `expand_planet`.
+  `World::set_surface_generator` installs it with the match's style; it is not hashed or saved.
+  `rom-match` installs it in every match it builds (`build_match_with_setup`,
+  `build_sphere_match_with_setup`, `build_universe_match`: the app, the server, the CLI scripts
+  and the tests) and in every world it loads (`load_match`, with the save's `map_style`; a save
+  naming none takes the default style of a universe match); `rom-cli`'s universe and AI-match
+  runners install it too. A world without a hook refuses the order ("This match cannot generate
+  a world at random") and keeps its hash.
+- **Deterministic.** The generator is integers only, as the rest of `rom-mapgen`. Tests:
+  `rom-sim/src/life_tests.rs` (a test generator: the tiles under a unit and a building keep their
+  ground, the deposits change, the movement grids follow, refusals, a restored world generates
+  alike once given the generator); `rom-mapgen/tests/sphere.rs` (every map style: the same seed
+  the same world, another seed another); `rom-match/tests/regenerate.rs` (bringing to life,
+  generating twice and painting, run twice with equal hashes; a save between two generations
+  loads with the generator and goes on alike).
+
+Pictures (`docs/tasks/258-*-script.txt`, as the task 77 scripts: universe mode, seed 1,
+`--players 2 --ai none`, `--sun fixed`; the button is pressed with `hud slot 14`):
+
+| Picture | Shows |
+| --- | --- |
+| `258-palette.png` | the Build tab on a planet brought to life, Generate at random in slot B |
+| `258-world-1.png`, `258-world-2.png`, `258-world-3.png` | the same planet after three successive generations |
+| `258-painted.png` | a generated world after a few brush strokes |
+
+Known renderer fault (found in task 258, not fixed there): once the camera has loaded another
+planet's globe (the journey to the avatar on Empyrean reaching it), repainting the planet shown
+afterwards (painting or generating) leaves the view on its far-away sphere instead of the globe.
+The scripts cut the journey short with a visit; a run in which it still reaches Empyrean
+(`planet-mesh n=128` in the log) is taken again.
+
 ## Settling
 
 A planet brought to life is an ordinary habitable planet: any player may land, found cities and
@@ -118,12 +184,13 @@ to tile x, y of face F) and points `F:x,y` for clicks on any face of the planet 
 ## State, hash and save
 
 - `rom-sim`: `LifeState` (dormant surfaces, living bodies: who brought each to life, the tick,
-  the strokes applied and one height per tile). Hashed once a universe has a dormant surface or a
+  the strokes applied, the generations at random (task 258) and one height per tile). Hashed once a universe has a dormant surface or a
   living body, so other worlds keep their hashes; in the snapshot (`Snapshot::dormant`,
   `living`). Pending `bring_life` and `paint` orders are ordinary pending orders with executor 0.
 - `rom-save`: **format 11**; PART B tables `body_dormant(body_id, n, terrain_id)` and
   `body_life(body_id, player_id, since_tick, strokes, heights)` (heights run-length encoded like
-  the terrain). Format 10 saves are refused.
+  the terrain). Format 10 saves are refused. Since **format 44** (task 258) `body_life` also
+  keeps `generations`; earlier saves load with none.
 - Determinism: integers only, tiles in index order. Scenarios run twice with equal hashes
   (`rom-sim/src/life_tests.rs`): bringing a body to life; a sequence of strokes of every family;
   a snapshot restored in the middle of the painting painting on alike; a descent on the painted

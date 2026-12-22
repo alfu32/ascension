@@ -589,9 +589,12 @@ fn start_simulation(
     }
     let saving = match crate::saves::folder() {
         Ok(folder) => {
+            // The style the match was made with: a universe's own when none was asked for, so a
+            // loaded match generates planets at random in it (task 258).
             let style = options
                 .style
                 .clone()
+                .or_else(|| universe.as_ref().map(|u| rules.key(u.style).to_owned()))
                 .or_else(|| {
                     rules
                         .map_styles

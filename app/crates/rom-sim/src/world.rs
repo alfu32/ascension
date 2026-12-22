@@ -174,6 +174,9 @@ pub struct World {
     /// the leader of a match records them (its journal); `None` when nobody does. Not hashed,
     /// not saved.
     pub(crate) accepted: Option<Vec<Command>>,
+    /// The planet generator `regenerate` calls, with the match's map style (task 258); installed
+    /// when a match is set up or loaded. Not hashed, not saved.
+    pub(crate) surface_generator: Option<(crate::SurfaceGenerator, DefId)>,
 }
 
 impl World {
@@ -432,6 +435,7 @@ impl World {
             market: BTreeMap::new(),
             teams: Default::default(),
             accepted: None,
+            surface_generator: None,
         })
     }
 
@@ -946,7 +950,11 @@ impl World {
             return self.submit_team(command);
         }
         // So do the orders that bring a body to life and paint it (task 77).
-        if matches!(command.kind.as_str(), "bring_life" | "paint") {
+        // And the one that generates such a planet at random (task 258).
+        if matches!(
+            command.kind.as_str(),
+            "bring_life" | "paint" | crate::REGENERATE
+        ) {
             return self.submit_life(command);
         }
         // The good's powers of creation, applied at once (task 233).
@@ -1201,6 +1209,10 @@ impl World {
             }
             if order.kind == "paint" {
                 self.apply_paint(&order);
+                continue;
+            }
+            if order.kind == crate::REGENERATE {
+                self.apply_regenerate(&order);
                 continue;
             }
             // An executor disbanded earlier in this loop takes no more orders.

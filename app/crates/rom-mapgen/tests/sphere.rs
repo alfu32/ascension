@@ -1,6 +1,6 @@
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 use rom_geo::{CubeSurface, SPHERE_SCALE, SurfacePos, latitude_mdeg};
-use rom_mapgen::{SpherePlanet, SphereRequest, expand_planet, generate_sphere};
+use rom_mapgen::{SpherePlanet, SphereRequest, expand_planet, generate_sphere, generate_surface};
 use rom_rules::{FeaturePattern, Layer, RegionKind, Rules, build_rules_db};
 
 fn rules() -> Rules {
@@ -667,6 +667,44 @@ fn every_start_has_enough_of_each_resource_terrain_inside_a_citys_economic_radiu
                     );
                 }
             }
+        }
+    }
+}
+
+/// Task 258: the generator of the `regenerate` order makes a world of every map style at the
+/// size of a planet brought to life: the same seed the same world, another seed another, with
+/// land and sea on either side of its sea level and deposits on its tiles.
+#[test]
+fn surfaces_generated_at_random_follow_the_seed_and_the_style() {
+    let rules = rules();
+    for style in rules.map_styles.values() {
+        let key = rules.key(style.id);
+        let n = style.life_n as u32;
+        let tiles = CubeSurface { n }.len();
+        let a = generate_surface(&rules, style.id, n, 41).unwrap();
+        assert_eq!(a, generate_surface(&rules, style.id, n, 41).unwrap());
+        let b = generate_surface(&rules, style.id, n, 42).unwrap();
+        assert_ne!(a.terrain, b.terrain, "{key}");
+        assert_ne!(a.heights, b.heights, "{key}");
+        for made in [&a, &b] {
+            assert_eq!((made.terrain.len(), made.heights.len()), (tiles, tiles));
+            let ground = |t: &rom_rules::DefId| rules.terrains[t].layer == Layer::Ground;
+            let land = made.terrain.iter().filter(|t| ground(t)).count();
+            assert!(land > 0 && land < tiles, "{key}: {land} of {tiles}");
+            // The open sea lies under the generator's sea level.
+            let deep = made
+                .terrain
+                .iter()
+                .zip(&made.heights)
+                .filter(|(t, _)| !ground(t))
+                .map(|(_, h)| *h)
+                .min();
+            assert!(deep.is_some_and(|h| h < made.sea), "{key}");
+            assert!(
+                made.nodes
+                    .iter()
+                    .all(|(node, i)| *i < tiles && rules.entity_types[node].node.is_some())
+            );
         }
     }
 }

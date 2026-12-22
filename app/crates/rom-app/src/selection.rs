@@ -35,6 +35,9 @@ pub const STROKE_ORDERS_PER_SECOND: u32 = 60;
 const STROKE_ORDERS_PER_EVENT: usize = 16;
 /// The ticks in one game second.
 const STROKE_WINDOW_TICKS: u64 = 20;
+/// The slot of the Build tab's "Generate at random" button (task 258): the last of the grid (B),
+/// beside the brushes of every page.
+const REGENERATE_SLOT: usize = 14;
 
 /// A brush stroke in progress (task 150).
 #[derive(Clone, Debug)]
@@ -222,6 +225,9 @@ enum Action {
     BringLife,
     /// The brush an ascended player paints the planet it brought to life with (task 77).
     Brush(DefId),
+    /// The planet shown, which the ascended player may paint, is replaced by a new random world
+    /// (task 258).
+    Regenerate,
     /// An ascended player of the good picks a free orbit to create a planet body on (task 233).
     CreateBody,
     /// An ascended player of the good picks a point of the star map to create a star at (task
@@ -1687,6 +1693,38 @@ impl Controller {
         }
     }
 
+    /// Replaces the planet shown with a new random world (task 258), or says why it cannot be.
+    /// The brush stays in hand; the event line names the new world when it is made.
+    fn regenerate(&mut self, world: &mut OrderSink<'_>) {
+        let me = self.me();
+        let planet = self.view.planet;
+        let Some(marker) = world.body_marker(planet) else {
+            self.say(
+                world,
+                "Generate on the globe of a planet you brought to life",
+            );
+            return;
+        };
+        let command = Command {
+            player: me,
+            executor: EntityId(0),
+            kind: rom_sim::REGENERATE.into(),
+            subject: None,
+            target_entity: Some(marker),
+            target_pos: None,
+            queue: false,
+            text: None,
+            facing: None,
+        };
+        match world.submit(command) {
+            Ok(_) => self.ordered = true,
+            Err(error) => {
+                let text = rejection_message(world, me, &error, None);
+                self.say(world, text);
+            }
+        }
+    }
+
     /// The brush in hand (tests of other modules).
     #[cfg(test)]
     pub(crate) fn brush_in_hand(&self) -> Option<DefId> {
@@ -1843,18 +1881,18 @@ impl Controller {
             _ => words.join(""),
         };
         Some(format!(
-            "Paint {list}\nPick a family on the right, then a brush (Q to B), and click the ground"
+            "Paint {list}\nPick a family on the right, then a brush (Q to V), and click the ground"
         ))
     }
 
     /// The pages of the brush palette, each with its family's index: a family of more than
-    /// fifteen brushes takes more than one page.
+    /// fourteen brushes takes more than one page (the last slot holds Generate at random).
     fn brush_pages(&self, world: &World) -> Vec<(usize, Vec<(usize, DefId)>)> {
         self.brush_families(world)
             .into_iter()
             .enumerate()
             .flat_map(|(family, (_, ids))| {
-                ids.chunks(15)
+                ids.chunks(REGENERATE_SLOT)
                     .map(|page| (family, page.iter().copied().enumerate().collect()))
                     .collect::<Vec<_>>()
             })
@@ -3160,9 +3198,11 @@ impl Controller {
                             .join(", "),
                     })
                     .collect();
+                // Beside the brushes, in the last slot of every page (task 258).
                 entries
                     .into_iter()
                     .map(|(s, d)| (s, Action::Brush(d)))
+                    .chain([(REGENERATE_SLOT, Action::Regenerate)])
                     .collect()
             } else if world.side(me) == Some(rom_sim::Side::Good) {
                 // The powers of the good (task 233).
@@ -3859,6 +3899,26 @@ impl Controller {
                 button.mark = brush_mark(rules, def);
                 button.armed = self.brush == Some(def);
             }
+            Action::Regenerate => {
+                button.name = "Generate at random".into();
+                button.icon = "icons/life".into();
+                button.effects = vec![
+                    "Replace this planet's geography and resources with a new random world. Use \
+                     it as often as you like."
+                        .to_owned(),
+                ];
+                let planet = self.view.planet;
+                if let Some(n) = world.living(planet).map(|l| l.generations)
+                    && n > 0
+                {
+                    button.price = format!("World {n}");
+                }
+                if let Err(error) = world.regenerate_check(me, planet) {
+                    button.state = ButtonState::Locked {
+                        reason: rejection_message(world, me, &error, None),
+                    };
+                }
+            }
             Action::Release => {
                 button.name = "Release all workers".into();
                 button.icon = "icons/cmd_cancel".into();
@@ -4078,6 +4138,7 @@ impl Controller {
                     );
                 }
             }
+            Action::Regenerate => self.regenerate(world),
             Action::Brush(def) => {
                 self.brush = if self.brush == Some(def) {
                     None
@@ -5748,6 +5809,7 @@ fn rejection_message(
             "Only a moon or asteroid not yet brought to life can be brought to life".into()
         }
         SimError::NotYourLiving => "Only a planet you brought to life can be painted".into(),
+        SimError::NoSurfaceGenerator => "This match cannot generate a world at random".into(),
         SimError::NotGood => {
             "Only an ascended player of the good terraforms and creates".into()
         }

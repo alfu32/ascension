@@ -1901,8 +1901,13 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
         )?,
         living: query_vec(
             conn,
-            "SELECT l.body_id, l.player_id, l.since_tick, l.strokes, l.heights, s.width * s.height \
-             FROM body_life l JOIN surface s ON s.body_id = l.body_id ORDER BY l.body_id",
+            // Generations at random (task 258, format 44); earlier saves had none.
+            &format!(
+                "SELECT l.body_id, l.player_id, l.since_tick, l.strokes, l.heights, \
+                 s.width * s.height, {} \
+                 FROM body_life l JOIN surface s ON s.body_id = l.body_id ORDER BY l.body_id",
+                if format >= 44 { "l.generations" } else { "0" }
+            ),
             |r| {
                 let bytes: Vec<u8> = r.get(4)?;
                 let heights = codec::decode_runs(&bytes, uint(r, 5, "living tiles")?)?
@@ -1915,6 +1920,7 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
                         by: PlayerId(uint(r, 1, "living painter")?),
                         since: u(int(r, 2)?),
                         strokes: u(int(r, 3)?),
+                        generations: u(int(r, 6)?),
                         heights,
                     },
                 ))

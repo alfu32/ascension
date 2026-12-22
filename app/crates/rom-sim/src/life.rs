@@ -29,8 +29,11 @@ pub struct Living {
     pub by: PlayerId,
     /// The tick it came to life.
     pub since: u64,
-    /// Strokes applied so far; views re-bake when it changes.
+    /// Strokes applied so far, a generation at random counting as one; views re-bake when it
+    /// changes.
     pub strokes: u64,
+    /// Times its surface was generated at random (task 258).
+    pub generations: u64,
     /// Height 0..=255 per tile in the surface's dense order; `life.sea_height` is sea level.
     pub heights: Vec<u8>,
 }
@@ -91,7 +94,7 @@ impl World {
             .clamp(1, 254) as u8
     }
 
-    fn ground_height(&self) -> i64 {
+    pub(crate) fn ground_height(&self) -> i64 {
         self.rules
             .constant("life.ground_height")
             .unwrap_or(GROUND_HEIGHT)
@@ -139,7 +142,8 @@ impl World {
         Ok(())
     }
 
-    /// Checks a `bring_life` or `paint` command (no executor) and queues it for the next tick.
+    /// Checks a `bring_life`, `paint` or `regenerate` command (no executor) and queues it for the
+    /// next tick.
     pub(crate) fn submit_life(&mut self, command: Command) -> Result<OrderId, SimError> {
         if !self.rules.order_kinds.contains_key(&command.kind) {
             return Err(SimError::UnknownKind(command.kind));
@@ -164,6 +168,12 @@ impl World {
             else {
                 return Err(SimError::WrongTargetShape);
             };
+            if command.kind == crate::REGENERATE {
+                // A new random world for a planet it may paint (task 258).
+                let body = self.body_of_marker(marker).ok_or(SimError::NotYourLiving)?;
+                self.regenerate_check(command.player, body)?;
+                return self.queue_life(command, Some(marker), None, None);
+            }
             let body = self
                 .body_of_marker(marker)
                 .ok_or(SimError::NoDormantSurface)?;
@@ -177,6 +187,17 @@ impl World {
             }
             (Some(marker), None, None)
         };
+        self.queue_life(command, target_entity, target_pos, subject)
+    }
+
+    /// Queues a checked life order (no executor) for the next tick.
+    fn queue_life(
+        &mut self,
+        command: Command,
+        target_entity: Option<EntityId>,
+        target_pos: Option<Pos>,
+        subject: Option<rom_rules::DefId>,
+    ) -> Result<OrderId, SimError> {
         let next = self
             .next_order_id
             .checked_add(1)
@@ -252,6 +273,7 @@ impl World {
                 by: order.player,
                 since: self.tick,
                 strokes: 0,
+                generations: 0,
                 heights: vec![ground; tiles],
             },
         );
@@ -388,14 +410,14 @@ impl World {
     }
 
     /// How near another node a node of type `node` may stand: its own size.
-    fn node_reach(&self, node: rom_rules::DefId) -> u32 {
+    pub(crate) fn node_reach(&self, node: rom_rules::DefId) -> u32 {
         let et = &self.rules.entity_types[&node];
         (et.footprint_w.max(et.footprint_h) * 1000).clamp(1000, 16_000) as u32
     }
 
     /// Sets a deposit node at tile `index` of `body`, if that tile is free ground with no
     /// other node within `reach`.
-    fn paint_node(
+    pub(crate) fn paint_node(
         &mut self,
         body: BodyId,
         index: usize,

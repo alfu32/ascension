@@ -301,6 +301,8 @@ pub fn simulate_universe(
         players,
         homes,
     )?;
+    // Task 258: the planet generator, for a planet generated at random during the match.
+    world.set_surface_generator(universe.style, rom_mapgen::generate_surface);
     let mut units = Vec::new();
     for (i, (body, start)) in universe.starts.iter().enumerate() {
         let (player, body) = (PlayerId(i as u32 + 1), BodyId(*body));

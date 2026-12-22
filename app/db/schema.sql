@@ -1241,7 +1241,8 @@ CREATE TABLE body_life (
   player_id  INTEGER NOT NULL,            -- player.id of the ascended player that brought it
   since_tick INTEGER NOT NULL,
   strokes    INTEGER NOT NULL,            -- paint strokes applied so far
-  heights    BLOB NOT NULL                -- one height 0..255 per tile, RLE like surface.terrain
+  heights    BLOB NOT NULL,               -- one height 0..255 per tile, RLE like surface.terrain
+  generations INTEGER NOT NULL DEFAULT 0  -- times generated at random (task 258, format 44)
 ) STRICT;
 
 CREATE TABLE route (

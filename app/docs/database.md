@@ -4779,3 +4779,18 @@ the seed loads.
   arrival grace ends on, 0 for none; default 0). `game_constant` rows
   `ascended.avatar_grace_ticks` = 6000 ticks and `ascended.avatar_hp_pct` = 300 %, both from
   `db/content/generate.py`.
+
+## Generating a planet at random (task 258)
+
+The rules and the views are in `docs/bringing-life.md`, "Generating at random". Seed and save
+(deliberate; both lint views stay empty, the seed loads):
+
+- **`order_kind` `regenerate`** (target an entity, the planet's marker; no executor, no cost),
+  from `db/content/generate.py` beside the good's powers of task 233. An ascended player of the
+  good replaces the surface of a planet it may paint with a new random world of the match's map
+  style. The rules fingerprint changes.
+- **Save format 44:** `body_life` gains `generations` (times the planet was generated at random;
+  default 0). Formats 13 to 43 load with none.
+- **State hash.** `Living::generations` is hashed with the living body; worlds without a living
+  body keep their hashes. The planet generator is a hook installed when a match is set up or
+  loaded (`World::set_surface_generator`), not state: not hashed, not saved.

@@ -664,6 +664,8 @@ pub fn build_world_with(
         )
         .and_then(|w| w.with_match_options(options))
         .map_err(|e| e.to_string())?;
+        // Task 258: the planet generator, for a planet generated at random during the match.
+        world.set_surface_generator(universe.style, rom_mapgen::generate_surface);
         for (i, (body, start)) in universe.starts.iter().enumerate() {
             let mut near = World::pos_of(*start).map_err(|e| e.to_string())?;
             near.body = BodyId(*body);
