@@ -821,9 +821,10 @@ fn every_vocabulary_kind_validates_its_component_and_target() {
         .order_kinds
         .values()
         // `descend` has no executor: an ascended player gives it (task 76, `ascension_tests`);
-        // nor have `bring_life` and `paint` (task 77, `life_tests`), nor the orders that switch
-        // teams (task 196, `switch_tests`), nor the choice of a side and an avatar (task 232,
-        // `avatars_tests`), nor the good's powers of creation (task 233, `creation_tests`), nor
+        // nor have `bring_life`, `paint` and `regenerate` (tasks 77 and 258, `life_tests`), nor
+        // the orders that switch teams (task 196, `switch_tests`), nor the choice of a side and an
+        // avatar (task 232, `avatars_tests`), nor the good's powers of creation (task 233,
+        // `creation_tests`), nor
         // the evil's of destruction (task 234, `destruction_tests`), nor placing, dialing and
         // closing a stellarator, whose sending through needs one (task 235,
         // `stellarator_tests`). Moving the capital is a city's alone and checked in
@@ -837,6 +838,7 @@ fn every_vocabulary_kind_validates_its_component_and_target() {
                     | "descend"
                     | "bring_life"
                     | "paint"
+                    | rom_sim::REGENERATE
                     | "create_body"
                     | "create_star"
                     | "destroy_city"

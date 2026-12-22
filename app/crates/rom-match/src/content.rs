@@ -174,7 +174,7 @@ pub struct UniverseContent {
 /// The map style a universe match uses when none is given: the one whose nearest region allows
 /// the most star systems (ties: lowest id), so the star map has somewhere to expand to. Chosen
 /// by data.
-fn universe_default_style(rules: &Rules) -> Option<DefId> {
+pub(crate) fn universe_default_style(rules: &Rules) -> Option<DefId> {
     rules
         .map_styles
         .values()

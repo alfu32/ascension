@@ -16,7 +16,7 @@ use std::{collections::BTreeMap, fmt::Write as _, path::Path, sync::Arc};
 use thiserror::Error;
 
 /// Layout version of the PART B tables this crate writes and reads.
-pub const FORMAT: i64 = 43;
+pub const FORMAT: i64 = 44;
 
 /// The oldest layout this crate still reads: format 13 saves load without the match end, the
 /// players' counters and their history (task 117); formats 13 and 14 with every aircraft in the
@@ -47,7 +47,8 @@ pub const FORMAT: i64 = 43;
 /// none, no link, empty address books and the good's stellarator ready); formats 13 to 40 had no arrival grace (task 252: avatars load
 /// without one); formats 13 to 41 numbered no stellarator (task 254: they are numbered on load,
 /// in id order on each planet); formats 13 to 42 kept the system each ship last arrived from
-/// (task 257: the "back the way it came" rule is gone and the table is not read).
+/// (task 257: the "back the way it came" rule is gone and the table is not read); formats 13 to
+/// 43 had no planet generated at random (task 258: each living planet loads with no generation).
 /// Files written before format 25 (task 162: each star system's cluster) are refused: the
 /// conversions above apply to such files only once they carry its columns.
 pub const OLDEST_FORMAT: i64 = 13;

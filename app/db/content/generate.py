@@ -1406,6 +1406,10 @@ def ascension(row, tech):
         note="an ascended player of the good creates a planet body on a free orbit (the point of a system's plane): a dormant barren surface; no executor, no cost")
     row('order_kind', key='create_star', needs='', target='none',
         note="an ascended player of the good creates a star system at a point of the star map (the order's text, x,y,z map units) joined by the route rule; no executor, no cost")
+    # Task 258 (owner, 2026-12-22, issue #255): on a planet it may paint, the good replaces the
+    # whole surface with a new random world from the match's planet generator, as often as it likes.
+    row('order_kind', key='regenerate', needs='', target='entity',
+        note="an ascended player of the good replaces the surface of a planet it may paint (target: its marker) with a new random world of the match's map style: terrain, heights and deposits; tiles under buildings and units keep their ground; no executor, no cost")
     for key, value, unit, note in [
         ('ascended.good_terraform_n', 5, 'bodies', 'task 233: bodies the good brings to life before it may create planet bodies (every resource body of a map with fewer)'),
         ('ascended.good_create_n', 5, 'bodies', 'task 233: bodies the good created and brought to life before it may create stars'),

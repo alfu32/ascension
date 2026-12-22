@@ -3,7 +3,7 @@
 
 use rom_geo::{CubeSurface, SPHERE_SCALE, SurfacePos, Tile, latitude_mdeg};
 use rom_rules::{DefId, FeaturePattern, Layer, MapStyleFeature, RegionKind, Rules};
-use rom_sim::SimRng;
+use rom_sim::{GeneratedSurface, SimRng};
 
 use crate::rivers::{self, RiverField, RiverRows};
 use crate::{
@@ -823,6 +823,47 @@ pub fn generate_sphere(
         return Err(MapGenError::InvalidRequest("players must be 1..=64"));
     }
     expand_planet(rules, request)
+}
+
+/// The planet generator of the simulation's `regenerate` order (task 258), a
+/// [`rom_sim::SurfaceGenerator`]: [`expand_planet`] for a planet of `n` tiles a face that nobody
+/// starts on, in the map style `style`, from `seed`: its terrain, heights and deposits. The
+/// generator's sea level is the lowest height of its base land.
+pub fn generate_surface(
+    rules: &Rules,
+    style: DefId,
+    n: u32,
+    seed: u64,
+) -> Result<GeneratedSurface, String> {
+    let planet = expand_planet(
+        rules,
+        &SphereRequest {
+            style,
+            seed,
+            n,
+            player_factions: Vec::new(),
+        },
+    )
+    .map_err(|e| e.to_string())?;
+    let sea = planet
+        .terrain
+        .iter()
+        .zip(&planet.height)
+        .filter(|(t, _)| **t == planet.base.land)
+        .map(|(_, h)| *h)
+        .min()
+        .unwrap_or(u8::MAX);
+    let nodes = planet
+        .nodes
+        .iter()
+        .map(|(node, at)| (*node, planet.surface.index(at.tile())))
+        .collect();
+    Ok(GeneratedSurface {
+        terrain: planet.terrain,
+        heights: planet.height,
+        sea,
+        nodes,
+    })
 }
 
 /// Like [`generate_sphere`], but also accepts a planet nobody starts on (no players):

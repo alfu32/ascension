@@ -1,0 +1,34 @@
+# Task 258, world 3.
+# Replayed by --script in universe mode (--players 2 --ai none, seed 1, --sun fixed, 1672 x 941):
+# player one starts with everything the library offers and a library and orders the Ascension at
+# tick 5; once ascended it takes the good and an avatar (the selection is emptied: the avatar
+# selected would show its own palette), brings the ore asteroid nearest its home planet to life
+# (Bring life, slot 1) and goes to it; the person opens the Build tab.
+# The camera's journey to the avatar on Empyrean is cut short by the visit. A run in which the
+# journey reaches Empyrean first (its globe is loaded: "planet-mesh n=128" in the log) does not
+# show the moon after it is repainted, a fault of the renderer found in task 258: take the picture
+# again.
+# Then it presses Generate at random (slot 14, B) 3 time(s), 60 ticks apart: each press lays a
+# new random world of the match's map style on the planet. The game all but stops at tick 8 100.
+#   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1672x941 \
+#     --script app/docs/tasks/258-world-3-script.txt --after 100 \
+#     --screenshot app/docs/img/258-world-3.png
+0 grant-age age.federation
+0 ascension-ready 1
+0 place 1 bld.library @12,0
+5 ascend 1
+6 speed 1000
+7460 speed 100
+7560 hud ascend-side 0
+7570 hud ascend-avatar 7
+7580 hud ascend-confirm 0
+7590 box builder1
+7600 hud slot 1
+7602 orbit rock1
+7620 visit rock1
+7750 look 0:32,32
+7760 hud tab 0
+7780 hud slot 14
+7840 hud slot 14
+7900 hud slot 14
+8100 speed 1

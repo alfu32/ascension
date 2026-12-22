@@ -48,6 +48,7 @@ mod pathing;
 mod placement;
 mod production;
 mod rally;
+mod regenerate;
 mod research;
 mod rng;
 mod scenario;
@@ -117,6 +118,7 @@ pub use pace::EconomyPace;
 pub use pathing::PathStats;
 pub use placement::CITY_SITE_RADIUS;
 pub use rally::Rally;
+pub use regenerate::{GeneratedSurface, REGENERATE, SurfaceGenerator};
 pub use rng::SimRng;
 pub use scenario::Playthrough;
 pub use shields::{Interception, SHIELD_MEMORY_TICKS, ShieldHit, ShieldPool, ShieldView};
@@ -490,6 +492,9 @@ pub enum SimError {
     /// The subject of a `paint` order is not a brush of the rules.
     #[error("unknown brush")]
     UnknownBrush,
+    /// Task 258: this match has no planet generator installed, so no world is generated at random.
+    #[error("this match cannot generate a world at random")]
+    NoSurfaceGenerator,
     /// Task 107: trading at a market needs the research that enables `market_trading`.
     #[error("trading at the market needs a research")]
     NeedsMarketTrading,

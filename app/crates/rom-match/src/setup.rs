@@ -268,6 +268,8 @@ pub fn build_match_with_setup(
     let mut players = make_players(rules, factions)?;
     grant_players(rules, &mut players, age_ordinal, setup)?;
     let mut world = World::new(Arc::clone(rules), map.grid.clone(), seed, players)?;
+    // Task 258: the planet generator, for a planet generated at random during the match.
+    world.set_surface_generator(map.style, rom_mapgen::generate_surface);
 
     let mut starts = Vec::new();
     for (index, start) in map.starts.iter().enumerate() {
@@ -352,6 +354,7 @@ pub fn build_sphere_match_with_setup(
         seed,
         players,
     )?;
+    world.set_surface_generator(planet.style, rom_mapgen::generate_surface);
     let side = i64::from(planet.surface.n) * 1000;
     let inward = |coordinate: i64, size: i64| -> i32 {
         let snapped = i64::from(snap(coordinate.clamp(0, i64::from(i32::MAX)) as i32, size));
@@ -493,6 +496,7 @@ pub fn build_universe_match(
         players,
         homes,
     )?;
+    world.set_surface_generator(universe.style, rom_mapgen::generate_surface);
     let mut starts = Vec::new();
     for (index, (body, start)) in universe.starts.iter().enumerate() {
         let (player, body) = (PlayerId(index as u32 + 1), BodyId(*body));

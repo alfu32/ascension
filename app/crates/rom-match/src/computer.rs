@@ -286,14 +286,34 @@ pub fn save_match(
     rom_save::save(path, world, &info, &computers.ai_states()).map_err(|e| e.to_string())
 }
 
-/// Loads a match saved by [`save_match`]: the world, the settings and the computer players.
+/// Loads a match saved by [`save_match`]: the world (with the planet generator of its map style
+/// installed), the settings and the computer players.
 pub fn load_match(
     path: &std::path::Path,
     rules: &Arc<Rules>,
 ) -> Result<(World, MatchInfo, ComputerPlayers), String> {
-    let (world, info, states) = rom_save::load(path, rules).map_err(|e| e.to_string())?;
+    let (mut world, info, states) = rom_save::load(path, rules).map_err(|e| e.to_string())?;
+    install_surface_generator(&mut world, &info);
     let computers = ComputerPlayers::restore(rules, &states)?;
     Ok((world, info, computers))
+}
+
+/// Installs the planet generator for the `regenerate` order (task 258) in a loaded world, with
+/// the map style the match was made with. A save that names none (a match set up with the
+/// default style) takes the style a universe match uses by default; one naming a style the rules
+/// lack gets no generator, and the order is refused there.
+pub fn install_surface_generator(world: &mut World, info: &MatchInfo) {
+    let rules = Arc::clone(world.rules());
+    let style = if info.map_style.is_empty() {
+        crate::content::universe_default_style(&rules)
+    } else {
+        rules
+            .id_of(&info.map_style)
+            .filter(|id| rules.map_styles.contains_key(id))
+    };
+    if let Some(style) = style {
+        world.set_surface_generator(style, rom_mapgen::generate_surface);
+    }
 }
 
 #[cfg(test)]

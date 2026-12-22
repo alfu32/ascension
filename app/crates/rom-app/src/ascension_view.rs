@@ -144,6 +144,8 @@ pub struct AscensionView {
     standing: Option<u32>,
     /// Bodies brought to life (task 77).
     living: BTreeSet<rom_sim::BodyId>,
+    /// Times each living body was generated at random, as last seen (task 258).
+    generations: BTreeMap<rom_sim::BodyId, u64>,
     /// Who held each resource body at the last look.
     claims: BTreeMap<rom_sim::BodyId, PlayerId>,
     /// Players whose avatar stood at the last look (task 232).
@@ -182,6 +184,7 @@ impl AscensionView {
             ascended: BTreeSet::new(),
             standing: None,
             living: BTreeSet::new(),
+            generations: BTreeMap::new(),
             claims: BTreeMap::new(),
             avatars: BTreeSet::new(),
             created: (BTreeSet::new(), BTreeSet::new()),
@@ -399,6 +402,22 @@ impl AscensionView {
             }
         }
         self.living = living;
+        // Task 258: a planet generated at random, its world counted.
+        let generations: BTreeMap<rom_sim::BodyId, u64> = world
+            .living_bodies()
+            .map(|(b, l)| (b, l.generations))
+            .collect();
+        if self.started {
+            for (body, &n) in &generations {
+                if n > self.generations.get(body).copied().unwrap_or(0) {
+                    let name = world
+                        .body(*body)
+                        .map_or_else(|| "A planet".to_owned(), |b| b.name.clone());
+                    lines.push(format!("{name} regenerated (world {n})"));
+                }
+            }
+        }
+        self.generations = generations;
         self.good_path_lines(world, &mut lines);
         lines.extend(self.stellarators.lines(world, self.me));
         self.claims = world.claims().collect();

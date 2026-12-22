@@ -433,7 +433,7 @@ a planet it brought to life and no city stands there.
   its number of brushes. The family shown in the grid has the cyan frame and a lighter fill; a
   cyan square before the count marks the family of the brush in hand. A click on a row shows
   that family's brushes in the slots, in `def.sort` order; the page arrows still step through the families, and the
-  slot keys (Q W E R T / A S D F G / Z X C V B) pick brushes. The page name over the grid is not
+  slot keys (Q W E R T / A S D F G / Z X C V) pick brushes. The page name over the grid is not
   drawn while families are listed. Rollover on a row names the family and its brushes.
   `HudPalette::groups`, `HudRegionKind::PaletteGroup`; script `hud family <n>`.
 - **Brushes told apart.** Each brush button shows a picture (the icon of the resource a deposit
@@ -443,13 +443,21 @@ a planet it brought to life and no city stands there.
   terrain, such as hills) and its size as one to three rising bars at the right: its rank by
   radius among the brushes of the same family, terrain, node and height (small, wide, huge).
   `IconMark::Brush`. Rollover: "Desert, wide · wide brush, 18 tiles across".
+- **Generate at random (task 258).** The last slot of every brush page (B) holds **Generate at
+  random** (`icons/life`): one click replaces the planet's geography and resources with a new
+  random world from the match's planet generator (`docs/bringing-life.md`, "Generating at
+  random"). Rollover: "Replace this planet's geography and resources with a new random world. Use
+  it as often as you like."; its price line counts the worlds made ("World 3"). No confirmation;
+  the event line says "Tarf II moon regenerated (world 7)". A family of more than fourteen
+  brushes takes a second page. Locked, with the reason, where the player may not paint or the
+  match has no planet generator. Script: `hud slot 14` on the Build tab.
 - **Brush strokes (task 150).** With a brush in hand the left button press, drag and release on
   the ground paints along the path (`HudSnapshot::painting`; the picker sends `PickEvent::Stroke`
   and `StrokeEnd` and draws no selection box). The other buttons, the wheel, the keys, edge
   scrolling and the minimap keep their camera jobs. See `docs/bringing-life.md` "Painting".
 - **Says what to do.** With the BUILD tab open the hint line names the families ("Paint land,
   water, mountains, biomes and deposits", then "Pick a family on the right, then a brush (Q to
-  B), and click the ground"), or the brush in hand and how to put it down. A hint holding a
+  V), and click the ground"), or the brush in hand and how to put it down. A hint holding a
   line break is drawn as the help line's two lines. On a planet the player may not paint, the BUILD tab is
   closed; its rollover (`HudPalette::tab_notes`) and a click on it say why ("You did not bring
   Earth to life: only a planet you brought to life is painted", or that a city stands there,

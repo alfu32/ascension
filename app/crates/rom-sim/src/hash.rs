@@ -963,6 +963,7 @@ impl StateHash {
                 self.u32(l.by.0);
                 self.u64(l.since);
                 self.u64(l.strokes);
+                self.u64(l.generations);
                 self.u64(l.heights.len() as u64);
                 self.bytes(&l.heights);
             }

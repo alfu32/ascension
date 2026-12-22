@@ -6,7 +6,7 @@ mod rivers;
 mod sphere;
 mod universe;
 
-pub use sphere::{SpherePlanet, SphereRequest, expand_planet, generate_sphere};
+pub use sphere::{SpherePlanet, SphereRequest, expand_planet, generate_sphere, generate_surface};
 pub use universe::{
     BLACK_HOLE_NAME, Body, CELESTIAL_PLANET_NAME, CELESTIAL_SYSTEM_NAME, DormantSurface, FAIR_HOPS,
     FAIR_NEAR_PCT, FAIR_VALUE_PCT, HOME_CLUSTER_MIN_SYSTEMS, HomeShare, Route, SHARE_SYSTEMS,
