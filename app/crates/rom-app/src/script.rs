@@ -20,8 +20,8 @@
 //! the palette, task 114), `name` (the selected own city's name: opens its rename field, which
 //! then takes `type` and `key` as the chat does, task 144), `top` (the buttons beside the clock:
 //! `top 0` opens the diplomacy panel), `diplomacy` (the n-th button of the diplomacy panel),
-//! `diplomacy-close` (task 196), `assist` (the n-th toggle of the assistant's panel) and
-//! `assist-fold` (task 193). `brush-down <point>`, `brush-move <point>` and `brush-up` press,
+//! `diplomacy-close` (task 196), `assist` (the n-th toggle of the assistant's panel),
+//! `assist-fold` (task 193) and `find-avatar` (the "Find my avatar" button, task 253). `brush-down <point>`, `brush-move <point>` and `brush-up` press,
 //! drag and release the left button with a brush in hand (task 150).
 //!
 //! Live names (resolved at the step, in entity id order): `relicN` = free carry nodes,
@@ -827,6 +827,7 @@ fn parse_line(
                 "ascend-side" => HudRegionKind::AscendSide,
                 "ascend-avatar" => HudRegionKind::AscendAvatar,
                 "ascend-confirm" => HudRegionKind::AscendConfirm,
+                "find-avatar" => HudRegionKind::FindAvatar,
                 "assist" => HudRegionKind::AssistButton,
                 "assist-fold" => HudRegionKind::AssistFold,
                 "chat" => HudRegionKind::ChatLine,

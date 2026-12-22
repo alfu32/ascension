@@ -1,0 +1,28 @@
+# Task 253, the journey: as 232-empyrean-script.txt, the person ascends, takes the good and the
+# cataphracts and confirms. The avatar appears on Empyrean and the camera flies there by itself in
+# about eight seconds (no camera command): out of the home planet, up to the star map, across to
+# the galactic centre, in to the black hole and Empyrean, down to the avatar, which ends selected
+# under its beacon. The game runs at normal speed from the choice on; frames are grabbed from the
+# game's window while it flies.
+#   rise-of-man --universe --seed 1 --players 2 --ai balanced:moderate --sun fixed \
+#     --size 1280x800 --script app/docs/tasks/253-journey-script.txt
+0 grant-age age.federation
+0 ascension-ready 1
+0 ascension-ready 2
+0 place 1 bld.library @12,0
+0 place 2 bld.library @-12,0
+5 ascend 1
+5 ascend 2
+6 speed 1000
+7460 speed 100
+7560 hud ascend-side 0
+7570 hud ascend-avatar 7
+7580 hud ascend-confirm 0
+# After the journey (it ends near tick 7750): out to Empyrean's system, the beacon kept on the
+# small planet; back down; the globe turned until the avatar is off the picture (the edge
+# arrow); then the "Find my avatar" button flies back to it.
+7900 cam wheel -14 640,330
+8060 cam wheel 14 640,330
+8200 cam key left down
+8300 cam key left up
+8460 hud find-avatar 0

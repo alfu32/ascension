@@ -161,6 +161,16 @@ pub struct HudSnapshot {
     /// The unit under direct control (task 200): a reticle, its health and reload and the keys
     /// take the palette's place.
     pub direct: Option<crate::direct::HudDirect>,
+    /// The person's own avatar (task 253): a beacon stands over it on its planet, an arrow at
+    /// the edge of the picture points to it when it is off the picture, a dot marks it on the
+    /// minimap.
+    /// Avatars in their arrival grace (task 253), any player's: each shows a shield.
+    pub shielded: Vec<crate::HudBeacon>,
+    pub beacon: Option<crate::HudBeacon>,
+    /// Whether the "Find my avatar" button is shown (task 253): the person has an avatar.
+    pub find_avatar: bool,
+    /// Where the camera is flying, while a journey is under way (task 253).
+    pub journey_caption: Option<String>,
 }
 
 /// The computer assistant's panel (task 193): a title with a fold button, then rows of
@@ -512,6 +522,10 @@ impl Default for HudSnapshot {
             diplomacy_panel: None,
             assist: None,
             direct: None,
+            shielded: Vec::new(),
+            beacon: None,
+            find_avatar: false,
+            journey_caption: None,
         }
     }
 }
@@ -524,6 +538,16 @@ pub(crate) const SELECTION_HEADING: Rect = Rect::new(998.0, 681.0, 320.0, 21.0);
 /// The direct-control button of the selection panel (task 200), under the portrait's health
 /// bar, in design pixels of the bottom-right group.
 pub(crate) const CONTROL_BUTTON: Rect = Rect::new(1003.0, 864.0, 114.0, 24.0);
+/// The "Find my avatar" button (task 253), over the world just above the minimap, in design
+/// pixels of the bottom-centre group.
+const FIND_AVATAR_BUTTON: Rect = Rect::new(715.0, 616.0, 190.0, 26.0);
+/// The key that finds the avatar, as the button names it.
+pub const FIND_AVATAR_KEY: &str = "F10";
+
+/// Where the "Find my avatar" button is drawn and clicked (task 253).
+pub fn find_avatar_button(l: &HudLayout) -> Rect {
+    l.map(Group::BottomCentre, FIND_AVATAR_BUTTON)
+}
 /// A wealth line of the selection card, in design pixels of the bottom-right group: below the
 /// control button, tighter, when the unit has one (task 226), so three lines still end inside
 /// the panel.
@@ -2997,6 +3021,12 @@ impl HudPainter {
             self.frame(drag, (1.5 * l.scale).max(1.0), CYAN);
         }
         self.order_badge(l, h, overlay);
+        if h.find_avatar {
+            self.find_avatar(l, overlay);
+        }
+        if let Some(caption) = &h.journey_caption {
+            self.journey_caption(l, caption, below + 24.0 * h.banner.len().min(3) as f32);
+        }
         if let Some(dialog) = &h.ascend_dialog {
             self.ascend_dialog(l, dialog, overlay);
         }
@@ -3004,6 +3034,56 @@ impl HudPainter {
             self.age_dialog(l, dialog);
         }
         &self.quads
+    }
+
+    /// The "Find my avatar" button over the minimap (task 253), lit under the pointer.
+    fn find_avatar(&mut self, l: &HudLayout, overlay: &HudOverlay) {
+        let s = l.scale;
+        let r = find_avatar_button(l);
+        let hovered = overlay.hover
+            == Some(HudTarget {
+                region: crate::HudRegionKind::FindAvatar,
+                index: 0,
+            });
+        self.solid(r, [8, 12, 20, 225]);
+        self.frame(r, 1.0 * s, if hovered { GOLD } else { CYAN });
+        let label = format!("FIND MY AVATAR ({FIND_AVATAR_KEY})");
+        let area = Rect::new(r.x, r.y + 5.0 * s, r.w, r.h - 7.0 * s);
+        let factor = self
+            .fit_factor(&label, area.w - 8.0 * s, TextSize::Small)
+            .min(1.0);
+        self.text_scaled(
+            &label,
+            area,
+            (TextSize::Small, factor),
+            Align::Centre,
+            if hovered { GOLD } else { WHITE },
+        );
+    }
+
+    /// The caption of a journey under way (task 253): where the camera is flying, under the
+    /// banner, and how to skip.
+    fn journey_caption(&mut self, l: &HudLayout, caption: &str, below: f32) {
+        let s = l.scale;
+        let panel = l.map(Group::Top, Rect::new(436.0, 150.0 + below, 800.0, 62.0));
+        self.solid(panel, [6, 9, 16, 205]);
+        self.frame(panel, 1.0 * s, GOLD);
+        let title = Rect::new(panel.x, panel.y + 7.0 * s, panel.w, 30.0 * s);
+        let factor = 1.2 * self.fit_factor(caption, (panel.w - 24.0 * s) / 1.2, TextSize::Large);
+        self.text_scaled(
+            caption,
+            title,
+            (TextSize::Large, factor),
+            Align::Centre,
+            GOLD,
+        );
+        self.text(
+            "Any key or click skips",
+            Rect::new(panel.x, panel.y + 40.0 * s, panel.w, 16.0 * s),
+            TextSize::Small,
+            Align::Centre,
+            MUTED,
+        );
     }
 
     /// Direct control (task 200): the reticle over the world, and in the palette's place the

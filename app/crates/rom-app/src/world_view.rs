@@ -292,6 +292,13 @@ impl WorldView {
         if self.chat_key(event, cx) {
             return;
         }
+        // Any key skips the journey under way to its end (task 253), and does nothing else.
+        if self.bridge.journey_active() {
+            if !is_modifier(&event.keystroke.key) {
+                self.bridge.skip_journey();
+            }
+            return;
+        }
         // Direct control of a unit (task 200): the movement, turn and ability keys steer it, and
         // Escape hands it back instead of opening the menu.
         if self.bridge.in_control() {
@@ -322,6 +329,11 @@ impl WorldView {
             // Shows or hides the rankings panel (task 160).
             "f8" => {
                 self.bridge.toggle_rankings();
+                return;
+            }
+            // Flies to the person's avatar and selects it (task 253).
+            "f10" => {
+                self.sim.find_avatar();
                 return;
             }
             _ => {}

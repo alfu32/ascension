@@ -1047,6 +1047,11 @@ impl Controller {
         entity.owner != me && entity.owner != PlayerId(0) && team_of(entity.owner) != team_of(me)
     }
 
+    /// Selects `id` alone (task 253: the avatar at the end of the journey).
+    pub fn select_only(&mut self, id: EntityId) {
+        self.set_selection(vec![id]);
+    }
+
     fn set_selection(&mut self, mut ids: Vec<EntityId>) {
         ids.sort();
         ids.dedup();

@@ -28,6 +28,7 @@ mod event_log;
 mod gallery;
 mod hud;
 mod hud_driver;
+mod journey_view;
 mod launcher;
 mod looks;
 mod match_setup;

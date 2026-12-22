@@ -130,6 +130,16 @@ pub struct UniverseSettings {
     pub view: Option<Level>,
 }
 
+/// A journey the camera is asked to make (task 253): to a point of a planet's surface, with a
+/// caption naming where it goes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct JourneyRequest {
+    /// The planet: a universe body id.
+    pub body: u32,
+    /// The point of its surface the journey ends framed on.
+    pub at: SurfacePos,
+}
+
 /// State shared between the render thread and its bridges.
 #[derive(Debug)]
 struct Shared {
@@ -150,6 +160,11 @@ struct Shared {
     universe_change: Mutex<crate::universe::UniverseChange>,
     /// A body the camera is asked to fly to (scripts).
     fly_body: Mutex<Option<u32>>,
+    /// A journey the camera is asked to make, a skip of the one under way, and whether one is
+    /// under way (task 253).
+    journey: Mutex<Option<JourneyRequest>>,
+    journey_skip: AtomicBool,
+    journey_on: AtomicBool,
     looks: Mutex<Arc<SceneLooks>>,
     universe: Mutex<Option<(Arc<UniverseScene>, UniverseSettings)>>,
     /// The match as the render extension sees it (task 207).
@@ -292,6 +307,23 @@ impl RenderBridge {
     /// in the system view would (scripts).
     pub fn fly_to_body(&self, body: u32) {
         *lock(&self.shared.fly_body) = Some(body);
+    }
+
+    /// Starts the journey of the camera to a point of a planet (task 253): out of the planet, across
+    /// the star map and down to the point, in about eight seconds; any input skips it.
+    pub fn start_journey(&self, journey: JourneyRequest) {
+        *lock(&self.shared.journey) = Some(journey);
+        self.shared.journey_on.store(true, Ordering::Release);
+    }
+
+    /// Skips the journey under way to its end (task 253).
+    pub fn skip_journey(&self) {
+        self.shared.journey_skip.store(true, Ordering::Release);
+    }
+
+    /// Whether a journey is under way or asked for (task 253).
+    pub fn journey_active(&self) -> bool {
+        self.shared.journey_on.load(Ordering::Acquire)
     }
 
     /// Hands the render thread the match as the render extension sees it (task 207): its seed
@@ -741,6 +773,9 @@ impl Shared {
             repaint: Mutex::new(None),
             universe_change: Mutex::new(Default::default()),
             fly_body: Mutex::new(None),
+            journey: Mutex::new(None),
+            journey_skip: AtomicBool::new(false),
+            journey_on: AtomicBool::new(false),
             looks: Mutex::new(Arc::new(SceneLooks::default())),
             universe: Mutex::new(None),
             world_info: Mutex::new(None),
@@ -874,6 +909,8 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
     let mut space_picker = SpacePicker::default();
     // The entity the camera keeps centred (the follow toggle).
     let mut follow: Option<u32> = None;
+    // The journey under way (task 253): where it ends.
+    let mut journey: Option<JourneyRequest> = None;
     // The unit under direct control and its camera (task 200).
     let mut drive = DriveCamera::default();
     // The unit under control as the render extension sees it (task 207).
@@ -928,10 +965,8 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
         }
         crate::instancing::begin_frame();
         let frame_start = Instant::now();
-        let seconds = frame_start
-            .duration_since(last_frame)
-            .as_secs_f32()
-            .min(0.1);
+        let real_seconds = frame_start.duration_since(last_frame).as_secs_f32();
+        let seconds = real_seconds.min(0.1);
         last_frame = frame_start;
 
         let mut knowledge_dirty = false;
@@ -1042,6 +1077,46 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
                 globe = Some(built);
                 // The minimap and concealed terrain follow the new ground.
                 knowledge_dirty = true;
+            }
+        }
+        // The journey (task 253): asked for, skipped, and told where it ends once the planet's
+        // globe is there.
+        match (zoom.as_mut(), orbit.as_mut()) {
+            (Some(zoom_camera), Some(orbit_camera)) => {
+                if let Some(asked) = lock(&shared.journey).take() {
+                    let dir = globe
+                        .as_deref()
+                        .filter(|_| planet_body == asked.body)
+                        .map(|g| g.dir_of(asked.at));
+                    if zoom_camera.start_journey(asked.body, dir, orbit_camera) {
+                        journey = Some(asked);
+                        follow = None;
+                    }
+                }
+                if shared.journey_skip.swap(false, Ordering::AcqRel) {
+                    zoom_camera.skip_journey(orbit_camera);
+                }
+                if let (Some(body), Some(asked), Some(g)) = (
+                    zoom_camera.journey_needs_dir(),
+                    journey.as_ref(),
+                    globe.as_deref(),
+                ) && body == planet_body
+                    && body == asked.body
+                {
+                    zoom_camera.set_journey_dir(g.dir_of(asked.at));
+                }
+                if !zoom_camera.journey_active() {
+                    journey = None;
+                }
+                shared
+                    .journey_on
+                    .store(zoom_camera.journey_active(), Ordering::Release);
+            }
+            _ => {
+                // Without the zoom camera there is nowhere to fly.
+                lock(&shared.journey).take();
+                shared.journey_skip.store(false, Ordering::Release);
+                shared.journey_on.store(false, Ordering::Release);
             }
         }
         if let (Some(zoom_camera), Some(orbit_camera)) = (zoom.as_mut(), orbit.as_mut())
@@ -1327,6 +1402,14 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
             let ground = |x: f32, y: f32| surface.map_or(0.0, |s| s.height(x, y));
             let now_ms = frame_start.duration_since(started).as_millis() as u64;
             for event in events {
+                // Any key, click or wheel step skips a journey under way to its end (task 253).
+                if let (Some(zoom), Some(orbit)) = (zoom.as_mut(), orbit.as_mut())
+                    && zoom.journey_active()
+                    && skips_journey(&event)
+                {
+                    zoom.skip_journey(orbit);
+                    continue;
+                }
                 // A script's pointer on an entity: wherever the entity is drawn now (task 151).
                 let event = match event {
                     InputEvent::PointAt { entity, dx, dy } => {
@@ -1604,6 +1687,8 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
                 (Some(orbit), Some(zoom)) => {
                     // A camera reset by the planet controller moves the log-distance with it.
                     zoom.adopt_orbit(orbit);
+                    // The journey keeps to real time on a slow frame (task 253).
+                    zoom.catch_up_journey(real_seconds - seconds);
                     zoom.advance(seconds);
                     zoom.glide_wheel(seconds, orbit);
                     zoom.sync_orbit(orbit);
@@ -2127,6 +2212,60 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
             [0.0, 0.0, size.0 as f32, size.1 as f32]
         };
         scene.post_process(&mut rl, &thread, texture, world_area);
+        // The beacon over the person's own avatar, or the arrow toward it (task 253): over the
+        // world, under the HUD.
+        let marked = match (hud_snapshot.beacon.as_ref(), globe.as_deref(), &orbit) {
+            (Some(beacon), Some(globe), Some(orbit))
+                if beacon.body == planet_body && posed.is_none() && chased.is_none() =>
+            {
+                let area = if hud_visible {
+                    hud_layout.world_area()
+                } else {
+                    Rect::new(0.0, 0.0, size.0 as f32, size.1 as f32)
+                };
+                beacon_mark(
+                    beacon,
+                    globe,
+                    (zoom.as_ref(), orbit),
+                    (*size, scene.projection_centre_y, area),
+                    hud_layout.scale,
+                )
+            }
+            _ => None,
+        };
+        // The shields of avatars in their arrival grace, any player's, under the beacon.
+        let shields = match (globe.as_deref(), &orbit) {
+            (Some(globe), Some(orbit)) if posed.is_none() && !hud_snapshot.shielded.is_empty() => {
+                let area = if hud_visible {
+                    hud_layout.world_area()
+                } else {
+                    Rect::new(0.0, 0.0, size.0 as f32, size.1 as f32)
+                };
+                let here: Vec<crate::HudBeacon> = hud_snapshot
+                    .shielded
+                    .iter()
+                    .filter(|a| a.body == planet_body)
+                    .copied()
+                    .collect();
+                grace_shields(
+                    &here,
+                    globe,
+                    (zoom.as_ref(), orbit),
+                    (*size, scene.projection_centre_y, area),
+                    (hud_layout.scale, elapsed),
+                )
+            }
+            _ => Vec::new(),
+        };
+        if marked.is_some() || !shields.is_empty() {
+            let mut drawing = rl.begin_texture_mode(&thread, texture);
+            for shield in &shields {
+                crate::beacon::draw_shimmer(&mut drawing, shield, hud_layout.scale);
+            }
+            if let Some(marked) = &marked {
+                crate::beacon::draw(&mut drawing, marked, hud_layout.scale);
+            }
+        }
         if let Some(review) = review
             .as_deref()
             .filter(|r| !r.labels.is_empty() || !r.sheet.is_empty())
@@ -2251,6 +2390,10 @@ fn render_loop(shared: &Shared, factory: &ExtensionFactory) {
                                     cities: &hud_snapshot.city_radii,
                                     graticule,
                                     alerts: &hud_snapshot.alerts,
+                                    avatar: hud_snapshot
+                                        .beacon
+                                        .as_ref()
+                                        .filter(|b| b.body == planet_body),
                                 },
                             );
                             // Capitals over every other mark, inside the minimap's picture.
@@ -2769,6 +2912,97 @@ fn space_key_index(key: Key) -> Option<usize> {
         Key::FlyDown => Some(5),
         key => pan_index(key),
     }
+}
+
+/// Where the person's avatar shows on the picture (task 253): its beacon, or an arrow at the edge
+/// of the world area `area` when it is off the picture (none while a journey flies there). The
+/// camera is the zoom camera's planet frame, or the planet camera; nothing beyond the system
+/// view.
+fn beacon_mark(
+    beacon: &crate::HudBeacon,
+    globe: &Globe,
+    (zoom, orbit): (Option<&ZoomCamera>, &OrbitCamera),
+    (size, centre_y, area): ((u32, u32), f32, Rect),
+    scale: f32,
+) -> Option<crate::beacon::Marked> {
+    let view = planet_view((zoom, orbit), size, centre_y)?;
+    let (ground, rgb) = beacon_ground(beacon, globe);
+    let marked = crate::beacon::mark(
+        &view,
+        &ground,
+        orbit.radius,
+        area,
+        (scale, crate::space::alert_pulse()),
+        rgb,
+    );
+    let flying = zoom.is_some_and(ZoomCamera::journey_active);
+    (!(flying && matches!(marked, crate::beacon::Marked::Arrow(..)))).then_some(marked)
+}
+
+/// The grace shields (task 253) of the avatars `shielded` on the shown planet.
+fn grace_shields(
+    shielded: &[crate::HudBeacon],
+    globe: &Globe,
+    (zoom, orbit): (Option<&ZoomCamera>, &OrbitCamera),
+    (size, centre_y, area): ((u32, u32), f32, Rect),
+    (scale, seconds): (f32, f32),
+) -> Vec<crate::beacon::Shimmer> {
+    let Some(view) = planet_view((zoom, orbit), size, centre_y) else {
+        return Vec::new();
+    };
+    shielded
+        .iter()
+        .filter_map(|avatar| {
+            let (ground, rgb) = beacon_ground(avatar, globe);
+            crate::beacon::shimmer(&view, &ground, orbit.radius, area, (scale, seconds), rgb)
+        })
+        .collect()
+}
+
+/// The view of the shown planet in its own frame, up to the system view.
+fn planet_view(
+    (zoom, orbit): (Option<&ZoomCamera>, &OrbitCamera),
+    size: (u32, u32),
+    centre_y: f32,
+) -> Option<crate::pick::View> {
+    let size = (size.0 as f32, size.1 as f32);
+    let (eye, target, up) = match zoom {
+        Some(zoom) if zoom.level() > Level::System => return None,
+        Some(zoom) => {
+            let planet = zoom.one_view(orbit).planet?;
+            (planet.eye, planet.target, planet.up)
+        }
+        None => (orbit.position(), orbit.target(), orbit.view_up()),
+    };
+    Some(crate::pick::View::looking(eye, target, up, size, centre_y))
+}
+
+/// The ground frame under an avatar and its owner's colour.
+fn beacon_ground(
+    avatar: &crate::HudBeacon,
+    globe: &Globe,
+) -> (crate::entities::GroundFrame, [u8; 3]) {
+    use crate::entities::Footing;
+    let ground = globe.frame(
+        avatar.face,
+        avatar.x as f32 / 1000.0,
+        avatar.y as f32 / 1000.0,
+    );
+    let rgb = crate::entities::owner_color(avatar.owner).map(|c| (c * 255.0).round() as u8);
+    (ground, rgb)
+}
+
+/// Whether an input event skips a journey under way (task 253): a key, a click or the wheel.
+fn skips_journey(event: &InputEvent) -> bool {
+    matches!(
+        event,
+        InputEvent::KeyDown(_)
+            | InputEvent::Hotkey { .. }
+            | InputEvent::Escape
+            | InputEvent::ButtonDown { .. }
+            | InputEvent::Wheel { .. }
+            | InputEvent::TurnWheel { .. }
+    )
 }
 
 /// A request to move the camera to something: the selection (Space, the minimap's centre

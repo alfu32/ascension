@@ -506,6 +506,8 @@ pub(crate) struct MinimapOverlays<'a> {
     pub graticule: bool,
     /// Alerts on the shown surface: pulsing rings (task 118).
     pub alerts: &'a [crate::HudAlert],
+    /// The person's own avatar when it stands on the shown planet (task 253).
+    pub avatar: Option<&'a crate::HudBeacon>,
 }
 
 pub(crate) struct MinimapGpu {
@@ -675,6 +677,7 @@ impl MinimapGpu {
             cities,
             graticule,
             alerts,
+            avatar,
         } = overlays;
         let view = layout.rect(Region::MinimapView);
         d.draw_rectangle_rec(rectangle(view), Color::new(4, 6, 12, 255));
@@ -766,6 +769,20 @@ impl MinimapGpu {
                 crate::space::alert_pulse(),
             ),
         );
+        // The person's own avatar over everything else (task 253).
+        if let (Some(avatar), Some(globe)) = (avatar, self.globe.as_deref()) {
+            draw_marks(
+                &mut clip,
+                layout,
+                hud_minimap::avatar_marks(
+                    avatar,
+                    area,
+                    globe,
+                    layout.scale,
+                    crate::space::alert_pulse(),
+                ),
+            );
+        }
     }
 }
 

@@ -256,7 +256,8 @@ between levels"). Right-button drag also pans on a flat map when nothing is
 selected and no placement is active. The wheel zooms one gliding step per
 notch (one per gesture: a burst of notches within 80 ms counts once), arrow
 keys and the screen edges pan, End restores the starting view, Home
-frames the map or globe, and Backspace flies to the newest alert (task 118). On the star map there is no plane (task 79): the
+frames the map or globe, Backspace flies to the newest alert (task 118), and F10 flies to the
+person's avatar on Empyrean and selects it (task 253). On the star map there is no plane (task 79): the
 turning drag turns the camera freely about its own axes, the arrows fly
 forward, back and sideways, Shift + up and Shift + down fly up and down the
 screen, the screen edges move it sideways and up and down, and F4 turns the
@@ -886,3 +887,44 @@ Screenshots (`rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed 
 selected, the pointer on Make capital) and `img/221-new-capital.png`
 (`tasks/221-capital-falls-script.txt`: tanks of player two bring Roma down; Ostia carries the
 crowned emblem, the event line and the banner say why).
+
+## The journey and the avatar's marker (task 253)
+
+- **Journey caption.** While the camera flies to the person's avatar on Empyrean (or back to a
+  new home after a descent; `app/docs/ascended-play.md`, section 1, "Presentation") a panel under
+  the title, below the banner, names where it goes in large gold letters ("Ascending to
+  Empyrean, at the galactic centre") over "Any key or click skips" in grey. Any key, click or
+  wheel step ends the flight at once and does nothing else.
+- **Beacon and edge arrow.** Over the world and under the HUD: a column of light rising 150
+  pixels (at HUD scale 1) from a ring on the ground under the avatar, in the player's colour,
+  with a ripple spreading from the ring once a second; not hidden by terrain, faint on the far
+  side of the planet, kept from street level to the system view. Off the picture, a filled
+  arrow in the player's colour stands 18 pixels inside the edge of the world area on the line
+  from its middle toward the avatar (behind the camera too). Not drawn during a journey's
+  flight (the arrow), under direct control, or beyond the system view.
+- **Minimap.** On Empyrean's minimap the avatar is a 7-pixel dot in the player's colour inside
+  a dark outline, with a bright ring and a ripple, drawn over every other mark.
+- **Grace.** Over every avatar in its arrival grace (task 252), any player's: a bubble of at
+  least 20 pixels (at HUD scale 1) or one tile, a little above the ground, filled faintly in a
+  pale tone of its player's colour, its rim breathing and three white glints sweeping round it;
+  drawn with the beacon, over the world, up to the system view, not on the far side of the
+  planet. The person's own grace adds a line to the banner under the title, "Protected: 4:59" in
+  pale cyan (game time, rounded up; `journey_view::protected_line`).
+- **FIND MY AVATAR (F10).** A framed button over the world just above the minimap (design rect
+  715, 616, 190, 26 of the bottom-centre group), shown while the person has an avatar, cyan
+  framed, gold under the pointer. A click or F10 flies the camera to the avatar and selects it.
+  The game menu's key line names F10. Script: `hud find-avatar 0`.
+
+Pictures (`rise-of-man --universe --seed 1 --players 2 --ai balanced:moderate --sun fixed --size
+1280x800`, `tasks/253-journey-script.txt`): the journey, `img/253-journey-1-home-planet.png`
+(leaving the home planet, the caption under the title), `-2-star-map.png` (the star map),
+`-3-galactic-centre.png` (the black hole, Empyrean labelled "You (good)") and `-4-arrival.png`
+(framed on the selected avatar under its beacon); `img/253-beacon-close.png` (the ring, its
+ripple and the column at the avatar, close), `img/253-beacon-system-view.png` (the beacon on
+Empyrean in the black hole's system), `img/253-find-avatar.png` (the button pressed from the
+system view: the descent, without a caption), `img/253-find-avatar-button.png` (the button over
+the minimap, the avatar's dot at the minimap's left edge); `tasks/253-edge-arrow-script.txt`:
+`img/253-edge-arrow.png` (the globe turned away, the arrow at the right edge points to the
+avatar); `img/253-grace.png` and `img/253-grace-close.png` (`tasks/253-journey-script.txt`
+after the arrival: "Protected: 3:35" under the title, the shield over the avatar, 552 hit
+points).

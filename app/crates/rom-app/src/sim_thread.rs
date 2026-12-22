@@ -489,6 +489,10 @@ pub struct SimLink {
     diplomacy: Arc<Mutex<crate::diplomacy_view::DiplomacyState>>,
     /// The ascension dialog (task 232): the side and avatar picked so far.
     ascend: Arc<Mutex<crate::ascend_view::AscendPick>>,
+    /// The "Find my avatar" button or its key was pressed (task 253).
+    find_avatar: Arc<AtomicBool>,
+    /// The caption of the last journey (task 253), shown while the camera flies.
+    journey_caption: Arc<Mutex<Option<String>>>,
     /// The computer assistant's panel (task 193): what the person set and what its toggles do.
     #[cfg(feature = "assist")]
     assist: Arc<Mutex<crate::assist_view::AssistPanel>>,
@@ -619,6 +623,16 @@ impl SimLink {
         self.chat.lock().is_ok_and(|chat| chat.focused())
     }
 
+    /// The "Find my avatar" key (task 253): the camera flies to the avatar, which is selected.
+    pub fn find_avatar(&self) {
+        self.find_avatar.store(true, Ordering::Release);
+    }
+
+    /// The caption of the last journey (task 253).
+    fn journey_caption(&self) -> Option<String> {
+        self.journey_caption.lock().ok().and_then(|c| c.clone())
+    }
+
     /// A click on the chat line: the chat takes the keyboard.
     pub fn chat_open(&self) {
         if let Ok(mut chat) = self.chat.lock() {
@@ -709,6 +723,8 @@ impl SimLink {
             rankings: Arc::default(),
             diplomacy: Arc::default(),
             ascend: Arc::default(),
+            find_avatar: Arc::default(),
+            journey_caption: Arc::default(),
             #[cfg(feature = "assist")]
             assist: Arc::default(),
         }
@@ -1066,6 +1082,8 @@ impl SimThread {
             rankings: Arc::default(),
             diplomacy: Arc::default(),
             ascend: Arc::default(),
+            find_avatar: Arc::default(),
+            journey_caption: Arc::default(),
             #[cfg(feature = "assist")]
             assist: Arc::default(),
         };
@@ -1252,6 +1270,9 @@ fn run(
     };
     ages.reached(game.world(), me, link);
     let mut ascension = AscensionView::new(computers, me);
+    // The journey to the avatar and back home (task 253), and whether one was shown flying.
+    let mut journey_watch = crate::journey_view::JourneyWatch::new(game.world(), me);
+    let mut journey_shown = false;
     if let Some(text) = saving
         .as_ref()
         .and_then(|s| s.info.settings.get(crate::chat::SAVE_KEY))
@@ -1889,6 +1910,38 @@ fn run(
                 log.note_orders(game.world(), &released);
             }
         }
+        // The journey (task 253): the avatar appearing on Empyrean or the player descending
+        // flies the camera there (not under the camera director, which has its own shots), as
+        // does "Find my avatar". The flight is the render thread's and gives no order.
+        let world = game.world();
+        let mut trip = journey_watch
+            .update(world, me)
+            .filter(|_| director.is_none());
+        if link.find_avatar.swap(false, Ordering::AcqRel) {
+            trip = crate::journey_view::find_avatar(world, me).or(trip);
+        }
+        if let Some(trip) = trip {
+            if let Ok(mut caption) = link.journey_caption.lock() {
+                caption.clone_from(&trip.caption);
+            }
+            if let Some(id) = trip.select {
+                controller.select_only(id);
+            }
+            bridge.start_journey(trip.request());
+        }
+        let flying = bridge.journey_active();
+        if trip_changed(&mut journey_shown, flying) {
+            publish_hud(
+                game.world(),
+                me,
+                viewed_body(game.world(), host.as_ref()),
+                net_line.as_ref(),
+                &controller,
+                bridge,
+                &ascension,
+                link,
+            );
+        }
         // One snapshot for the ticks of this turn, at most one a display frame; a click is
         // answered at once.
         if unpublished && (interacted || now.duration_since(published_at) >= PUBLISH_PERIOD) {
@@ -1952,6 +2005,12 @@ fn run(
     {
         net.vacate();
     }
+}
+
+/// Whether the journey started or ended since the last look (task 253): its caption comes and
+/// goes with it.
+fn trip_changed(shown: &mut bool, flying: bool) -> bool {
+    std::mem::replace(shown, flying) != flying
 }
 
 /// The viewing player's age, to open the new-age dialog when it changes (task 133).
@@ -2153,6 +2212,15 @@ fn handle_pick(
     } = &pick
     {
         link.chat_open();
+        return false;
+    }
+    // "Find my avatar" (task 253): the loop flies the camera there and selects it.
+    if let PickEvent::HudClick {
+        region: HudRegionKind::FindAvatar,
+        ..
+    } = &pick
+    {
+        link.find_avatar();
         return false;
     }
     // A click on an own city's name opens the rename field (task 144).
@@ -2364,6 +2432,13 @@ fn publish(
         pick.fill(world, me, &mut hud);
     }
     link.fill_assist(world, me, &mut hud);
+    crate::journey_view::fill_hud(
+        world,
+        me,
+        &mut hud,
+        link.journey_caption(),
+        bridge.journey_active(),
+    );
     if let Some(line) = net_line {
         hud.banner.insert(0, line.clone());
     }
@@ -2479,6 +2554,13 @@ fn publish_hud(
         pick.fill(world, me, &mut hud);
     }
     link.fill_assist(world, me, &mut hud);
+    crate::journey_view::fill_hud(
+        world,
+        me,
+        &mut hud,
+        link.journey_caption(),
+        bridge.journey_active(),
+    );
     if let Some(line) = net_line {
         hud.banner.insert(0, line.clone());
     }
