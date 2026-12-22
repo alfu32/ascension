@@ -2722,34 +2722,37 @@ impl ZoomCamera {
             Target::Body(index) => {
                 let body = &self.scene.bodies[index];
                 let (kind, id) = (body.kind, body.id);
-                if kind == BodyViewKind::Star {
-                    let to = self.system_focus_l().max(self.l);
-                    let legs = [
-                        self.leave_planet(),
-                        Leg::Free,
-                        Leg::Point([0.0; 3]),
-                        Leg::Zoom {
-                            to,
-                            out_only: false,
-                        },
-                    ];
-                    self.fly(legs, orbit);
-                    return;
+                let system = self.scene.system_index(body.system).unwrap_or(self.system);
+                // A body of another system: out to the star map and across to it first (task
+                // 259). Anchored without the crossing, the body lies outside the system frame
+                // drawn, and its globe never shows.
+                let mut legs = Vec::new();
+                if system != self.system {
+                    let at = self
+                        .scene
+                        .place_system(self.scene.systems[system].id)
+                        .iter()
+                        .find(|p| p.body == index && kind != BodyViewKind::Star)
+                        .map_or([0.0; 3], |p| p.pos);
+                    legs.push(self.out_to_map(system, orbit));
+                    legs.push(Leg::System { index: system, at });
                 }
-                if Some(index) == self.surface_body {
-                    let to = self.scale.globe_max.max(MIN_DISTANCE).ln() - 0.2;
-                    self.fly(
-                        [
-                            Leg::Body(index),
-                            Leg::Zoom {
-                                to,
-                                out_only: false,
-                            },
-                        ],
-                        orbit,
-                    );
+                if kind == BodyViewKind::Star {
+                    if legs.is_empty() {
+                        legs.extend([self.leave_planet(), Leg::Free, Leg::Point([0.0; 3])]);
+                    }
+                    legs.push(Leg::Zoom {
+                        to: self.system_focus_l().max(self.l),
+                        out_only: false,
+                    });
+                } else if Some(index) == self.surface_body {
+                    legs.push(Leg::Body(index));
+                    legs.push(Leg::Zoom {
+                        to: self.scale.globe_max.max(MIN_DISTANCE).ln() - 0.2,
+                        out_only: false,
+                    });
                 } else {
-                    let mut legs = vec![Leg::Body(index)];
+                    legs.push(Leg::Body(index));
                     if kind.has_globe() {
                         legs.push(Leg::Surface(id));
                     }
@@ -2757,8 +2760,8 @@ impl ZoomCamera {
                         to: self.space_floor(),
                         out_only: false,
                     });
-                    self.fly(legs, orbit);
                 }
+                self.fly(legs, orbit);
             }
         }
     }
@@ -5053,6 +5056,52 @@ mod tests {
         assert!(dot3(globe.dir, dir) > 0.9999);
         assert!((globe.distance - PLAY_DISTANCE).abs() < 0.5);
         assert!(zoom.level() <= Level::Globe);
+    }
+
+    /// Task 259: globe A (the home) loaded, then globe B of another system (the journey's
+    /// target); a flight back to A crosses to A's system, so once A's globe is loaded again it
+    /// is the globe drawn there, not A's sphere of the system view. Repainting A changes nothing
+    /// in the camera: the globe stays.
+    #[test]
+    fn a_flight_back_from_another_systems_globe_draws_the_planets_globe() {
+        let (mut zoom, mut orbit) = camera(Level::Galaxy);
+        zoom.set_view(Level::Globe, &mut orbit);
+        run(&mut zoom, &mut orbit, 5);
+        let a = zoom.scene().body_index(2).unwrap();
+        let a_system = zoom.system();
+        assert!(zoom.anchored_at_surface());
+        // Globe B: the journey to body 6, skipped to its end.
+        assert!(zoom.start_journey(6, Some([0.0, 0.0, 1.0]), &mut orbit));
+        zoom.skip_journey(&mut orbit);
+        run(&mut zoom, &mut orbit, 1);
+        let b_radius = crate::globe::planet_radius(140);
+        let mut b = OrbitCamera::new(b_radius, 3.0 * b_radius);
+        zoom.surface_ready(6, b_radius, 3.0 * b_radius, [0.0, 0.0, 1.0], &mut b);
+        run(&mut zoom, &mut b, 1);
+        assert!(zoom.anchored_at_surface());
+        assert_ne!(zoom.system(), a_system);
+        // Back to A (a visit): its globe is asked for and loaded on the way.
+        zoom.fly_to_target(Target::Body(a), &mut b);
+        let a_radius = crate::globe::planet_radius(192);
+        let mut globe_a = OrbitCamera::new(a_radius, 3.0 * a_radius);
+        let mut loaded = false;
+        for _ in 0..400 {
+            let o = if loaded { &mut globe_a } else { &mut b };
+            run(&mut zoom, o, 1);
+            if !loaded && zoom.want_surface() == Some(2) {
+                zoom.surface_ready(2, a_radius, 3.0 * a_radius, [0.0, 0.0, 1.0], &mut globe_a);
+                loaded = true;
+            }
+        }
+        assert!(loaded, "A's globe was asked for");
+        assert_eq!(zoom.system(), a_system, "the camera crossed to A's system");
+        assert_eq!(zoom.anchor_body(), Some(a));
+        assert_eq!(zoom.surface_body(), Some(a));
+        assert!(zoom.anchored_at_surface());
+        // A repaint leaves the camera alone: A's globe is placed in the frame drawn, so the
+        // globe is drawn rather than the body's sphere.
+        let view = zoom.one_view(&globe_a);
+        assert!(view.place.is_some() && view.planet.is_some());
     }
 
     /// Task 253: a skip places the camera at the journey's end at once, or as soon as the

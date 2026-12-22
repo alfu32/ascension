@@ -4,10 +4,8 @@
 # tick 5; once ascended it takes the good and an avatar (the selection is emptied: the avatar
 # selected would show its own palette), brings the ore asteroid nearest its home planet to life
 # (Bring life, slot 1) and goes to it; the person opens the Build tab.
-# The camera's journey to the avatar on Empyrean is cut short by the visit. A run in which the
-# journey reaches Empyrean first (its globe is loaded: "planet-mesh n=128" in the log) does not
-# show the moon after it is repainted, a fault of the renderer found in task 258: take the picture
-# again.
+# The visit cuts the camera's journey to the avatar on Empyrean short, or brings the camera back
+# across to the moon's system when the journey reached Empyrean first (fixed in task 259).
 # Shown: the Land brushes, and Generate at random in the last slot (B). The game all but stops
 # at tick 7 900.
 #   rise-of-man --universe --seed 1 --players 2 --ai none --sun fixed --size 1672x941 \
