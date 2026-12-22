@@ -6,8 +6,10 @@
 //! them, the rings at work drawn on the shown surface, and the lines that tell of links dialed,
 //! opened, unanswered and closed.
 
-use rom_render::{ButtonState, HudButton, HudStellarator, IconMark};
-use rom_sim::{BodyId, Command, EntityId, PlayerId, Pos, SimError, StellaratorAddress, World};
+use rom_render::{ButtonState, HudButton, HudCityName, HudStellarator, IconMark};
+use rom_sim::{
+    BodyId, Command, EntityId, PlayerId, Pos, Sighting, SimError, StellaratorAddress, World,
+};
 use std::collections::BTreeMap;
 
 /// The palette slots before the symbols or the address book: close, dial, erase.
@@ -98,6 +100,81 @@ pub fn place(world: &World, ring: EntityId) -> String {
     }
 }
 
+/// A stellarator's label over its gate: its readable name and its address, "Asellus Australis I
+/// · 7T9" (task 255). `None` when `ring` is not a stellarator.
+pub fn label(world: &World, ring: EntityId) -> Option<String> {
+    let name = world.stellarator_name(ring)?;
+    Some(match world.stellarator_address(ring) {
+        Some(address) => format!("{name} \u{b7} {address}"),
+        None => name,
+    })
+}
+
+/// A stellarator's name with its address in brackets, for the lines of the event log:
+/// "Asellus Australis I (7T9)".
+pub fn named(world: &World, ring: EntityId) -> String {
+    let Some(name) = world.stellarator_name(ring) else {
+        return place(world, ring);
+    };
+    match world.stellarator_address(ring) {
+        Some(address) => format!("{name} ({address})"),
+        None => name,
+    }
+}
+
+/// The names of the stellarators at `address`, joined: the address book entry's second line.
+pub fn names_at(world: &World, address: StellaratorAddress) -> String {
+    world
+        .stellarator_names_at(address)
+        .into_iter()
+        .map(|(_, name)| name)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The labels over the stellarators on `body` that `me` sees (task 255): in the neutral colour,
+/// each where its gate stands, except where fog hides the gate.
+pub fn shown_labels(world: &World, me: PlayerId, body: BodyId) -> Vec<HudCityName> {
+    if world.stellarators().next().is_none() {
+        return Vec::new();
+    }
+    // The gates in sight, of the player's side, or remembered in the fog.
+    let sighted: Vec<EntityId> = world
+        .visible_entities(me)
+        .into_iter()
+        .map(|s| match s {
+            Sighting::Live(e) => e.id,
+            Sighting::Remembered(b) => b.id,
+        })
+        .collect();
+    world
+        .stellarators()
+        .filter_map(|(id, _)| {
+            let e = world.entity(id)?;
+            // The gate is drawn as a neutral thing is: in sight, remembered, or on explored ground.
+            let seen = e.pos.body == body
+                && (sighted.contains(&id)
+                    || world.is_explored_on_body(
+                        me,
+                        body,
+                        e.pos.face,
+                        e.pos.x.div_euclid(1000),
+                        e.pos.y.div_euclid(1000),
+                    ));
+            seen.then(|| HudCityName {
+                city: id.0,
+                owner: 0,
+                face: e.pos.face,
+                x: e.pos.x,
+                y: e.pos.y,
+                name: label(world, id).unwrap_or_default(),
+                capital: false,
+                about: "Stellarator".to_owned(),
+            })
+        })
+        .collect()
+}
+
 /// The name of star system `system`; "this world" in a world of one surface.
 pub fn system_name(world: &World, system: u32) -> String {
     world
@@ -168,7 +245,12 @@ pub fn dial_button(
     match address {
         Some((address, Some(system))) => {
             b.name = format!("Dial {address}");
-            b.price = system_name(world, system);
+            let names = names_at(world, address);
+            b.price = if names.is_empty() {
+                system_name(world, system)
+            } else {
+                names
+            };
         }
         Some((address, None)) => b.name = format!("Dial {address}"),
         None => {
@@ -332,12 +414,9 @@ impl LinkWatch {
                     .find(|(id, _)| id == ring)
                     .map(|(_, p)| p.by);
                 let placed = by.map_or_else(String::new, |by| format!(" by {}", who(by)));
-                let address = world
-                    .stellarator_address(*ring)
-                    .map_or_else(String::new, |a| format!(" (address {a})"));
                 out.push(format!(
-                    "A stellarator was placed{placed} at {}{address}",
-                    place(world, *ring)
+                    "Stellarator placed: {}{placed}",
+                    named(world, *ring)
                 ));
             }
             for (from, (to, address, player, open, _)) in &links {
@@ -345,12 +424,12 @@ impl LinkWatch {
                     (None, _) => out.push(format!(
                         "{} dialed {address} from {}",
                         who(*player),
-                        place(world, *from)
+                        named(world, *from)
                     )),
                     (Some((_, _, _, false, _)), Some(to)) if *open => out.push(format!(
-                        "A stellarator link is open from {} to {}",
-                        place(world, *from),
-                        place(world, *to)
+                        "Stellarator link open: {} to {}",
+                        named(world, *from),
+                        named(world, *to)
                     )),
                     _ => {}
                 }
@@ -361,19 +440,19 @@ impl LinkWatch {
                 }
                 match to {
                     Some(to) => out.push(format!(
-                        "The stellarator link from {} to {} has closed",
-                        place(world, *from),
-                        place(world, *to)
+                        "Stellarator link closed: {} to {}",
+                        named(world, *from),
+                        named(world, *to)
                     )),
                     // Gone at the end of dialing without a stellarator chosen: none answered.
                     None if tick >= *opens => out.push(format!(
                         "No stellarator answered at {address} ({} dialed from {})",
                         who(*player),
-                        place(world, *from)
+                        named(world, *from)
                     )),
                     None => out.push(format!(
                         "The dial of {address} from {} was closed",
-                        place(world, *from)
+                        named(world, *from)
                     )),
                 }
             }

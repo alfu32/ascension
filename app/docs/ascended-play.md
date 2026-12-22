@@ -399,9 +399,14 @@ The evil cannot terraform, paint or create.
     running along the knot, and the opening is lensed: what lies behind it is bent toward its
     centre as through a lens, with rings and a slow swell running over it like water and a pale
     rim, on both rings. The lens grows from the centre as the link opens and fades in its last
-    seconds. Every player is told when a stellarator is placed (with its address), when an
-    address is dialed, when the link opens, when nothing answers and when it closes, with the
-    places.
+    seconds. Every player is told when a stellarator is placed, when an address is dialed,
+    when the link opens, when nothing answers and when it closes, each naming the stellarator
+    ("Stellarator placed: Asellus Australis I (7T9)").
+  - **Names on screen (task 255).** Each stellarator shows its name and address above its gate
+    ("Asellus Australis I · 7T9") as a city name does: same style, zoom range and fading, in
+    the neutral colour, seen by every player where the gate is in sight (fog hides it as it
+    hides a city). The address book entry keeps "Dial 7T9" and shows the names of the
+    stellarators at that address as its second line. Pictures: `docs/img/255-*.png`.
   - **HD hook.** `RenderExtension::stellarators` receives each ring at work in view (its frame,
     the dialing done, whether it receives, the time open and left, the opening) and may draw the
     lit coil and the lens itself; the lens program is `lens` for `shader` (`docs/hd-seams.md`).

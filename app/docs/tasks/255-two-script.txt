@@ -1,0 +1,19 @@
+0 grant-age age.federation
+0 ascension-ready 2
+0 place 2 bld.library @-30,0
+0 place 1 unit.grav_tank @28,12
+0 place 1 unit.grav_tank @32,12
+0 place 1 unit.combat_robot @28,15
+0 place 1 unit.combat_robot @32,15
+0 place 1 unit.exo_trooper @29,18
+0 place 1 unit.exo_trooper @31,18
+5 ascend 2
+6 speed 1000
+3100 good 2
+3110 stellarator 2 @30,0
+3110 stellarator 2 @30,0
+9120 stellarator 2 @46,0
+9130 speed 100
+9140 look @38,3
+9142 cam wheel 0
+9146 speed 1

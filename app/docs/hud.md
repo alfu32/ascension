@@ -637,6 +637,9 @@ names"). The views show it in four places:
   the 2D batch (`HudGpu::draw_city_names`): they give way to the emblems and to the pointer's
   tooltip, and two names that would cover each other keep only one. `HudSnapshot::city_names`,
   built in `rom-app/src/city_view.rs`.
+- **Stellarators (task 255).** A stellarator's name and address ("Asellus Australis I · 7T9")
+  ride in the same list and style, in the neutral colour, for every player where the gate is in
+  sight (`rom-app/src/stellarator_view.rs`, `shown_labels`).
 - **On the minimap's tooltip.** With the pointer on a city's dot on the surface minimap (within
   nine pixels), the help line reads the city's name and whose it is ("Your capital", "City of
   Ashscale Brood (2)").

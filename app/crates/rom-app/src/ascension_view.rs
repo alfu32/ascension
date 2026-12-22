@@ -1259,11 +1259,28 @@ pub(crate) mod tests {
             .expect("placed");
         world.step();
         let lines = theirs.update(&world);
+        // Task 255: the lines and the label name the stellarator.
+        let name = world.stellarator_name(ring).expect("a name");
+        let address = world.stellarator_address(ring).expect("an address");
         assert!(
             lines
                 .iter()
-                .any(|l| l.starts_with("A stellarator was placed by")),
+                .any(|l| l.starts_with(&format!("Stellarator placed: {name} ({address})"))),
             "{lines:?}"
+        );
+        assert_eq!(
+            crate::stellarator_view::label(&world, ring),
+            Some(format!("{name} \u{b7} {address}"))
+        );
+        assert_eq!(crate::stellarator_view::names_at(&world, address), name);
+        let pos = world.entity(ring).unwrap().pos;
+        let shown = crate::stellarator_view::shown_labels(&world, PLAYER, pos.body);
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].owner, 0);
+        assert_eq!(shown[0].name, format!("{name} \u{b7} {address}"));
+        assert!(
+            crate::stellarator_view::shown_labels(&world, PLAYER, rom_sim::BodyId(u32::MAX))
+                .is_empty()
         );
         let palette = ctl.hud_palette(&world).expect("the ascended palette");
         // No wait since task 254: the button stays ready.
@@ -1337,6 +1354,28 @@ pub(crate) mod tests {
         // Nothing answered, so nothing was found; the ascended player sees every address.
         assert!(world.stellarator_book(PlayerId(2)).is_empty());
         assert_eq!(world.stellarator_book(PLAYER).len(), 1);
+        // Task 255: the book entry keeps "Dial XYZ" and names the stellarators there.
+        let (found, system) = world.stellarator_book(PLAYER)[0];
+        let mut button = rom_render::HudButton {
+            slot: 1,
+            icon: String::new(),
+            model: None,
+            mark: rom_render::IconMark::None,
+            name: String::new(),
+            price: String::new(),
+            state: rom_render::ButtonState::Ready,
+            armed: false,
+            effects: Vec::new(),
+        };
+        crate::stellarator_view::dial_button(
+            &world,
+            PLAYER,
+            ring,
+            Some((found, Some(system))),
+            &mut button,
+        );
+        assert_eq!(button.name, format!("Dial {found}"));
+        assert_eq!(button.price, world.stellarator_name(ring).unwrap());
     }
 
     #[test]
