@@ -161,3 +161,69 @@ inhibitor state.
 - rom-save if the format moves.
 - rom-ai only as said above.
 - Commit on the task branch; do not push or merge.
+
+## Amendment (owner, 2026-12-22, same day): the field grows with upgrades
+
+The owner: "maybe the inhibitor should have upgrades ... first planet, then close orbit then
+system, with radiuses clearly displayed".
+
+This replaces "an enemy inhibitor's reach stays its whole star system" above. Everything else in
+the card stays, with **"the edge" read as "the boundary of the held field"**.
+
+1. **The field.** Each inhibitor holds a circle around its planet: its **field radius**. Enemy
+   ships may not start or end a jump inside the field.
+   - Leaving: a ship inside flies out to the boundary, at the point facing the route's next
+     system, then charges and jumps.
+   - Arriving: a jump aimed inside the field comes out at the boundary, on the side facing where
+     the ship came from, and the ship flies in.
+   - A ship outside every field charges where it stands, as anywhere.
+   - When the radius reaches past the system's rim, the boundary is the system's edge, and the
+     rule is exactly the card's.
+   - Several inhibitors in one system: the ship must be outside all their fields.
+2. **Three tiers.**
+   - **Planet** (as built, starfaring age, the age key `expansion`): the planet and its orbit.
+     The radius just covers the orbit where ships hold over the planet; measure it and choose a
+     round value.
+   - **Close orbit**: 12 tiles, the planet's orbit and its moons (today's `arrival_radius`). Comes
+     with the research **Orbital Inhibition Field**, age `abundance`, at the inhibitor building.
+   - **Whole system**: comes with the research **System Inhibition Field**, age `galactic`, at the
+     inhibitor building. Its radius is a value larger than any system's rim, so the boundary is
+     the edge.
+   - Costs: in the range of the spaceport's route research of the same age (see
+     `ROUTE_RESEARCH` in `generate.py`). The tier-2 research is the prerequisite of tier 3.
+3. **Data, not names.**
+   - The radius is a stat of the inhibitor (for example `field_radius`, milli-tiles).
+   - The base value goes in a new column `et_inhibitor.field_radius`; this card allows that
+     schema change.
+   - The two researches raise it through `modifier` rows (AGENTS.md rule 2). No code branches on
+     a tech key.
+   - Read it with `effective_stat`, so an inhibitor gains the tier as soon as its owner completes
+     the research.
+4. **The strike and the charge penalty.**
+   - The arrival strike keeps its own `arrival_radius` (12 tiles) and its rule: it hits a jump
+     aimed within 12 tiles of the planet, where the ship comes out.
+   - The charge penalty applies to every enemy charge in a system that holds an enemy inhibitor,
+     at the boundary too (as today).
+5. **The radius clearly displayed.**
+   - In the system view, each inhibitor's field is a ring at its radius around its planet. A
+     whole-system field is the existing ring at the rim.
+   - The ring has the owner's colour, is faint, and gets a short label on hover: "Jump inhibitor
+     field (Romans): close orbit, 12 tiles".
+   - Draw it for the owner, for allies, and for any player who has explored the ground where the
+     inhibitor stands (the same knowledge rule rom-ai's `fleet.rs` uses).
+   - Show it in the planet view too when zoomed out far enough to see the orbit.
+   - The star-map hover and the notice name the tier and the radius: "…hold a 12-tile field
+     around Sol III (close orbit)…".
+   - The inhibitor's selection card shows its tier and radius, and the next research that widens
+     it.
+6. **Tests, in addition to the card's.**
+   - Each tier's radius and the research that raises it.
+   - A ship just outside a planet-tier field charges where it stands.
+   - The owner's shared-planet case at every tier.
+   - The modifier takes effect on existing inhibitors when the research completes.
+7. **Pictures, in addition.** The three field rings: planet, close orbit and system, each in the
+   system view. Also the inhibitor's card showing its tier.
+8. **Docs.**
+   - `world-model.md` and `database.md` describe the tiers.
+   - Add the two techs to the technology list in the docs, wherever the spaceport techs are
+     listed.
