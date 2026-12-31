@@ -28,7 +28,8 @@ pub fn rules() -> String {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum ClientMessage {
-    /// Join with a one-time key, or rejoin a seat with its token.
+    /// Join with a one-time key, rejoin a seat with its token, or (an open or password server,
+    /// task 263) join with neither.
     Hello {
         /// [`PROTOCOL`].
         protocol: u32,
@@ -48,6 +49,10 @@ pub enum ClientMessage {
         /// server's [`ServerMessage::Seats`]; absent lets the server choose when only one is free.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         seat: Option<u32>,
+        /// A password server (task 263): the password its operator set; a key or a seat token
+        /// needs none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        password: Option<String>,
     },
     /// Lobby: the faction (race or nation) this seat plays, by key.
     Choose {
@@ -312,6 +317,16 @@ pub enum RefuseReason {
     NoRoom,
     /// Too many failed attempts from this address; try again later.
     TooManyAttempts,
+    /// The admin banned this seat token or this network address (task 263).
+    Banned,
+    /// This network address holds as many slots as the server allows (task 263).
+    TooManySlots,
+    /// Another active player has this name (task 263).
+    NameTaken,
+    /// The name is empty, too long, not printable or reserved (task 263).
+    NameNotAllowed,
+    /// A password server: no password, or not its password (task 263).
+    WrongPassword,
     /// Neither key nor token, or a malformed message.
     BadHello,
 }
@@ -383,6 +398,9 @@ pub struct SeatInfo {
     /// A drop-in match (task 238): anyone with a key may take the seat now.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub free: bool,
+    /// A person holds the seat, connected or not (task 263: the admin may kick or ban them).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
 }
 
 /// A seat a person may take in a drop-in match (task 238), as the seat pick shows it.
@@ -877,6 +895,7 @@ mod tests {
             key: Some("K".into()),
             seat_token: None,
             seat: None,
+            password: None,
         };
         let text = encode(&hello);
         assert!(text.starts_with("{\"type\":\"Hello\""), "{text}");
@@ -890,6 +909,29 @@ mod tests {
             detail: "used".into(),
         };
         assert!(encode(&refused).contains("\"key_used\""));
+        // Task 263: a keyless Hello may carry a password; the new refusals have plain names.
+        let open = decode_client(&format!(
+            "{{\"type\":\"Hello\",\"protocol\":{PROTOCOL},\"version\":\"v\",\"rules\":\"r\",\
+             \"name\":\"Bo\",\"password\":\"pw\"}}"
+        ))
+        .unwrap();
+        assert!(matches!(
+            open,
+            ClientMessage::Hello { key: None, seat_token: None, password: Some(ref p), .. } if p == "pw"
+        ));
+        for (reason, name) in [
+            (RefuseReason::Banned, "banned"),
+            (RefuseReason::TooManySlots, "too_many_slots"),
+            (RefuseReason::NameTaken, "name_taken"),
+            (RefuseReason::NameNotAllowed, "name_not_allowed"),
+            (RefuseReason::WrongPassword, "wrong_password"),
+        ] {
+            let text = encode(&ServerMessage::Refused {
+                reason,
+                detail: String::new(),
+            });
+            assert!(text.contains(&format!("\"{name}\"")), "{text}");
+        }
         assert!(decode_client("{\"type\":\"Nope\"}").is_err());
     }
 

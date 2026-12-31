@@ -249,6 +249,10 @@ pub fn plan_of(options: &Options, humans: u32) -> Result<MatchPlan, String> {
         fixed_teams: !options.team_switching,
         drop_in: options.drop_in || options.open_world,
         open_world: options.open_world,
+        admission: options
+            .admission
+            .as_deref()
+            .and_then(rom_net::Admission::parse),
         age: options.age,
         script,
         humans,
@@ -287,8 +291,30 @@ pub fn server_config(
             .then(|| Duration::from_secs(u64::from(options.autosave_minutes) * 60)),
         seat_free_after: u64::from(options.seat_free_after) * 60 * 20,
         log,
+        join_password: join_password()?,
         ..ServerConfig::default()
     })
+}
+
+/// The join password of a password server (task 263), from `ROM_JOIN_PASSWORD`: the launcher
+/// passes it there, never on the command line, which the process list would show. A server
+/// keeps only its salted digest; a client sends it with its `Hello`.
+pub fn join_password() -> Result<Option<rom_net::JoinPassword>, String> {
+    match std::env::var("ROM_JOIN_PASSWORD") {
+        Ok(text) if !text.is_empty() => rom_net::JoinPassword::new(&text).map(Some),
+        _ => Ok(None),
+    }
+}
+
+/// Whether a hosted or served match admits people without a key (task 263): then no keys are
+/// handed out at the start.
+pub fn keyless(options: &Options) -> bool {
+    options
+        .admission
+        .as_deref()
+        .and_then(rom_net::Admission::parse)
+        .unwrap_or_else(|| rom_net::Admission::default_for(options.open_world))
+        .keyless()
 }
 
 /// The address others type to join a server listening on `bind` and `port`.
@@ -346,8 +372,16 @@ fn run(
             .add_keys(1, true)
             .map_err(|e| e.to_string())?
             .remove(0);
+        // An open or password match needs no keys for the others (task 263).
         let keys = handle
-            .add_keys(options.remote_players, false)
+            .add_keys(
+                if keyless(options) {
+                    0
+                } else {
+                    options.remote_players
+                },
+                false,
+            )
             .map_err(|e| e.to_string())?;
         for key in &keys {
             println!("key: {key}");
@@ -366,10 +400,15 @@ fn run(
         (url, Credential::Key(host_key))
     } else {
         let url = options.connect.clone().ok_or("no server address")?;
+        // Neither key nor token: an open server, or a password server with the password the
+        // launcher passed (task 263).
         let credential = match (&options.key, &options.token) {
             (Some(key), _) => Credential::Key(key.clone()),
             (None, Some(token)) => Credential::Token(token.clone()),
-            (None, None) => return Err("a key or a seat token is needed to join".into()),
+            (None, None) => match join_password()? {
+                Some(password) => Credential::Password(password.text().to_owned()),
+                None => Credential::Open,
+            },
         };
         (url, credential)
     };

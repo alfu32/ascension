@@ -130,9 +130,13 @@ fn start_server(options: &Options, shared: &Arc<Mutex<Shared>>) {
                 .and_then(|dir| server_config(&options, options.remote_players, dir, log))
                 .and_then(|config| Server::start(config).map_err(|e| e.to_string()))
                 .and_then(|handle| {
-                    let keys = handle
-                        .add_keys(options.remote_players, false)
-                        .map_err(|e| e.to_string())?;
+                    // An open or password server needs no keys to begin with (task 263).
+                    let count = if super::session::keyless(&options) {
+                        0
+                    } else {
+                        options.remote_players
+                    };
+                    let keys = handle.add_keys(count, false).map_err(|e| e.to_string())?;
                     Ok((handle, keys))
                 });
             if let Ok(mut s) = shared.lock() {
@@ -267,6 +271,41 @@ impl ServerView {
         }
     }
 
+    /// Ends a seat's person's session (task 263): the seat stays theirs; the answer goes to
+    /// the log.
+    fn kick(&self, seat: u32) {
+        if let Ok(mut s) = self.shared.lock() {
+            let outcome = s.handle.as_ref().map(|h| h.kick(seat));
+            if let Some(Err(why)) = outcome {
+                s.log.push(format!("cannot kick seat {}: {why}", seat + 1));
+            }
+        }
+    }
+
+    /// Bans a seat's person for good (task 263): their seat token and network address are
+    /// refused and the seat is freed. The admin page and the console take a time and a reason.
+    fn ban(&self, seat: u32) {
+        if let Ok(mut s) = self.shared.lock() {
+            let outcome = s.handle.as_ref().map(|h| h.ban(seat, None, ""));
+            if let Some(Err(why)) = outcome {
+                s.log.push(format!("cannot ban seat {}: {why}", seat + 1));
+            }
+        }
+    }
+
+    /// Lifts every ban (task 263).
+    fn unban_all(&self) {
+        if let Ok(mut s) = self.shared.lock() {
+            let outcome = s.handle.as_ref().map(ServerHandle::unban_all);
+            let line = match outcome {
+                Some(Ok(n)) => format!("lifted {n} ban(s)"),
+                Some(Err(error)) => format!("cannot lift the bans: {error}"),
+                None => return,
+            };
+            s.log.push(line);
+        }
+    }
+
     fn set_speed(&self, cx: &mut Context<Self>) {
         let text = self.speed.read(cx).value().trim().to_owned();
         match text.parse::<u32>() {
@@ -324,6 +363,15 @@ impl Render for ServerView {
                 }
                 if let Some(save) = &s.last_save {
                     line.push_str(&format!(" · last save {save}"));
+                }
+                // Task 263: how people without a key come in, and the bans.
+                line.push_str(&match s.admission.as_str() {
+                    "open" => " · open to anyone".to_owned(),
+                    "password" => " · password".to_owned(),
+                    _ => " · keys".to_owned(),
+                });
+                if s.bans > 0 {
+                    line.push_str(&format!(" · {} ban(s)", s.bans));
                 }
                 line
             }
@@ -590,6 +638,31 @@ impl Render for ServerView {
                                         ),
                                     )
                                 })
+                        })
+                        // Task 263: the admin ends a session (the seat stays theirs) or bans.
+                        .when(seat.held, |row| {
+                            let index = seat.seat;
+                            row.when(seat.connected, |row| {
+                                row.child(
+                                    style::button(
+                                        ("kick", index as usize),
+                                        "Kick",
+                                        Look::Plain,
+                                        true,
+                                    )
+                                    .on_click(cx.listener(
+                                        move |view, _, _, _| {
+                                            view.kick(index);
+                                        },
+                                    )),
+                                )
+                            })
+                            .child(
+                                style::button(("ban", index as usize), "Ban", Look::Plain, true)
+                                    .on_click(cx.listener(move |view, _, _, _| {
+                                        view.ban(index);
+                                    })),
+                            )
                         }),
                 );
             }
@@ -614,7 +687,18 @@ impl Render for ServerView {
                         .flex_col()
                         .gap(px(8.))
                         .child(style::heading("Seats"))
-                        .child(seats),
+                        .child(seats)
+                        .when(status.as_ref().is_some_and(|s| s.bans > 0), |panel| {
+                            panel.child(
+                                div().flex().child(
+                                    style::button("unban-all", "Lift every ban", Look::Plain, true)
+                                        .on_click(cx.listener(|view, _, _, cx| {
+                                            view.unban_all();
+                                            cx.notify();
+                                        })),
+                                ),
+                            )
+                        }),
                 ),
             )
             .child(

@@ -103,6 +103,8 @@ pub struct Live {
     pub open_world: bool,
     /// Players in the world now (neither dormant nor defeated).
     pub active_players: u64,
+    /// How people without a key are admitted (task 263): `key`, `open` or `password`.
+    pub admission: String,
 }
 
 /// The fleet.

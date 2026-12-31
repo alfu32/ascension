@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use rom_match::Spec;
 use rom_net::{
-    AdminConfig, AdminSecret, ClientOptions, Credential, DisconnectPolicy, MatchPlan, Operator,
-    Server, ServerConfig, StateDb, Status,
+    AdminConfig, AdminSecret, Admission, ClientOptions, Credential, DisconnectPolicy, JoinPassword,
+    MatchPlan, Operator, Server, ServerConfig, ServerHandle, StateDb, Status,
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -23,16 +23,83 @@ const SERVE_USAGE: &str = "usage: rom serve [--bind <addr>] [--port <n>] [--path
 [--ai <profile:difficulty,...|none>] [--factions <key,key,...>] [--speed <percent>] \
 [--on-disconnect <pause-then-computer|idle|computer>] [--wait-seconds <n>] [--takeover <profile:difficulty>] \
 [--autosave-minutes <n>] [--countdown-seconds <n>] [--drop-in] [--open-world] [--seat-free-after <game minutes>] \
+[--admission <key|open|password>] [--password-file <file>] [--slots-per-address <n>] [--trust-proxy] \
 [--admin-password-file <file>] \
 [--admin-token-file <file>] [--admin-presets <file>] [--admin-archive-dir <dir>]";
 
 const KEYS_USAGE: &str = "usage: rom keys <add <n>|list> [--state-dir <dir>]";
 
-const CLIENT_USAGE: &str = "usage: rom client <url> (--key <key> | --token <token>) [--name <name>] \
-[--bot [<profile:difficulty>]] [--ticks <n>] [--faction <key>] [--seat <n>] [--not-ready] [--snapshot-dir <dir>]";
+const CLIENT_USAGE: &str = "usage: rom client <url> [--key <key> | --token <token> | --password-file <file>] [--name <name>] \
+[--bot [<profile:difficulty>]] [--ticks <n>] [--faction <key>] [--seat <n>] [--not-ready] [--snapshot-dir <dir>] \
+(neither key nor token joins an open server; a password server's password comes from --password-file or ROM_JOIN_PASSWORD)";
 
 const CONSOLE_HELP: &str = "commands: status | keys <n> | start | pause | resume | speed <percent> \
-| save [name] | free <seat> | stop";
+| save [name] | free <seat> | kick <seat> | ban <seat> [hours] [reason] | bans | unban <ban|all> | stop";
+
+/// A join password (task 263): from a file or `ROM_JOIN_PASSWORD`, never from a command-line
+/// value, which the process list would show. `None` when neither is given.
+fn join_password(file: Option<&PathBuf>) -> Result<Option<JoinPassword>> {
+    if let Some(file) = file {
+        warn_if_readable_by_others(file);
+        let text = std::fs::read_to_string(file)
+            .map_err(|e| format!("the password file cannot be read: {}", e.kind()))?;
+        return Ok(Some(JoinPassword::new(text.lines().next().unwrap_or(""))?));
+    }
+    match std::env::var("ROM_JOIN_PASSWORD") {
+        Ok(text) => Ok(Some(JoinPassword::new(&text)?)),
+        Err(_) => Ok(None),
+    }
+}
+
+/// The console's `ban <seat> [hours] [reason …]` (task 263): hours 0 or none for good.
+fn ban_words<'a>(
+    mut words: impl Iterator<Item = &'a str>,
+) -> std::result::Result<(u32, Option<Duration>, String), String> {
+    const USAGE: &str = "ban <seat> [hours] [reason]";
+    let seat = words
+        .next()
+        .and_then(|w| w.parse::<u32>().ok())
+        .ok_or(USAGE)?;
+    let rest: Vec<&str> = words.collect();
+    let (hours, reason) = match rest.first().map(|w| w.parse::<u64>()) {
+        Some(Ok(hours)) => (hours, &rest[1..]),
+        _ => (0, &rest[..]),
+    };
+    if hours > 24 * 366 {
+        return Err("a ban with an end lasts at most 8784 hours; 0 bans for good".into());
+    }
+    let length = (hours > 0).then(|| Duration::from_secs(hours * 3600));
+    Ok((seat, length, reason.join(" ")))
+}
+
+/// The bans in force, one line each.
+fn print_bans(server: &ServerHandle) {
+    match server.bans() {
+        Ok(bans) if bans.is_empty() => println!("nobody is banned"),
+        Ok(bans) => {
+            let now = rom_net::state::unix_now();
+            for ban in bans {
+                let ends = match ban.until {
+                    Some(until) => {
+                        format!("{} h left", ((until - now).max(0) as u64).div_ceil(3600))
+                    }
+                    None => "for good".into(),
+                };
+                println!(
+                    "ban {}: {} ({ends}){}",
+                    ban.id,
+                    ban.name,
+                    if ban.reason.is_empty() {
+                        String::new()
+                    } else {
+                        format!(": {}", ban.reason)
+                    }
+                );
+            }
+        }
+        Err(error) => println!("cannot read the bans: {error}"),
+    }
+}
 
 /// A map preset's name, or a map style key as given.
 fn style_key(text: &str) -> String {
@@ -94,7 +161,7 @@ fn summary(status: &Status) -> String {
         })
         .collect();
     format!(
-        "{}{} tick {} speed {} %{}{}{}; seats: {}; keys unused {} used {}; connections {}; hash checks {} desyncs {}",
+        "{}{} tick {} speed {} %{}{}{}; seats: {}; admission {}{}; keys unused {} used {}; connections {}; hash checks {} desyncs {}",
         status.phase,
         if status.open_world {
             format!(
@@ -120,6 +187,12 @@ fn summary(status: &Status) -> String {
             .map(|by| format!(", paused by {by}"))
             .unwrap_or_default(),
         seats.join(", "),
+        status.admission,
+        if status.bans > 0 {
+            format!(", {} ban(s)", status.bans)
+        } else {
+            String::new()
+        },
         status.keys.unused,
         status.keys.used,
         status.connections,
@@ -168,9 +241,15 @@ pub fn serve(mut args: impl Iterator<Item = String>) -> Result<()> {
     let mut keys = None;
     let (mut password_file, mut token_file) = (None, None);
     let (mut presets_file, mut archive_dir) = (None, None);
+    let mut join_password_file = None;
     while let Some(flag) = args.next() {
         if flag == "--resume" {
             config.resume = true;
+            continue;
+        }
+        // Believe X-Forwarded-For from a proxy on another machine (task 263).
+        if flag == "--trust-proxy" {
+            config.trust_proxy = true;
             continue;
         }
         // No lobby: the match starts at once and people drop in at any moment (task 238).
@@ -234,6 +313,14 @@ pub fn serve(mut args: impl Iterator<Item = String>) -> Result<()> {
             }
             "--countdown-seconds" => config.countdown = Duration::from_secs(value.parse()?),
             "--seat-free-after" => config.seat_free_after = seat_free_after(&value)?,
+            // How people without a key are admitted (task 263).
+            "--admission" => {
+                plan.admission = Some(Admission::parse(&value).ok_or_else(|| {
+                    format!("unknown --admission {value}: key, open or password; {SERVE_USAGE}")
+                })?)
+            }
+            "--password-file" => join_password_file = Some(PathBuf::from(value)),
+            "--slots-per-address" => config.limits.slots_per_address = value.parse()?,
             "--admin-password-file" => password_file = Some(PathBuf::from(value)),
             "--admin-token-file" => token_file = Some(PathBuf::from(value)),
             "--admin-presets" => presets_file = Some(PathBuf::from(value)),
@@ -242,7 +329,11 @@ pub fn serve(mut args: impl Iterator<Item = String>) -> Result<()> {
         }
     }
     let humans = plan.humans;
+    let admission = plan
+        .admission
+        .unwrap_or_else(|| Admission::default_for(plan.open_world));
     config.plan = plan;
+    config.join_password = join_password(join_password_file.as_ref())?;
     let mut admin = AdminConfig::new(&config.state_dir);
     admin.password = admin_secret(
         password_file.as_ref(),
@@ -288,7 +379,12 @@ pub fn serve(mut args: impl Iterator<Item = String>) -> Result<()> {
         server.addr(),
         server.addr()
     );
-    let first = keys.unwrap_or(if resume { 0 } else { humans });
+    // An open or password server needs no keys to begin with (task 263).
+    let first = keys.unwrap_or(if resume || admission.keyless() {
+        0
+    } else {
+        humans
+    });
     for key in server.add_keys(first, false)? {
         println!("key: {key}");
     }
@@ -319,6 +415,50 @@ pub fn serve(mut args: impl Iterator<Item = String>) -> Result<()> {
         };
         let mut words = line.split_whitespace();
         let command = words.next().unwrap_or("");
+        // Task 263: kicks, bans and lifting them.
+        match command {
+            "kick" => {
+                match words.next().map(str::parse::<u32>) {
+                    Some(Ok(seat)) => match server.kick(seat) {
+                        Ok(done) => println!("{done}"),
+                        Err(why) => println!("cannot kick seat {seat}: {why}"),
+                    },
+                    _ => println!("kick <seat>"),
+                }
+                continue;
+            }
+            "ban" => {
+                match ban_words(words) {
+                    Ok((seat, length, reason)) => match server.ban(seat, length, &reason) {
+                        Ok(done) => println!("{done}"),
+                        Err(why) => println!("cannot ban seat {seat}: {why}"),
+                    },
+                    Err(usage) => println!("{usage}"),
+                }
+                continue;
+            }
+            "bans" => {
+                print_bans(&server);
+                continue;
+            }
+            "unban" => {
+                match words.next() {
+                    Some("all") => match server.unban_all() {
+                        Ok(n) => println!("lifted {n} ban(s)"),
+                        Err(error) => println!("cannot lift the bans: {error}"),
+                    },
+                    Some(id) => match id.parse::<i64>().map(|id| (id, server.unban(id))) {
+                        Ok((id, Ok(true))) => println!("lifted ban {id}"),
+                        Ok((id, Ok(false))) => println!("no ban {id}; `bans` lists them"),
+                        Ok((_, Err(error))) => println!("cannot lift the ban: {error}"),
+                        Err(_) => println!("unban <ban|all>"),
+                    },
+                    None => println!("unban <ban|all>"),
+                }
+                continue;
+            }
+            _ => {}
+        }
         let argument = words.next();
         match (command, argument) {
             ("", _) => {}
@@ -424,6 +564,11 @@ pub fn client(mut args: impl Iterator<Item = String>) -> Result<()> {
                 match flag.as_str() {
                     "--key" => credential = Some(Credential::Key(value)),
                     "--token" => credential = Some(Credential::Token(value)),
+                    "--password-file" => {
+                        let password =
+                            join_password(Some(&PathBuf::from(value)))?.ok_or(CLIENT_USAGE)?;
+                        credential = Some(Credential::Password(password.text().to_owned()));
+                    }
                     "--name" => options.name = value,
                     "--ticks" => options.ticks = Some(value.parse()?),
                     "--faction" => options.faction = Some(value),
@@ -434,7 +579,15 @@ pub fn client(mut args: impl Iterator<Item = String>) -> Result<()> {
             }
         }
     }
-    options.credential = credential.ok_or(CLIENT_USAGE)?;
+    // Neither key nor token: an open server, or a password server with ROM_JOIN_PASSWORD
+    // (task 263).
+    options.credential = match credential {
+        Some(credential) => credential,
+        None => match join_password(None)? {
+            Some(password) => Credential::Password(password.text().to_owned()),
+            None => Credential::Open,
+        },
+    };
     let stop = Arc::new(AtomicBool::new(false));
     on_signal(&stop)?;
     options.stop = Some(stop);
@@ -470,5 +623,24 @@ mod tests {
         assert_eq!(seat_free_after("30").unwrap(), 36_000);
         assert!(seat_free_after("0").is_err());
         assert!(seat_free_after("10081").is_err());
+    }
+
+    #[test]
+    fn ban_commands_read_their_words() {
+        let words = |text: &'static str| ban_words(text.split_whitespace());
+        assert_eq!(words("2").unwrap(), (2, None, String::new()));
+        assert_eq!(
+            words("2 24 spam in chat").unwrap(),
+            (
+                2,
+                Some(Duration::from_secs(24 * 3600)),
+                "spam in chat".into()
+            )
+        );
+        assert_eq!(words("3 0").unwrap(), (3, None, String::new()));
+        assert_eq!(words("1 griefing").unwrap(), (1, None, "griefing".into()));
+        assert!(words("").is_err());
+        assert!(words("x 2").is_err());
+        assert!(words("1 9000").is_err());
     }
 }

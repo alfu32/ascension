@@ -494,9 +494,10 @@ impl Console {
     }
 }
 
-/// `GET /s/`: the public, running instances for the launcher's server list.
+/// `GET /s/`: the public, running instances for the launcher's server list; those anyone may
+/// join without a key (task 263) first, open worlds first among them.
 pub fn public_listing(fleet: &Fleet) -> Reply {
-    let items: Vec<Value> = fleet
+    let mut items: Vec<Value> = fleet
         .instances()
         .unwrap_or_default()
         .iter()
@@ -513,10 +514,17 @@ pub fn public_listing(fleet: &Fleet) -> Reply {
                 "free_seats": live.free_seats,
                 "open_world": live.open_world,
                 "active_players": live.active_players,
+                "admission": if live.admission.is_empty() { "key".to_owned() } else { live.admission },
                 "path": format!("/s/{}/", i.name),
             })
         })
         .collect();
+    items.sort_by_key(|item| {
+        (
+            item["admission"] == "key",
+            item["open_world"] != Value::Bool(true),
+        )
+    });
     Reply::ok(&json!({ "servers": items }))
 }
 

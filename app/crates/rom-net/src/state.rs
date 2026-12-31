@@ -1,8 +1,11 @@
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! A server's state folder: `server.db` (SQLite: key and seat-token digests, seats, the match
-//! setup, the current save's name) and `saves/`. It is the server's own bookkeeping, not the
-//! game database: no rules or simulation state live here.
+//! setup, the current save's name; task 263: the admission mode, the join password's salted
+//! digest, bans, and salted digests of the network addresses of seats held and of bans) and
+//! `saves/`. It is the server's own bookkeeping, not the game database: no rules or simulation
+//! state live here.
 
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -39,7 +42,29 @@ CREATE TABLE IF NOT EXISTS net_match (
     tick INTEGER NOT NULL DEFAULT 0,
     speed INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS net_setting (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS net_ban (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    token_digest TEXT,
+    address_digest TEXT,
+    name TEXT NOT NULL DEFAULT '',
+    reason TEXT NOT NULL DEFAULT '',
+    created INTEGER NOT NULL,
+    until INTEGER
+);
 ";
+
+/// The setting that keeps the salt of address and password digests (task 263).
+const SALT: &str = "salt";
+/// The setting that keeps the join password's salted digest (task 263).
+const JOIN_PASSWORD: &str = "join_password";
+/// The fewest characters of a join password.
+pub const PASSWORD_MIN: usize = 6;
+/// The most bytes of a join password.
+pub const PASSWORD_MAX: usize = 256;
 
 /// The state folder's database.
 pub struct StateDb {
@@ -97,6 +122,9 @@ pub struct SeatRow {
     pub former_name: String,
     /// Whether that person was the host.
     pub former_host: bool,
+    /// The salted digest of the network address its person was admitted from (task 263): kept
+    /// while they hold the seat, for the limit of slots per address; never the address.
+    pub address_digest: Option<String>,
 }
 
 /// The match as the state database keeps it.
@@ -112,6 +140,43 @@ pub struct MatchRow {
     pub tick: u64,
     /// Percent of 20 ticks a second.
     pub speed: u32,
+    /// How strangers are admitted (task 263): `key`, `open` or `password`.
+    pub admission: String,
+}
+
+/// A ban as the admin sees it (task 263): never its digests.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Ban {
+    /// Its number, to lift it.
+    pub id: i64,
+    /// The name the banned person played under.
+    pub name: String,
+    /// The admin's reason; empty for none.
+    pub reason: String,
+    /// When it was made, in Unix seconds.
+    pub created: i64,
+    /// When it ends, in Unix seconds; `None` for never.
+    pub until: Option<i64>,
+}
+
+/// What a new ban withdraws (task 263): the seat token's and the address's digests.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NewBan {
+    /// The seat token's digest.
+    pub token_digest: Option<String>,
+    /// The network address's salted digest.
+    pub address_digest: Option<String>,
+    /// The name the person played under.
+    pub name: String,
+    /// The admin's reason.
+    pub reason: String,
+    /// How long it lasts; `None` for ever.
+    pub length: Option<Duration>,
+}
+
+/// Unix seconds now.
+pub fn unix_now() -> i64 {
+    now()
 }
 
 fn now() -> i64 {
@@ -129,20 +194,22 @@ impl StateDb {
         // `rom keys add` writes while the server runs.
         conn.busy_timeout(Duration::from_secs(5))?;
         conn.execute_batch(TABLES)?;
-        // Task 238's columns, for a folder made before them.
-        for (column, kind) in [
-            ("away_since", "INTEGER"),
-            ("former_digest", "TEXT"),
-            ("former_name", "TEXT NOT NULL DEFAULT ''"),
-            ("former_host", "INTEGER NOT NULL DEFAULT 0"),
+        // Task 238's and 263's columns, for a folder made before them.
+        for (table, column, kind) in [
+            ("net_seat", "away_since", "INTEGER"),
+            ("net_seat", "former_digest", "TEXT"),
+            ("net_seat", "former_name", "TEXT NOT NULL DEFAULT ''"),
+            ("net_seat", "former_host", "INTEGER NOT NULL DEFAULT 0"),
+            ("net_seat", "address_digest", "TEXT"),
+            ("net_match", "admission", "TEXT NOT NULL DEFAULT 'key'"),
         ] {
             let present: bool = conn.query_row(
-                "SELECT COUNT(*) > 0 FROM pragma_table_info('net_seat') WHERE name = ?1",
-                params![column],
+                "SELECT COUNT(*) > 0 FROM pragma_table_info(?1) WHERE name = ?2",
+                params![table, column],
                 |row| row.get(0),
             )?;
             if !present {
-                conn.execute_batch(&format!("ALTER TABLE net_seat ADD COLUMN {column} {kind}"))?;
+                conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))?;
             }
         }
         Ok(Self {
@@ -231,8 +298,8 @@ impl StateDb {
         for seat in seats {
             tx.execute(
                 "INSERT INTO net_seat(seat, token_digest, name, host, faction, human, spec, \
-                 away_since, former_digest, former_name, former_host) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                 away_since, former_digest, former_name, former_host, address_digest) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
                 params![
                     seat.seat,
                     seat.token_digest,
@@ -244,7 +311,8 @@ impl StateDb {
                     seat.away_since.map(|t| t as i64),
                     seat.former_digest,
                     seat.former_name,
-                    seat.former_host
+                    seat.former_host,
+                    seat.address_digest
                 ],
             )?;
         }
@@ -256,7 +324,7 @@ impl StateDb {
     pub fn seats(&self) -> Result<Vec<SeatRow>, NetError> {
         let mut statement = self.conn.prepare(
             "SELECT seat, token_digest, name, host, faction, human, spec, away_since, \
-             former_digest, former_name, former_host FROM net_seat ORDER BY seat",
+             former_digest, former_name, former_host, address_digest FROM net_seat ORDER BY seat",
         )?;
         let rows = statement.query_map([], |row| {
             Ok(SeatRow {
@@ -271,6 +339,7 @@ impl StateDb {
                 former_digest: row.get(8)?,
                 former_name: row.get(9)?,
                 former_host: row.get(10)?,
+                address_digest: row.get(11)?,
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
@@ -279,9 +348,16 @@ impl StateDb {
     /// Stores the match.
     pub fn save_match(&self, row: &MatchRow) -> Result<(), NetError> {
         self.conn.execute(
-            "INSERT OR REPLACE INTO net_match(id, setup, started, save, tick, speed) \
-             VALUES (1, ?1, ?2, ?3, ?4, ?5)",
-            params![row.setup, row.started, row.save, row.tick as i64, row.speed],
+            "INSERT OR REPLACE INTO net_match(id, setup, started, save, tick, speed, admission) \
+             VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                row.setup,
+                row.started,
+                row.save,
+                row.tick as i64,
+                row.speed,
+                row.admission
+            ],
         )?;
         Ok(())
     }
@@ -291,7 +367,7 @@ impl StateDb {
         Ok(self
             .conn
             .query_row(
-                "SELECT setup, started, save, tick, speed FROM net_match WHERE id = 1",
+                "SELECT setup, started, save, tick, speed, admission FROM net_match WHERE id = 1",
                 [],
                 |row| {
                     Ok(MatchRow {
@@ -300,16 +376,213 @@ impl StateDb {
                         save: row.get(2)?,
                         tick: row.get::<_, i64>(3)? as u64,
                         speed: row.get(4)?,
+                        admission: row.get(5)?,
                     })
                 },
             )
             .optional()?)
     }
 
-    /// Forgets the match and its seats (a new match in this folder); keys stay.
+    /// Forgets the match and its seats (a new match in this folder); keys, bans, the salt and
+    /// the join password stay.
     pub fn clear_match(&self) -> Result<(), NetError> {
         self.conn
             .execute_batch("DELETE FROM net_match; DELETE FROM net_seat;")?;
+        Ok(())
+    }
+
+    fn setting(&self, key: &str) -> Result<Option<String>, NetError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT value FROM net_setting WHERE key = ?1",
+                params![key],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    fn set_setting(&self, key: &str, value: &str) -> Result<(), NetError> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO net_setting(key, value) VALUES (?1, ?2)",
+            params![key, value],
+        )?;
+        Ok(())
+    }
+
+    /// The folder's salt (task 263): 32 random bytes from the operating system, made the first
+    /// time and kept, so a digest made today is found tomorrow.
+    pub fn salt(&self) -> Result<Vec<u8>, NetError> {
+        if let Some(hex) = self.setting(SALT)?
+            && let Some(bytes) = keys::from_hex(&hex)
+        {
+            return Ok(bytes);
+        }
+        let mut bytes = vec![0_u8; 32];
+        getrandom::fill(&mut bytes).map_err(|e| NetError::Random(e.to_string()))?;
+        self.set_setting(SALT, &keys::hex(&bytes))?;
+        Ok(bytes)
+    }
+
+    /// Sets the join password of a password server (task 263): only its salted digest is kept.
+    pub fn set_join_password(&self, password: &str) -> Result<(), NetError> {
+        let password = password.trim_end_matches(['\r', '\n']);
+        if password.chars().count() < PASSWORD_MIN || password.len() > PASSWORD_MAX {
+            return Err(NetError::Match(format!(
+                "a join password has {PASSWORD_MIN} to {PASSWORD_MAX} characters"
+            )));
+        }
+        let salt = self.salt()?;
+        self.set_setting(
+            JOIN_PASSWORD,
+            &keys::salted_digest(&salt, password.as_bytes()),
+        )
+    }
+
+    /// Whether a join password is set.
+    pub fn has_join_password(&self) -> Result<bool, NetError> {
+        Ok(self.setting(JOIN_PASSWORD)?.is_some())
+    }
+
+    /// Whether `given` is the join password, compared in constant time; `None` while none is
+    /// set.
+    pub fn join_password_matches(&self, given: &str) -> Result<Option<bool>, NetError> {
+        let Some(stored) = self.setting(JOIN_PASSWORD)? else {
+            return Ok(None);
+        };
+        if given.len() > PASSWORD_MAX {
+            return Ok(Some(false));
+        }
+        let salt = self.salt()?;
+        let digest = keys::salted_digest(&salt, given.as_bytes());
+        Ok(Some(keys::same_text(&digest, &stored)))
+    }
+
+    /// The salted digest of a network address (task 263): a lookup works, the address cannot
+    /// be read back.
+    pub fn address_digest(&self, ip: IpAddr) -> Result<String, NetError> {
+        Ok(keys::address_digest(&self.salt()?, ip))
+    }
+
+    /// Records a ban and returns its number.
+    pub fn add_ban(&self, ban: &NewBan) -> Result<i64, NetError> {
+        let created = now();
+        let until = ban
+            .length
+            .map(|d| created.saturating_add(d.as_secs().min(i64::MAX as u64) as i64));
+        self.conn.execute(
+            "INSERT INTO net_ban(token_digest, address_digest, name, reason, created, until) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                ban.token_digest,
+                ban.address_digest,
+                ban.name,
+                ban.reason,
+                created,
+                until
+            ],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// Forgets the bans that have run out: their digests are not kept a moment longer.
+    fn prune_bans(&self) -> Result<(), NetError> {
+        self.conn.execute(
+            "DELETE FROM net_ban WHERE until IS NOT NULL AND until <= ?1",
+            params![now()],
+        )?;
+        Ok(())
+    }
+
+    /// The bans in force, oldest first.
+    pub fn bans(&self) -> Result<Vec<Ban>, NetError> {
+        self.prune_bans()?;
+        let mut statement = self
+            .conn
+            .prepare("SELECT id, name, reason, created, until FROM net_ban ORDER BY id")?;
+        let rows = statement.query_map([], |row| {
+            Ok(Ban {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                reason: row.get(2)?,
+                created: row.get(3)?,
+                until: row.get(4)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// The ban in force on this seat token's digest or this address's digest, if any.
+    pub fn ban_on(
+        &self,
+        token_digest: Option<&str>,
+        address_digest: &str,
+    ) -> Result<Option<Ban>, NetError> {
+        self.prune_bans()?;
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT id, name, reason, created, until FROM net_ban \
+                 WHERE address_digest = ?1 OR (?2 IS NOT NULL AND token_digest = ?2) \
+                 ORDER BY until IS NOT NULL, until DESC LIMIT 1",
+                params![address_digest, token_digest],
+                |row| {
+                    Ok(Ban {
+                        id: row.get(0)?,
+                        name: row.get(1)?,
+                        reason: row.get(2)?,
+                        created: row.get(3)?,
+                        until: row.get(4)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    /// Lifts a ban; false when there is none with that number.
+    pub fn remove_ban(&self, id: i64) -> Result<bool, NetError> {
+        Ok(self
+            .conn
+            .execute("DELETE FROM net_ban WHERE id = ?1", params![id])?
+            == 1)
+    }
+
+    /// Lifts every ban; returns how many.
+    pub fn remove_all_bans(&self) -> Result<usize, NetError> {
+        Ok(self.conn.execute("DELETE FROM net_ban", [])?)
+    }
+
+    /// Copies the salt, the join password and the bans in force into another state folder's
+    /// database (a new match set up from the admin page, which starts a fresh folder): the bans
+    /// and the password outlive the match.
+    pub fn carry_over(&self, to: &StateDb) -> Result<(), NetError> {
+        self.prune_bans()?;
+        for key in [SALT, JOIN_PASSWORD] {
+            if let Some(value) = self.setting(key)? {
+                to.set_setting(key, &value)?;
+            }
+        }
+        let mut statement = self.conn.prepare(
+            "SELECT token_digest, address_digest, name, reason, created, until FROM net_ban",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok((
+                row.get::<_, Option<String>>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, i64>(4)?,
+                row.get::<_, Option<i64>>(5)?,
+            ))
+        })?;
+        for row in rows {
+            let (token, address, name, reason, created, until) = row?;
+            to.conn.execute(
+                "INSERT INTO net_ban(token_digest, address_digest, name, reason, created, until) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![token, address, name, reason, created, until],
+            )?;
+        }
         Ok(())
     }
 }
@@ -386,6 +659,76 @@ mod tests {
     }
 
     #[test]
+    fn bans_the_password_and_address_digests_keep_no_address_or_password() {
+        let dir = folder("bans");
+        let db = StateDb::open(&dir).unwrap();
+        let ip: IpAddr = "203.0.113.7".parse().unwrap();
+        let digest = db.address_digest(ip).unwrap();
+        // The same address gives the same digest, also once the folder is opened again; an
+        // IPv4 address seen as IPv6 is the same address.
+        assert_eq!(digest, db.address_digest(ip).unwrap());
+        let mapped: IpAddr = "::ffff:203.0.113.7".parse().unwrap();
+        assert_eq!(digest, db.address_digest(mapped).unwrap());
+        assert_ne!(
+            digest,
+            db.address_digest("203.0.113.8".parse().unwrap()).unwrap()
+        );
+        assert!(!digest.contains("203"));
+        // Another folder has another salt.
+        let other_dir = folder("bans-other");
+        let other = StateDb::open(&other_dir).unwrap();
+        assert_ne!(digest, other.address_digest(ip).unwrap());
+        // The join password: none, then a digest only.
+        assert_eq!(db.join_password_matches("secret-1").unwrap(), None);
+        assert!(db.set_join_password("short").is_err());
+        db.set_join_password("secret-1\n").unwrap();
+        assert_eq!(db.join_password_matches("secret-1").unwrap(), Some(true));
+        assert_eq!(db.join_password_matches("secret-2").unwrap(), Some(false));
+        let stored: String = db
+            .conn
+            .query_row("SELECT group_concat(value) FROM net_setting", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert!(!stored.contains("secret"));
+        // Bans: by token or by address; a ban that ran out is forgotten.
+        let id = db
+            .add_ban(&NewBan {
+                token_digest: Some("tok".into()),
+                address_digest: Some(digest.clone()),
+                name: "Mallory".into(),
+                reason: "griefing".into(),
+                length: None,
+            })
+            .unwrap();
+        db.add_ban(&NewBan {
+            token_digest: Some("old".into()),
+            address_digest: None,
+            name: "Old".into(),
+            reason: String::new(),
+            length: Some(Duration::ZERO),
+        })
+        .unwrap();
+        assert_eq!(db.bans().unwrap().len(), 1, "the one that ran out is gone");
+        assert_eq!(db.ban_on(None, &digest).unwrap().unwrap().id, id);
+        assert_eq!(db.ban_on(Some("tok"), "elsewhere").unwrap().unwrap().id, id);
+        assert_eq!(db.ban_on(Some("old"), "elsewhere").unwrap(), None);
+        assert_eq!(db.ban_on(None, "elsewhere").unwrap(), None);
+        // A new match's fresh folder keeps the salt, the password and the bans.
+        db.carry_over(&other).unwrap();
+        assert_eq!(other.address_digest(ip).unwrap(), digest);
+        assert_eq!(other.join_password_matches("secret-1").unwrap(), Some(true));
+        assert_eq!(other.bans().unwrap().len(), 1);
+        assert!(db.remove_ban(id).unwrap());
+        assert!(!db.remove_ban(id).unwrap());
+        assert_eq!(db.ban_on(None, &digest).unwrap(), None);
+        assert_eq!(other.remove_all_bans().unwrap(), 1);
+        drop((db, other));
+        std::fs::remove_dir_all(dir).unwrap();
+        std::fs::remove_dir_all(other_dir).unwrap();
+    }
+
+    #[test]
     fn seats_and_the_match_are_kept() {
         let dir = folder("seats");
         let db = StateDb::open(&dir).unwrap();
@@ -403,6 +746,7 @@ mod tests {
                 former_digest: Some("def".into()),
                 former_name: "Bo".into(),
                 former_host: false,
+                address_digest: Some("ad".into()),
             },
             SeatRow {
                 seat: 1,
@@ -416,6 +760,7 @@ mod tests {
                 former_digest: None,
                 former_name: String::new(),
                 former_host: false,
+                address_digest: None,
             },
         ];
         db.save_seats(&seats).unwrap();
@@ -425,6 +770,7 @@ mod tests {
             save: Some("autosave.rom".into()),
             tick: 1200,
             speed: 150,
+            admission: "open".into(),
         };
         db.save_match(&row).unwrap();
         drop(db);

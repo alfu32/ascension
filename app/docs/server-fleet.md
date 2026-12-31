@@ -391,7 +391,7 @@ units).
 | --- | --- |
 | `/fleet/api/v1/…` | the console API (below) |
 | `/fleet/`, `console.js`, `console.css`, `admin.css`, `curfew.js`, `art/…` | the console page (task 190), open without a session; it asks for the sign-in. `curfew.js` is the admin page's curfew editor, shared (task 194) |
-| `GET /s/` | the public listing: `{servers: [{name, title, version, players, phase, drop_in, free_seats, path}]}` of the public, running instances (`drop_in` and `free_seats`: task 238) |
+| `GET /s/` | the public listing: `{servers: [{name, title, version, players, phase, drop_in, free_seats, open_world, active_players, admission, path}]}` of the public, running instances (`drop_in` and `free_seats`: task 238; `open_world`, `active_players`: task 260; `admission` — `key`, `open` or `password` — task 263, with those that need no key first, open worlds first among them) |
 | `/s/<name>` | 301 to `/s/<name>/` |
 | `/s/<name>/admin`, `/s/<name>/admin/…` | the instance's manager (port + 100) |
 | `/s/<name>/…` (`ws`, `status`) | the instance's game server, HTTP or WebSocket, with no hop through the manager |

@@ -230,6 +230,7 @@ fn a_version_or_rules_mismatch_is_refused_with_both_named() {
             key: Some(key.clone()),
             seat_token: None,
             seat: None,
+            password: None,
         });
         wait_for(&connection, |m| matches!(m, ServerMessage::Refused { .. })).expect("refused")
     };
@@ -1102,5 +1103,198 @@ fn an_open_world_wakes_slots_idles_the_away_and_ejects_the_defeated() {
     assert!(status.running && status.end_tick.is_none(), "{status:?}");
     assert_eq!(status.phase, "playing");
     assert_eq!(status.desyncs, 0, "{status:?}");
+    server.stop();
+}
+
+/// Task 263: an open world admits people without a key and its seat token brings them back;
+/// names follow the rules; a third slot from one address is refused; a kicked person keeps the
+/// seat; a banned token and address are refused, also after a restart; a password server wants
+/// its password and limits wrong ones; a key server still refuses a keyless `Hello`.
+#[test]
+fn open_admission_limits_names_bans_and_passwords() {
+    let _one = one_at_a_time();
+    let mut first = config(
+        "open-admission",
+        MatchPlan {
+            open_world: true,
+            ..plan(4, "map.solar")
+        },
+    );
+    // Every test connection comes from this machine: the ban's refusals must not turn into
+    // "too many attempts".
+    first.limits = Limits {
+        failures_allowed: 1_000,
+        ..Limits::default()
+    };
+    let again = ServerConfig {
+        resume: true,
+        ..first.clone()
+    };
+    let server = Server::start(first).unwrap();
+    let url = server.local_url();
+    let status = until(&server, "the world under way", |s| s.phase == "playing");
+    assert_eq!(
+        (status.admission.as_str(), status.slots_per_address),
+        ("open", 2),
+        "an open world is open by default"
+    );
+    // No key: a free slot, and a seat token.
+    let (ada_link, ada) = hello(&url, &Credential::Open, " Ada ").unwrap();
+    assert!(!ada.seat_token.is_empty());
+    until(&server, "Ada in the world", |s| {
+        s.seats[ada.seat as usize].state == SeatState::Connected
+    });
+    // Names: taken (case ignored), reserved, empty, too long.
+    for (name, reason) in [
+        ("ada", RefuseReason::NameTaken),
+        ("Admin", RefuseReason::NameNotAllowed),
+        ("HOST", RefuseReason::NameNotAllowed),
+        ("  ", RefuseReason::NameNotAllowed),
+        ("abcdefghijklmnopqrstuvwxy", RefuseReason::NameNotAllowed),
+    ] {
+        let refused = hello(&url, &Credential::Open, name).err().expect("refused");
+        assert!(refused_for(&refused, reason), "{name:?}: {refused}");
+    }
+    // Ada leaves and comes back with her token: the same slot.
+    ada_link.close();
+    until(&server, "Ada away", |s| {
+        !s.seats[ada.seat as usize].connected
+    });
+    let (ada_link, back) = hello(&url, &Credential::Token(ada.seat_token.clone()), "Ada").unwrap();
+    assert_eq!(back.seat, ada.seat);
+    // A second slot from this address, then a third is refused with the reason.
+    let (bo_link, bo) = hello(&url, &Credential::Open, "Bo").unwrap();
+    assert_ne!(bo.seat, ada.seat);
+    let third = hello(&url, &Credential::Open, "Cy")
+        .err()
+        .expect("a third slot from one address");
+    assert!(refused_for(&third, RefuseReason::TooManySlots), "{third}");
+    assert!(
+        third
+            .to_string()
+            .contains("too many slots from your address"),
+        "{third}"
+    );
+    // A kick ends Ada's session; the seat stays hers.
+    let text = server.kick(ada.seat).unwrap();
+    assert!(text.contains("stays theirs"), "{text}");
+    let bye = wait_for(&ada_link, |m| matches!(m, ServerMessage::Bye { .. }));
+    assert!(
+        matches!(&bye, Some(ServerMessage::Bye { reason }) if reason.contains("ended your session")),
+        "{bye:?}"
+    );
+    let status = until(&server, "Ada kicked", |s| {
+        !s.seats[ada.seat as usize].connected
+    });
+    assert!(status.seats[ada.seat as usize].held, "{status:?}");
+    assert!(server.kick(ada.seat).is_err(), "not connected");
+    // Bo is banned for good: told, sent away, the slot freed; his token and this address are
+    // refused from then on (Ada's token too: she plays from the same address).
+    let free_before = server.status().free_seats;
+    let text = server.ban(bo.seat, None, "griefing").unwrap();
+    assert!(text.contains("Bo was banned"), "{text}");
+    let bye = wait_for(&bo_link, |m| matches!(m, ServerMessage::Bye { .. }));
+    assert!(
+        matches!(&bye, Some(ServerMessage::Bye { reason }) if reason.contains("banned") && reason.contains("griefing")),
+        "{bye:?}"
+    );
+    let status = until(&server, "Bo's slot free", |s| {
+        !s.seats[bo.seat as usize].held && s.bans == 1
+    });
+    assert!(status.free_seats > free_before, "{status:?}");
+    let bans = server.bans().unwrap();
+    assert_eq!(
+        (bans.len(), bans[0].name.as_str(), bans[0].reason.as_str()),
+        (1, "Bo", "griefing")
+    );
+    for credential in [
+        Credential::Token(bo.seat_token.clone()),
+        Credential::Open,
+        Credential::Token(ada.seat_token.clone()),
+    ] {
+        let refused = hello(&url, &credential, "Dee").err().expect("banned");
+        assert!(refused_for(&refused, RefuseReason::Banned), "{refused}");
+        assert!(refused.to_string().contains("griefing"), "{refused}");
+    }
+    // The ban survives a restart.
+    server.stop();
+    let resumed = Server::start(again).unwrap();
+    let url = resumed.local_url();
+    let status = until(&resumed, "the world resumed", |s| s.phase == "playing");
+    assert_eq!((status.admission.as_str(), status.bans), ("open", 1));
+    for credential in [Credential::Token(bo.seat_token.clone()), Credential::Open] {
+        let refused = hello(&url, &credential, "Dee").err().expect("still banned");
+        assert!(refused_for(&refused, RefuseReason::Banned), "{refused}");
+    }
+    // Lifted, the address comes in again; Bo's token was withdrawn with the ban.
+    assert!(resumed.unban(bans[0].id).unwrap());
+    let (_ada_again, back) =
+        hello(&url, &Credential::Token(ada.seat_token.clone()), "Ada").unwrap();
+    assert_eq!(back.seat, ada.seat);
+    let refused = hello(&url, &Credential::Token(bo.seat_token.clone()), "Bo")
+        .err()
+        .expect("withdrawn");
+    assert!(
+        refused_for(&refused, RefuseReason::UnknownToken),
+        "{refused}"
+    );
+    resumed.stop();
+
+    // A password server (a lobby; nothing is built until it starts).
+    let mut locked = config(
+        "password-admission",
+        MatchPlan {
+            admission: Some(rom_net::Admission::Password),
+            ..plan(3, "map.solar")
+        },
+    );
+    locked.join_password = Some(rom_net::JoinPassword::new("letmein1").unwrap());
+    let state_dir = locked.state_dir.clone();
+    let server = Server::start(locked).unwrap();
+    let url = server.local_url();
+    assert_eq!(server.status().admission, "password");
+    let missing = hello(&url, &Credential::Open, "Eve")
+        .err()
+        .expect("no password");
+    assert!(
+        refused_for(&missing, RefuseReason::WrongPassword),
+        "{missing}"
+    );
+    let wrong = hello(&url, &Credential::Password("letmein2".into()), "Eve")
+        .err()
+        .expect("wrong password");
+    assert!(refused_for(&wrong, RefuseReason::WrongPassword), "{wrong}");
+    let (_fay, fay) = hello(&url, &Credential::Password("letmein1".into()), "Fay").unwrap();
+    assert_eq!(fay.seat, 0);
+    // Only a salted digest is kept.
+    let stored = std::fs::read(state_dir.join("server.db")).unwrap();
+    assert!(
+        !stored.windows(8).any(|w| w == b"letmein1"),
+        "the password is not stored"
+    );
+    // Five wrong passwords in a minute (the right one cleared the earlier one) block the
+    // address, even for the right one.
+    for _ in 0..5 {
+        let wrong = hello(&url, &Credential::Password("nope-nope".into()), "Eve")
+            .err()
+            .expect("wrong");
+        assert!(refused_for(&wrong, RefuseReason::WrongPassword), "{wrong}");
+    }
+    let blocked = hello(&url, &Credential::Password("letmein1".into()), "Gus")
+        .err()
+        .expect("blocked");
+    assert!(
+        refused_for(&blocked, RefuseReason::TooManyAttempts),
+        "{blocked}"
+    );
+    server.stop();
+
+    // A key server still refuses a keyless Hello.
+    let server = Server::start(config("key-admission", plan(1, "map.solar"))).unwrap();
+    assert_eq!(server.status().admission, "key");
+    let keyless = hello(&server.local_url(), &Credential::Open, "Hal")
+        .err()
+        .expect("a key is needed");
+    assert!(refused_for(&keyless, RefuseReason::BadHello), "{keyless}");
     server.stop();
 }

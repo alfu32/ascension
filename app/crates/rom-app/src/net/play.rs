@@ -697,6 +697,11 @@ impl NetPlay {
                 if reason.contains("another connection") || reason.contains("left your seat") {
                     self.notice(format!("The server let us go: {reason}"));
                     self.ended = Some(reason);
+                } else if reason.contains("ended your session") || reason.contains("banned") {
+                    // The admin kicked or banned us (task 263): rejoining at once would undo a
+                    // kick, and a ban refuses us anyway.
+                    self.notice(format!("The server let us go: {reason}"));
+                    self.ended = Some(reason);
                 } else if reason.contains("defeated") {
                     // An open world sends a defeated person away and offers the slot again
                     // (task 260): the token holds nothing any more.

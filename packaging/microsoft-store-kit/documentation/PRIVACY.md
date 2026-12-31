@@ -28,11 +28,16 @@ Nothing runs or listens on the network unless you start it.
   public servers. The request carries only the game's version number, nothing about you; the host sees only what any web server
   sees, described below.
 
-- **Who you talk to.** A client talks only to the host address you type in. A host accepts only
-  players who bring an access key.
+- **Who you talk to.** A client talks only to the host address you type in or pick from the
+  list. A host admits players who bring an access key or, when its organiser opens it, anyone
+  (with the password the organiser set, if there is one).
 - **Access keys.** Keys are issued by the game host and handed out by the match's organiser.
   Each key admits one player once and is then used up; the host keeps only a one-way
   fingerprint (SHA-256) of each key, never the key itself.
+- **Open servers.** A server open to anyone keeps a salted digest of a player's network address
+  (a one-way fingerprint that cannot be turned back into the address) while they play, to limit
+  how many places one address may take, and for as long as a ban lasts; it never stores the
+  address itself.
 - **No accounts, anonymous names.** There are no accounts. Each player chooses the name shown
   in the match, and it can be any name.
 - **What is sent.** Only the game itself: the orders you give, the name you chose, chat

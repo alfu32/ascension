@@ -15,7 +15,7 @@ pub const USAGE: &str = "usage: rise-of-man [--bench <seconds>] [--screenshot <f
 [--model <model id>] [--parts] [--pose <idle|move|attack|work>] [--anim-time <seconds>] \
 [--gallery-manifest <file.json>] [--script <file>] \
 [--host <port>] [--remote-players <n>] [--connect <http(s)://url>] [--key <key>] [--token <token>] [--name <name>] [--serve] [--bind <address>] \
-[--on-disconnect <pause-then-computer|idle|computer>] [--wait-seconds <n>] [--autosave-minutes <n>] [--drop-in] [--open-world] [--seat-free-after <game minutes>]\n\n--style takes a map style key: map.one_world (Planet), map.solar (Solar), map.many_worlds (Cluster), map.sector (Sector), map.quadrant (Quadrant) or map.galaxy (Galaxy).\n--sphere N builds a universe with home face size N (64..=512).\n--single-planet preserves an isolated sphere (16..=512; default 192).\n\nNetwork: --host <port> plays here and lets --remote-players others join (the server listens on --bind, 0.0.0.0 from the launcher); --connect <url> joins a server with --key, or with --token to take the same seat again; --serve runs a server with a status window and no game, on --bind <address> and the --host port (default 7400).";
+[--on-disconnect <pause-then-computer|idle|computer>] [--wait-seconds <n>] [--autosave-minutes <n>] [--drop-in] [--open-world] [--seat-free-after <game minutes>] [--admission <key|open|password>]\n\n--style takes a map style key: map.one_world (Planet), map.solar (Solar), map.many_worlds (Cluster), map.sector (Sector), map.quadrant (Quadrant) or map.galaxy (Galaxy).\n--sphere N builds a universe with home face size N (64..=512).\n--single-planet preserves an isolated sphere (16..=512; default 192).\n\nNetwork: --host <port> plays here and lets --remote-players others join (the server listens on --bind, 0.0.0.0 from the launcher); --connect <url> joins a server with --key, with --token to take the same seat again, or with neither an open server (a password server's password comes from ROM_JOIN_PASSWORD); --admission says how a hosted or served match admits people without a key (a password server's password comes from ROM_JOIN_PASSWORD); --serve runs a server with a status window and no game, on --bind <address> and the --host port (default 7400).";
 
 /// [`USAGE`] with the edition's program name (task 207).
 pub fn usage() -> String {
@@ -258,6 +258,9 @@ pub struct Options {
     pub open_world: bool,
     /// Game minutes a drop-in seat's person must be away before the admin may free it.
     pub seat_free_after: u32,
+    /// How a hosted or served match admits people without a key (task 263): `key`, `open` or
+    /// `password`; `None` for the match's default (open for an open world, keys otherwise).
+    pub admission: Option<String>,
     /// Print the version and exit.
     pub version: bool,
     /// Print usage and exit.
@@ -383,6 +386,7 @@ impl Default for Options {
             drop_in: false,
             open_world: false,
             seat_free_after: 30,
+            admission: None,
             version: false,
             help: false,
         }
@@ -898,6 +902,15 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
             }
             "--drop-in" => options.drop_in = true,
             "--open-world" => options.open_world = true,
+            "--admission" => {
+                let text = value("--admission")?;
+                if !matches!(text.as_str(), "key" | "open" | "password") {
+                    return Err(format!(
+                        "--admission expects key, open or password, got {text:?}"
+                    ));
+                }
+                options.admission = Some(text);
+            }
             "--seat-free-after" => {
                 let text = value("--seat-free-after")?;
                 options.seat_free_after = text
@@ -929,9 +942,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
             "--connect joins a server; it cannot be combined with --host or --serve".into(),
         );
     }
-    if options.connect.is_some() && options.key.is_none() && options.token.is_none() {
-        return Err("--connect needs --key (or --token to take a seat again)".into());
-    }
+    // Neither key nor token joins an open (or password) server (task 263).
     Ok(options)
 }
 
@@ -1187,6 +1198,24 @@ mod tests {
                 .open_world
         );
         assert!(!parse(args(&[])).unwrap().open_world);
+        // Task 263: keyless joins and the admission of a served match.
+        let open = parse(args(&[
+            "--connect",
+            "http://127.0.0.1:7400/",
+            "--name",
+            "Bo",
+        ]))
+        .unwrap();
+        assert!(open.key.is_none() && open.token.is_none());
+        assert_eq!(
+            parse(args(&["--serve", "--admission", "password"]))
+                .unwrap()
+                .admission
+                .as_deref(),
+            Some("password")
+        );
+        assert!(parse(args(&["--admission", "free"])).is_err());
+        assert_eq!(parse(args(&[])).unwrap().admission, None);
         assert_eq!(parse(args(&[])).unwrap().seat_free_after, 30);
         assert!(parse(args(&["--seat-free-after", "0"])).is_err());
         let defaults = Options::default();
@@ -1214,7 +1243,6 @@ mod tests {
             &["--connect", "play.example.org", "--key", "k"],
             &["--connect", "http://", "--key", "k"],
             &["--connect", "http://x", "--key", ""],
-            &["--connect", "http://x"],
             &["--connect", "http://x", "--key", "k", "--serve"],
             &["--connect", "http://x", "--key", "k", "--host", "7400"],
             &["--on-disconnect", "ignore"],

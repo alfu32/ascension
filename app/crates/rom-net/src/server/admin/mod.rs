@@ -18,6 +18,9 @@
 //!
 //! Task 188 (the fleet's instance hooks): `GET api/process` gives the process's figures, and
 //! `POST api/curfew` with a roster puts it in force in the running match through the hub.
+//!
+//! Task 263: kick and ban a seat's person, list and lift bans, set a password server's join
+//! password (kept only as a salted digest in `server.db`).
 
 mod curfew;
 mod options;
@@ -67,6 +70,8 @@ const CURFEW_WAIT: Duration = Duration::from_secs(20);
 const ROSTER_LIMIT: usize = 2000;
 /// Keys issued at once.
 const MAX_KEYS: u64 = 8;
+/// The longest ban with an end, in hours (a year); longer is for good.
+const MAX_BAN_HOURS: u64 = 24 * 366;
 /// The session cookie.
 const COOKIE: &str = "rom_admin";
 
@@ -704,6 +709,11 @@ impl Admin {
             ("POST", "match/resume") => self.operator(Operator::Resume, "resumed the match"),
             ("POST", "match/save") => self.save_now(),
             ("POST", "match/free-seat") => self.free_seat(&body),
+            ("POST", "match/kick") => self.kick(&body),
+            ("POST", "match/ban") => self.ban(&body),
+            ("GET", "bans") => self.bans(),
+            ("POST", "bans/remove") => self.unban(&body),
+            ("POST", "admission/password") => self.join_password(&body),
             ("GET", "match/report") => self.report(),
             ("GET", "presets") => Ok(Reply::ok(
                 &json!({ "presets": options::presets(&self.settings.presets_file) }),
@@ -1030,6 +1040,120 @@ impl Admin {
             }
             Err(message) => Err(Reply::error("409 Conflict", &message)),
         }
+    }
+
+    fn seat_of(body: &Value) -> Result<u32, Reply> {
+        body.get("seat")
+            .and_then(Value::as_u64)
+            .and_then(|s| u32::try_from(s).ok())
+            .ok_or_else(|| Reply::error("400 Bad Request", "seat must be a seat number"))
+    }
+
+    fn hub(&self) -> Result<Sender<Event>, Reply> {
+        self.tx
+            .lock()
+            .map(|tx| tx.clone())
+            .map_err(|_| Reply::error("503 Service Unavailable", "the server is stopping"))
+    }
+
+    /// Ends the session of a seat's person; the seat stays theirs (task 263).
+    fn kick(&self, body: &Value) -> Result<Reply, Reply> {
+        let seat = Self::seat_of(body)?;
+        match super::kick(&self.hub()?, seat) {
+            Ok(text) => {
+                self.log(&format!("kicked seat {seat}"));
+                Ok(Reply::ok(&json!({ "ok": true, "text": text })))
+            }
+            Err(message) => Err(Reply::error("409 Conflict", &message)),
+        }
+    }
+
+    /// Bans a seat's person (task 263): `hours` (blank or 0 for good) and a `reason`.
+    fn ban(&self, body: &Value) -> Result<Reply, Reply> {
+        let seat = Self::seat_of(body)?;
+        let hours = match body.get("hours") {
+            None | Some(Value::Null) => 0,
+            Some(v) => v.as_u64().filter(|h| *h <= MAX_BAN_HOURS).ok_or_else(|| {
+                Reply::error(
+                    "400 Bad Request",
+                    &format!("hours must be 0 (for good) to {MAX_BAN_HOURS}"),
+                )
+            })?,
+        };
+        let reason = match body.get("reason") {
+            None | Some(Value::Null) => String::new(),
+            Some(Value::String(text)) => text.clone(),
+            Some(_) => return Err(Reply::error("400 Bad Request", "reason must be text")),
+        };
+        let length = (hours > 0).then(|| Duration::from_secs(hours * 3600));
+        match super::ban(&self.hub()?, seat, length, &reason) {
+            Ok(text) => {
+                self.log(&format!("banned seat {seat}"));
+                Ok(Reply::ok(&json!({ "ok": true, "text": text })))
+            }
+            Err(message) => Err(Reply::error("409 Conflict", &message)),
+        }
+    }
+
+    /// The bans in force: number, name, reason, when made and when they end; never a digest.
+    fn bans(&self) -> Result<Reply, Reply> {
+        let bans = self
+            .key_store()?
+            .bans()
+            .map_err(|_| Reply::error("500 Internal Server Error", "the bans cannot be read"))?;
+        let now = crate::state::unix_now();
+        let list: Vec<Value> = bans
+            .iter()
+            .map(|b| {
+                json!({
+                    "id": b.id,
+                    "name": b.name,
+                    "reason": b.reason,
+                    "created": system::utc_text(b.created),
+                    "until": b.until.map(system::utc_text),
+                    "hoursLeft": b.until.map(|t| ((t - now).max(0) as u64).div_ceil(3600)),
+                })
+            })
+            .collect();
+        Ok(Reply::ok(&json!({ "bans": list })))
+    }
+
+    /// Lifts a ban (`{"id"}`) or every ban (`{"all": true}`).
+    fn unban(&self, body: &Value) -> Result<Reply, Reply> {
+        let db = self.key_store()?;
+        let failed = |_| Reply::error("500 Internal Server Error", "the bans cannot be changed");
+        if body.get("all") == Some(&Value::Bool(true)) {
+            let lifted = db.remove_all_bans().map_err(failed)?;
+            self.log(&format!("lifted every ban ({lifted})"));
+            return Ok(Reply::ok(&json!({ "lifted": lifted })));
+        }
+        let id = body
+            .get("id")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| Reply::error("400 Bad Request", "id must be a ban's number"))?;
+        if !db.remove_ban(id).map_err(failed)? {
+            return Err(Reply::error("404 Not Found", "no ban has that number"));
+        }
+        self.log(&format!("lifted ban {id}"));
+        Ok(Reply::ok(&json!({ "lifted": 1 })))
+    }
+
+    /// Sets a password server's join password (task 263): its salted digest replaces the one
+    /// kept; the password is neither logged nor answered.
+    fn join_password(&self, body: &Value) -> Result<Reply, Reply> {
+        let password = body
+            .get("password")
+            .and_then(Value::as_str)
+            .ok_or_else(|| Reply::error("400 Bad Request", "password must be text"))?;
+        let password =
+            super::JoinPassword::new(password).map_err(|e| Reply::error("400 Bad Request", &e))?;
+        self.key_store()?
+            .set_join_password(password.text())
+            .map_err(|_| {
+                Reply::error("500 Internal Server Error", "the password cannot be kept")
+            })?;
+        self.log("set the join password");
+        Ok(Reply::ok(&json!({ "ok": true })))
     }
 
     fn save_now(&self) -> Result<Reply, Reply> {

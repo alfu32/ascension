@@ -12,7 +12,7 @@ use rom_sim::EconomyPace;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::super::{DisconnectPolicy, MatchPlan, NewMatch, ServerConfig};
+use super::super::{Admission, DisconnectPolicy, MatchPlan, NewMatch, ServerConfig};
 use crate::MapSpec;
 
 /// Seats in a match, people and computers together.
@@ -29,6 +29,9 @@ const DISCONNECT: [&str; 3] = ["pause-then-computer", "idle", "computer"];
 const CITY_AREA: [&str; 2] = ["on", "off"];
 /// Whether players may switch teams during the match (task 196).
 const TEAM_SWITCHING: [&str; 2] = ["allowed", "forbidden"];
+/// How people without a key are admitted (task 263); blank takes the match's default (open
+/// for an open world, keys otherwise).
+const ADMISSION: [&str; 4] = ["", "key", "open", "password"];
 
 /// The admin form's word for the team switching option.
 fn switching_key(fixed_teams: bool) -> &'static str {
@@ -106,6 +109,9 @@ pub(crate) struct MatchOptions {
     /// An open world (task 260), which is drop-in too: free seats hold nothing until a person
     /// takes one, nothing plays an away person's side, and the match never ends.
     pub open_world: bool,
+    /// How people without a key are admitted (task 263): `key`, `open`, `password`, or blank
+    /// for the match's default.
+    pub admission: String,
 }
 
 impl Default for MatchOptions {
@@ -137,6 +143,7 @@ impl Default for MatchOptions {
             drop_in: false,
             seat_free_after: SEAT_FREE_MINUTES.2,
             open_world: false,
+            admission: String::new(),
         }
     }
 }
@@ -179,6 +186,10 @@ impl MatchOptions {
             drop_in: plan.drop_in,
             seat_free_after: config.seat_free_after / TICKS_PER_MINUTE,
             open_world: plan.open_world,
+            admission: plan
+                .admission
+                .map(|a| a.key().to_owned())
+                .unwrap_or_default(),
         }
     }
 }
@@ -217,6 +228,7 @@ impl MatchOptions {
             team_switching: switching_key(setup.fixed_teams).into(),
             drop_in: setup.drop_in,
             open_world: setup.open_world,
+            admission: row.admission,
             ..launch
         })
     }
@@ -288,6 +300,7 @@ pub(crate) fn choices(rules: &Rules) -> Value {
         "team_switching": TEAM_SWITCHING,
         "drop_in": [false, true],
         "open_world": [false, true],
+        "admission": ADMISSION,
         "seat_free_after": {
             "min": SEAT_FREE_MINUTES.0, "max": SEAT_FREE_MINUTES.1, "default": SEAT_FREE_MINUTES.2,
         },
@@ -430,6 +443,7 @@ pub(crate) fn checked(raw: &MatchOptions, rules: &Rules) -> Result<MatchOptions,
             SEAT_FREE_MINUTES.1,
         )?,
         open_world: raw.open_world,
+        admission: one_of("admission", raw.admission.as_str(), &ADMISSION)?.into(),
     })
 }
 
@@ -477,6 +491,7 @@ pub(crate) fn new_match(o: &MatchOptions, rules: &Rules, archive_dir: &Path) -> 
             fixed_teams: o.team_switching == "forbidden",
             drop_in: o.drop_in || o.open_world,
             open_world: o.open_world,
+            admission: Admission::parse(&o.admission),
             age: (Some(o.age) != first_age).then_some(o.age),
             script: String::new(),
             humans: o.humans,

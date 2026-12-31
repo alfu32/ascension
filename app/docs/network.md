@@ -27,7 +27,11 @@ The simulation is deterministic and changes only through orders (rules 1 and 3),
 cheapest correct design sends orders, not state: a few bytes per order instead of thousands of
 entities per tick, and every machine computes the same world. The cost, accepted for phase one:
 every client holds the whole world, so a modified client could see through the fog of war.
-Keys keep strangers out; this is for games among people who invite each other.
+A server admits people in one of three ways (`--admission`, task 263, "Open admission" below):
+**key** (the default for an ordinary match: one-time keys the host hands out keep strangers
+out, for games among people who invite each other), **open** (the default for an open world:
+anyone may take a free slot, the server is listed, abuse is held back by limits, kicks and bans)
+and **password** (like open, with a password the host tells their players).
 
 ## Roles
 
@@ -151,8 +155,8 @@ plain JSON (version, seats, state) for checks.
 
 | Direction | Message | Meaning |
 | --- | --- | --- |
-| C → S | `Hello { protocol, version, rules, name, key \| seat_token }` | join with a one-time key, or rejoin with a seat token |
-| S → C | `Welcome { seat, seat_token, lobby }` / `Refused { reason }` | reasons: unknown key, key used, version or rules mismatch, match full, too many attempts |
+| C → S | `Hello { protocol, version, rules, name, key \| seat_token \| password?, seat? }` | join with a one-time key, rejoin with a seat token, or (task 263) join an open server with neither, a password server with its `password` |
+| S → C | `Welcome { seat, seat_token, lobby }` / `Refused { reason }` | reasons: unknown key, key used, version or rules mismatch, match full, too many attempts; task 263: `banned`, `too_many_slots` ("too many slots from your address"), `name_taken`, `name_not_allowed`, `wrong_password` |
 | S → C | `Lobby { settings, seats: [{seat, kind, name, faction, ready, connected}] }` | sent on every change |
 | C → S | `Choose { faction }`, `Ready { ready }`, `Start` (host only: start now, empty human seats played by computers) | lobby actions |
 | S → C | `Start { setup, seat_players, speed }` | everyone builds the same match from it |
@@ -343,10 +347,14 @@ on by default), `--gather-rate <pct>` and `--research-speed <pct>` (tasks 159, 1
 pause-then-computer|idle|computer`, `--wait-seconds` (120), `--takeover profile:difficulty`,
 `--autosave-minutes` (5; 0 for none), `--countdown-seconds` (5), `--drop-in`,
 `--open-world` (task 260, "Open worlds") and `--seat-free-after <game minutes>` (30; task 238,
-"Drop-in matches"). It prints one line per event
+"Drop-in matches"), and who comes in (task 263, "Open admission"): `--admission key|open|password`
+(keys by default, open for an open world; no keys are printed at the start of an open or password
+server), `--password-file <file>` (the join password, 6–256 characters; else `ROM_JOIN_PASSWORD`),
+`--slots-per-address N` (2; 0 for no limit) and `--trust-proxy` (believe `X-Real-IP` and
+`X-Forwarded-For` from any peer, not only from 127.0.0.1). It prints one line per event
 (joins, drops, saves, desyncs). On a terminal it reads `status`, `keys N`, `start`, `pause`,
-`resume`, `speed P`, `save [name]`, `free <seat>` (task 238), `stop`. SIGTERM and Ctrl-C save and
-stop.
+`resume`, `speed P`, `save [name]`, `free <seat>` (task 238), `kick <seat>`, `ban <seat> [hours]
+[reason]`, `bans`, `unban <id>|all` (task 263), `stop`. SIGTERM and Ctrl-C save and stop.
 
 A systemd unit (`/etc/systemd/system/ascension.service`):
 
@@ -460,6 +468,11 @@ the status code. POST bodies are JSON objects of at most 64 KiB.
 | `POST match/resume` | — | `{"ok"}` | live |
 | `POST match/save` | — | `{"ok", "name"}` (`manual-<UTC>.rom`) | live |
 | `POST match/free-seat` | `{"seat"}` | `{"ok", "text"}`; refused (409) with the reason, before the time is up with the time still to wait (task 238) | live |
+| `POST match/kick` | `{"seat"}` | `{"ok"}`: the seat's session ends, the seat stays theirs (task 263) | live |
+| `POST match/ban` | `{"seat", "hours"?, "reason"?}` | `{"ok", "id"}`: token and address refused, the seat freed; `hours` 0 or absent is for good, at most 8784 (task 263) | live |
+| `GET bans` | — | `{bans: [{id, name, reason, created, until, hoursLeft}]}`; never a digest (task 263) | |
+| `POST bans/remove` | `{"id"}` or `{"all": true}` | `{"ok", "removed"}` (task 263) | live |
+| `POST admission/password` | `{"password"}` | `{"ok"}`: the join password of a password server, 6–256 characters, kept as a salted digest (task 263) | live |
 | `GET match/report` | — | the report JSON, or 404 before the end | |
 | `GET presets` | — | `{presets: [{name, options, saved}]}` | |
 | `POST presets` | `{"name", "options"}` | `{presets}` | |
@@ -946,6 +959,68 @@ Pictures: `docs/img/260-seat-pick.png` (the seat pick of an open world) and
 `docs/img/260-newcomer-start.png` (a newcomer's town beside the computer's older city), made by
 `docs/tasks/260-open-world-script.txt`. The app builds the match before the snapshot with the
 newcomer's town comes, so a free slot's camera starts at its planned site (`shell::own_start`).
+
+## Open admission (task 263)
+
+An open world must let strangers in without keys the host hands out one by one. The server's
+**admission** (`--admission`, the admin page's and the fleet's new-match option `admission`, the
+launcher's Host and Run a server forms, kept with the match in `net_match.admission`; an
+explicit `--admission` overrides the stored one on `--resume`) is one of:
+
+| Mode | Who comes in |
+| --- | --- |
+| `key` | a one-time key, or a seat token to come back; a `Hello` with neither is refused `bad_hello` ("a key or a seat token is needed …"). The default for an ordinary match |
+| `open` | anyone: a `Hello` without key or token takes a free slot (the seat pick of task 238 follows) and gets a seat token. The default for an open world |
+| `password` | like open, with `Hello.password`. The password comes from `--password-file` or `ROM_JOIN_PASSWORD` at the start (the launcher passes it there, never on the command line) or from the admin page's Keys tab (`POST admin/api/admission/password`); `server.db` keeps only its salted SHA-256 (`net_setting`), compared in constant time; failures count like the admin page's (5 in a minute block the address for 30 s, doubling to an hour) |
+
+Keys and seat tokens admit in every mode. A keyless admission obeys the limits below; a keyed
+one (the integrated host's "Host" seat among them) does not.
+
+**Limits.** At most `--slots-per-address` (2) held slots from one network address: a third is
+refused `too_many_slots` with the count. The address is the TCP peer, or `X-Real-IP` (else the
+last `X-Forwarded-For` entry) when the peer is a trusted proxy: 127.0.0.1 or `::1`, or any peer
+with `--trust-proxy`. A name is trimmed, 1–24 printable characters, not another active player's
+(`name_taken`) and not "server", "admin" or "host" (`name_not_allowed`), case ignored. The
+existing failed-`Hello` limit stands.
+
+**Kick and ban.** The admin page's seats table (Kick, Ban; the bans listed under it with Lift),
+the console (`kick`, `ban`, `bans`, `unban`), the server window (Kick, Ban, Lift every ban) and,
+through the admin page, the fleet's instance page. A kick ends the session ("the admin ended
+your session; your seat stays yours"); the seat stays the person's and is played as away, and
+the app does not rejoin at once. A ban (optional hours and reason) withdraws the seat token,
+says goodbye ("You were banned from this server: <reason>"), refuses that token and that
+address (`banned`, with the reason and the hours left) and frees the seat as if vacated: an open
+world's slot goes dormant and is offered again, a played seat is taken over, a lobby seat
+opens. Bans live in `server.db` (`net_ban`), survive `--resume` and a new match from the admin
+page, and expired ones are deleted.
+
+**Privacy.** Addresses are kept only as salted SHA-256 digests (`ip.to_canonical()`; a random
+32-byte salt in `server.db`, `net_setting`): on a held seat (`net_seat.address_digest`, for the
+per-address count, cleared when the seat is given up) and on a ban (for as long as it lasts).
+The privacy policy (`packaging/microsoft-store-kit/documentation/PRIVACY.md`, the site's
+privacy page) says so.
+
+**Listing.** `/status` adds `admission`, `slots_per_address` and `bans` beside `open_world`,
+`free_seats` and `active_players`; the fleet's public list (`GET /s/`) carries `admission` and
+puts the servers that need no key first, open worlds first among them; so does the launcher's
+Join list, where each of them has a **Join** button: an open server is joined at once (the seat
+pick follows), a password server asks for its password in the form's password box. A chosen
+listed server that needs no key hides the Key field; an address typed by hand shows Key and
+Password, both optional.
+
+Tests: `crates/rom-net/tests/net.rs`, `open_admission_limits_names_bans_and_passwords` (an open
+world admits keyless people and their token brings them back; reserved, taken and too long names
+refused; a third slot from one address refused with the reason; a kick; a ban refuses the token,
+the address and a fresh keyless join, and survives `--resume`; a lifted ban; a password server
+refuses a missing and a wrong password and admits the right one, blocks after five failures,
+and its `server.db` holds no password; a key server refuses a keyless `Hello`); unit tests in
+`keys.rs`, `state.rs`, `server/mod.rs`, the fleet's `options.rs` and the launcher's
+`servers.rs`, `simple.rs` and `args.rs`.
+
+Pictures: `docs/img/263-join-list-open-world.png` (the Join list: an open world and a password
+world first, each with Join, the keyed lobby last) and `docs/img/263-join-password.png` (the
+password world chosen: no Key field, the password box), taken from the launcher's own window
+against a stand-in `/s/` list.
 
 ## Later (not in tasks 85–88)
 

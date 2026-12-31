@@ -16,14 +16,14 @@ use rom_sim::{Command, PlayerId};
 use serde::{Deserialize, Serialize};
 use tungstenite::{Bytes, Message};
 
-use super::{DisconnectPolicy, Event, MatchPlan, NewMatch, Operator, ServerConfig};
+use super::{Admission, DisconnectPolicy, Event, MatchPlan, NewMatch, Operator, ServerConfig};
 use crate::NetError;
 use crate::keys;
 use crate::protocol::{
     CHAT_LIMIT, Channel, ClientMessage, FreeSeat, HASH_EVERY, Lobby, MatchSetup, PROTOCOL,
     RefuseReason, SeatInfo, SeatKind, SeatPlayer, SeatState, ServerMessage, VERSION, encode, turn,
 };
-use crate::state::{KeyCheck, KeyCounts, MatchRow, SeatRow, StateDb};
+use crate::state::{Ban, KeyCheck, KeyCounts, MatchRow, NewBan, SeatRow, StateDb};
 use crate::transport::Out;
 
 /// Hashes the leader keeps for comparison (one every [`HASH_EVERY`] ticks).
@@ -37,6 +37,23 @@ const SNAPSHOT_GAP: Duration = Duration::from_secs(5);
 
 /// The setting a save carries the match's setup under.
 const SETUP_SETTING: &str = "net.setup";
+
+/// The longest name a person may play under on an open or password server (task 263).
+const NAME_LIMIT: usize = 24;
+/// Names nobody may take on an open or password server, case ignored (task 263).
+const RESERVED_NAMES: [&str; 3] = ["server", "admin", "host"];
+/// Wrong join passwords allowed from one address in [`PASSWORD_WINDOW`], as for the admin
+/// page's sign-in (task 263).
+const PASSWORD_FAILURES: usize = 5;
+/// The window wrong passwords are counted in.
+const PASSWORD_WINDOW: Duration = Duration::from_secs(60);
+/// The first wait after too many wrong passwords; it doubles each time, up to
+/// [`PASSWORD_BLOCK_MAX`].
+const PASSWORD_BLOCK: Duration = Duration::from_secs(30);
+/// The longest wait.
+const PASSWORD_BLOCK_MAX: Duration = Duration::from_secs(3600);
+/// Addresses whose wrong passwords are remembered.
+const PASSWORD_ADDRESSES: usize = 4096;
 
 /// A server's state as `GET /status` shows it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,6 +129,19 @@ pub struct Status {
     /// its active slots; other matches every player not defeated).
     #[serde(default)]
     pub active_players: u32,
+    /// How people without a key are admitted (task 263): `key`, `open` or `password`.
+    #[serde(default = "key_admission")]
+    pub admission: String,
+    /// Slots people admitted without a key may hold from one network address; 0 for no limit.
+    #[serde(default)]
+    pub slots_per_address: u32,
+    /// Bans in force.
+    #[serde(default)]
+    pub bans: u32,
+}
+
+fn key_admission() -> String {
+    Admission::Key.key().into()
 }
 
 /// The person holding a human seat.
@@ -120,6 +150,8 @@ struct Person {
     token_digest: String,
     name: String,
     host: bool,
+    /// The salted digest of the address they were admitted from (task 263); never the address.
+    address: Option<String>,
 }
 
 /// A seat of the match.
@@ -160,6 +192,8 @@ impl Seat {
 struct Conn {
     tx: Sender<Out>,
     ip: IpAddr,
+    /// The salted digest of `ip` (task 263).
+    address: String,
     seat: Option<u32>,
     /// Receives the turns.
     following: bool,
@@ -178,11 +212,22 @@ struct Failures {
     blocked_until: Option<Instant>,
 }
 
-/// What a `Hello` brings: a key or a seat token, and the seat picked in a drop-in match.
+/// What a `Hello` brings: a key or a seat token (or neither, task 263), the seat picked in a
+/// drop-in match, and a password server's password.
 struct Credential {
     key: Option<String>,
     token: Option<String>,
     pick: Option<u32>,
+    password: Option<String>,
+}
+
+/// Wrong join passwords from one address (task 263), counted as the admin page counts failed
+/// sign-ins.
+#[derive(Default)]
+struct Strikes {
+    recent: Vec<Instant>,
+    strikes: u32,
+    blocked_until: Option<Instant>,
 }
 
 /// An input waiting for the next tick.
@@ -240,6 +285,14 @@ pub(crate) struct Hub {
     wins_announced: usize,
     /// An open world's seats whose defeated player has a reset queued (task 260).
     resetting: std::collections::BTreeSet<u32>,
+    /// How people without a key are admitted (task 263).
+    admission: Admission,
+    /// The state folder's salt for address digests (task 263).
+    salt: Vec<u8>,
+    /// Wrong join passwords by address (task 263).
+    password_strikes: BTreeMap<IpAddr, Strikes>,
+    /// Bans in force, as last counted.
+    ban_count: u32,
 }
 
 /// The playable factions' keys.
@@ -398,7 +451,12 @@ impl Hub {
             teams_locked: false,
             wins_announced: 0,
             resetting: Default::default(),
+            admission: Admission::Key,
+            salt: Vec::new(),
+            password_strikes: BTreeMap::new(),
+            ban_count: 0,
         };
+        hub.salt = hub.db.salt()?;
         if hub.config.resume && hub.db.match_row()?.is_some() {
             hub.resume()?;
         } else {
@@ -421,6 +479,9 @@ impl Hub {
         let players = plan.humans + plan.ai.len() as u32;
         let (setup, factions) = setup_of(&self.rules, &plan, &self.config.takeover)?;
         self.setup = setup;
+        self.admission = plan
+            .admission
+            .unwrap_or_else(|| Admission::default_for(plan.open_world));
         self.seats = (0..players)
             .map(|index| {
                 let human = index < plan.humans;
@@ -452,7 +513,7 @@ impl Hub {
         log(
             &self.config,
             &format!(
-                "new match: seed {}, {} human seat(s), {} computer(s), style {}{}{}{}",
+                "new match: seed {}, {} human seat(s), {} computer(s), style {}{}{}{}, admission {}",
                 plan.seed,
                 plan.humans,
                 plan.ai.len(),
@@ -473,9 +534,11 @@ impl Hub {
                     format!(", teams {}", rom_match::teams_text(&plan.teams))
                 } else {
                     String::new()
-                }
+                },
+                self.admission.key()
             ),
         );
+        self.warn_without_password();
         Ok(())
     }
 
@@ -487,6 +550,14 @@ impl Hub {
         self.setup = serde_json::from_str(&row.setup)
             .map_err(|e| NetError::Match(format!("the stored setup: {e}")))?;
         self.speed = row.speed.clamp(1, 10_000);
+        // The match keeps its admission; one named at launch replaces it (task 263).
+        self.admission = self
+            .config
+            .plan
+            .admission
+            .or_else(|| Admission::parse(&row.admission))
+            .unwrap_or_else(|| Admission::default_for(self.setup.open_world));
+        self.warn_without_password();
         let rows = self.db.seats()?;
         self.seats = rows
             .iter()
@@ -503,6 +574,7 @@ impl Hub {
                     token_digest: digest.clone(),
                     name: row.name.clone(),
                     host: row.host,
+                    address: row.address_digest.clone(),
                 }),
                 conn: None,
                 ready: false,
@@ -513,6 +585,7 @@ impl Hub {
                     token_digest: digest.clone(),
                     name: row.former_name.clone(),
                     host: row.former_host,
+                    address: None,
                 }),
             })
             .collect();
@@ -589,8 +662,20 @@ impl Hub {
                     .map(|p| p.name.clone())
                     .unwrap_or_default(),
                 former_host: seat.former.as_ref().is_some_and(|p| p.host),
+                address_digest: seat.person.as_ref().and_then(|p| p.address.clone()),
             })
             .collect()
+    }
+
+    /// Says once that a password server has no password yet (task 263).
+    fn warn_without_password(&self) {
+        if self.admission == Admission::Password && !self.db.has_join_password().unwrap_or(false) {
+            log(
+                &self.config,
+                "admission is password, but no join password is set (--password-file, \
+                 ROM_JOIN_PASSWORD or the admin page): only keys and seat tokens admit",
+            );
+        }
     }
 
     /// Stores the seats and the match row.
@@ -602,6 +687,7 @@ impl Hub {
             save: self.last_save_name.clone(),
             tick: self.core.as_ref().map_or(0, |c| c.world().tick()),
             speed: self.speed,
+            admission: self.admission.key().into(),
         })?;
         Ok(())
     }
@@ -1066,11 +1152,13 @@ impl Hub {
     fn handle(&mut self, event: Event) {
         match event {
             Event::Open { id, tx, ip } => {
+                let address = keys::address_digest(&self.salt, ip);
                 self.conns.insert(
                     id,
                     Conn {
                         tx,
                         ip,
+                        address,
                         seat: None,
                         following: false,
                         last_seen: Instant::now(),
@@ -1111,6 +1199,19 @@ impl Hub {
             }
             Event::FreeSeat { seat, reply } => {
                 let outcome = self.free_seat(seat, "the server");
+                let _ = reply.send(outcome);
+            }
+            Event::Kick { seat, reply } => {
+                let outcome = self.kick(seat);
+                let _ = reply.send(outcome);
+            }
+            Event::Ban {
+                seat,
+                length,
+                reason,
+                reply,
+            } => {
+                let outcome = self.ban(seat, length, &reason);
                 let _ = reply.send(outcome);
             }
         }
@@ -1223,6 +1324,8 @@ impl Hub {
             }
         };
         let fresh = StateDb::open(&dir).and_then(|db| {
+            // Bans, the salt and the join password outlive the match (task 263).
+            self.db.carry_over(&db)?;
             Hub::new(
                 config,
                 db,
@@ -1267,6 +1370,7 @@ impl Hub {
             key,
             seat_token,
             seat: pick,
+            password,
         } = message
         {
             if seat.is_none() {
@@ -1274,6 +1378,7 @@ impl Hub {
                     key,
                     token: seat_token,
                     pick,
+                    password,
                 };
                 self.hello(id, protocol, &version, &rules, &name, credential);
             }
@@ -1505,6 +1610,150 @@ impl Hub {
         }
     }
 
+    /// The wait left for an address that gave too many wrong join passwords (task 263).
+    fn password_blocked(&self, ip: IpAddr) -> Option<Duration> {
+        let until = self.password_strikes.get(&ip)?.blocked_until?;
+        let left = until.saturating_duration_since(Instant::now());
+        (!left.is_zero()).then_some(left)
+    }
+
+    /// Counts a wrong join password from `ip`: five in a minute block the address for 30 s,
+    /// doubling each time up to an hour, as the admin page's sign-in does.
+    fn password_failed(&mut self, ip: IpAddr) {
+        let now = Instant::now();
+        if self.password_strikes.len() >= PASSWORD_ADDRESSES
+            && !self.password_strikes.contains_key(&ip)
+        {
+            self.password_strikes.retain(|_, s| {
+                s.blocked_until.is_some_and(|t| t > now)
+                    || s.recent
+                        .last()
+                        .is_some_and(|t| now.duration_since(*t) < PASSWORD_WINDOW)
+            });
+            if self.password_strikes.len() >= PASSWORD_ADDRESSES
+                && let Some(oldest) = self
+                    .password_strikes
+                    .iter()
+                    .min_by_key(|(_, s)| s.recent.last().copied())
+                    .map(|(ip, _)| *ip)
+            {
+                self.password_strikes.remove(&oldest);
+            }
+        }
+        let entry = self.password_strikes.entry(ip).or_default();
+        entry
+            .recent
+            .retain(|t| now.duration_since(*t) < PASSWORD_WINDOW);
+        entry.recent.push(now);
+        if entry.recent.len() >= PASSWORD_FAILURES {
+            entry.strikes += 1;
+            let wait = PASSWORD_BLOCK
+                .saturating_mul(1 << (entry.strikes - 1).min(16))
+                .min(PASSWORD_BLOCK_MAX);
+            entry.blocked_until = Some(now + wait);
+            entry.recent.clear();
+        }
+    }
+
+    /// Why a person may not play under `name` on an open or password server (task 263): 1 to
+    /// 24 printable characters, not another active player's name (`except` is the seat asking)
+    /// and not a reserved one, case ignored.
+    fn name_problem(&self, name: &str, except: Option<usize>) -> Option<(RefuseReason, String)> {
+        let count = name.chars().count();
+        if count == 0 || count > NAME_LIMIT || name.chars().any(char::is_control) {
+            return Some((
+                RefuseReason::NameNotAllowed,
+                format!("name not allowed: a name has 1 to {NAME_LIMIT} printable characters"),
+            ));
+        }
+        let lower = name.to_lowercase();
+        if RESERVED_NAMES.contains(&lower.as_str()) {
+            return Some((
+                RefuseReason::NameNotAllowed,
+                format!("name not allowed: \"{name}\" is kept for the server; choose another"),
+            ));
+        }
+        let taken = self.seats.iter().enumerate().any(|(index, seat)| {
+            Some(index) != except
+                && seat
+                    .person
+                    .as_ref()
+                    .is_some_and(|p| p.name.to_lowercase() == lower)
+        });
+        taken.then(|| {
+            (
+                RefuseReason::NameTaken,
+                format!("name taken: another player is called \"{name}\"; choose another"),
+            )
+        })
+    }
+
+    /// Seats held by people admitted from this address (task 263).
+    fn slots_from(&self, address: &str) -> usize {
+        self.seats
+            .iter()
+            .filter(|s| {
+                s.person
+                    .as_ref()
+                    .and_then(|p| p.address.as_deref())
+                    .is_some_and(|a| a == address)
+            })
+            .count()
+    }
+
+    /// Checks a keyless `Hello` against the server's admission (task 263): an open server
+    /// takes it, a password server wants its password, a key server refuses it.
+    fn keyless_admitted(
+        &mut self,
+        ip: IpAddr,
+        password: Option<&str>,
+    ) -> Result<(), (RefuseReason, String)> {
+        match self.admission {
+            Admission::Key => Err((
+                RefuseReason::BadHello,
+                "a key or a seat token is needed: this server admits people with keys its host \
+                 hands out"
+                    .into(),
+            )),
+            Admission::Open => Ok(()),
+            Admission::Password => {
+                if let Some(left) = self.password_blocked(ip) {
+                    return Err((
+                        RefuseReason::TooManyAttempts,
+                        format!(
+                            "too many wrong passwords; try again in {} s",
+                            left.as_secs().max(1)
+                        ),
+                    ));
+                }
+                let Some(given) = password.filter(|p| !p.is_empty()) else {
+                    return Err((
+                        RefuseReason::WrongPassword,
+                        "this server needs a password".into(),
+                    ));
+                };
+                match self.db.join_password_matches(given) {
+                    Ok(Some(true)) => {
+                        self.password_strikes.remove(&ip);
+                        Ok(())
+                    }
+                    Ok(Some(false)) => {
+                        self.password_failed(ip);
+                        Err((RefuseReason::WrongPassword, "wrong password".into()))
+                    }
+                    Ok(None) => Err((
+                        RefuseReason::WrongPassword,
+                        "this server has no password yet; ask its operator".into(),
+                    )),
+                    Err(error) => Err((
+                        RefuseReason::BadHello,
+                        format!("the server cannot read its password: {error}"),
+                    )),
+                }
+            }
+        }
+    }
+
     fn hello(
         &mut self,
         id: u64,
@@ -1514,7 +1763,12 @@ impl Hub {
         name: &str,
         credential: Credential,
     ) {
-        let Credential { key, token, pick } = credential;
+        let Credential {
+            key,
+            token,
+            pick,
+            password,
+        } = credential;
         if protocol != PROTOCOL {
             let detail = format!("different protocol: server {PROTOCOL}, you {protocol}");
             return self.refuse(id, RefuseReason::ProtocolMismatch, detail);
@@ -1529,6 +1783,7 @@ impl Hub {
             return self.refuse(id, RefuseReason::RulesMismatch, detail);
         }
         let ip = self.conns[&id].ip;
+        let address = self.conns[&id].address.clone();
         if let Some(until) = self.failures.get(&ip).and_then(|f| f.blocked_until) {
             let left = until.saturating_duration_since(Instant::now());
             if !left.is_zero() {
@@ -1539,6 +1794,23 @@ impl Hub {
                 return self.refuse(id, RefuseReason::TooManyAttempts, detail);
             }
         }
+        // A banned seat token or address is refused, whatever else it brings (task 263).
+        let token_digest = token.as_deref().map(keys::digest);
+        match self.db.ban_on(token_digest.as_deref(), &address) {
+            Ok(Some(ban)) => {
+                self.fail(ip);
+                return self.refuse(id, RefuseReason::Banned, banned_text(&ban));
+            }
+            Ok(None) => {}
+            Err(error) => {
+                let detail = format!("the server cannot read its bans: {error}");
+                return self.refuse(id, RefuseReason::BadHello, detail);
+            }
+        }
+        let keyless = self.admission.keyless();
+        // The name as typed, for the rules of an open or password server; the name kept is
+        // cleaned either way.
+        let typed = name.trim().to_owned();
         let name = clean_name(name);
         if let Some(token) = token {
             let digest = keys::digest(&token);
@@ -1552,8 +1824,8 @@ impl Hub {
                     }
                     let taker = self.seats[index].name();
                     let detail = format!(
-                        "the seat you held is {taker}'s now; drop in with a key to take another \
-                         free seat"
+                        "the seat you held is {taker}'s now; drop in again to take another free \
+                         seat"
                     );
                     return self.refuse(id, RefuseReason::SeatTaken, detail);
                 }
@@ -1575,33 +1847,55 @@ impl Hub {
                     conn.following = false;
                 }
             }
-            if let Some(person) = self.seats[index].person.as_mut()
-                && !name.is_empty()
-            {
-                person.name = name;
+            // On an open or password server a new name must be allowed; one that is not
+            // leaves the name the seat had.
+            let allowed = !keyless || self.name_problem(&typed, Some(index)).is_none();
+            if let Some(person) = self.seats[index].person.as_mut() {
+                if !name.is_empty() && allowed {
+                    person.name = name;
+                }
+                person.address = Some(address);
             }
             self.failures.remove(&ip);
             return self.admit(id, index as u32, token);
         }
-        let Some(key) = key else {
-            let detail = "a key or a seat token is needed".into();
-            return self.refuse(id, RefuseReason::BadHello, detail);
-        };
-        let host = match self.db.check_key(&key) {
-            Ok(KeyCheck::Fresh { host }) => host,
-            Ok(KeyCheck::Used) => {
-                self.fail(ip);
-                let detail = "this key was used already; ask for a new one".into();
-                return self.refuse(id, RefuseReason::KeyUsed, detail);
-            }
-            Ok(KeyCheck::Unknown) => {
-                self.fail(ip);
-                let detail = "unknown key".into();
-                return self.refuse(id, RefuseReason::UnknownKey, detail);
-            }
-            Err(error) => {
-                let detail = format!("the server cannot read its keys: {error}");
-                return self.refuse(id, RefuseReason::BadHello, detail);
+        let host = match &key {
+            Some(key) => match self.db.check_key(key) {
+                Ok(KeyCheck::Fresh { host }) => host,
+                Ok(KeyCheck::Used) => {
+                    self.fail(ip);
+                    let detail = "this key was used already; ask for a new one".into();
+                    return self.refuse(id, RefuseReason::KeyUsed, detail);
+                }
+                Ok(KeyCheck::Unknown) => {
+                    self.fail(ip);
+                    let detail = "unknown key".into();
+                    return self.refuse(id, RefuseReason::UnknownKey, detail);
+                }
+                Err(error) => {
+                    let detail = format!("the server cannot read its keys: {error}");
+                    return self.refuse(id, RefuseReason::BadHello, detail);
+                }
+            },
+            // Neither key nor token (task 263): the admission decides, then the name and the
+            // slots this address holds.
+            None => {
+                if let Err((reason, detail)) = self.keyless_admitted(ip, password.as_deref()) {
+                    return self.refuse(id, reason, detail);
+                }
+                if let Some((reason, detail)) = self.name_problem(&typed, None) {
+                    return self.refuse(id, reason, detail);
+                }
+                let limit = self.config.limits.slots_per_address as usize;
+                let held = self.slots_from(&address);
+                if limit > 0 && held >= limit {
+                    let detail = format!(
+                        "too many slots from your address: it holds {held}, the most this server \
+                         allows"
+                    );
+                    return self.refuse(id, RefuseReason::TooManySlots, detail);
+                }
+                false
             }
         };
         let drop_in = self.setup.drop_in && self.phase == Phase::Playing;
@@ -1638,16 +1932,18 @@ impl Hub {
             };
             index
         };
-        match self.db.use_key(&key) {
-            Ok(true) => {}
-            Ok(false) => {
-                self.fail(ip);
-                let detail = "this key was used already; ask for a new one".into();
-                return self.refuse(id, RefuseReason::KeyUsed, detail);
-            }
-            Err(error) => {
-                let detail = format!("the server cannot use the key: {error}");
-                return self.refuse(id, RefuseReason::BadHello, detail);
+        if let Some(key) = &key {
+            match self.db.use_key(key) {
+                Ok(true) => {}
+                Ok(false) => {
+                    self.fail(ip);
+                    let detail = "this key was used already; ask for a new one".into();
+                    return self.refuse(id, RefuseReason::KeyUsed, detail);
+                }
+                Err(error) => {
+                    let detail = format!("the server cannot use the key: {error}");
+                    return self.refuse(id, RefuseReason::BadHello, detail);
+                }
             }
         }
         let token = match keys::new_token() {
@@ -1665,6 +1961,7 @@ impl Hub {
                 name
             },
             host,
+            address: Some(address),
         });
         self.seats[index].ready = false;
         self.seats[index].away_since = None;
@@ -1718,11 +2015,16 @@ impl Hub {
     /// (task 238).
     fn reclaim(&mut self, id: u64, index: usize, token: String, name: String) {
         let ip = self.conns[&id].ip;
+        let address = self.conns[&id].address.clone();
         let mut person = self.seats[index].former.take();
-        if let Some(person) = person.as_mut()
-            && !name.is_empty()
-        {
-            person.name = name;
+        // A name another active player has, or one an open server does not allow, leaves the
+        // name the seat had.
+        let allowed = !self.admission.keyless() || self.name_problem(&name, Some(index)).is_none();
+        if let Some(person) = person.as_mut() {
+            if !name.is_empty() && allowed {
+                person.name = name;
+            }
+            person.address = Some(address);
         }
         self.seats[index].person = person;
         self.seats[index].away_since = None;
@@ -1833,7 +2135,7 @@ impl Hub {
         let was_running = self.running();
         let name = self.seats[index].name();
         let race = self.race(index);
-        self.seats[index].former = self.seats[index].person.take();
+        self.seats[index].former = self.seats[index].person.take().map(forget_address);
         self.seats[index].conn = None;
         self.seats[index].away_since = None;
         self.seats[index].ready = false;
@@ -1897,7 +2199,7 @@ impl Hub {
         }
         let was_running = self.running();
         let race = self.race(index);
-        self.seats[index].former = self.seats[index].person.take();
+        self.seats[index].former = self.seats[index].person.take().map(forget_address);
         self.seats[index].away_since = None;
         self.seats[index].ready = false;
         if self.setup.open_world {
@@ -1911,6 +2213,129 @@ impl Hub {
         );
         log(&self.config, &text);
         self.broadcast(&ServerMessage::Notice { text: text.clone() });
+        self.after_change(was_running);
+        self.store_or_log();
+        self.lobby_changed();
+        Ok(text)
+    }
+
+    /// Ends the session of a seat's person (task 263): told why, disconnected, the seat stays
+    /// theirs and is played as away (the disconnect policy; in an open world, nothing plays
+    /// it). Their seat token brings them back.
+    fn kick(&mut self, seat: u32) -> Result<String, String> {
+        let index = seat as usize;
+        let Some(held) = self.seats.get(index) else {
+            return Err(format!("there is no seat {seat}"));
+        };
+        if held.person.is_none() {
+            return Err(format!("nobody holds seat {seat}"));
+        }
+        let name = held.name();
+        let Some(id) = held.conn else {
+            return Err(format!("{name} is not connected"));
+        };
+        let was_running = self.running();
+        self.seats[index].conn = None;
+        send(
+            &self.conns,
+            id,
+            &ServerMessage::Bye {
+                reason: "the admin ended your session; your seat stays yours".into(),
+            },
+        );
+        close(&self.conns, id, "kicked");
+        if let Some(conn) = self.conns.get_mut(&id) {
+            conn.seat = None;
+            conn.following = false;
+        }
+        let text = format!("{name}'s session was ended by the admin; seat {seat} stays theirs");
+        log(&self.config, &text);
+        self.dropped(seat);
+        self.after_change(was_running);
+        self.store_or_log();
+        self.lobby_changed();
+        Ok(text)
+    }
+
+    /// Bans a seat's person (task 263): the ban (their seat token's and address's digests,
+    /// their name, the reason, how long) goes into `server.db`, the token is withdrawn, the
+    /// person is told and sent away, and the seat is freed as if vacated: in an open world its
+    /// domain stays idle until someone takes it.
+    fn ban(&mut self, seat: u32, length: Option<Duration>, reason: &str) -> Result<String, String> {
+        let index = seat as usize;
+        let Some(held) = self.seats.get(index) else {
+            return Err(format!("there is no seat {seat}"));
+        };
+        let Some(person) = held.person.clone() else {
+            return Err(format!("nobody holds seat {seat}"));
+        };
+        let address = person.address.clone().or_else(|| {
+            held.conn
+                .and_then(|id| self.conns.get(&id))
+                .map(|c| c.address.clone())
+        });
+        let id = self
+            .db
+            .add_ban(&NewBan {
+                token_digest: Some(person.token_digest.clone()),
+                address_digest: address,
+                name: person.name.clone(),
+                reason: reason.to_owned(),
+                length,
+            })
+            .map_err(|e| format!("the ban could not be stored: {e}"))?;
+        let was_running = self.running();
+        let race = self.race(index);
+        if let Some(conn) = self.seats[index].conn.take() {
+            send(
+                &self.conns,
+                conn,
+                &ServerMessage::Bye {
+                    reason: if reason.is_empty() {
+                        "You were banned from this server.".into()
+                    } else {
+                        format!("You were banned from this server: {reason}")
+                    },
+                },
+            );
+            close(&self.conns, conn, "banned");
+            if let Some(conn) = self.conns.get_mut(&conn) {
+                conn.seat = None;
+                conn.following = false;
+            }
+        }
+        self.seats[index].person = None;
+        self.seats[index].away_since = None;
+        self.seats[index].ready = false;
+        match self.phase {
+            Phase::Playing if self.setup.open_world => self.idle(seat),
+            Phase::Playing => {
+                if self.seats[index].state != SeatState::Computer {
+                    self.take_over(seat);
+                }
+            }
+            Phase::Lobby | Phase::Countdown(_) => {
+                self.seats[index].state = SeatState::Open;
+                self.check_countdown();
+            }
+            Phase::Stopped => {}
+        }
+        let lasting = match length {
+            Some(length) => format!("for {} h", length.as_secs().div_ceil(3600)),
+            None => "for good".into(),
+        };
+        let text = if self.setup.drop_in && self.phase == Phase::Playing {
+            format!(
+                "{} was banned {lasting} (ban {id}): {race} is free to take",
+                person.name
+            )
+        } else {
+            format!("{} was banned {lasting} (ban {id})", person.name)
+        };
+        log(&self.config, &text);
+        self.broadcast(&ServerMessage::Notice {
+            text: format!("{} was banned by the admin", person.name),
+        });
         self.after_change(was_running);
         self.store_or_log();
         self.lobby_changed();
@@ -2548,6 +2973,10 @@ impl Hub {
             if let Ok(counts) = self.db.key_counts() {
                 self.key_counts = counts;
             }
+            // Counting also forgets the bans that have run out (task 263).
+            if let Ok(bans) = self.db.bans() {
+                self.ban_count = bans.len() as u32;
+            }
             self.key_counts_at = Some(Instant::now());
         }
         let status = Status {
@@ -2606,6 +3035,9 @@ impl Hub {
                     })
                     .count() as u32
             }),
+            admission: self.admission.key().into(),
+            slots_per_address: self.config.limits.slots_per_address,
+            bans: self.ban_count,
         };
         if let Ok(mut shared) = self.status.lock() {
             *shared = status;
@@ -2631,7 +3063,36 @@ fn seat_info(seat: &Seat) -> SeatInfo {
         team: 0,
         away_ticks: None,
         free: false,
+        held: seat.person.is_some(),
     }
+}
+
+/// A person who gave up a seat: their address is not kept a moment longer (task 263).
+fn forget_address(person: Person) -> Person {
+    Person {
+        address: None,
+        ..person
+    }
+}
+
+/// A ban as its person is told: the reason and when it ends.
+fn banned_text(ban: &Ban) -> String {
+    let mut text = "banned: the admin banned you from this server".to_owned();
+    if !ban.reason.is_empty() {
+        text.push_str(&format!(" ({})", ban.reason));
+    }
+    match ban.until {
+        Some(until) => {
+            let left = until.saturating_sub(crate::state::unix_now()).max(0) as u64;
+            let hours = left.div_ceil(3600).max(1);
+            text.push_str(&format!(
+                "; it ends in {hours} hour{}",
+                if hours == 1 { "" } else { "s" }
+            ));
+        }
+        None => text.push_str("; it does not end"),
+    }
+    text
 }
 
 /// Game time of `ticks` in words: "12 game minutes".
