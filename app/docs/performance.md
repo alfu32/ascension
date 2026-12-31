@@ -869,6 +869,24 @@ Kept, each with the numbers above: `make_room` (wait for a free pack buffer befo
 the shadow map of the casters that stay put (`scene/shadow.rs`), changed to wait for a steady fit.
 Nothing was dropped outright; the first attempt's three buffers became two.
 
+### On the VPS (2 vCPU, 12 GB), 0.222.0
+
+Run by the orchestrator on 2026-12-31 with the release binary (`rom bench-net --sizes 16,32,64
+--style Galaxy --warmup 12000 --window 2400`, under an 8 GB cap). The N computer players run on
+the same two processors as the server, so the figures are worse than a server with people would
+see.
+
+| N | mean tick | without hashing | worst (no hash) | one hash | server CPU/tick | memory | late snapshot (gzip) | late join | per client at speed 100 | in step |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 16 | 25.53 ms | 3.54 ms | 87.63 ms | 1440 ms | 18.16 ms | 1569 MB | 1620 kB (480 kB) | 469 ms | 1.1 kB/s | yes |
+| 32 | 30.14 ms | 7.49 ms | 148.63 ms | 1817 ms | 23.85 ms | 1613 MB | 1924 kB (590 kB) | 589 ms | 2.0 kB/s | yes |
+| 64 | 53.32 ms | 26.40 ms | 579.35 ms | 2316 ms | 45.05 ms | 1701 MB | 2480 kB (792 kB) | 639 ms | 2.8 kB/s | yes |
+
+On the VPS the Galaxy hash alone (1.4–2.3 s every 100 ticks) puts the mean over 25 ms at every
+N; without it 64 players are at the edge (26.4 ms, with the clients' computer players on the
+same processors). The first follow-up below decides whether 64 players on a Galaxy fit the VPS.
+A joining player's first snapshot took 13–15 s there while N clients were joining at once.
+
 ### Follow-up (not done here)
 
 At 1882×1043 the HD 530 needs about 18.5 ms of GPU work for the Sandbox frame after these fixes
