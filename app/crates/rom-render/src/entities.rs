@@ -17,8 +17,9 @@ use crate::layers::{ORBIT_ALTITUDE, ShipScales, hover_altitude, planet_factor, s
 use crate::rig::Activity;
 use crate::terrain::{Shape, TerrainScene, vertex_height};
 
-/// Number of owner colours; owner 0 (neutral) is grey.
-pub const OWNER_COLORS: usize = 9;
+/// Number of owner colours: owner 0 (neutral) is grey, then one for each of the 64 players a
+/// match may have (task 262).
+pub const OWNER_COLORS: usize = 65;
 /// Colour of node entities.
 pub const NODE_COLOR: [f32; 3] = [0.98, 0.84, 0.16];
 /// Colour of the pips that count the units aboard a carrier (task 167): pale, beside the gold of
@@ -463,26 +464,86 @@ impl Surface {
     }
 }
 
-/// Owner colour from the fixed palette, RGB in 0..=1; owner 0 is grey.
+/// Owner colour from the fixed palette, RGB in 0..=1; owner 0 is grey. Players 1 to 8 keep the
+/// first palette's colours; players 9 to 64 (task 262) take colours chosen one by one as far as
+/// possible (in the Oklab colour space) from every colour before them.
 pub fn owner_color(owner: u8) -> [f32; 3] {
-    const PALETTE: [[u8; 3]; OWNER_COLORS] = [
-        [140, 140, 140],
-        [220, 60, 60],
-        [60, 110, 230],
-        [240, 200, 50],
-        [70, 200, 90],
-        [190, 90, 220],
-        [240, 140, 50],
-        [60, 210, 220],
-        [235, 235, 235],
-    ];
-    let [r, g, b] = PALETTE[usize::from(owner) % OWNER_COLORS];
+    let [r, g, b] = OWNER_PALETTE[usize::from(owner) % OWNER_COLORS];
     [
         f32::from(r) / 255.0,
         f32::from(g) / 255.0,
         f32::from(b) / 255.0,
     ]
 }
+
+/// The owner colours as bytes: neutral grey, then players 1 to 64.
+pub const OWNER_PALETTE: [[u8; 3]; OWNER_COLORS] = [
+    [140, 140, 140],
+    [220, 60, 60],
+    [60, 110, 230],
+    [240, 200, 50],
+    [70, 200, 90],
+    [190, 90, 220],
+    [240, 140, 50],
+    [60, 210, 220],
+    [235, 235, 235],
+    [29, 91, 43],
+    [118, 40, 110],
+    [245, 162, 242],
+    [66, 36, 191],
+    [128, 254, 151],
+    [140, 84, 31],
+    [48, 146, 16],
+    [74, 102, 133],
+    [149, 167, 234],
+    [231, 184, 167],
+    [134, 41, 192],
+    [239, 69, 160],
+    [155, 152, 11],
+    [244, 131, 154],
+    [175, 32, 87],
+    [157, 99, 149],
+    [151, 181, 145],
+    [24, 141, 124],
+    [12, 158, 220],
+    [76, 252, 239],
+    [137, 34, 28],
+    [136, 126, 251],
+    [246, 107, 231],
+    [4, 75, 151],
+    [168, 3, 145],
+    [140, 224, 31],
+    [200, 123, 107],
+    [213, 232, 157],
+    [35, 172, 116],
+    [97, 82, 173],
+    [144, 120, 42],
+    [101, 224, 165],
+    [94, 73, 37],
+    [130, 84, 238],
+    [89, 106, 69],
+    [106, 117, 181],
+    [199, 189, 231],
+    [80, 70, 106],
+    [159, 131, 196],
+    [126, 85, 103],
+    [198, 157, 183],
+    [185, 94, 23],
+    [200, 144, 234],
+    [203, 167, 41],
+    [194, 66, 141],
+    [12, 120, 48],
+    [179, 38, 14],
+    [100, 36, 154],
+    [155, 109, 100],
+    [24, 199, 161],
+    [192, 245, 22],
+    [232, 101, 29],
+    [204, 108, 167],
+    [177, 211, 104],
+    [28, 86, 94],
+    [48, 165, 166],
+];
 
 fn scaled(color: [f32; 3], factor: f32) -> [f32; 3] {
     [color[0] * factor, color[1] * factor, color[2] * factor]
@@ -1603,6 +1664,51 @@ mod tests {
     use super::*;
     use crate::terrain::TileKind;
     use rom_geo::SurfacePos;
+
+    /// An sRGB colour in the Oklab space.
+    fn oklab([r, g, b]: [u8; 3]) -> [f64; 3] {
+        let lin = |c: u8| {
+            let c = f64::from(c) / 255.0;
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        let (r, g, b) = (lin(r), lin(g), lin(b));
+        let l = (0.412_221_470_8 * r + 0.536_332_536_3 * g + 0.051_445_992_9 * b).cbrt();
+        let m = (0.211_903_498_2 * r + 0.680_699_545_1 * g + 0.107_396_956_6 * b).cbrt();
+        let s = (0.088_302_461_9 * r + 0.281_718_837_6 * g + 0.629_978_700_5 * b).cbrt();
+        [
+            0.210_454_255_3 * l + 0.793_617_785 * m - 0.004_072_046_8 * s,
+            1.977_998_495_1 * l - 2.428_592_205 * m + 0.450_593_709_9 * s,
+            0.025_904_037_1 * l + 0.782_771_766_2 * m - 0.808_675_766 * s,
+        ]
+    }
+
+    /// Task 262: 64 player colours, the first eight as before, every two of them (and each and
+    /// the neutral grey) apart by at least 0.08 in Oklab, a difference seen side by side.
+    #[test]
+    fn sixty_four_player_colours_can_be_told_apart() {
+        assert_eq!(
+            OWNER_COLORS, 65,
+            "neutral and the 64 players of `rom_match::MAX_SEATS`"
+        );
+        assert_eq!(owner_color(1), [220.0 / 255.0, 60.0 / 255.0, 60.0 / 255.0]);
+        assert_eq!(OWNER_PALETTE[8], [235, 235, 235]);
+        let lab: Vec<[f64; 3]> = OWNER_PALETTE.iter().map(|&c| oklab(c)).collect();
+        for i in 0..lab.len() {
+            for j in i + 1..lab.len() {
+                let d = lab[i]
+                    .iter()
+                    .zip(&lab[j])
+                    .map(|(a, b)| (a - b).powi(2))
+                    .sum::<f64>()
+                    .sqrt();
+                assert!(d >= 0.08, "owners {i} and {j} are {d:.3} apart");
+            }
+        }
+    }
 
     pub(super) fn view(id: u32, x: f32, y: f32, facing: f32) -> EntityView {
         EntityView {

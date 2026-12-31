@@ -55,6 +55,10 @@ pub struct Connection {
     tx: Sender<Out>,
     rx: Receiver<Incoming>,
     thread: Option<JoinHandle<()>>,
+    /// Payload bytes received (text and binary frames).
+    received: Arc<AtomicU64>,
+    /// Payload bytes sent.
+    sent: AtomicU64,
 }
 
 impl Connection {
@@ -67,11 +71,14 @@ impl Connection {
         let mut ws = transport::connect(&url, config)?;
         let (out_tx, out_rx) = mpsc::channel();
         let (in_tx, in_rx) = mpsc::channel();
+        let received = Arc::new(AtomicU64::new(0));
+        let counted = Arc::clone(&received);
         let thread = std::thread::Builder::new()
             .name("rom-net client".into())
             .spawn(move || {
                 let mut snapshot = None;
                 let why = transport::pump(&mut ws, &out_rx, |frame| {
+                    counted.fetch_add(frame.len() as u64, Ordering::Relaxed);
                     let incoming = match frame {
                         Message::Text(text) => {
                             let message = decode_server(text.as_str())
@@ -100,14 +107,26 @@ impl Connection {
             tx: out_tx,
             rx: in_rx,
             thread: Some(thread),
+            received,
+            sent: AtomicU64::new(0),
         })
     }
 
     /// Sends a message; false once the connection has ended.
     pub fn send(&self, message: &ClientMessage) -> bool {
-        self.tx
-            .send(Out::Frame(Message::text(encode(message))))
-            .is_ok()
+        let text = encode(message);
+        self.sent.fetch_add(text.len() as u64, Ordering::Relaxed);
+        self.tx.send(Out::Frame(Message::text(text))).is_ok()
+    }
+
+    /// Payload bytes received so far (task 262).
+    pub fn received_bytes(&self) -> u64 {
+        self.received.load(Ordering::Relaxed)
+    }
+
+    /// Payload bytes sent so far (task 262).
+    pub fn sent_bytes(&self) -> u64 {
+        self.sent.load(Ordering::Relaxed)
     }
 
     /// The next thing received, waiting up to `timeout`.

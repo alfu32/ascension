@@ -741,6 +741,8 @@
     const o = state.create.options;
     const c = state.choices?.choices;
     const computers = o.computers || [];
+    // The most players a match may have, as the game's choices say (task 262).
+    const seats = c?.seats || 64;
     const setComputer = (index, change) => setOption("computers", computers.map((x, j) => (j === index ? { ...x, ...change } : x)));
     return el("div", { class: "asc-options" },
       c ? el("p", { class: "asc-muted" }, `Lists from the rules of ${state.choices.from} (version ${state.choices.version}).`)
@@ -748,7 +750,7 @@
       el("div", { class: "asc-fields" },
         field("Map style", keySelect("opt-style", c?.styles, o.style, (v) => setOption("style", v), "Map style")),
         field("Seed", numberInput("opt-seed", "seed", 0, 2000000000)),
-        field("Human seats", numberInput("opt-humans", "humans", 1, 8)),
+        field("Human seats", numberInput("opt-humans", "humans", 1, seats)),
         field("Starting age", c?.ages?.length
           ? keySelect("opt-age", c.ages, o.age, (v) => setOption("age", Number(v)), "Starting age", "ordinal")
           : numberInput("opt-age", "age", 0, 14), c?.ages?.length ? null : "0 is the first age."),
@@ -779,9 +781,9 @@
           keySelect(`opt-c${index}-p`, c?.profiles, x.profile, (v) => setComputer(index, { profile: v }), `Computer ${index + 1}: profile`),
           keySelect(`opt-c${index}-d`, c?.difficulties, x.difficulty, (v) => setComputer(index, { difficulty: v }), `Computer ${index + 1}: difficulty`))),
         el("div", { class: "asc-actions" },
-          el("button", { class: "asc-button", type: "button", disabled: computers.length >= 7, onclick: () => setOption("computers", [...computers, computers[computers.length - 1] || { profile: "balanced", difficulty: "easiest" }]) }, "Add a computer"),
+          el("button", { class: "asc-button", type: "button", disabled: computers.length >= seats - 1, onclick: () => setOption("computers", [...computers, computers[computers.length - 1] || { profile: "balanced", difficulty: "easiest" }]) }, "Add a computer"),
           el("button", { class: "asc-button danger", type: "button", disabled: !computers.length, onclick: () => setOption("computers", computers.slice(0, -1)) }, "Remove one"))),
-        "At most 8 players in all."),
+        `At most ${seats} players in all.`),
       el("fieldset", { class: "asc-group" }, el("legend", {}, el("span", { class: "asc-heading" }, icon("curfew"), "Curfew (UTC)")), curfew.view()),
       el("p", { class: "asc-summary" }, summary(optionsToSend())),
       el("div", { class: "asc-actions" },

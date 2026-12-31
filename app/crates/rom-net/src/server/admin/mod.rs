@@ -68,8 +68,8 @@ const NEW_MATCH_WAIT: Duration = Duration::from_secs(180);
 const CURFEW_WAIT: Duration = Duration::from_secs(20);
 /// The longest roster text taken.
 const ROSTER_LIMIT: usize = 2000;
-/// Keys issued at once.
-const MAX_KEYS: u64 = 8;
+/// Keys issued at once: one for every seat a match may have (task 262).
+const MAX_KEYS: u64 = rom_match::MAX_SEATS as u64;
 /// The longest ban with an end, in hours (a year); longer is for good.
 const MAX_BAN_HOURS: u64 = 24 * 366;
 /// The session cookie.

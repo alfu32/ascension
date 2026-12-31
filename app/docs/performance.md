@@ -1005,3 +1005,124 @@ after the first minute; if it still climbs while the counts stay flat, the growt
 objects the game makes (the driver, or the GPUI DirectX window), and the next step is to watch
 which of the two GPUs grows (the window may run on the Intel GPU and the renderer on the NVIDIA one,
 as here) and to measure a window under 1024 pixels high against a taller one.
+
+## Many slots (task 262)
+
+How a network server holds up with many players, measured before setting the most players a
+match may have (`rom_match::MAX_SEATS`, 64; `docs/network.md`, "Many slots (task 262)").
+
+### How to measure
+
+`rom bench-net` starts `rom serve` as a child process on loopback: an open world of N slots,
+admission open, no limit per address, no autosave, strict lockstep (`--wait-for-clients`: the
+leader waits for every following connection before the next tick), speed 10000 % so the
+lockstep, not the clock, sets the pace. It drops N − 1 clients in, plays a warm-up, drops the
+last client in (the late drop-in: its snapshot is the one a newcomer gets in a match under way),
+and measures a window. Every client has its own connection, seat and computer player, whose
+orders go over that connection like a person's; the clients share one follower world (one per
+client would need N worlds in the bench process), each sends its hash every 100 ticks and its
+`Done` every tick. Server figures come from the server's own `/status` (`perf`, sampled every
+250 ms) and its `/proc` entry.
+
+```sh
+cd app
+cargo build --release -p rom-cli
+# 8 processors here; on the VPS (2 vCPU, 12 GB) the 64 computer players share them with the server
+systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 nice \
+  target/release/rom bench-net --sizes 8,16,32,48,64 --style Galaxy --warmup 12000 --window 2400
+```
+
+Other options: `--seed <n>` (1), `--speed <percent>` (10000), `--bot <profile:difficulty>`
+(`balanced:moderate`), `--keep-snapshot <dir>` (writes the late snapshots for profiling). It
+prints a line per N and then the table below in Markdown.
+
+| Column | Meaning |
+| --- | --- |
+| build | from `rom serve` starting to the match being ready |
+| mean tick | the server's time leading a tick (the simulation and its journal), averaged over the window, the hashing included |
+| without hashing | the same without the world hash the leader takes every 100 ticks |
+| worst (no hash) | the longest tick of the window, hashing left out |
+| one hash | the time of one world hash (every 100 ticks, on the server and on every client) |
+| server CPU/tick | the server process's processor time per tick, all its threads (`/proc/<pid>/stat`) |
+| memory (peak) | the server's resident memory at the end of the window (`VmRSS`, `VmHWM`) |
+| first, late snapshot | the drop-in snapshot (a save file) for the first client and for the late one; gzip is `gzip -c` of the late one |
+| late join | from the late client's join request to its snapshot received, and the server's time making it |
+| per client at speed 100 | bytes a client receives per tick × 20 ticks per second |
+| in step | no hash mismatch on server or client, every client within 2 ticks of the leader |
+
+### Results
+
+Machine: Intel Core i7-6700HQ (4 cores, 8 threads, 2.6 GHz), 32 GB, Ubuntu (Linux 7.0); the bench
+and its 64 computer players ran on the same machine as the server, capped at 8 GB. Map style
+Galaxy (the largest; every style plans 64 starts), seed 1, warm-up 12000 ticks (10 game minutes),
+window 2400 ticks, computer players balanced and moderate. Release 0.221.0 plus this task.
+
+| N | build | mean tick | without hashing | worst (no hash) | one hash | server CPU/tick | memory (peak) | first snapshot | late snapshot (gzip) | late join | per client at speed 100 | in step |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 8 | 6.0 s | 12.08 ms | 1.57 ms | 5.18 ms | 1039 ms | 14.18 ms | 1555 MB | 1424 kB | 1480 kB (423 kB) | 456 ms (made in 449 ms) | 1.0 kB/s | yes (192 checks) |
+| 16 | 6.2 s | 12.77 ms | 2.21 ms | 5.81 ms | 1053 ms | 16.66 ms | 1576 MB | 1488 kB | 1620 kB (480 kB) | 512 ms (made in 504 ms) | 1.1 kB/s | yes (384 checks) |
+| 32 | 6.5 s | 16.66 ms | 5.67 ms | 13.14 ms | 1112 ms | 24.94 ms | 1617 MB | 1628 kB | 1924 kB (590 kB) | 551 ms (made in 543 ms) | 2.0 kB/s | yes (768 checks) |
+| 48 | 7.1 s | 21.16 ms | 9.67 ms | 16.52 ms | 1129 ms | 34.84 ms | 1658 MB | 1764 kB | 2200 kB (689 kB) | 612 ms (made in 601 ms) | 2.1 kB/s | yes (1152 checks) |
+| 64 | 7.8 s | 28.45 ms | 16.71 ms | 32.58 ms | 1164 ms | 50.35 ms | 1708 MB | 1916 kB | 2480 kB (792 kB) | 667 ms (made in 656 ms) | 2.8 kB/s | yes (1536 checks) |
+
+The rows 8 to 32 were measured before the second contacts change below (it touches nothing at
+that size worth measuring again: 32 players stepped a saved world in 7.8 ms a tick before and
+5.9 ms after); 48 and 64 after it. At 64, before both contacts changes, a short run (300 ticks
+of warm-up) led ticks in 40.8 ms against 19.5 ms at 32, and the first full run, after only the
+first change, in 33.1 ms without hashing (worst 132 ms). The same game was played every time:
+the 64-player runs gave 2036 orders and 6739 entities before and after.
+
+For comparison, the same at 64 on Solar (one star system; same machine, binary and options):
+
+| N | build | mean tick | without hashing | worst (no hash) | one hash | server CPU/tick | memory (peak) | first snapshot | late snapshot (gzip) | late join | per client at speed 100 | in step |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 64 | 3.3 s | 15.28 ms | 14.98 ms | 33.53 ms | 30 ms | 30.13 ms | 167 MB | 536 kB | 1104 kB (293 kB) | 95 ms (made in 89 ms) | 2.1 kB/s | yes (1536 checks) |
+
+### What scales with players, and what was done
+
+- **Contacts.** Each tick the world works out who meets whom; for every pair of players not yet
+  met it looked at every surface of the universe through the viewer's team vision, and for each
+  entity it looked through every player for the viewer's team: players² × surfaces. At 64
+  players on a Galaxy early in a match it took 25 ms of the tick. It now asks only about the
+  surfaces where an unmet player has something, once per surface and tick (7 ms there), and
+  finds each viewer's team once (in the saved 32-player world the intel update went from 4.8 to
+  3.0 ms; in the saved 64-player world, tick 12040 and 6480 entities, contacts take 9 ms of an
+  18.2 ms tick; timed with temporary instrumentation since removed). The same contacts are made,
+  so the same hashes (the playthrough and ascension hashes are unchanged).
+- **Connections.** A server took at most 64 connections at once; the 64th client and the status
+  page were turned away ("connection reset by peer"). Now `2 × 64 + 16`.
+- **Hashing with nobody following.** The leader hashed its world every 100 ticks even with no
+  client to compare against; it now hashes only while some connection follows.
+- **Traffic** grows with the orders of all players: 1 kB/s per client at 8, 2.8 kB/s at 64
+  (each client receives every player's orders), 180 kB/s for the server at 64. The late
+  snapshot grows from 1.5 MB (0.4 MB compressed) to 2.5 MB (0.8 MB) and takes about 0.7 s to
+  make, during which the server does not tick.
+- **Memory** is the universe more than the players: 1.56 GB at 8, 1.71 GB at 64.
+
+### The limit, and why 64
+
+Without hashing the server leads a tick at 64 players in 16.7 ms on average (worst 33 ms), within
+the 25 ms a tick may take at speed 200 (50 ms at speed 100), and every client kept step. The world
+hash is the one figure over budget, and it is not a cost of players: on a Galaxy one hash takes
+1.0 to 1.2 s at every N (10.4 to 11.7 ms a tick averaged over its 100 ticks; 10.5 ms of the
+12.08 ms at 8 players), on the server and on every client alike, so it stalls a Galaxy match for a second every
+five game seconds at any size. With it the mean is 28.5 ms at 64, 21.2 ms at 48; on the smaller
+styles it is a fraction of that (Solar above). The limit is therefore 64, and the hash is left
+for a follow-up.
+
+### Follow-up (not done here)
+
+- **The world hash on large universes** (1.0–1.2 s on a Galaxy, every 100 ticks, on the server
+  and every client): it walks every surface's tiles. Hashing what changed (a hash per surface
+  kept up to date, combined) would change the hash values, so it needs the protected
+  playthrough and ascension hashes renewed; or the leader could hash a copy on another thread.
+- **Contacts** are still the largest part of a 64-player tick (about 9 ms of 18 in a saved
+  world at tick 12040): each unmet player's entities against each watching viewer's vision.
+  Ending it for pairs who met, or keeping a count per surface of who stands there, would cut
+  it further.
+- **The late snapshot** holds the server for about 0.7 s at 64; making it on another thread
+  from a copy would keep the match going.
+- **The lockstep round trip**: with the transport's 4 ms polling a strict-lockstep tick takes at
+  least a round trip; at 64 the bench ran 14 ticks a second, 19 at 48 (speed 100 needs 20). The
+  server itself was idle 60 % of the time (hub busy 40 %); people at speed 100 do not wait for
+  each other this way, but a busy VPS would.

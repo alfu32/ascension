@@ -1,0 +1,42 @@
+# Task 262: docs/img/262-seat-pick-many.png (the seat pick of an open world of 40 slots) and
+# docs/img/262-rankings-32.png (the rankings of a 32-player match, paged). Run from app/ after
+# `cargo build --release -p rom-cli` and `cargo build --locked -p rom-app`; loopback only.
+# `rom serve` hosts an open world of 40 slots (admission open); Bea connects and the seat pick
+# (a GPUI window) stays up for ROM_NET_PICK_SECONDS: it is captured by its own window id only
+# (as scripts/demo/record-movie.sh records the lobby; xwininfo and xprop only read), never the
+# screen, then Bea's window ends itself (--screenshot) and the server is stopped by its PID.
+# The rankings come from a local match of 32 players (31 computers); the game window saves its
+# own frame (--screenshot) and ends itself.
+T=${T:-$PWD/target/t262-run}
+rm -rf "$T" && mkdir -p "$T"
+systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 \
+  target/release/rom serve --open-world --humans 40 --port 7464 --state-dir "$T/server" \
+  --style solar --seed 3 --speed 100 > "$T/server.log" 2>&1 &
+server=$!
+until curl -sf http://127.0.0.1:7464/status > /dev/null; do sleep 0.5; done
+env -u WAYLAND_DISPLAY XDG_CONFIG_HOME="$T/bea" XDG_DATA_HOME="$T/bea" ROM_NET_PICK_SECONDS=40 \
+  ROM_NET_SEAT=20 systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 \
+  target/debug/rise-of-man --connect http://127.0.0.1:7464/ --name Bea --size 1280x800 \
+  --screenshot "$T/bea-game.png" --after 20 > "$T/bea.log" 2>&1 &
+id=
+for _ in $(seq 1 120); do
+  bea=$(pgrep -f 'rise-of-man --connect http://127.0.0.1:7464/' | head -1)
+  for w in $(xwininfo -root -tree | grep -a 'Rise of Man' | grep -a 'Lobby' | awk '{print $1}'); do
+    xprop -id "$w" _NET_WM_PID | grep -q "= $bea\$" && id=$w && break
+  done
+  [ -n "$id" ] && break
+  sleep 0.5
+done
+sleep 12
+ffmpeg -y -loglevel error -f x11grab -window_id "$id" -i "$DISPLAY" -frames:v 1 \
+  docs/img/262-seat-pick-many.png
+wait %2
+kill "$server"
+# The rankings of 32 players: the own row first, the page buttons, then a page further down.
+ai=$(python3 -c 'print(",".join(["balanced:easiest"] * 31))')
+printf '100 hud rankings-page 12\n' > "$T/rankings-script.txt"
+env -u WAYLAND_DISPLAY XDG_CONFIG_HOME="$T/solo" XDG_DATA_HOME="$T/solo" \
+  systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 \
+  target/debug/rise-of-man --universe --style map.solar --players 32 --ai "$ai" --seed 3 \
+  --size 1280x800 --script "$T/rankings-script.txt" \
+  --screenshot docs/img/262-rankings-32.png --after 90 > "$T/solo.log" 2>&1

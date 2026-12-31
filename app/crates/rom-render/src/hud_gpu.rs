@@ -719,8 +719,10 @@ impl MinimapGpu {
                         .iter()
                         .enumerate()
                         .map(|(i, &dir)| {
-                            let rgb = crate::owner_color((i % 8) as u8 + 1)
-                                .map(|c| (c * 255.0).round() as u8);
+                            let rgb = crate::owner_color(
+                                (i % (crate::entities::OWNER_COLORS - 1)) as u8 + 1,
+                            )
+                            .map(|c| (c * 255.0).round() as u8);
                             (dir, [rgb[0], rgb[1], rgb[2], 255], 4.0)
                         })
                         .collect()

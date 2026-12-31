@@ -28,7 +28,7 @@ use crate::state::{KeyCounts, StateDb};
 use crate::transport::{self, Out, Prefixed};
 
 pub use admin::{AdminConfig, AdminSecret, check_curfew, page_file as admin_page_file};
-pub use hub::Status;
+pub use hub::{ServerPerf, Status};
 
 /// How long a seat's person must have been disconnected before the admin may free the seat
 /// (task 238): 30 game minutes, in ticks; it follows the game's speed.
@@ -257,7 +257,8 @@ impl Default for Limits {
             max_message: 64 * 1024,
             messages_per_second: 200,
             burst: 2_000,
-            max_connections: 64,
+            // Every seat's connection, as many again joining, refused or watching the status.
+            max_connections: 2 * rom_match::MAX_SEATS as usize + 16,
             slots_per_address: 2,
         }
     }

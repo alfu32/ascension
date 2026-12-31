@@ -39,6 +39,11 @@ pub use teams::{
     team_values, teams_text,
 };
 
+/// The most players (seats, slots) a match may have, humans and computers together (task 262;
+/// `app/docs/performance.md`, "Many slots"): the server, its admin page, the launcher and the
+/// fleet all check against this one number.
+pub const MAX_SEATS: u32 = 64;
+
 /// A stable hash of the embedded schema, seed and model files the rules are built from: two
 /// builds play together only when it is the same (FNV-1a, 64 bits).
 pub fn rules_fingerprint() -> u64 {

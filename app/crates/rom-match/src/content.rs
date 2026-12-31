@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use rom_mapgen::{
-    GeneratedMap, MapRequest, SpherePlanet, SphereRequest, StartPlacement, Universe,
+    GeneratedMap, MapGenError, MapRequest, SpherePlanet, SphereRequest, StartPlacement, Universe,
     UniverseRequest, generate, generate_sphere, generate_universe_placed,
 };
 use rom_rules::{DefId, Rules, build_rules_db};
@@ -183,7 +183,24 @@ pub(crate) fn universe_default_style(rules: &Rules) -> Option<DefId> {
         .map(|style| style.id)
 }
 
-/// Generates the universe for the request's style, seed and factions.
+/// The most players, fewer than `players`, for which `fits` holds, found by halving; `None`
+/// when not even one fits. Room only shrinks as players are added, so the answer is the edge.
+fn most_players(players: usize, fits: impl Fn(usize) -> bool) -> Option<usize> {
+    let (mut low, mut high) = (0, players);
+    // `low` fits (or is 0), `high` does not.
+    while high - low > 1 {
+        let mid = low + (high - low) / 2;
+        if fits(mid) {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    (low > 0).then_some(low)
+}
+
+/// Generates the universe for the request's style, seed and factions. When the style has no
+/// room for every player, the error names the most it holds (task 262).
 pub fn generate_universe_content(request: &ContentRequest) -> Result<UniverseContent, String> {
     let (mut rules, mut style, factions) = resolve(request)?;
     if request.style.is_none()
@@ -205,16 +222,36 @@ pub fn generate_universe_content(request: &ContentRequest) -> Result<UniverseCon
         None => StartPlacement::of_rules(&rules)
             .map_err(|error| format!("generating the universe: {error}"))?,
     };
-    let universe = generate_universe_placed(
-        &rules,
-        &UniverseRequest {
-            style,
-            seed: request.seed,
-            player_factions: factions.clone(),
-        },
-        placement,
-    )
-    .map_err(|error| format!("generating the universe: {error}"))?;
+    let generate = |factions: &[DefId]| {
+        generate_universe_placed(
+            &rules,
+            &UniverseRequest {
+                style,
+                seed: request.seed,
+                player_factions: factions.to_vec(),
+            },
+            placement,
+        )
+    };
+    let universe = match generate(&factions) {
+        Ok(universe) => universe,
+        // Too many players for the style (task 262): the setup names the most it holds.
+        Err(MapGenError::NoRoomForPlayers(_)) if factions.len() > 1 => {
+            let fits = |n: usize| generate(&factions[..n]).is_ok();
+            return Err(match most_players(factions.len(), fits) {
+                Some(most) => format!(
+                    "the {} map holds at most {most} players; this match has {}",
+                    rules.def(style).name,
+                    factions.len()
+                ),
+                None => format!(
+                    "the {} map has no room for even one player here",
+                    rules.def(style).name
+                ),
+            });
+        }
+        Err(error) => return Err(format!("generating the universe: {error}")),
+    };
     Ok(UniverseContent {
         rules: Arc::new(rules),
         universe,
@@ -256,6 +293,39 @@ mod tests {
         let explicit = generate_universe_content(&request(Some(StartPlacement::Separate))).unwrap();
         assert_eq!(separate.universe.hash(), explicit.universe.hash());
         assert_ne!(separate.universe.hash(), together.universe.hash());
+    }
+
+    /// Task 262: a style without room for every player is refused, naming the most it holds.
+    #[test]
+    fn a_style_too_small_names_the_most_players_it_holds() {
+        let request = |players| ContentRequest {
+            style: Some("map.one_world".into()),
+            seed: 1,
+            players,
+            home_size: Some(64),
+            ..ContentRequest::default()
+        };
+        let error = generate_universe_content(&request(64))
+            .err()
+            .expect("no room for 64 on a small planet");
+        eprintln!("{error}");
+        let most: usize = error
+            .strip_prefix("the Planet map holds at most ")
+            .and_then(|rest| rest.split(' ').next())
+            .and_then(|n| n.parse().ok())
+            .unwrap_or_else(|| panic!("{error}"));
+        assert!(error.ends_with("this match has 64"), "{error}");
+        assert!((2..64).contains(&most), "{error}");
+        assert!(generate_universe_content(&request(most as u32)).is_ok());
+        assert!(generate_universe_content(&request(most as u32 + 1)).is_err());
+    }
+
+    #[test]
+    fn halving_finds_the_edge() {
+        for edge in 0..20 {
+            let found = most_players(20, |n| n <= edge);
+            assert_eq!(found, (edge > 0).then_some(edge), "{edge}");
+        }
     }
 
     #[test]

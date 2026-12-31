@@ -11,6 +11,7 @@
 //! (`app/docs/network.md`, rules 1 and 3).
 
 pub mod adviser;
+pub mod bench;
 pub mod client;
 pub mod keys;
 pub mod listing;
@@ -34,7 +35,7 @@ pub use protocol::{
 };
 pub use server::{
     AdminConfig, AdminSecret, Admission, DisconnectPolicy, JoinPassword, Limits, Log, MatchPlan,
-    Operator, SEAT_FREE_AFTER, Server, ServerConfig, ServerHandle, Status,
+    Operator, SEAT_FREE_AFTER, Server, ServerConfig, ServerHandle, ServerPerf, Status,
 };
 pub use state::{Ban, KeyCounts, StateDb};
 pub use url::ServerUrl;

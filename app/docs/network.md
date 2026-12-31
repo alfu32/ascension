@@ -1070,6 +1070,46 @@ world first, each with Join, the keyed lobby last) and `docs/img/263-join-passwo
 password world chosen: no Key field, the password box), taken from the launcher's own window
 against a stand-in `/s/` list.
 
+## Many slots (task 262)
+
+Owner, 2026-12-30 (issue #259): "we also would need more slots available, maybe even 32-64 if it is
+doable". A match, network or not, has **at most 64 players**, people and computers together:
+`rom_match::MAX_SEATS`, the one number the server's admin page (`choices.seats`, keys issued at
+once), the launcher (the simple forms' steppers, `--remote-players`, the teams field), and the
+fleet (its new-match options and its console page, which reads `choices.seats`) check against.
+The limit was set from measurements: `docs/performance.md`, "Many slots (task 262)".
+
+**What changed with many players.**
+
+- *Colours*: 64 owner colours (`rom_render::OWNER_PALETTE`); the first eight are those of before,
+  the other 56 were chosen one by one as far as possible, in the Oklab colour space, from every
+  colour before them (any two at least 0.08 apart; a unit test checks it).
+- *Rankings and diplomacy* (the in-match HUD) page when their lines do not fit: **UP** and
+  **DOWN** in the panel's head show the page before or after (`HudRegionKind::RankingsPage`,
+  `DiplomacyPage`; scripts `hud rankings-page <line>`, `hud diplomacy-page <line>`). Until the
+  person pages them, the rankings keep the own row in view. The diplomacy tab of the data view
+  leaves out an open world's free slots. The chat picks a channel (everyone, the team, the
+  ascended), not players one by one, so it has no list to page; the seat pick, the end report,
+  the lobby, the server window and the admin page already list every seat in panes that scroll.
+- *Start placement*: every map style plans 64 starts with its default home size (open worlds
+  plan a site for every slot). A style that has no room for the players asked (a small home size,
+  say) is refused when the match is built, naming the most it holds, found by halving
+  between what fits and what does not (Planet with home size 64: "the Planet map holds at most
+  61 players; this match has 64").
+- *Connections*: a server accepts `2 × 64 + 16` connections at once (every seat, as many again
+  joining or being refused, and the status page).
+- *Contacts*: the world worked out every player's view of every surface each tick to see who
+  meets whom; it now looks only at the surfaces where an unmet player has something (the same
+  contacts, so the same hashes). On a Galaxy of 64 players this was most of the tick.
+- *Hashing*: the server hashes its world every 100 ticks only while someone follows the match. On
+  a Galaxy a hash takes about a second (`docs/performance.md`).
+
+**Measuring.** `/status` has `perf`: ticks led, the time spent leading them (with and without the
+hashing), the mean and longest tick of the last game minute, the hub's busy time and the latest
+snapshot's size and the time to make it. `rom bench-net` starts `rom serve` (a new flag,
+`--wait-for-clients`, steps it in strict lockstep), drops clients into an open world of N slots
+and reports; `docs/performance.md` gives the command and the results.
+
 ## Later (not in tasks 85–88)
 
 - A web-accessible world launcher/manager; then match setup from both the command line and a

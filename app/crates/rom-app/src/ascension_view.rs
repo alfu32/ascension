@@ -665,9 +665,10 @@ impl AscensionView {
                 )
             })
             .collect();
+        // A free slot of an open world (task 260) is nobody yet: left out (task 262).
         hud.diplomacy = world
             .players()
-            .filter(|p| p.id != PlayerId(0))
+            .filter(|p| p.id != PlayerId(0) && !world.is_dormant(p.id))
             .flat_map(|p| {
                 let state = match (
                     world.player_status(p.id),

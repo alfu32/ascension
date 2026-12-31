@@ -489,6 +489,8 @@ pub struct SimLink {
     notice_trip: Arc<Mutex<Option<crate::journey_view::Trip>>>,
     /// The live rankings, worked out once per game second (task 160).
     rankings: Arc<crate::ranking_view::RankingBoard>,
+    /// The rankings' first line once the person paged them (task 262).
+    rankings_start: Arc<Mutex<Option<usize>>>,
     /// The diplomacy panel (task 196): open or not, and what its buttons do.
     diplomacy: Arc<Mutex<crate::diplomacy_view::DiplomacyState>>,
     /// The ascension dialog (task 232): the side and avatar picked so far.
@@ -751,6 +753,7 @@ impl SimLink {
             notice: Arc::default(),
             notice_trip: Arc::default(),
             rankings: Arc::default(),
+            rankings_start: Arc::default(),
             diplomacy: Arc::default(),
             ascend: Arc::default(),
             find_avatar: Arc::default(),
@@ -782,9 +785,29 @@ impl SimLink {
             state.actions.clear();
             return;
         }
-        let (panel, actions) = crate::diplomacy_view::panel(world, me);
+        let (mut panel, actions) = crate::diplomacy_view::panel(world, me);
+        panel.start = state.start.min(panel.lines.len().saturating_sub(1));
         hud.diplomacy_panel = Some(panel);
         state.actions = actions;
+    }
+
+    /// Shows the diplomacy panel from this line on (task 262).
+    fn page_diplomacy(&self, start: usize) {
+        if let Ok(mut state) = self.diplomacy.lock() {
+            state.start = start;
+        }
+    }
+
+    /// Shows the rankings from this line on (task 262).
+    fn page_rankings(&self, start: usize) {
+        if let Ok(mut page) = self.rankings_start.lock() {
+            *page = Some(start);
+        }
+    }
+
+    /// The rankings' first line when the person paged them (task 262).
+    fn rankings_start(&self) -> Option<usize> {
+        self.rankings_start.lock().ok().and_then(|page| *page)
     }
 
     /// The settings of the assistant's panel (task 193), and whether it is shown.
@@ -1146,6 +1169,7 @@ impl SimThread {
             notice: Arc::default(),
             notice_trip: Arc::default(),
             rankings: Arc::default(),
+            rankings_start: Arc::default(),
             diplomacy: Arc::default(),
             ascend: Arc::default(),
             find_avatar: Arc::default(),
@@ -2440,6 +2464,21 @@ fn handle_pick(
         link.close_notice();
         return false;
     }
+    // Page buttons of the diplomacy panel and of the rankings (task 262).
+    if let PickEvent::HudClick {
+        region: region @ (HudRegionKind::DiplomacyPage | HudRegionKind::RankingsPage),
+        index,
+        button: PointerButton::Left,
+        ..
+    } = &pick
+    {
+        if *region == HudRegionKind::DiplomacyPage {
+            link.page_diplomacy(*index);
+        } else {
+            link.page_rankings(*index);
+        }
+        return false;
+    }
     // The diplomacy panel (task 196): its buttons give the person's orders.
     if let PickEvent::HudClick {
         region: region @ (HudRegionKind::DiplomacyButton | HudRegionKind::DiplomacyClose),
@@ -2563,7 +2602,11 @@ fn publish(
         bridge.publish_vision(Arc::new(memory.fog.build_on(world, me, body)));
     }
     let mut hud = crate::hud::snapshot_of(world, me);
-    hud.rankings = link.rankings.rows(world, me);
+    // Left out while hidden, so their page buttons take no clicks (task 262).
+    if !bridge.rankings_hidden() {
+        hud.rankings = link.rankings.rows(world, me);
+        hud.rankings_start = link.rankings_start();
+    }
     hud.age_dialog = link.age_dialog().0;
     hud.notice_dialog = link.notice().0.map(|n| n.dialog);
     hud.rename = link.rename_view();
@@ -2686,7 +2729,11 @@ fn publish_hud(
     link: &SimLink,
 ) {
     let mut hud = crate::hud::snapshot_of(world, me);
-    hud.rankings = link.rankings.rows(world, me);
+    // Left out while hidden, so their page buttons take no clicks (task 262).
+    if !bridge.rankings_hidden() {
+        hud.rankings = link.rankings.rows(world, me);
+        hud.rankings_start = link.rankings_start();
+    }
     hud.age_dialog = link.age_dialog().0;
     hud.notice_dialog = link.notice().0.map(|n| n.dialog);
     hud.rename = link.rename_view();

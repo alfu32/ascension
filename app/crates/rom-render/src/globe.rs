@@ -906,7 +906,8 @@ impl Globe {
             ]);
         };
         for (i, &start) in planet.starts.iter().enumerate() {
-            let color = crate::entities::owner_color((i % 8) as u8 + 1);
+            let color =
+                crate::entities::owner_color((i % (crate::entities::OWNER_COLORS - 1)) as u8 + 1);
             push(start, [0.5, 8.0, 0.5], color);
         }
         for &node in &planet.nodes {

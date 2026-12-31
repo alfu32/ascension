@@ -51,17 +51,17 @@ enum Editor {
     Text,
 }
 
-/// The element ids of the teams field's rows, one per seat of the largest match (task 195).
-const SEAT_IDS: [&str; 8] = [
-    "team-seat-1",
-    "team-seat-2",
-    "team-seat-3",
-    "team-seat-4",
-    "team-seat-5",
-    "team-seat-6",
-    "team-seat-7",
-    "team-seat-8",
-];
+/// The element id of the teams field's row of a seat (task 195), one for each seat a match may
+/// have (task 262), made once.
+fn seat_id(seat: usize) -> &'static str {
+    static IDS: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
+    let ids = IDS.get_or_init(|| {
+        (1..=rom_match::MAX_SEATS)
+            .map(|n| &*Box::leak(format!("team-seat-{n}").into_boxed_str()))
+            .collect()
+    });
+    ids[seat.min(ids.len() - 1)]
+}
 
 impl Launcher {
     /// `element`, ringed in cyan while a tour highlights `key` (task 198); the ring takes no
@@ -410,7 +410,7 @@ impl Launcher {
             });
         }
         names.extend((1..=computers).map(|n| format!("Computer {n}")));
-        names.truncate(SEAT_IDS.len());
+        names.truncate(rom_match::MAX_SEATS as usize);
         names
     }
 
@@ -450,7 +450,7 @@ impl Launcher {
                             .text_size(px(12.))
                             .child(SharedString::from(name.clone())),
                     )
-                    .child(self.segmented(SEAT_IDS[seat], items, &current, pick, cx)),
+                    .child(self.segmented(seat_id(seat), items, &current, pick, cx)),
             );
         }
         style::field(

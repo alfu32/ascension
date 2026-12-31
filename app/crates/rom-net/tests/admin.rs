@@ -417,7 +417,7 @@ fn keys_are_issued_once_and_unused_ones_withdrawn() {
         browser.get("keys").json(),
         json!({ "unused": 0, "used": 0 })
     );
-    assert_eq!(browser.post("keys", &json!({ "count": 9 })).status, 400);
+    assert_eq!(browser.post("keys", &json!({ "count": 65 })).status, 400);
     let issued = browser.post("keys", &json!({ "count": 3 })).json();
     let keys: Vec<&str> = issued["keys"]
         .as_array()
@@ -504,7 +504,7 @@ fn presets_round_trip_starting_from_the_slow_games() {
     for bad in [
         json!({ "gather_rate": 3 }),
         json!({ "style": "map.nowhere" }),
-        json!({ "humans": 8, "computers": [{ "profile": "balanced", "difficulty": "easiest" }] }),
+        json!({ "humans": 64, "computers": [{ "profile": "balanced", "difficulty": "easiest" }] }),
         json!({ "factions": ["nation.nobody"] }),
         json!({ "curfew": "funday 10:00-11:00" }),
         json!({ "home_size": "128" }),

@@ -3,7 +3,7 @@
 //! leader. Every event is handled here in arrival order, and the match steps here between
 //! events, so nothing is shared and nothing races.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::net::IpAddr;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -33,6 +33,9 @@ const HASHES_KEPT: usize = 64;
 
 /// Ticks the leader may run back to back to catch up before it gives up the lost time.
 const CATCH_UP: u32 = 20;
+
+/// Ticks the server's recent tick times cover (task 262): one game minute.
+const PERF_WINDOW: usize = 1_200;
 
 /// The least time between two snapshots a client asks for.
 const SNAPSHOT_GAP: Duration = Duration::from_secs(5);
@@ -140,6 +143,104 @@ pub struct Status {
     /// Bans in force.
     #[serde(default)]
     pub bans: u32,
+    /// What the server's work costs (task 262).
+    #[serde(default)]
+    pub perf: ServerPerf,
+}
+
+/// What the server's work costs (task 262): the time it spends leading ticks and making
+/// snapshots, for `rom bench-net` and operators.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServerPerf {
+    /// Ticks led since the server started.
+    pub ticks: u64,
+    /// Microseconds spent leading them (the step, the advisers, the turn sent out).
+    pub lead_micros: u64,
+    /// The mean of the last game minute's ticks, in microseconds, hashing left out.
+    pub recent_mean_micros: u64,
+    /// The longest of the last game minute's ticks, in microseconds, hashing left out.
+    pub recent_max_micros: u64,
+    /// Microseconds of `lead_micros` spent hashing the world for the clients to compare (every
+    /// 100 ticks while anyone follows).
+    pub hash_micros: u64,
+    /// The latest hash's time, in microseconds.
+    pub last_hash_micros: u64,
+    /// Microseconds the hub thread was awake (ticks, messages, joins, snapshots).
+    pub busy_micros: u64,
+    /// The size of the latest snapshot made, in bytes.
+    pub snapshot_bytes: u64,
+    /// The time it took to make it, in microseconds.
+    pub snapshot_micros: u64,
+}
+
+/// The server's running cost figures (task 262).
+#[derive(Default)]
+struct Perf {
+    ticks: u64,
+    lead_micros: u64,
+    hash_micros: u64,
+    /// The hash of the tick being led.
+    hash: Duration,
+    last_hash_micros: u64,
+    /// The last game minute's ticks, hashing left out, oldest first.
+    recent: VecDeque<u32>,
+    /// Their sum.
+    recent_sum: u64,
+    /// The ticks of `recent` no later tick outlasts, as (tick number, micros), longest first:
+    /// the window's longest at the front without a search on every status.
+    longest: VecDeque<(u64, u32)>,
+    busy_micros: u64,
+    snapshot_bytes: u64,
+    snapshot_micros: u64,
+}
+
+fn micros(d: Duration) -> u64 {
+    u64::try_from(d.as_micros()).unwrap_or(u64::MAX)
+}
+
+impl Perf {
+    fn hashed(&mut self, took: Duration) {
+        self.hash = took;
+        self.last_hash_micros = micros(took);
+        self.hash_micros = self.hash_micros.saturating_add(micros(took));
+    }
+
+    fn led(&mut self, took: Duration) {
+        self.ticks += 1;
+        self.lead_micros = self.lead_micros.saturating_add(micros(took));
+        if self.recent.len() == PERF_WINDOW
+            && let Some(old) = self.recent.pop_front()
+        {
+            self.recent_sum -= u64::from(old);
+        }
+        let without_hash = micros(took.saturating_sub(std::mem::take(&mut self.hash)));
+        let this = u32::try_from(without_hash).unwrap_or(u32::MAX);
+        self.recent.push_back(this);
+        self.recent_sum += u64::from(this);
+        while self.longest.back().is_some_and(|&(_, m)| m <= this) {
+            self.longest.pop_back();
+        }
+        self.longest.push_back((self.ticks, this));
+        let first = self.ticks + 1 - self.recent.len() as u64;
+        while self.longest.front().is_some_and(|&(t, _)| t < first) {
+            self.longest.pop_front();
+        }
+    }
+
+    fn view(&self) -> ServerPerf {
+        let n = self.recent.len().max(1) as u64;
+        ServerPerf {
+            ticks: self.ticks,
+            lead_micros: self.lead_micros,
+            hash_micros: self.hash_micros,
+            last_hash_micros: self.last_hash_micros,
+            recent_mean_micros: self.recent_sum / n,
+            recent_max_micros: self.longest.front().map_or(0, |&(_, m)| u64::from(m)),
+            busy_micros: self.busy_micros,
+            snapshot_bytes: self.snapshot_bytes,
+            snapshot_micros: self.snapshot_micros,
+        }
+    }
 }
 
 fn key_admission() -> String {
@@ -299,6 +400,8 @@ pub(crate) struct Hub {
     ban_count: u32,
     /// An open world's away advisers (task 261), made at the first tick led.
     advisers: Option<AwayAdvisers>,
+    /// What the work costs (task 262).
+    perf: Perf,
 }
 
 /// The playable factions' keys.
@@ -462,6 +565,7 @@ impl Hub {
             password_strikes: BTreeMap::new(),
             ban_count: 0,
             advisers: None,
+            perf: Perf::default(),
         };
         hub.salt = hub.db.salt()?;
         if hub.config.resume && hub.db.match_row()?.is_some() {
@@ -714,7 +818,9 @@ impl Hub {
     pub(crate) fn run(mut self, rx: Receiver<Event>) {
         loop {
             let timeout = self.next_wake();
-            match rx.recv_timeout(timeout) {
+            let received = rx.recv_timeout(timeout);
+            let awake = Instant::now();
+            match received {
                 Ok(event) => {
                     self.handle(event);
                     while let Ok(event) = rx.try_recv() {
@@ -732,6 +838,10 @@ impl Hub {
             }
             self.housekeeping();
             self.step();
+            self.perf.busy_micros = self
+                .perf
+                .busy_micros
+                .saturating_add(micros(awake.elapsed()));
             self.publish();
         }
     }
@@ -864,7 +974,9 @@ impl Hub {
     fn step(&mut self) {
         let mut led = 0;
         while self.running() && self.clients_done() && Instant::now() >= self.next_tick {
+            let began = Instant::now();
             self.lead();
+            self.perf.led(began.elapsed());
             self.next_tick += self.interval();
             led += 1;
             if led >= CATCH_UP {
@@ -936,8 +1048,13 @@ impl Hub {
             let _ = conn.tx.send(Out::Frame(frame.clone()));
         }
         let world = core.world();
-        if world.tick().is_multiple_of(HASH_EVERY) {
-            self.hashes.insert(world.tick(), world.hash());
+        // Hashed for the clients to compare with: with nobody following, the hash of a big
+        // universe would cost time for nothing (task 262).
+        if world.tick().is_multiple_of(HASH_EVERY) && self.conns.values().any(|c| c.following) {
+            let began = Instant::now();
+            let hash = world.hash();
+            self.perf.hashed(began.elapsed());
+            self.hashes.insert(world.tick(), hash);
             while self.hashes.len() > HASHES_KEPT {
                 self.hashes.pop_first();
             }
@@ -2834,12 +2951,15 @@ impl Hub {
     }
 
     /// A save of the leader's world now, as bytes.
-    fn make_snapshot(&self) -> Result<Bytes, String> {
+    fn make_snapshot(&mut self) -> Result<Bytes, String> {
+        let began = Instant::now();
         let core = self.core.as_ref().ok_or("no match")?;
         let path = self.db.dir().join("snapshot.rom");
         save_match(&path, core.world(), &self.match_info(), core.computers())?;
         let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
         let _ = std::fs::remove_file(&path);
+        self.perf.snapshot_bytes = bytes.len() as u64;
+        self.perf.snapshot_micros = micros(began.elapsed());
         Ok(Bytes::from(bytes))
     }
 
@@ -3143,6 +3263,7 @@ impl Hub {
             admission: self.admission.key().into(),
             slots_per_address: self.config.limits.slots_per_address,
             bans: self.ban_count,
+            perf: self.perf.view(),
         };
         if let Ok(mut shared) = self.status.lock() {
             *shared = status;
@@ -3248,5 +3369,39 @@ fn send(conns: &BTreeMap<u64, Conn>, id: u64, message: &ServerMessage) {
 fn close(conns: &BTreeMap<u64, Conn>, id: u64, reason: &str) {
     if let Some(conn) = conns.get(&id) {
         let _ = conn.tx.send(Out::Close(reason.into()));
+    }
+}
+
+#[cfg(test)]
+mod perf_tests {
+    use super::{PERF_WINDOW, Perf};
+    use std::time::Duration;
+
+    /// The recent mean and longest tick follow the window as it moves (task 262).
+    #[test]
+    fn the_recent_figures_cover_the_last_window() {
+        let mut perf = Perf::default();
+        let ms = |m: u64| Duration::from_millis(m);
+        perf.led(ms(9));
+        for _ in 1..PERF_WINDOW {
+            perf.led(ms(1));
+        }
+        let view = perf.view();
+        assert_eq!(view.recent_max_micros, 9_000);
+        assert_eq!(view.ticks, PERF_WINDOW as u64);
+        // The 9 ms tick leaves the window; a hashed tick counts without its hash.
+        perf.hashed(ms(50));
+        perf.led(ms(52));
+        let view = perf.view();
+        assert_eq!(view.recent_max_micros, 2_000);
+        assert_eq!(
+            view.recent_mean_micros,
+            (2_000 + 1_000 * (PERF_WINDOW as u64 - 1)) / PERF_WINDOW as u64
+        );
+        assert_eq!(view.hash_micros, 50_000);
+        assert_eq!(
+            view.lead_micros,
+            9_000 + 1_000 * (PERF_WINDOW as u64 - 1) + 52_000
+        );
     }
 }

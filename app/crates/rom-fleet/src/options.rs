@@ -97,9 +97,10 @@ pub fn match_args(options: &Value) -> Result<MatchArgs, FleetError> {
             .ok_or_else(|| bad("style"))?;
         push("--style", style.to_owned());
     }
+    let seats = u64::from(rom_match::MAX_SEATS);
     for (name, flag, low, high) in [
         ("seed", "--seed", 0, 2_000_000_000),
-        ("humans", "--humans", 1, 8),
+        ("humans", "--humans", 1, seats),
         ("age", "--age", 0, 14),
         ("speed", "--speed", 10, 1000),
         ("wait_seconds", "--wait-seconds", 10, 3600),
@@ -133,7 +134,7 @@ pub fn match_args(options: &Value) -> Result<MatchArgs, FleetError> {
     }
     if let Some(list) = options.get("computers").filter(|v| !v.is_null()) {
         let list = list.as_array().ok_or_else(|| bad("computers"))?;
-        if list.len() > 7 {
+        if list.len() >= rom_match::MAX_SEATS as usize {
             return Err(bad("computers"));
         }
         let specs = list
@@ -162,7 +163,7 @@ pub fn match_args(options: &Value) -> Result<MatchArgs, FleetError> {
         while names.last().is_some_and(String::is_empty) {
             names.pop();
         }
-        if names.len() > 8 {
+        if names.len() > rom_match::MAX_SEATS as usize {
             return Err(bad("factions"));
         }
         if !names.is_empty() {
@@ -303,7 +304,7 @@ mod tests {
             json!({"style": "map solar"}),
             json!({"style": "$(reboot)"}),
             json!({"seed": -1}),
-            json!({"humans": 9}),
+            json!({"humans": 65}),
             json!({"on_disconnect": "never"}),
             json!({"computers": [{"profile": "a b", "difficulty": "x"}]}),
             json!({"factions": ["--path"]}),

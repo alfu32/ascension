@@ -81,16 +81,12 @@ const CITY_REACH: f32 = 12.0;
 const LIGHT_SPACING: f32 = 0.3;
 /// Height of a player-start pillar, in tiles.
 const PILLAR_HEIGHT: f32 = 8.0;
-const PLAYER_COLORS: [Color; 8] = [
-    Color::new(220, 60, 60, 255),
-    Color::new(60, 110, 230, 255),
-    Color::new(240, 200, 50, 255),
-    Color::new(70, 200, 90, 255),
-    Color::new(190, 90, 220, 255),
-    Color::new(240, 140, 50, 255),
-    Color::new(60, 210, 220, 255),
-    Color::new(235, 235, 235, 255),
-];
+
+/// The colour of start `i`'s pillar: its player's owner colour (task 262: 64 of them).
+fn start_color(i: usize) -> Color {
+    let [r, g, b] = crate::entities::OWNER_PALETTE[i % (crate::entities::OWNER_COLORS - 1) + 1];
+    Color::new(r, g, b, 255)
+}
 
 // Stars are pushed to the far plane (z = w) so terrain always draws over them.
 const STAR_VS: &str = r#"#version 330
@@ -1385,7 +1381,7 @@ impl Scene {
                 (
                     Vector3::new(x, ground + PILLAR_HEIGHT / 2.0, y),
                     Vector3::new(0.5, PILLAR_HEIGHT, 0.5),
-                    PLAYER_COLORS[i % PLAYER_COLORS.len()],
+                    start_color(i),
                 )
             })
             .collect();

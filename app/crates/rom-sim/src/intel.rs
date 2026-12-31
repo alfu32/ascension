@@ -259,39 +259,55 @@ impl World {
         if pending.is_empty() {
             return;
         }
-        // Surfaces where each of those viewers sees something or surveys: elsewhere it can
-        // meet nobody.
-        let mut watched: BTreeMap<PlayerId, Vec<bool>> = BTreeMap::new();
-        for viewer in pending.values().flatten().copied() {
-            if watched.contains_key(&viewer) {
-                continue;
-            }
-            let ascended = self.is_ascended(viewer);
-            let slots = (0..self.surfaces.len())
-                .map(|slot| {
-                    ascended
-                        || self.surveyed(viewer, slot)
-                        || self
-                            .team_vision(viewer, slot)
-                            .any(|v| v.count.uniform_value() != Some(0))
-                })
-                .collect();
-            watched.insert(viewer, slots);
-        }
+        // Whether a viewer sees something on a surface or surveys it: elsewhere it can meet
+        // nobody. Worked out only for the surfaces where an entity of a pending owner stands
+        // (task 262: for every viewer and every surface of a big universe, with many players,
+        // it was most of the tick).
+        let viewers: Vec<PlayerId> = pending
+            .values()
+            .flatten()
+            .copied()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let ascended: Vec<bool> = viewers.iter().map(|&v| self.is_ascended(v)).collect();
+        let teams: BTreeMap<PlayerId, Vec<PlayerId>> =
+            viewers.iter().map(|&v| (v, self.sight_team(v))).collect();
+        // The viewers watching each surface, in id order, once asked for.
+        let mut watched: Vec<Option<Vec<PlayerId>>> = vec![None; self.surfaces.len()];
         let mut met: Vec<(PlayerId, PlayerId)> = Vec::new();
         for e in self.entities() {
-            let Some(viewers) = pending.get(&e.owner) else {
+            let Some(pending_viewers) = pending.get(&e.owner) else {
                 continue;
             };
-            for &viewer in viewers {
-                if met.contains(&(viewer, e.owner)) {
+            let mut watching: BTreeSet<PlayerId> = BTreeSet::new();
+            for slot in self.places(e) {
+                let list = watched[slot].get_or_insert_with(|| {
+                    viewers
+                        .iter()
+                        .zip(&ascended)
+                        .filter(|&(&viewer, &ascended)| {
+                            ascended
+                                || self.surveyed(viewer, slot)
+                                || self
+                                    .team_vision(viewer, slot)
+                                    .any(|v| v.count.uniform_value() != Some(0))
+                        })
+                        .map(|(&viewer, _)| viewer)
+                        .collect()
+                });
+                watching.extend(list.iter().copied());
+            }
+            // In id order, as the pending viewers are.
+            for viewer in watching {
+                if pending_viewers.binary_search(&viewer).is_err()
+                    || met.contains(&(viewer, e.owner))
+                {
                     continue;
                 }
-                let slots = &watched[&viewer];
-                if !self.places(e).any(|slot| slots[slot]) {
-                    continue;
-                }
-                if self.survey_shows(viewer, e) || self.sees_entity(viewer, e) {
+                if self.survey_shows(viewer, e)
+                    || self.sees_entity_among(viewer, &teams[&viewer], e)
+                {
                     met.push((viewer, e.owner));
                 }
             }
@@ -344,6 +360,7 @@ impl World {
             .filter(|p| *p != NATURE)
             .collect();
         for &viewer in &ids {
+            let team = self.sight_team(viewer);
             let ladder = self.ladder(viewer);
             for &owner in &ids {
                 if self.allied(viewer, owner) {
@@ -368,7 +385,7 @@ impl World {
                     });
                 }
                 if let Some((city, pos)) = live
-                    && self.knows_by_sight(viewer, city, pos)
+                    && self.knows_by_sight(viewer, &team, city, pos)
                 {
                     new = Some(CapitalMemory {
                         level: CapitalLevel::City,
@@ -378,7 +395,7 @@ impl World {
                 } else if researched.is_none()
                     && let Some(m) = new
                     && live.is_none_or(|(city, _)| city != m.city)
-                    && self.place_visible(viewer, m.pos)
+                    && self.place_visible(viewer, &team, m.pos)
                 {
                     // Its place is in view and the capital is not there any more.
                     new = None;
@@ -395,10 +412,16 @@ impl World {
 
     /// Whether `viewer` sees the city now or remembers it standing (it saw it, or knows it by
     /// a survey).
-    fn knows_by_sight(&self, viewer: PlayerId, city: EntityId, pos: Pos) -> bool {
+    fn knows_by_sight(
+        &self,
+        viewer: PlayerId,
+        team: &[PlayerId],
+        city: EntityId,
+        pos: Pos,
+    ) -> bool {
         if self
             .entity(city)
-            .is_some_and(|e| self.sees_entity(viewer, e))
+            .is_some_and(|e| self.sees_entity_among(viewer, team, e))
         {
             return true;
         }
@@ -416,12 +439,12 @@ impl World {
     }
 
     /// Whether `viewer` sees the tile of `pos` now.
-    fn place_visible(&self, viewer: PlayerId, pos: Pos) -> bool {
+    fn place_visible(&self, viewer: PlayerId, team: &[PlayerId], pos: Pos) -> bool {
         self.slot_of(pos.body).is_some_and(|slot| {
             self.surfaces[slot]
                 .geo
                 .pos_index(pos)
-                .is_some_and(|tile| self.visible_index(viewer, slot, tile))
+                .is_some_and(|tile| self.visible_among(viewer, team, slot, tile))
         })
     }
 

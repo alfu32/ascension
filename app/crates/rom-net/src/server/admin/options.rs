@@ -15,8 +15,8 @@ use serde_json::{Value, json};
 use super::super::{Admission, DisconnectPolicy, MatchPlan, NewMatch, ServerConfig};
 use crate::MapSpec;
 
-/// Seats in a match, people and computers together.
-pub(crate) const MAX_SEATS: u32 = 8;
+/// Seats in a match, people and computers together (task 262: the one limit of `rom-match`).
+pub(crate) const MAX_SEATS: u32 = rom_match::MAX_SEATS;
 /// Presets kept.
 const MAX_PRESETS: usize = 40;
 /// The file beside a match's state that names it and keeps its options.
