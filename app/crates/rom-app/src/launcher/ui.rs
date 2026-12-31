@@ -493,7 +493,7 @@ impl Launcher {
                             && let Some(target) = target
                         {
                             // A count steps there one press at a time, so it can be seen.
-                            for _ in 0..8 {
+                            for _ in 0..rom_match::MAX_SEATS {
                                 let Ok(now) = this.update(cx, |this, _| {
                                     this.config.simple.get(&key).trim().parse::<i64>().ok()
                                 }) else {

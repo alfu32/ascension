@@ -860,11 +860,16 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
             }
             "--remote-players" => {
                 let text = value("--remote-players")?;
-                options.remote_players =
-                    text.parse::<u32>()
-                        .ok()
-                        .filter(|n| (1..=8).contains(n))
-                        .ok_or_else(|| format!("--remote-players expects 1 to 8, got {text:?}"))?;
+                options.remote_players = text
+                    .parse::<u32>()
+                    .ok()
+                    .filter(|n| (1..=rom_match::MAX_SEATS).contains(n))
+                    .ok_or_else(|| {
+                        format!(
+                            "--remote-players expects 1 to {}, got {text:?}",
+                            rom_match::MAX_SEATS
+                        )
+                    })?;
             }
             "--connect" => {
                 let text = value("--connect")?;
@@ -1238,7 +1243,7 @@ mod tests {
             &["--host", "0"][..],
             &["--host", "70000"],
             &["--remote-players", "0"],
-            &["--remote-players", "9"],
+            &["--remote-players", "65"],
             &["--connect", "ws://x/", "--key", "k"],
             &["--connect", "play.example.org", "--key", "k"],
             &["--connect", "http://", "--key", "k"],

@@ -152,6 +152,9 @@ pub struct HudSnapshot {
     pub age: String,
     /// Every player of the match, best score first, for the rankings panel (task 160).
     pub rankings: Vec<HudRanking>,
+    /// The rankings' first line when the person paged them (task 262); `None` keeps the own
+    /// row in view.
+    pub rankings_start: Option<usize>,
     /// The curfew panel under the title (task 184), when the match has a curfew roster.
     pub curfew: Option<HudCurfew>,
     /// The diplomacy panel (task 196), while the person has it open: it stands where the
@@ -203,11 +206,14 @@ pub struct HudToggle {
 /// The diplomacy panel (task 196): the teams, the requests to join the person's team and the
 /// buttons that ask, accept, decline and leave. Text is formatted by the app; a click on the
 /// n-th button of the panel, counted line by line, is [`crate::HudRegionKind::DiplomacyButton`]
-/// with index n.
+/// with index n, counted over every line, those paged out of view included.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct HudDiplomacy {
     /// Its lines, top to bottom.
     pub lines: Vec<HudDiplomacyLine>,
+    /// The first line shown when they do not all fit (task 262); the panel's page buttons
+    /// ([`crate::HudRegionKind::DiplomacyPage`]) say which to show next.
+    pub start: usize,
 }
 
 /// One line of the diplomacy panel.
@@ -626,6 +632,7 @@ impl Default for HudSnapshot {
             sides: Vec::new(),
             age: String::new(),
             rankings: Vec::new(),
+            rankings_start: None,
             curfew: None,
             diplomacy_panel: None,
             assist: None,
@@ -680,13 +687,19 @@ const DIPLOMACY_HEAD: f32 = 30.0;
 const DIPLOMACY_BUTTON: (f32, f32) = (92.0, 20.0);
 
 /// Where the diplomacy panel (task 196) is drawn on screen: the panel, its close button, each
-/// line's top edge and its buttons in panel order. Lines that do not fit above the bottom
-/// panels are left out, with their buttons.
+/// shown line's top edge and its buttons in panel order. When the lines do not all fit above the
+/// bottom panels, a page of them is shown from `start`, with page buttons (task 262).
 pub(crate) struct DiplomacyLayout {
     pub panel: Rect,
     pub close: Rect,
+    /// The first line shown.
+    pub start: usize,
     pub lines: Vec<f32>,
+    /// The index, over the whole panel, of the first button shown.
+    pub first_button: usize,
     pub buttons: Vec<Rect>,
+    /// The page buttons, up then down, each with the line it shows first.
+    pub pages: [Option<(Rect, usize)>; 2],
 }
 
 /// Lays out the diplomacy panel for this screen.
@@ -696,11 +709,13 @@ pub(crate) fn diplomacy_layout(l: &HudLayout, panel: &HudDiplomacy) -> Diplomacy
     let top = (TOP_BAR_HEIGHT + 12.0) * s;
     let floor = l.map(Group::BottomRight, Rect::new(0.0, 662.0, 0.0, 0.0)).y - 8.0 * s;
     let room = ((floor - top) / s - DIPLOMACY_HEAD - 8.0).max(0.0);
-    let shown = ((room / DIPLOMACY_ROW).floor() as usize).min(panel.lines.len());
+    let total = panel.lines.len();
+    let shown = ((room / DIPLOMACY_ROW).floor() as usize).min(total);
+    let start = panel.start.min(total - shown);
     let at = |dx: f32, dy: f32, w: f32, h: f32| Rect::new(x + dx * s, top + dy * s, w * s, h * s);
     let mut lines = Vec::new();
     let mut buttons = Vec::new();
-    for (i, line) in panel.lines.iter().take(shown).enumerate() {
+    for (i, line) in panel.lines[start..start + shown].iter().enumerate() {
         let y = DIPLOMACY_HEAD + i as f32 * DIPLOMACY_ROW;
         lines.push(top + y * s);
         let (w, h) = DIPLOMACY_BUTTON;
@@ -710,14 +725,134 @@ pub(crate) fn diplomacy_layout(l: &HudLayout, panel: &HudDiplomacy) -> Diplomacy
             buttons.push(at(right - w, y + (DIPLOMACY_ROW - h) / 2.0, w, h));
         }
     }
+    let first_button = panel.lines[..start].iter().map(|l| l.buttons.len()).sum();
+    let paged = shown < total;
+    let pages = [
+        (paged && start > 0).then(|| {
+            (
+                at(DIPLOMACY_WIDTH - 128.0, 5.0, 44.0, 20.0),
+                start.saturating_sub(shown.max(1)),
+            )
+        }),
+        (paged && start + shown < total).then(|| {
+            (
+                at(DIPLOMACY_WIDTH - 80.0, 5.0, 44.0, 20.0),
+                start + shown.max(1),
+            )
+        }),
+    ];
     let height = DIPLOMACY_HEAD + shown as f32 * DIPLOMACY_ROW + 8.0;
     DiplomacyLayout {
         panel: at(0.0, 0.0, DIPLOMACY_WIDTH, height),
         close: at(DIPLOMACY_WIDTH - 28.0, 5.0, 20.0, 20.0),
+        start,
         lines,
+        first_button,
         buttons,
+        pages,
     }
 }
+
+/// One line of the rankings panel: a team's heading or a player's row, by index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RankLine {
+    Heading(usize),
+    Row(usize),
+}
+
+/// Where the rankings panel (task 160) is drawn: its left edge and top, each shown line with its
+/// distance below the head, the height of those lines, and the page buttons (task 262), up then
+/// down, each with the line it shows first.
+pub(crate) struct RankingsLayout {
+    pub x: f32,
+    pub top: f32,
+    pub lines: Vec<(f32, RankLine)>,
+    pub used: f32,
+    pub pages: [Option<(Rect, usize)>; 2],
+}
+
+const RANKINGS_ROW: f32 = 20.0;
+const RANKINGS_TEAM_ROW: f32 = 16.0;
+const RANKINGS_HEAD: f32 = 24.0;
+const RANKINGS_FOOT: f32 = 20.0;
+
+/// Lays out the rankings for this screen: every line that fits above the bottom right panels,
+/// from `rows_start` when the person paged them, else from where the own row is in view.
+pub(crate) fn rankings_layout(
+    l: &HudLayout,
+    rows: &[HudRanking],
+    rows_start: Option<usize>,
+) -> RankingsLayout {
+    let s = l.scale;
+    let x = l.width - (RANKINGS_WIDTH + 12.0) * s;
+    let top = (TOP_BAR_HEIGHT + 12.0) * s;
+    let floor = l.map(Group::BottomRight, Rect::new(0.0, 662.0, 0.0, 0.0)).y - 8.0 * s;
+    let room = (floor - top) / s - RANKINGS_HEAD - RANKINGS_FOOT - 8.0;
+    // Every line: a team's heading (task 195) takes a short line before its first row.
+    let mut all: Vec<(f32, RankLine)> = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        if !row.team.is_empty() && (i == 0 || rows[i - 1].team != row.team) {
+            all.push((RANKINGS_TEAM_ROW, RankLine::Heading(i)));
+        }
+        all.push((RANKINGS_ROW, RankLine::Row(i)));
+    }
+    // How many lines fit from `from` on.
+    let fit = |from: usize| {
+        let mut used = 0.0;
+        all[from..]
+            .iter()
+            .take_while(|(h, _)| {
+                used += h;
+                used <= room
+            })
+            .count()
+    };
+    // The first line of the page that ends just before `end`.
+    let back = |end: usize, room: f32| {
+        let mut used = 0.0;
+        let mut first = end;
+        while first > 0 && used + all[first - 1].0 <= room {
+            used += all[first - 1].0;
+            first -= 1;
+        }
+        first
+    };
+    let last_page = back(all.len(), room);
+    let start = match rows_start {
+        Some(start) => start.min(last_page),
+        None => {
+            let me = all
+                .iter()
+                .position(|(_, line)| matches!(line, RankLine::Row(i) if rows[*i].me));
+            match me {
+                Some(me) if me >= fit(0) => back(me + 1, room / 2.0).min(last_page),
+                _ => 0,
+            }
+        }
+    };
+    let shown = fit(start);
+    let mut lines = Vec::new();
+    let mut used = 0.0;
+    for &(h, line) in &all[start..start + shown] {
+        lines.push((used, line));
+        used += h;
+    }
+    let at = |dx: f32, dy: f32, w: f32, h: f32| Rect::new(x + dx * s, top + dy * s, w * s, h * s);
+    let paged = shown < all.len();
+    let pages = [
+        (paged && start > 0).then(|| (at(96.0, 3.0, 38.0, 18.0), back(start, room))),
+        (paged && start + shown < all.len())
+            .then(|| (at(138.0, 3.0, 38.0, 18.0), start + shown.max(1))),
+    ];
+    RankingsLayout {
+        x,
+        top,
+        lines,
+        used,
+        pages,
+    }
+}
+
 /// The assistant's panel in the top group's design pixels (task 193): under the caps block, clear
 /// of the curfew panel; the height of its title and of a row of toggles, the toggles in a row.
 const ASSIST_PANEL: Rect = Rect::new(20.0, TOP_BAR_HEIGHT + 6.0, 540.0, 0.0);
@@ -2318,8 +2453,15 @@ impl HudPainter {
         );
         let close = hovered(crate::HudRegionKind::DiplomacyClose, 0);
         self.diplomacy_button(layout.close, "X", close, s);
+        // Page buttons when the lines do not all fit (task 262).
+        for (page, label) in layout.pages.iter().zip(["UP", "DOWN"]) {
+            if let Some((rect, target)) = page {
+                let lit = hovered(crate::HudRegionKind::DiplomacyPage, *target);
+                self.diplomacy_button(*rect, label, lit, s);
+            }
+        }
         let mut button = 0;
-        for (line, top) in panel.lines.iter().zip(&layout.lines) {
+        for (line, top) in panel.lines[layout.start..].iter().zip(&layout.lines) {
             let row = Rect::new(p.x, *top, p.w, DIPLOMACY_ROW * s);
             if line.heading {
                 self.solid(
@@ -2350,7 +2492,10 @@ impl HudPainter {
                 let Some(rect) = layout.buttons.get(button) else {
                     break;
                 };
-                let lit = hovered(crate::HudRegionKind::DiplomacyButton, button);
+                let lit = hovered(
+                    crate::HudRegionKind::DiplomacyButton,
+                    layout.first_button + button,
+                );
                 self.diplomacy_button(*rect, label, lit, s);
                 button += 1;
             }
@@ -2496,36 +2641,37 @@ impl HudPainter {
         );
     }
 
-    fn rankings(&mut self, l: &HudLayout, rows: &[HudRanking]) {
+    fn rankings(
+        &mut self,
+        l: &HudLayout,
+        rows: &[HudRanking],
+        start: Option<usize>,
+        overlay: &HudOverlay,
+    ) {
         if rows.is_empty() {
             return;
         }
         let s = l.scale;
-        let (width, row_h, team_h, head, foot) = (RANKINGS_WIDTH, 20.0, 16.0, 24.0, 20.0);
-        let x = l.width - (width + 12.0) * s;
-        let top = (TOP_BAR_HEIGHT + 12.0) * s;
-        // Rows that fit above the bottom right panels; a team's heading (task 195) takes a
-        // short line of its own before its first row.
-        let floor = l.map(Group::BottomRight, Rect::new(0.0, 662.0, 0.0, 0.0)).y - 8.0 * s;
-        let room = (floor - top) / s - head - foot - 8.0;
-        let mut lines: Vec<(f32, Option<&HudRanking>, &str)> = Vec::new();
-        let mut used = 0.0;
-        for (i, row) in rows.iter().enumerate() {
-            let heading = !row.team.is_empty() && (i == 0 || rows[i - 1].team != row.team);
-            let need = row_h + if heading { team_h } else { 0.0 };
-            if used + need > room {
-                break;
-            }
-            if heading {
-                lines.push((used, None, row.team.as_str()));
-                used += team_h;
-            }
-            lines.push((used, Some(row), ""));
-            used += row_h;
-        }
-        if lines.is_empty() {
+        let (width, row_h, team_h, head, foot) = (
+            RANKINGS_WIDTH,
+            RANKINGS_ROW,
+            RANKINGS_TEAM_ROW,
+            RANKINGS_HEAD,
+            RANKINGS_FOOT,
+        );
+        let layout = rankings_layout(l, rows, start);
+        let (x, top, used) = (layout.x, layout.top, layout.used);
+        if layout.lines.is_empty() {
             return;
         }
+        let lines: Vec<(f32, Option<&HudRanking>, &str)> = layout
+            .lines
+            .iter()
+            .map(|&(dy, line)| match line {
+                RankLine::Heading(i) => (dy, None, rows[i].team.as_str()),
+                RankLine::Row(i) => (dy, Some(&rows[i]), ""),
+            })
+            .collect();
         let at =
             |dx: f32, dy: f32, w: f32, h: f32| Rect::new(x + dx * s, top + dy * s, w * s, h * s);
         let height = head + used + foot + 8.0;
@@ -2539,6 +2685,15 @@ impl HudPainter {
             Align::Left,
             GOLD,
         );
+        // Page buttons when every player does not fit (task 262).
+        for (page, label) in layout.pages.iter().zip(["UP", "DOWN"]) {
+            if let Some((rect, target)) = page {
+                let lit = overlay.hover.is_some_and(|t| {
+                    t.region == crate::HudRegionKind::RankingsPage && t.index == *target
+                });
+                self.diplomacy_button(*rect, label, lit, s);
+            }
+        }
         self.text(
             "SCORE",
             at(180.0, 4.0, 82.0, 17.0),
@@ -3117,7 +3272,7 @@ impl HudPainter {
         if let Some(panel) = &h.diplomacy_panel {
             self.diplomacy_panel(l, panel, overlay);
         } else if !overlay.hide_rankings {
-            self.rankings(l, &h.rankings);
+            self.rankings(l, &h.rankings, h.rankings_start, overlay);
         }
         // The assistant's panel, under the caps block (task 193).
         if let Some(panel) = &h.assist {
@@ -4219,6 +4374,108 @@ mod ranking_tests {
                 assert!(!q.dest.overlaps(&l.rect(Region::MinimapFrame)));
             }
         }
+    }
+
+    /// 64 rows, the own row the 32nd.
+    fn sixty_four() -> Vec<HudRanking> {
+        (0..64)
+            .map(|i| row(&format!("Player {}", i + 1), i == 31, RankStanding::Playing))
+            .collect()
+    }
+
+    /// Task 262: 64 players do not fit; the panel keeps the own row in view, offers the page
+    /// buttons and a click on one names the line it shows first; pages cover every row.
+    #[test]
+    fn many_rankings_page_and_keep_the_own_row_in_view() {
+        let l = HudLayout::new(1280, 800, None);
+        let rows = sixty_four();
+        let at = rankings_layout(&l, &rows, None);
+        let shown: Vec<usize> = at
+            .lines
+            .iter()
+            .filter_map(|(_, line)| match line {
+                RankLine::Row(i) => Some(*i),
+                RankLine::Heading(_) => None,
+            })
+            .collect();
+        assert!(shown.len() < 64 && shown.len() > 10, "{}", shown.len());
+        assert!(shown.contains(&31), "the own row is in view: {shown:?}");
+        assert!(shown[0] > 0, "not the first page: {shown:?}");
+        let (up, down) = (at.pages[0].expect("up"), at.pages[1].expect("down"));
+        let snapshot = HudSnapshot {
+            rankings: rows.clone(),
+            ..HudSnapshot::default()
+        };
+        let (x, y) = down.0.centre();
+        let target = crate::pick::hud_target(&l, &snapshot, (64, 64), x, y).expect("a target");
+        assert_eq!(target.region, HudRegionKind::RankingsPage);
+        assert_eq!(target.index, down.1);
+        assert!(up.1 < shown[0]);
+        // Paging from the top reaches every row, and the last page has no down button.
+        let mut seen = std::collections::BTreeSet::new();
+        let mut start = Some(0);
+        let mut pages = 0;
+        while let Some(first) = start {
+            let page = rankings_layout(&l, &rows, Some(first));
+            for (_, line) in &page.lines {
+                if let RankLine::Row(i) = line {
+                    seen.insert(*i);
+                }
+            }
+            start = page.pages[1].map(|(_, next)| next);
+            pages += 1;
+            assert!(pages < 20);
+        }
+        assert_eq!(seen.len(), 64);
+        assert!(rankings_layout(&l, &rows, Some(0)).pages[0].is_none());
+        // Hidden (the app leaves the rows out), nothing is there to click.
+        let empty = HudSnapshot::default();
+        assert!(
+            crate::pick::hud_target(&l, &empty, (64, 64), x, y)
+                .is_none_or(|t| t.region != HudRegionKind::RankingsPage)
+        );
+    }
+
+    /// Task 262: a long diplomacy panel pages; its buttons keep their index over the whole
+    /// panel.
+    #[test]
+    fn a_long_diplomacy_panel_pages_and_keeps_its_button_indices() {
+        let l = HudLayout::new(1280, 800, None);
+        let lines: Vec<HudDiplomacyLine> = (0..64)
+            .map(|i| HudDiplomacyLine {
+                text: format!("Team of Player {i}"),
+                colour: [255; 4],
+                heading: false,
+                buttons: vec!["ASK".into()],
+            })
+            .collect();
+        let mut panel = HudDiplomacy { lines, start: 0 };
+        let first = diplomacy_layout(&l, &panel);
+        let shown = first.lines.len();
+        assert!(shown < 64);
+        assert!(first.pages[0].is_none());
+        let next = first.pages[1].expect("down").1;
+        assert_eq!(next, shown);
+        panel.start = next;
+        let second = diplomacy_layout(&l, &panel);
+        assert_eq!(second.first_button, shown);
+        let snapshot = HudSnapshot {
+            diplomacy_panel: Some(panel.clone()),
+            ..HudSnapshot::default()
+        };
+        let (x, y) = second.buttons[0].centre();
+        let target = crate::pick::hud_target(&l, &snapshot, (64, 64), x, y).expect("a target");
+        assert_eq!(target.region, HudRegionKind::DiplomacyButton);
+        assert_eq!(target.index, shown, "counted over the whole panel");
+        let (x, y) = second.pages[0].expect("up").0.centre();
+        let target = crate::pick::hud_target(&l, &snapshot, (64, 64), x, y).expect("a target");
+        assert_eq!(target.region, HudRegionKind::DiplomacyPage);
+        assert_eq!(target.index, 0);
+        // A start past the end shows the last page.
+        panel.start = 1_000;
+        let last = diplomacy_layout(&l, &panel);
+        assert_eq!(last.start, 64 - last.lines.len());
+        assert!(last.pages[1].is_none());
     }
 
     /// Task 160: the age stands over the clock in gold.

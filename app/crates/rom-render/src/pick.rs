@@ -59,6 +59,10 @@ pub enum HudRegionKind {
     DiplomacyButton,
     /// The diplomacy panel's close button (task 196).
     DiplomacyClose,
+    /// A page button of the diplomacy panel (task 262); the index is the line to show first.
+    DiplomacyPage,
+    /// A page button of the rankings panel (task 262); the index is the line to show first.
+    RankingsPage,
     /// A toggle of the computer assistant's panel (task 193), counted row by row from its top.
     AssistButton,
     /// The fold button of the computer assistant's panel (task 193).
@@ -563,6 +567,13 @@ fn over_panel(layout: &HudLayout, hud: &HudSnapshot, x: f32, y: f32) -> bool {
             .assist
             .as_ref()
             .is_some_and(|p| crate::hud::assist_layout(layout, p).panel.contains(x, y))
+        || (hud.diplomacy_panel.is_none()
+            && !hud.rankings.is_empty()
+            && crate::hud::rankings_layout(layout, &hud.rankings, hud.rankings_start)
+                .pages
+                .iter()
+                .flatten()
+                .any(|(b, _)| b.contains(x, y)))
 }
 
 /// The HUD element at canvas pixel (`x`, `y`), if the HUD covers it.
@@ -605,10 +616,13 @@ pub fn hud_target(
     if let Some(panel) = &hud.diplomacy_panel {
         let at = crate::hud::diplomacy_layout(layout, panel);
         if let Some(i) = at.buttons.iter().position(|b| b.contains(x, y)) {
-            return target(HudRegionKind::DiplomacyButton, i);
+            return target(HudRegionKind::DiplomacyButton, at.first_button + i);
         }
         if at.close.contains(x, y) {
             return target(HudRegionKind::DiplomacyClose, 0);
+        }
+        if let Some((_, first)) = at.pages.iter().flatten().find(|(b, _)| b.contains(x, y)) {
+            return target(HudRegionKind::DiplomacyPage, *first);
         }
         if at.panel.contains(x, y) {
             return target(HudRegionKind::Panel, 0);
@@ -625,6 +639,14 @@ pub fn hud_target(
         }
         if at.panel.contains(x, y) {
             return target(HudRegionKind::Panel, 0);
+        }
+    }
+    // The rankings' page buttons (task 262), while the rankings stand there (the app leaves
+    // their rows out while they are hidden).
+    if hud.diplomacy_panel.is_none() && !hud.rankings.is_empty() {
+        let at = crate::hud::rankings_layout(layout, &hud.rankings, hud.rankings_start);
+        if let Some((_, first)) = at.pages.iter().flatten().find(|(b, _)| b.contains(x, y)) {
+            return target(HudRegionKind::RankingsPage, *first);
         }
     }
     // The "Find my avatar" button stands over the world, above the minimap (task 253).

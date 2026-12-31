@@ -200,3 +200,79 @@ fn dormant_slots_are_closed_to_orders_and_resets() {
         "taken once"
     );
 }
+
+/// Task 262: the slots of a 32-player open world.
+const MANY: u32 = 32;
+
+/// A 32-slot open world in which every slot is taken, eight at a time, then plays on: leader and
+/// follower stay identical; the final hash and the positions of every slot's first buildings.
+fn many_slots() -> (u64, Vec<(PlayerId, rom_sim::Pos)>) {
+    let settings = MatchSettings {
+        content: ContentRequest {
+            seed: 11,
+            players: MANY,
+            style: Some("map.solar".into()),
+            ..ContentRequest::default()
+        },
+        map: MapKind::Universe,
+        ai: None,
+        humans: (1..=MANY).map(PlayerId).collect(),
+        open_world: true,
+        ..MatchSettings::default()
+    };
+    let mut leader = settings.build().expect("built").leader();
+    let mut follower = settings.build().expect("built").follower();
+    assert_eq!(leader.world().open_world().sites.len(), MANY as usize);
+    let mut taken = 0;
+    while leader.world().tick() < 600 {
+        let tick = leader.world().tick();
+        let inputs: Vec<Input> = if (10..=40).contains(&tick) && tick.is_multiple_of(10) {
+            let wave = (tick / 10 - 1) as u32;
+            (1..=8)
+                .map(|i| Input::TakeSlot(PlayerId(wave * 8 + i)))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let outcome = leader.lead(inputs);
+        assert!(outcome.refused.is_empty(), "{:?}", outcome.refused);
+        taken += outcome
+            .journal
+            .entries
+            .iter()
+            .filter(|e| matches!(e, Entry::SlotTaken { .. }))
+            .count();
+        follower.follow(&outcome.journal).expect("in step");
+        let now = leader.world().tick();
+        if now.is_multiple_of(100) {
+            assert_eq!(leader.world().hash(), follower.world().hash(), "tick {now}");
+        }
+    }
+    assert_eq!(taken, MANY as usize);
+    let world = leader.world();
+    let firsts: Vec<(PlayerId, rom_sim::Pos)> = (1..=MANY)
+        .map(PlayerId)
+        .map(|p| {
+            assert!(!world.is_dormant(p), "{p:?} woke");
+            let first = world
+                .entities()
+                .find(|e| e.owner == p)
+                .unwrap_or_else(|| panic!("{p:?} has a town"));
+            (p, first.pos)
+        })
+        .collect();
+    // No two newcomers were put on the same spot.
+    for (i, a) in firsts.iter().enumerate() {
+        for b in &firsts[i + 1..] {
+            assert_ne!(a.1, b.1, "{:?} and {:?} share a start", a.0, b.0);
+        }
+    }
+    assert_eq!(world.hash(), follower.world().hash());
+    (world.hash(), firsts)
+}
+
+#[test]
+fn thirty_two_slots_wake_alike_twice() {
+    let first = many_slots();
+    assert_eq!(many_slots(), first, "two runs differ");
+}

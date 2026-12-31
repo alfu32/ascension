@@ -242,6 +242,31 @@ impl World {
 
     /// Whether a player sees a surface entity; contained nodes are hidden.
     pub(crate) fn sees_entity(&self, player: PlayerId, e: &Entity) -> bool {
+        self.sees_entity_where(player, e, |slot, index| {
+            self.visible_index(player, slot, index)
+        })
+    }
+
+    /// [`World::sees_entity`] for a viewer whose team's members are known (`team`, the viewer
+    /// among them, from [`World::sight_team`]): the same answer without looking through every
+    /// player for them (task 262: called for many players and entities each tick).
+    pub(crate) fn sees_entity_among(
+        &self,
+        player: PlayerId,
+        team: &[PlayerId],
+        e: &Entity,
+    ) -> bool {
+        self.sees_entity_where(player, e, |slot, index| {
+            self.visible_among(player, team, slot, index)
+        })
+    }
+
+    fn sees_entity_where(
+        &self,
+        player: PlayerId,
+        e: &Entity,
+        visible: impl Fn(usize, usize) -> bool,
+    ) -> bool {
         if e.container_id.is_some() {
             return false;
         }
@@ -267,8 +292,40 @@ impl World {
                     self.surfaces[slot]
                         .geo
                         .pos_index(pos)
-                        .is_some_and(|index| self.visible_index(player, slot, index))
+                        .is_some_and(|index| visible(slot, index))
                 })
+    }
+
+    /// The players of `player`'s team, `player` among them, in id order; none for a player
+    /// not in the match.
+    pub(crate) fn sight_team(&self, player: PlayerId) -> Vec<PlayerId> {
+        let Some(team) = self.players.get(&player).map(|p| p.team) else {
+            return Vec::new();
+        };
+        self.players
+            .values()
+            .filter(|q| q.team == team)
+            .map(|q| q.id)
+            .collect()
+    }
+
+    /// [`World::visible_index`] with the team's members known ([`World::sight_team`]).
+    pub(crate) fn visible_among(
+        &self,
+        player: PlayerId,
+        team: &[PlayerId],
+        slot: usize,
+        index: usize,
+    ) -> bool {
+        if team.is_empty() {
+            return false;
+        }
+        if self.is_ascended(player) {
+            return true;
+        }
+        let vision = &self.surfaces[slot].vision;
+        team.iter()
+            .any(|q| vision.players.get(q).is_some_and(|v| v.count[index] > 0))
     }
 
     pub(crate) fn visible_index(&self, player: PlayerId, slot: usize, index: usize) -> bool {

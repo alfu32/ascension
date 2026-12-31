@@ -22,7 +22,7 @@ const SERVE_USAGE: &str = "usage: rom serve [--bind <addr>] [--port <n>] [--path
 [--home-size <n>] [--start-placement <separate|together>] [--city-area <on|off>] [--gather-rate <pct>] [--research-speed <pct>] [--curfew \"<roster>\"] [--age <ordinal>] [--humans <n>] \
 [--ai <profile:difficulty,...|none>] [--factions <key,key,...>] [--speed <percent>] \
 [--on-disconnect <pause-then-computer|idle|computer>] [--wait-seconds <n>] [--takeover <profile:difficulty>] \
-[--autosave-minutes <n>] [--countdown-seconds <n>] [--drop-in] [--open-world] [--seat-free-after <game minutes>] \
+[--autosave-minutes <n>] [--countdown-seconds <n>] [--drop-in] [--open-world] [--wait-for-clients] [--seat-free-after <game minutes>] \
 [--admission <key|open|password>] [--password-file <file>] [--slots-per-address <n>] [--trust-proxy] \
 [--admin-password-file <file>] \
 [--admin-token-file <file>] [--admin-presets <file>] [--admin-archive-dir <dir>]";
@@ -102,7 +102,7 @@ fn print_bans(server: &ServerHandle) {
 }
 
 /// A map preset's name, or a map style key as given.
-fn style_key(text: &str) -> String {
+pub(crate) fn style_key(text: &str) -> String {
     match text.to_ascii_lowercase().as_str() {
         "planet" => "map.one_world".into(),
         "solar" => "map.solar".into(),
@@ -264,6 +264,11 @@ pub fn serve(mut args: impl Iterator<Item = String>) -> Result<()> {
         // An open world (task 260): drop-in, free slots hold nothing, the match never ends.
         if flag == "--open-world" {
             plan.open_world = true;
+            continue;
+        }
+        // Strict lockstep: each tick waits for every connected client (`rom bench-net`).
+        if flag == "--wait-for-clients" {
+            config.wait_for_clients = true;
             continue;
         }
         let value = args

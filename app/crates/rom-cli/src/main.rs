@@ -1,6 +1,7 @@
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 mod ai_match_cmd;
 mod battle_cmd;
+mod bench_net_cmd;
 mod duel_cmd;
 mod fight_matrix_cmd;
 mod first_attack_cmd;
@@ -34,7 +35,7 @@ fn main() -> ExitCode {
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = env::args().skip(1);
     let command = args.next().ok_or(
-        "usage: rom <build-rules|check-rules|run|battle|siege|mapgen|territory|universe|playthrough|report|ai-match|replay-hash|duel|first-attack|fight-matrix|wealth|model|serve|keys|client> [options]",
+        "usage: rom <build-rules|check-rules|run|battle|siege|mapgen|territory|universe|playthrough|report|ai-match|replay-hash|duel|first-attack|fight-matrix|wealth|model|serve|keys|client|bench-net> [options]",
     )?;
     if command == "--version" {
         // The rules fingerprint: two builds play together only when it is the same.
@@ -53,6 +54,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     if command == "client" {
         return net_cmd::client(args);
+    }
+    if command == "bench-net" {
+        return bench_net_cmd::run(args);
     }
     if command == "report" {
         return report_cmd::run(args);

@@ -74,6 +74,8 @@ pub struct DiplomacyState {
     pub open: bool,
     /// The action of each button, in panel order.
     pub actions: Vec<DiplomacyAction>,
+    /// The first line shown when they do not all fit (task 262).
+    pub start: usize,
 }
 
 /// Whether a player still plays: may ask, answer and leave.
@@ -171,7 +173,13 @@ pub fn panel(world: &World, me: PlayerId) -> (HudDiplomacy, Vec<DiplomacyAction>
     }
     // The person's team.
     let Some(mine) = world.team_of(me) else {
-        return (HudDiplomacy { lines }, actions);
+        return (
+            HudDiplomacy {
+                lines,
+                ..HudDiplomacy::default()
+            },
+            actions,
+        );
     };
     lines.push(heading("YOUR TEAM"));
     let leave = can && world.can_leave_team(me);
@@ -241,7 +249,13 @@ pub fn panel(world: &World, me: PlayerId) -> (HudDiplomacy, Vec<DiplomacyAction>
             lines.push(line(text, colour_of(first), &[]));
         }
     }
-    (HudDiplomacy { lines }, actions)
+    (
+        HudDiplomacy {
+            lines,
+            ..HudDiplomacy::default()
+        },
+        actions,
+    )
 }
 
 #[cfg(test)]

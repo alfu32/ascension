@@ -834,6 +834,8 @@ fn parse_line(
                 "top" => HudRegionKind::TopButton,
                 "diplomacy" => HudRegionKind::DiplomacyButton,
                 "diplomacy-close" => HudRegionKind::DiplomacyClose,
+                "diplomacy-page" => HudRegionKind::DiplomacyPage,
+                "rankings-page" => HudRegionKind::RankingsPage,
                 "ascend-side" => HudRegionKind::AscendSide,
                 "ascend-avatar" => HudRegionKind::AscendAvatar,
                 "ascend-confirm" => HudRegionKind::AscendConfirm,

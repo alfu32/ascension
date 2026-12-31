@@ -781,7 +781,7 @@
       el("p", { class: "asc-muted" }, "One key admits one person once; it does not reserve a seat. The server keeps only a hash: a new key is shown here once, so copy it now and hand it on privately."),
       el("p", {}, "Unused: ", el("strong", {}, String(keys?.unused ?? "—")), " · used: ", el("strong", {}, String(keys?.used ?? "—"))),
       el("div", { class: "asc-actions" },
-        el("label", { class: "asc-actions" }, el("span", {}, "How many"), el("input", { id: "key-count", class: "asc-input count", type: "number", min: 1, max: 8, value: state.keyCount, oninput: (e) => { state.keyCount = e.target.value; } })),
+        el("label", { class: "asc-actions" }, el("span", {}, "How many"), el("input", { id: "key-count", class: "asc-input count", type: "number", min: 1, max: state.options?.choices?.seats || 64, value: state.keyCount, oninput: (e) => { state.keyCount = e.target.value; } })),
         el("button", { class: "asc-button gold", type: "button", disabled: state.busy, onclick: addKeys }, "Create keys"),
         el("button", { class: "asc-button danger", type: "button", disabled: state.busy || !keys?.unused, onclick: withdrawUnused }, "Withdraw all unused keys")),
       el("p", { class: "asc-muted" }, "Withdrawing makes every key not yet used stop working at once (for lost or exposed keys). People already seated keep their seats; they rejoin with their seat token, not a key. A new match starts with no keys."),

@@ -9,8 +9,8 @@ use serde_json::Value;
 use super::form::Form;
 use crate::args;
 
-/// The most players in one match.
-const MAX_PLAYERS: u32 = 8;
+/// The most players in one match (task 262: the one limit of `rom-match`).
+const MAX_PLAYERS: u32 = rom_match::MAX_SEATS;
 
 /// The game speeds the simple forms offer (task 186), in percent of the normal 20 ticks a
 /// second; the game and `rom serve` take any speed from 1 to 10 000.
@@ -671,7 +671,8 @@ mod tests {
                 "idle",
             ])
         );
-        simple.set("remote", "7");
+        // One here, 63 away and one computer: 65 players, one more than a match may have.
+        simple.set("remote", "63");
         assert!(simple.options(Mode::Host, &mix(), 1).is_err());
         // Task 183: the wait for a dropped person and the autosave reach a hosted match.
         simple.set("remote", "1");
@@ -785,7 +786,7 @@ mod tests {
             assert!(bad(Mode::Host, "port", port), "{port}");
             assert!(bad(Mode::Serve, "port", port), "{port}");
         }
-        assert!(bad(Mode::Play, "opponents", "8"));
+        assert!(bad(Mode::Play, "opponents", "64"));
         assert!(bad(Mode::Play, "seed", "-1"));
         assert!(bad(Mode::Play, "speed", "0"));
         assert!(bad(Mode::Serve, "bind", ""));
@@ -814,18 +815,18 @@ mod tests {
     #[test]
     fn steppers_stay_in_bounds() {
         let mut simple = Simple::default();
-        for _ in 0..20 {
+        for _ in 0..70 {
             simple.step("opponents", 1);
         }
-        assert_eq!(simple.get("opponents"), "7");
-        for _ in 0..20 {
+        assert_eq!(simple.get("opponents"), "63");
+        for _ in 0..70 {
             simple.step("opponents", -1);
         }
         assert_eq!(simple.get("opponents"), "0");
         simple.step("remote", -5);
         assert_eq!(simple.get("remote"), "1");
         simple.step("humans", 100);
-        assert_eq!(simple.get("humans"), "8");
+        assert_eq!(simple.get("humans"), "64");
         simple.set("computers", "junk");
         simple.step("computers", 1);
         assert_eq!(simple.get("computers"), "1");
@@ -835,7 +836,10 @@ mod tests {
         // Every count the steppers reach is one the forms accept.
         let mut play = Simple::default();
         play.step("opponents", 99);
-        assert_eq!(play.options(Mode::Play, &mix(), 1).unwrap().players, 8);
+        assert_eq!(
+            play.options(Mode::Play, &mix(), 1).unwrap().players,
+            MAX_PLAYERS
+        );
         let mut serve = Simple::default();
         serve.set("computers", "0");
         serve.step("humans", 99);
@@ -844,7 +848,7 @@ mod tests {
                 .options(Mode::Serve, &mix(), 1)
                 .unwrap()
                 .remote_players,
-            8
+            MAX_PLAYERS
         );
     }
 
