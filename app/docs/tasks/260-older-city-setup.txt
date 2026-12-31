@@ -1,0 +1,6 @@
+# Task 260 screenshot setup: a city and two marines of the computer (player 4, another race on
+# another planet) beside the first slot's planned start site, so a newcomer's start comes beside
+# an older city.
+0 place 4 bld.city @9,2
+0 place 4 unit.marine @7,-3
+0 place 4 unit.marine @8,-4

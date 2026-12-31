@@ -58,8 +58,21 @@ pub(super) fn rows(host: &str, servers: &[PublicServer], ours: &str) -> Vec<Row>
     rows
 }
 
-/// A drop-in match's free seats (task 238), for the end of its line.
+/// A drop-in match's free seats (task 238), or an open world's free slots and active players
+/// (task 260), for the end of its line.
 fn drop_in(server: &PublicServer) -> String {
+    if server.open_world {
+        let slots = match server.free_seats {
+            0 => "no free slot".to_owned(),
+            1 => "1 free slot".to_owned(),
+            n => format!("{n} free slots"),
+        };
+        let active = match server.active_players {
+            1 => "1 active".to_owned(),
+            n => format!("{n} active"),
+        };
+        return format!(" · open world · {slots} · {active}");
+    }
     if !server.drop_in {
         return String::new();
     }
@@ -96,6 +109,8 @@ mod tests {
             phase: Some(phase.into()),
             drop_in: false,
             free_seats: 0,
+            open_world: false,
+            active_players: 0,
         }
     }
 
@@ -134,6 +149,18 @@ mod tests {
         assert_eq!(
             super::rows("https://ascension.example.org/", &[drop], "0.167.0")[0].line,
             "open · version 0.167.0 · 1 player · playing · drop-in · 2 free seats"
+        );
+        // Task 260: an open world says so, with its free slots and active players.
+        let world = PublicServer {
+            drop_in: true,
+            open_world: true,
+            free_seats: 3,
+            active_players: 2,
+            ..server("world", "Open world", "0.167.0", 1, "playing")
+        };
+        assert_eq!(
+            super::rows("https://ascension.example.org/", &[world], "0.167.0")[0].line,
+            "world · version 0.167.0 · 1 player · playing · open world · 3 free slots · 2 active"
         );
         assert!(
             super::rows("", &list, "0.167.0").is_empty(),

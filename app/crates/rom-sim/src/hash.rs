@@ -654,7 +654,39 @@ impl StateHash {
                 crate::PlayerStatus::Defeated => 1,
                 crate::PlayerStatus::Won => 2,
                 crate::PlayerStatus::Ascended => 3,
+                crate::PlayerStatus::Dormant => 4,
             }]);
+        }
+        // Only in an open world (task 260), so other matches keep their hashes.
+        if v.options.open_world {
+            self.bytes(b"open_world");
+            self.u64(v.open.sites.len() as u64);
+            for (player, site) in &v.open.sites {
+                self.u32(player.0);
+                self.pos(*site);
+            }
+            self.u64(v.open.fresh.len() as u64);
+            for (player, p) in &v.open.fresh {
+                self.u32(player.0);
+                self.u32(p.team);
+                self.u32(p.faction.0);
+                self.u32(p.age.0);
+                self.u64(p.resources.len() as u64);
+                for (resource, amount) in &p.resources {
+                    self.u32(resource.0);
+                    self.bytes(&amount.to_le_bytes());
+                }
+                self.u64(p.techs.len() as u64);
+                for (tech, times) in &p.techs {
+                    self.u32(tech.0);
+                    self.u32(*times);
+                }
+            }
+            self.u64(v.open.wins.len() as u64);
+            for (player, tick) in &v.open.wins {
+                self.u32(player.0);
+                self.u64(*tick);
+            }
         }
         // Only in matches with people and once ended (task 117).
         if !v.humans.is_empty() {

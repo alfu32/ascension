@@ -907,3 +907,200 @@ fn a_drop_in_match_starts_at_once_and_people_take_free_seats() {
     resumed.stop();
     assert!(state_dir.join("saves/autosave.rom").exists());
 }
+
+/// Task 260: an open world starts with nobody and nothing in its free slots; a person who drops
+/// in gets a start, everyone else sees it in step; an away person's side stays idle; a defeated
+/// person is ejected and the slot is offered again, fresh; the world goes on with nobody in it.
+#[test]
+fn an_open_world_wakes_slots_idles_the_away_and_ejects_the_defeated() {
+    let _one = one_at_a_time();
+    // The computer (player four) is another race than slot one, so its marines, placed around
+    // slot one's planned site, cannot walk home; it is allied with slot one until slot one
+    // leaves the team.
+    let rules = rom_match::load_rules().unwrap();
+    let mut factions: Vec<String> = rom_match::default_factions(&rules, 4)
+        .into_iter()
+        .map(|f| rules.key(f).to_owned())
+        .collect();
+    factions[3] = factions[1].clone();
+    let mut script = String::new();
+    for (dx, dy) in [
+        (-6, 0),
+        (6, 0),
+        (0, 6),
+        (0, -6),
+        (-5, 5),
+        (5, 5),
+        (-5, -5),
+        (5, -5),
+    ] {
+        for _ in 0..3 {
+            script.push_str(&format!("0 place 4 unit.marine @{dx},{dy}\n"));
+        }
+    }
+    let mut config = config(
+        "open-world",
+        MatchPlan {
+            open_world: true,
+            ai: vec![Spec::parse("balanced:easiest").unwrap()],
+            factions,
+            teams: vec![1, 0, 0, 1],
+            script,
+            ..plan(3, "map.solar")
+        },
+    );
+    config.speed = 2_000;
+    let server = Server::start(config).unwrap();
+    let status = until(&server, "600 ticks with nobody", |s| s.tick >= 600);
+    assert!(
+        status.running && status.open_world && status.drop_in,
+        "{status:?}"
+    );
+    assert_eq!(
+        (status.connections, status.free_seats, status.active_players),
+        (0, 3, 1),
+        "{status:?}"
+    );
+    assert!(
+        status.seats[..3]
+            .iter()
+            .all(|s| s.state == SeatState::Open && s.free),
+        "{status:?}"
+    );
+    let keys = server.add_keys(4, false).unwrap();
+    // Bo takes slot two and watches.
+    let bo_until = server.status().tick + 12_000;
+    let bo = spawn(ClientOptions {
+        seat: Some(1),
+        bot: None,
+        ticks: Some(bo_until),
+        ..client(&server, "Bo", Credential::Key(keys[1].clone()))
+    });
+    until(&server, "Bo in the world", |s| {
+        s.seats[1].state == SeatState::Connected && s.active_players == 2
+    });
+    // Ada drops in on slot one: offered the two free slots, both fresh; she gets a start.
+    let ada = spawn(ClientOptions {
+        seat: Some(0),
+        ticks: Some(server.status().tick + 300),
+        ..client(&server, "Ada", Credential::Key(keys[0].clone()))
+    })
+    .join()
+    .unwrap();
+    assert_eq!(ada.seat, 0, "{ada:?}");
+    assert_eq!(ada.offered, [0, 2], "{ada:?}");
+    assert!(
+        ada.offered_seats
+            .iter()
+            .all(|s| s.fresh && !s.home.is_empty())
+    );
+    assert!(
+        ada.events
+            .iter()
+            .any(|e| e.contains("Ada enters the world as")),
+        "{:?}",
+        ada.events
+    );
+    assert!(ada.owned.iter().any(|&(p, n)| p == 1 && n > 0), "{ada:?}");
+    // She left: her slot is idle, nothing plays it. (Her client ran behind the server: the
+    // leader's tick tells when she went.)
+    let status = until(&server, "Ada's slot idle", |s| {
+        s.seats[0].state == SeatState::Idle
+    });
+    let ada_left = status.tick;
+    assert!(
+        !status.seats[0].free && status.free_seats == 1,
+        "{status:?}"
+    );
+    let bo = bo.join().unwrap();
+    assert!(bo.tick >= ada_left + 6_000, "{bo:?}");
+    assert_eq!(bo.desyncs, 0, "{bo:?}");
+    assert!(
+        bo.owned_first.iter().all(|&(p, n)| p == 4 || n == 0),
+        "nobody but the computer holds anything before the first person: {bo:?}"
+    );
+    assert!(bo.owned.iter().any(|&(p, n)| p == 1 && n > 0), "{bo:?}");
+    assert!(bo.owned.iter().any(|&(p, n)| p == 2 && n > 0), "{bo:?}");
+    let idle: Vec<_> = bo
+        .others_orders
+        .iter()
+        .filter(|&&(tick, player)| player == 1 && tick > ada_left + 20)
+        .collect();
+    assert!(idle.is_empty(), "orders for the away player: {idle:?}");
+    // Ada comes back with her token and leaves her team: the computer's marines around her
+    // town turn on it, she is defeated, told so and sent away.
+    let back_at = server.status().tick + 50;
+    let leave = rom_net::WireCommand {
+        player: 1,
+        executor: 0,
+        kind: "leave_team".into(),
+        subject: None,
+        target_entity: None,
+        target_pos: None,
+        queue: false,
+        text: None,
+        facing: None,
+    };
+    let back = spawn(ClientOptions {
+        bot: None,
+        ticks: Some(back_at + 12_000),
+        actions: vec![(
+            back_at,
+            ClientMessage::Order {
+                seq: 1,
+                command: leave,
+            },
+        )],
+        ..client(&server, "Ada", Credential::Token(ada.seat_token.clone()))
+    })
+    .join()
+    .unwrap();
+    assert_eq!(back.seat, 0, "{back:?}");
+    assert!(
+        back.ended
+            .contains("You were defeated. Your slot is open again."),
+        "{back:?}"
+    );
+    let status = until(&server, "slot one open again", |s| {
+        s.seats[0].state == SeatState::Open && s.seats[0].free
+    });
+    assert_eq!(status.free_seats, 2, "{status:?}");
+    // Her token no longer holds it.
+    let refused = hello(
+        &server.local_url(),
+        &Credential::Token(ada.seat_token.clone()),
+        "Ada",
+    )
+    .err()
+    .expect("Ada's slot was reset");
+    assert!(
+        refused_for(&refused, RefuseReason::UnknownToken),
+        "{refused}"
+    );
+    // Cy takes it: fresh, a new start.
+    let cy = spawn(ClientOptions {
+        seat: Some(0),
+        bot: None,
+        ticks: Some(server.status().tick + 300),
+        ..client(&server, "Cy", Credential::Key(keys[2].clone()))
+    })
+    .join()
+    .unwrap();
+    assert_eq!(cy.seat, 0, "{cy:?}");
+    assert!(
+        cy.offered_seats.iter().any(|s| s.seat == 0 && s.fresh),
+        "{cy:?}"
+    );
+    assert!(
+        cy.owned_first.iter().any(|&(p, n)| p == 1 && n == 0),
+        "{cy:?}"
+    );
+    assert!(cy.owned.iter().any(|&(p, n)| p == 1 && n > 0), "{cy:?}");
+    // Every person has left: the world goes on.
+    let gone = until(&server, "everyone gone", |s| s.connections == 0).tick;
+    let status = until(&server, "the world going on", |s| s.tick >= gone + 600);
+    assert!(status.running && status.end_tick.is_none(), "{status:?}");
+    assert_eq!(status.phase, "playing");
+    assert_eq!(status.desyncs, 0, "{status:?}");
+    server.stop();
+}

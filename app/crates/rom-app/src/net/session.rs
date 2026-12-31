@@ -247,7 +247,8 @@ pub fn plan_of(options: &Options, humans: u32) -> Result<MatchPlan, String> {
         cooperative_building: options.cooperative_building,
         teams: options.teams.clone(),
         fixed_teams: !options.team_switching,
-        drop_in: options.drop_in,
+        drop_in: options.drop_in || options.open_world,
+        open_world: options.open_world,
         age: options.age,
         script,
         humans,
@@ -396,10 +397,13 @@ fn run(
     );
     let under_way = matches!(welcome.lobby.phase.as_str(), "playing" | "finished");
     let drop_in = welcome.lobby.settings.drop_in;
+    let open_world = welcome.lobby.settings.open_world;
     update(state, |s| {
         s.phase = Phase::Lobby;
         s.free_seats.clear();
-        s.status = if drop_in {
+        s.status = if open_world {
+            "Entering the open world: it opens as soon as its world is ready …".into()
+        } else if drop_in {
             "Dropping in: the match opens as soon as its world is ready …".into()
         } else if under_way {
             "The match is under way: joining it …".into()
@@ -540,9 +544,15 @@ fn pick_seat(
     connection: &Connection,
     seats: &[rom_net::FreeSeat],
 ) -> Option<u32> {
+    // Only an open world names its slots' homes (task 260).
+    let open_world = seats.iter().any(|s| !s.home.is_empty());
     update(state, |s| {
         s.phase = Phase::PickSeat;
-        s.status = "The match is under way: pick a free seat".into();
+        s.status = if open_world {
+            "The world is under way: pick a free slot".into()
+        } else {
+            "The match is under way: pick a free seat".into()
+        };
         s.free_seats = seats.to_vec();
     });
     let scripted = std::env::var("ROM_NET_SEAT")

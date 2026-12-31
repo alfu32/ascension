@@ -49,9 +49,10 @@ pub fn rankings(world: &World, me: PlayerId) -> Vec<HudRanking> {
             .find(|(_, members)| members.contains(&id))
             .map(|(team, _)| *team)
     };
+    // An open world's free slots are nobody yet (task 260): left out.
     let mut players: Vec<_> = world
         .players()
-        .filter(|p| p.id != PlayerId(0))
+        .filter(|p| p.id != PlayerId(0) && !world.is_dormant(p.id))
         .map(|p| (p, world.score(p.id), world.score_parts(p.id)))
         .collect();
     players.sort_by_key(|(p, score, _)| (std::cmp::Reverse(*score), p.id));

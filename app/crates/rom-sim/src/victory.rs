@@ -95,6 +95,9 @@ pub struct MatchOptions {
     /// Whether the setup forbids switching teams during the match (task 196); off by default:
     /// players may switch.
     pub fixed_teams: bool,
+    /// An open world (task 260): free slots are dormant players, a defeated player's slot is
+    /// reset, and the match never ends; off by default.
+    pub open_world: bool,
 }
 
 impl Default for MatchOptions {
@@ -107,6 +110,7 @@ impl Default for MatchOptions {
             curfew: String::new(),
             cooperative_building: false,
             fixed_teams: false,
+            open_world: false,
         }
     }
 }
@@ -124,6 +128,9 @@ pub enum PlayerStatus {
     /// check of the material game and may descend again; defeated only when its avatar on
     /// Empyrean is killed (task 232).
     Ascended,
+    /// A free slot of an open world (task 260): owns nothing, sees nothing, gives no orders and
+    /// counts in no victory, score or report until a person takes it.
+    Dormant,
 }
 
 /// Why a match reached its end (task 117).
@@ -183,6 +190,8 @@ pub(crate) struct VictoryState {
     pub humans: BTreeSet<PlayerId>,
     /// The end of the match, once reached.
     pub end: Option<MatchEnd>,
+    /// The open-world state (task 260); empty in other matches.
+    pub open: crate::OpenWorld,
 }
 
 impl VictoryState {
@@ -210,6 +219,7 @@ impl VictoryState {
             land_owned: BTreeMap::new(),
             humans: BTreeSet::new(),
             end: None,
+            open: crate::OpenWorld::default(),
         })
     }
 }
@@ -328,7 +338,7 @@ impl World {
         // orders, nor do the ascended to anything material.
         if matches!(
             self.player_status(player),
-            Some(PlayerStatus::Defeated | PlayerStatus::Ascended)
+            Some(PlayerStatus::Defeated | PlayerStatus::Ascended | PlayerStatus::Dormant)
         ) {
             return Err(SimError::OrdersClosed);
         }
@@ -507,7 +517,8 @@ impl World {
     pub(crate) fn update_victory(&mut self) {
         // The first victory is kept; defeats go on being checked while the match goes on.
         self.eliminate_players();
-        if self.victory.outcome == Outcome::Playing {
+        // An open world has no winner but an ascended one (task 260).
+        if self.victory.outcome == Outcome::Playing && !self.victory.options.open_world {
             self.check_victories();
         }
         self.check_end();
@@ -517,8 +528,13 @@ impl World {
     /// in a match with people in it (task 117) also when every human is defeated, or when every
     /// other player is defeated or ascended and one team of humans remains. Ascended humans are
     /// still in the match.
+    /// An open world never ends (task 260): its ascended wins are recorded instead.
     fn check_end(&mut self) {
         if self.victory.end.is_some() {
+            return;
+        }
+        if self.victory.options.open_world {
+            self.record_open_wins();
             return;
         }
         if let Some(player) = self.ascended_victor() {

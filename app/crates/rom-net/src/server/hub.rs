@@ -104,6 +104,14 @@ pub struct Status {
     /// Game ticks a seat's person must have been away before the admin may free the seat.
     #[serde(default)]
     pub seat_free_after: u64,
+    /// An open world (task 260): free slots hold nothing until a person takes one, and the
+    /// match never ends.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub open_world: bool,
+    /// The players in the world now: neither free slots nor defeated (an open world counts
+    /// its active slots; other matches every player not defeated).
+    #[serde(default)]
+    pub active_players: u32,
 }
 
 /// The person holding a human seat.
@@ -184,6 +192,10 @@ struct Pending {
     input: Input,
 }
 
+/// The `seq` of an input the server gives itself (an open world's slot entries, task 260):
+/// a refusal goes to the log, not to a client.
+const SERVER_SEQ: u64 = u64::MAX;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
     Lobby,
@@ -224,6 +236,10 @@ pub(crate) struct Hub {
     keep_playing: std::collections::BTreeSet<u32>,
     /// The host locked the teams in the lobby (task 195).
     teams_locked: bool,
+    /// An open world's ascended wins already announced (task 260).
+    wins_announced: usize,
+    /// An open world's seats whose defeated player has a reset queued (task 260).
+    resetting: std::collections::BTreeSet<u32>,
 }
 
 /// The playable factions' keys.
@@ -301,7 +317,9 @@ fn setup_of(
             teams
         },
         fixed_teams: plan.fixed_teams,
-        drop_in: plan.drop_in,
+        // An open world is always drop-in (task 260).
+        drop_in: plan.drop_in || plan.open_world,
+        open_world: plan.open_world,
         age: plan.age,
         script: plan.script.clone(),
         ai: plan.ai.iter().map(Spec::to_string).collect(),
@@ -346,6 +364,7 @@ impl Hub {
                 teams: Vec::new(),
                 fixed_teams: false,
                 drop_in: false,
+                open_world: false,
                 age: None,
                 script: String::new(),
                 ai: Vec::new(),
@@ -377,6 +396,8 @@ impl Hub {
             finished: None,
             keep_playing: Default::default(),
             teams_locked: false,
+            wins_announced: 0,
+            resetting: Default::default(),
         };
         if hub.config.resume && hub.db.match_row()?.is_some() {
             hub.resume()?;
@@ -436,7 +457,9 @@ impl Hub {
                 plan.humans,
                 plan.ai.len(),
                 plan.style.as_deref().unwrap_or("(default)"),
-                if plan.drop_in {
+                if plan.open_world {
+                    ", open world (no lobby, never ends)"
+                } else if plan.drop_in {
                     ", drop-in (no lobby)"
                 } else {
                     ""
@@ -526,6 +549,7 @@ impl Hub {
                 started.elapsed().as_millis()
             ),
         );
+        self.wins_announced = core.world().open_world().wins.len();
         self.core = Some(core);
         self.phase = Phase::Playing;
         self.check_finished();
@@ -534,7 +558,7 @@ impl Hub {
             if seat.human && seat.person.is_some() {
                 self.dropped(index as u32);
             } else {
-                self.seats[index].state = SeatState::Computer;
+                self.seats[index].state = self.unheld_state(index);
             }
         }
         self.next_tick = Instant::now();
@@ -771,8 +795,13 @@ impl Hub {
             .map(|p| ((p.seat, p.seq), p.input))
             .unzip();
         let outcome = core.lead(inputs);
+        let mut refused_slots = Vec::new();
         for refusal in &outcome.refused {
             let (seat, seq) = meta[refusal.index];
+            if seq == SERVER_SEQ {
+                refused_slots.push((seat, refusal.reason.clone()));
+                continue;
+            }
             if let Some(id) = self.seats[seat as usize].conn {
                 send(
                     &self.conns,
@@ -801,7 +830,167 @@ impl Hub {
                 &format!("tick {}: {problem}", outcome.journal.tick),
             );
         }
+        for (seat, reason) in refused_slots {
+            self.slot_refused(seat, &reason);
+        }
+        if self.setup.open_world {
+            self.open_world_tick();
+        }
         self.check_finished();
+    }
+
+    /// The state of a seat nobody holds during play: a computer's, or in an open world
+    /// (task 260) open while its slot is free and idle while it holds an abandoned domain.
+    fn unheld_state(&self, index: usize) -> SeatState {
+        let seat = &self.seats[index];
+        if !self.setup.open_world || !seat.human {
+            return SeatState::Computer;
+        }
+        let dormant = self
+            .core
+            .as_ref()
+            .is_some_and(|core| core.world().is_dormant(seat.player()));
+        if dormant {
+            SeatState::Open
+        } else {
+            SeatState::Idle
+        }
+    }
+
+    /// After every tick of an open world (task 260): a defeated player's person is ejected and
+    /// the slot's reset queued for the next tick; a reset slot is offered again; an ascended
+    /// win is announced while the world goes on.
+    fn open_world_tick(&mut self) {
+        let Some(core) = self.core.as_ref() else {
+            return;
+        };
+        let world = core.world();
+        let statuses: Vec<Option<rom_sim::PlayerStatus>> = self
+            .seats
+            .iter()
+            .map(|s| world.player_status(s.player()))
+            .collect();
+        let wins: Vec<(PlayerId, Option<rom_sim::Side>)> = world.open_world().wins
+            [self.wins_announced.min(world.open_world().wins.len())..]
+            .iter()
+            .map(|(player, _)| (*player, world.ascended_path(*player).map(|p| p.side)))
+            .collect();
+        for (index, status) in statuses.into_iter().enumerate() {
+            let seat = index as u32;
+            if !self.seats[index].human {
+                continue;
+            }
+            match status {
+                Some(rom_sim::PlayerStatus::Defeated) if !self.resetting.contains(&seat) => {
+                    self.eject(seat);
+                }
+                Some(rom_sim::PlayerStatus::Dormant) if self.resetting.remove(&seat) => {
+                    self.seats[index].state = SeatState::Open;
+                    let text = format!("{} is free to take again: a fresh start", self.race(index));
+                    log(&self.config, &text);
+                    self.broadcast(&ServerMessage::Seat {
+                        seat,
+                        state: SeatState::Open,
+                        wait_seconds: None,
+                    });
+                    self.lobby_changed();
+                }
+                _ => {}
+            }
+        }
+        for (player, side) in wins {
+            self.wins_announced += 1;
+            let name = self
+                .seats
+                .iter()
+                .find(|s| s.player() == player)
+                .map_or_else(|| format!("Player {}", player.0), Seat::name);
+            let side = match side {
+                Some(side) => side.key().to_owned(),
+                None => "ascended".to_owned(),
+            };
+            let text = format!("{name} has won as {side}. The world goes on.");
+            log(&self.config, &text);
+            self.broadcast(&ServerMessage::Notice { text });
+        }
+    }
+
+    /// An open world's defeated player (task 260): its person is told and their session ends,
+    /// the seat token is withdrawn, and the reset of the slot goes into the next tick.
+    fn eject(&mut self, seat: u32) {
+        let index = seat as usize;
+        let name = self.seats[index].name();
+        let race = self.race(index);
+        if let Some(id) = self.seats[index].conn.take() {
+            send(
+                &self.conns,
+                id,
+                &ServerMessage::Bye {
+                    reason: "You were defeated. Your slot is open again.".into(),
+                },
+            );
+            close(&self.conns, id, "defeated");
+            if let Some(conn) = self.conns.get_mut(&id) {
+                conn.seat = None;
+                conn.following = false;
+            }
+        }
+        let held = self.seats[index].person.is_some();
+        self.seats[index].person = None;
+        self.seats[index].former = None;
+        self.seats[index].away_since = None;
+        self.seats[index].ready = false;
+        self.seats[index].state = SeatState::Idle;
+        self.resetting.insert(seat);
+        self.inputs.push(Pending {
+            seat,
+            seq: SERVER_SEQ,
+            input: Input::ResetSlot(self.seats[index].player()),
+        });
+        let text = if held {
+            format!("{name} was defeated and leaves the world: {race} will be free to take")
+        } else {
+            format!("{race} was defeated: its slot will be free to take")
+        };
+        log(&self.config, &text);
+        self.broadcast(&ServerMessage::Notice { text });
+        self.store_or_log();
+        self.lobby_changed();
+    }
+
+    /// An open world's slot entry the leader refused (task 260): a new start with no room
+    /// sends its person away and frees the seat; anything else is logged.
+    fn slot_refused(&mut self, seat: u32, reason: &str) {
+        let index = seat as usize;
+        log(
+            &self.config,
+            &format!("seat {seat}'s slot entry was refused: {reason}"),
+        );
+        let dormant = self
+            .core
+            .as_ref()
+            .is_some_and(|core| core.world().is_dormant(self.seats[index].player()));
+        if !dormant || self.resetting.contains(&seat) {
+            return;
+        }
+        if let Some(id) = self.seats[index].conn.take() {
+            send(
+                &self.conns,
+                id,
+                &ServerMessage::Bye {
+                    reason: reason.to_owned(),
+                },
+            );
+            close(&self.conns, id, "no room");
+            if let Some(conn) = self.conns.get_mut(&id) {
+                conn.seat = None;
+                conn.following = false;
+            }
+        }
+        self.seats[index].person = None;
+        self.seats[index].state = SeatState::Open;
+        self.store_or_log();
+        self.lobby_changed();
     }
 
     /// Countdown, waiting seats, silent connections, the autosave.
@@ -1422,7 +1611,13 @@ impl Hub {
             let free = self.free_seats();
             let only = (free.len() == 1).then(|| free[0].seat);
             match pick.filter(|s| free.iter().any(|f| f.seat == *s)).or(only) {
-                Some(seat) if pick.is_none_or(|p| p == seat) => seat as usize,
+                Some(seat) if pick.is_none_or(|p| p == seat) => {
+                    // An open world's fresh slot needs room for a new start (task 260).
+                    if let Err(detail) = self.room_for(seat as usize) {
+                        return self.refuse(id, RefuseReason::NoRoom, detail);
+                    }
+                    seat as usize
+                }
                 _ if free.is_empty() => {
                     let detail = "match full: no seat is free to take".into();
                     return self.refuse(id, RefuseReason::MatchFull, detail);
@@ -1474,10 +1669,49 @@ impl Hub {
         self.seats[index].ready = false;
         self.seats[index].away_since = None;
         self.failures.remove(&ip);
+        let fresh = self.setup.open_world
+            && self
+                .core
+                .as_ref()
+                .is_some_and(|core| core.world().is_dormant(self.seats[index].player()));
         self.admit(id, index as u32, token);
-        if drop_in {
+        if fresh {
+            self.enter_world(index);
+        } else if drop_in {
             self.announce_join(index);
         }
+    }
+
+    /// Whether an open world's free slot has room for a new start (task 260): always for an
+    /// abandoned domain and in other matches.
+    fn room_for(&self, index: usize) -> Result<(), String> {
+        let Some(core) = self.core.as_ref() else {
+            return Ok(());
+        };
+        let player = self.seats[index].player();
+        if !self.setup.open_world || !core.world().is_dormant(player) {
+            return Ok(());
+        }
+        core.world().open_start_site(player).map(|_| ())
+    }
+
+    /// A person takes a fresh slot of an open world (task 260): the slot wakes at the next
+    /// tick (a journal entry every follower applies) and everyone reads
+    /// "<name> enters the world as <race>".
+    fn enter_world(&mut self, index: usize) {
+        let player = self.seats[index].player();
+        self.inputs.push(Pending {
+            seat: index as u32,
+            seq: SERVER_SEQ,
+            input: Input::TakeSlot(player),
+        });
+        let text = format!(
+            "{} enters the world as {}",
+            self.seats[index].name(),
+            self.race(index)
+        );
+        log(&self.config, &text);
+        self.broadcast(&ServerMessage::Notice { text });
     }
 
     /// A drop-in seat taken back by the token of the person who gave it up or had it freed
@@ -1532,8 +1766,12 @@ impl Hub {
             && self.phase == Phase::Playing
             && seat.human
             && seat.person.is_none()
+            && !self.resetting.contains(&seat.index)
             && self.core.as_ref().is_some_and(|core| {
-                core.world().player_status(seat.player()) == Some(rom_sim::PlayerStatus::Playing)
+                // An open world's free slot is dormant (task 260).
+                let status = core.world().player_status(seat.player());
+                status == Some(rom_sim::PlayerStatus::Playing)
+                    || (self.setup.open_world && status == Some(rom_sim::PlayerStatus::Dormant))
             })
     }
 
@@ -1559,6 +1797,16 @@ impl Hub {
                         .map_or(0, |a| a.ordinal),
                     score: world.score(player),
                     cities: world.cities(player).len() as u32,
+                    fresh: world.is_dormant(player),
+                    home: if self.setup.open_world {
+                        world
+                            .slot_home(player)
+                            .and_then(|b| world.body(b))
+                            .map(|b| b.name.clone())
+                            .unwrap_or_default()
+                    } else {
+                        String::new()
+                    },
                 }
             })
             .collect()
@@ -1601,7 +1849,10 @@ impl Hub {
             conn.seat = None;
             conn.following = false;
         }
-        if self.seats[index].state != SeatState::Computer {
+        if self.setup.open_world {
+            // An open world's domain stays idle under nobody (task 260).
+            self.idle(seat);
+        } else if self.seats[index].state != SeatState::Computer {
             self.take_over(seat);
         }
         let text = format!("{name} left the seat: {race} is free to take");
@@ -1649,7 +1900,9 @@ impl Hub {
         self.seats[index].former = self.seats[index].person.take();
         self.seats[index].away_since = None;
         self.seats[index].ready = false;
-        if self.seats[index].state != SeatState::Computer {
+        if self.setup.open_world {
+            self.idle(seat);
+        } else if self.seats[index].state != SeatState::Computer {
             self.take_over(seat);
         }
         let text = format!(
@@ -1770,6 +2023,11 @@ impl Hub {
     /// What the disconnect policy does to a seat whose person dropped during play.
     fn drop_policy(&mut self, seat: u32) {
         let index = seat as usize;
+        // In an open world nothing plays an away person's side (task 260).
+        if self.setup.open_world {
+            self.idle(seat);
+            return;
+        }
         match self.config.on_disconnect {
             DisconnectPolicy::PauseThenComputer => {
                 self.seats[index].state = SeatState::Waiting;
@@ -1798,6 +2056,19 @@ impl Hub {
             }
             DisconnectPolicy::Computer => self.take_over(seat),
         }
+    }
+
+    /// Nothing plays the seat: its units only do what the simulation does by itself (an open
+    /// world, task 260).
+    fn idle(&mut self, seat: u32) {
+        let index = seat as usize;
+        self.seats[index].wait_until = None;
+        self.seats[index].state = SeatState::Idle;
+        self.broadcast(&ServerMessage::Seat {
+            seat,
+            state: SeatState::Idle,
+            wait_seconds: None,
+        });
     }
 
     /// A computer plays the seat until its person returns.
@@ -1901,7 +2172,9 @@ impl Hub {
         if matches!(self.phase, Phase::Playing | Phase::Stopped) {
             return;
         }
-        let person = |s: &Seat| s.human && s.person.is_some();
+        // An open world's human seats are its slots, held or not (task 260): nothing plays them.
+        let open_world = self.setup.open_world;
+        let person = |s: &Seat| s.human && (open_world || s.person.is_some());
         self.setup.humans = self
             .seats
             .iter()
@@ -1943,6 +2216,8 @@ impl Hub {
             let seat = &self.seats[index];
             if !person(seat) {
                 self.seats[index].state = SeatState::Computer;
+            } else if seat.person.is_none() {
+                self.seats[index].state = self.unheld_state(index);
             } else if seat.conn.is_some() {
                 self.seats[index].state = SeatState::Connected;
             } else {
@@ -2314,6 +2589,23 @@ impl Hub {
             drop_in: self.setup.drop_in,
             free_seats: (0..self.seats.len()).filter(|i| self.is_free(*i)).count() as u32,
             seat_free_after: self.config.seat_free_after,
+            open_world: self.setup.open_world,
+            active_players: self.core.as_ref().map_or(0, |core| {
+                let world = core.world();
+                world
+                    .players()
+                    .filter(|p| {
+                        p.id != PlayerId(0)
+                            && !matches!(
+                                world.player_status(p.id),
+                                Some(
+                                    rom_sim::PlayerStatus::Dormant
+                                        | rom_sim::PlayerStatus::Defeated
+                                )
+                            )
+                    })
+                    .count() as u32
+            }),
         };
         if let Ok(mut shared) = self.status.lock() {
             *shared = status;

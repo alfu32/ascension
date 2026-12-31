@@ -34,6 +34,10 @@ pub struct PublicServer {
     pub drop_in: bool,
     /// The seats free to take now (a drop-in match).
     pub free_seats: u64,
+    /// An open world (task 260): free slots hold nothing until someone takes one; it never ends.
+    pub open_world: bool,
+    /// Players in the world now (an open world): neither dormant nor defeated.
+    pub active_players: u64,
 }
 
 impl PublicServer {
@@ -181,7 +185,7 @@ mod tests {
     #[test]
     fn a_listing_is_read_and_its_addresses_are_made() {
         let body = br#"{"servers":[
-            {"name":"main","title":"Ascension","version":"0.167.0","players":3,"phase":"playing","drop_in":true,"free_seats":2,"path":"/s/main/"},
+            {"name":"main","title":"Ascension","version":"0.167.0","players":3,"phase":"playing","drop_in":true,"free_seats":2,"open_world":true,"active_players":4,"path":"/s/main/"},
             {"name":"old","title":"","version":"0.160.0","players":0,"phase":null},
             {"name":"../x","title":"bad","version":"0.167.0"}
         ]}"#;
@@ -192,6 +196,9 @@ mod tests {
         // Task 238: a drop-in match and its free seats; a list without them has none.
         assert!(list[0].drop_in && list[0].free_seats == 2);
         assert!(!list[1].drop_in && list[1].free_seats == 0);
+        // Task 260: an open world and its active players.
+        assert!(list[0].open_world && list[0].active_players == 4);
+        assert!(!list[1].open_world && list[1].active_players == 0);
         let host = host_url("ascension.example.org").unwrap();
         assert_eq!(
             list[0].address(&host),

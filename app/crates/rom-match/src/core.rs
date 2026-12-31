@@ -26,7 +26,7 @@
 //! players, governors or visited-planet surfaces itself.
 
 use rom_mapgen::{SpherePlanet, Universe};
-use rom_sim::{BodyId, Command, PlayerId, World};
+use rom_sim::{BodyId, Command, PlayerId, Pos, World};
 
 use crate::computer::{ComputerPlayers, TickReport};
 use crate::curfew::Roster;
@@ -53,6 +53,11 @@ pub enum Input {
     /// The operator replaces the curfew roster during play (task 188): the roster's text,
     /// empty for none. A roster that does not read is refused.
     CurfewRoster(String),
+    /// A person takes a free slot of an open world (task 260): the dormant player wakes with a
+    /// starting town at the first free planned site of its home. Refused when there is no room.
+    TakeSlot(PlayerId),
+    /// An open world's defeated player is reset to a free slot (task 260).
+    ResetSlot(PlayerId),
 }
 
 /// One change of the world in a journal.
@@ -72,6 +77,16 @@ pub enum Entry {
     /// The curfew roster replaced during play (task 188), as the roster spells it; empty for
     /// none. The switch the new roster calls for follows as its own entry.
     CurfewRoster(String),
+    /// A free slot of an open world taken (task 260): the player wakes and its starting town
+    /// stands with its city at `site`.
+    SlotTaken {
+        /// The player.
+        player: PlayerId,
+        /// Where its city stands.
+        site: Pos,
+    },
+    /// An open world's defeated player reset to a free slot (task 260).
+    SlotReset(PlayerId),
 }
 
 /// Everything that changed the world at one tick before it stepped.
@@ -245,6 +260,21 @@ impl MatchCore {
                 self.roster = roster;
                 Ok(())
             }
+            Input::TakeSlot(player) => {
+                let site = self.world.open_start_site(player)?;
+                self.drain();
+                crate::setup::take_slot(&mut self.world, player, site)?;
+                self.pending.push(Entry::SlotTaken { player, site });
+                Ok(())
+            }
+            Input::ResetSlot(player) => {
+                self.drain();
+                self.world
+                    .reset_slot(player)
+                    .map_err(|error| format!("player {}'s slot: {error}", player.0))?;
+                self.pending.push(Entry::SlotReset(player));
+                Ok(())
+            }
         }
     }
 
@@ -325,6 +355,18 @@ impl MatchCore {
                         .map_err(|error| desync(format!("entry {index}: {error}")))?;
                     self.world.change_curfew_roster(roster.text());
                     self.roster = roster;
+                }
+                Entry::SlotTaken { player, site } => {
+                    crate::setup::take_slot(&mut self.world, *player, *site)
+                        .map_err(|error| desync(format!("entry {index}: {error}")))?;
+                }
+                Entry::SlotReset(player) => {
+                    self.world.reset_slot(*player).map_err(|error| {
+                        desync(format!(
+                            "entry {index}: player {}'s slot: {error}",
+                            player.0
+                        ))
+                    })?;
                 }
             }
         }

@@ -79,6 +79,11 @@ impl Sampler {
                     .to_owned(),
                 drop_in: s.get("drop_in").and_then(Value::as_bool).unwrap_or(false),
                 free_seats: s.get("free_seats").and_then(Value::as_u64).unwrap_or(0),
+                open_world: s
+                    .get("open_world")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                active_players: s.get("active_players").and_then(Value::as_u64).unwrap_or(0),
             });
             let sample = Sample {
                 at,

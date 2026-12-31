@@ -15,7 +15,7 @@ pub const USAGE: &str = "usage: rise-of-man [--bench <seconds>] [--screenshot <f
 [--model <model id>] [--parts] [--pose <idle|move|attack|work>] [--anim-time <seconds>] \
 [--gallery-manifest <file.json>] [--script <file>] \
 [--host <port>] [--remote-players <n>] [--connect <http(s)://url>] [--key <key>] [--token <token>] [--name <name>] [--serve] [--bind <address>] \
-[--on-disconnect <pause-then-computer|idle|computer>] [--wait-seconds <n>] [--autosave-minutes <n>] [--drop-in] [--seat-free-after <game minutes>]\n\n--style takes a map style key: map.one_world (Planet), map.solar (Solar), map.many_worlds (Cluster), map.sector (Sector), map.quadrant (Quadrant) or map.galaxy (Galaxy).\n--sphere N builds a universe with home face size N (64..=512).\n--single-planet preserves an isolated sphere (16..=512; default 192).\n\nNetwork: --host <port> plays here and lets --remote-players others join (the server listens on --bind, 0.0.0.0 from the launcher); --connect <url> joins a server with --key, or with --token to take the same seat again; --serve runs a server with a status window and no game, on --bind <address> and the --host port (default 7400).";
+[--on-disconnect <pause-then-computer|idle|computer>] [--wait-seconds <n>] [--autosave-minutes <n>] [--drop-in] [--open-world] [--seat-free-after <game minutes>]\n\n--style takes a map style key: map.one_world (Planet), map.solar (Solar), map.many_worlds (Cluster), map.sector (Sector), map.quadrant (Quadrant) or map.galaxy (Galaxy).\n--sphere N builds a universe with home face size N (64..=512).\n--single-planet preserves an isolated sphere (16..=512; default 192).\n\nNetwork: --host <port> plays here and lets --remote-players others join (the server listens on --bind, 0.0.0.0 from the launcher); --connect <url> joins a server with --key, or with --token to take the same seat again; --serve runs a server with a status window and no game, on --bind <address> and the --host port (default 7400).";
 
 /// [`USAGE`] with the edition's program name (task 207).
 pub fn usage() -> String {
@@ -253,6 +253,9 @@ pub struct Options {
     /// A hosted or served drop-in match (task 238): no lobby, people take free seats at any
     /// moment.
     pub drop_in: bool,
+    /// A hosted or served open world (task 260), drop-in too: free seats hold nothing until a
+    /// person takes one, and the match never ends.
+    pub open_world: bool,
     /// Game minutes a drop-in seat's person must be away before the admin may free it.
     pub seat_free_after: u32,
     /// Print the version and exit.
@@ -378,6 +381,7 @@ impl Default for Options {
             on_disconnect: DisconnectPolicy::default(),
             wait_seconds: 120,
             drop_in: false,
+            open_world: false,
             seat_free_after: 30,
             version: false,
             help: false,
@@ -434,6 +438,7 @@ impl Options {
             cooperative_building: self.cooperative_building,
             teams: self.teams.clone(),
             fixed_teams: !self.team_switching,
+            open_world: false,
         }
     }
 }
@@ -892,6 +897,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Options, String> 
                     .ok_or_else(|| format!("--wait-seconds expects 1 to 86400, got {text:?}"))?;
             }
             "--drop-in" => options.drop_in = true,
+            "--open-world" => options.open_world = true,
             "--seat-free-after" => {
                 let text = value("--seat-free-after")?;
                 options.seat_free_after = text
@@ -980,6 +986,7 @@ pub fn match_arguments(arguments: &[String]) -> Vec<String> {
             "--parts",
             "--serve",
             "--drop-in",
+            "--open-world",
             "--mute",
             "--help",
             "-h",
@@ -1173,6 +1180,13 @@ mod tests {
         // Task 238: a drop-in server and how long before an away person's seat may be freed.
         let drop_in = parse(args(&["--serve", "--drop-in", "--seat-free-after", "45"])).unwrap();
         assert!(drop_in.drop_in && drop_in.seat_free_after == 45);
+        // Task 260: an open world.
+        assert!(
+            parse(args(&["--serve", "--open-world"]))
+                .unwrap()
+                .open_world
+        );
+        assert!(!parse(args(&[])).unwrap().open_world);
         assert_eq!(parse(args(&[])).unwrap().seat_free_after, 30);
         assert!(parse(args(&["--seat-free-after", "0"])).is_err());
         let defaults = Options::default();

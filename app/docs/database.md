@@ -4794,3 +4794,18 @@ The rules and the views are in `docs/bringing-life.md`, "Generating at random". 
 - **State hash.** `Living::generations` is hashed with the living body; worlds without a living
   body keep their hashes. The planet generator is a hook installed when a match is set up or
   loaded (`World::set_surface_generator`), not state: not hashed, not saved.
+
+## Open worlds (task 260)
+
+The rules are in `docs/network.md`, "Open worlds". Save only (PART B; no seed change, both lint
+views stay empty, the seed loads):
+
+- **Save format 45.** `match.open_world` (0 or 1, default 0); `player.status` takes
+  **`dormant`** (a free slot nobody holds). New tables: `open_world_site(player_id, site_x,
+  site_y, site_face, site_body)` (each slot's planned start site), `open_world_slot(player_id,
+  team, faction_id, age_id)` with `open_world_slot_resource(player_id, resource_id, amount)` and
+  `open_world_slot_tech(player_id, tech_id, times)` (each slot's fresh record, restored when a
+  defeated slot is reset), and `open_world_win(seq, player_id, tick)` (ascended victories, which
+  end nothing in an open world). Formats 13 to 44 load as matches that are not open worlds.
+- **State hash.** The open world (sites, fresh records, wins) is hashed only when the option is
+  on, and the `dormant` status hashes as 4; worlds that are not open worlds keep their hashes.

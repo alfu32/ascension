@@ -435,6 +435,30 @@ pub struct ClientReport {
     pub end_tick: Option<u64>,
     /// The free seats a drop-in server offered to pick from (task 238), if it did.
     pub offered: Vec<u32>,
+    /// The free seats offered, as the server described them (an open world says which are
+    /// fresh, task 260).
+    pub offered_seats: Vec<FreeSeat>,
+    /// Entities each player owned when the world first stood here, and at the end, in player
+    /// order (neutral left out).
+    pub owned_first: Vec<(u32, u64)>,
+    /// Entities each player owned at the end.
+    pub owned: Vec<(u32, u64)>,
+    /// The tick and player of every accepted order of another player the turns carried.
+    pub others_orders: Vec<(u64, u32)>,
+}
+
+/// Entities each non-neutral player owns, in player order.
+fn owned_by(world: &rom_sim::World) -> Vec<(u32, u64)> {
+    world
+        .players()
+        .filter(|p| p.id != PlayerId(0))
+        .map(|p| {
+            (
+                p.id.0,
+                world.entities().filter(|e| e.owner == p.id).count() as u64,
+            )
+        })
+        .collect()
 }
 
 /// Our computer player.
@@ -452,12 +476,14 @@ pub fn run_client(options: ClientOptions) -> Result<ClientReport, NetError> {
         }
     };
     let mut offered = Vec::new();
+    let mut offered_seats = Vec::new();
     let (connection, welcome) = hello_picking(
         &options.url,
         &options.credential,
         &options.name,
         |_, seats| {
             offered = seats.iter().map(|s| s.seat).collect();
+            offered_seats = seats.to_vec();
             say(&format!(
                 "free seats: {}",
                 seats
@@ -485,6 +511,7 @@ pub fn run_client(options: ClientOptions) -> Result<ClientReport, NetError> {
         seat_token: welcome.seat_token.clone(),
         host: welcome.host,
         offered,
+        offered_seats,
         ..ClientReport::default()
     };
     if !matches!(welcome.lobby.phase.as_str(), "playing" | "finished") {
@@ -537,6 +564,9 @@ pub fn run_client(options: ClientOptions) -> Result<ClientReport, NetError> {
                     return Err(NetError::Protocol("a snapshot before the start".into()));
                 };
                 f.load_snapshot(&save).map_err(NetError::Match)?;
+                if report.snapshots == 0 && report.owned_first.is_empty() {
+                    report.owned_first = owned_by(f.core().world());
+                }
                 report.snapshots += 1;
                 lost = false;
                 say(&format!("snapshot loaded at tick {tick}"));
@@ -572,6 +602,7 @@ pub fn run_client(options: ClientOptions) -> Result<ClientReport, NetError> {
                     wait = wait_for_clients;
                     if !snapshot {
                         arrived = Some(built.core().world().tick());
+                        report.owned_first = owned_by(built.core().world());
                     }
                     follower = Some(built);
                 }
@@ -587,6 +618,13 @@ pub fn run_client(options: ClientOptions) -> Result<ClientReport, NetError> {
                         .entries
                         .iter()
                         .any(|e| matches!(e, rom_match::Entry::Order(c) if c.player == player));
+                    for entry in &journal.entries {
+                        if let rom_match::Entry::Order(c) = entry
+                            && c.player != player
+                        {
+                            report.others_orders.push((tick, c.player.0));
+                        }
+                    }
                     match f.follow(&journal) {
                         Ok(hash) => {
                             let now = f.core().world().tick();
@@ -671,6 +709,7 @@ pub fn run_client(options: ClientOptions) -> Result<ClientReport, NetError> {
         report.tick = f.core().world().tick();
         report.hash = f.core().world().hash();
         report.end_tick = f.core().world().match_end().map(|end| end.tick);
+        report.owned = owned_by(f.core().world());
     }
     say(&format!(
         "left at tick {} ({ended}); hash {:016x}",

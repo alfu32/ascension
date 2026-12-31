@@ -126,6 +126,10 @@ For tick `T`, in the order the leader applied them before stepping to `T + 1`:
 - `Curfew(on)` (task 184): the leader's clock switched the curfew on or off ("Curfew" below).
 - `CurfewRoster(text)` (task 188): the operator put a new curfew roster in force during play
   ("Curfew" below); the switch it calls for follows as its own `Curfew(on)`.
+- `SlotTaken { player, site }` (task 260): a person took a free slot of an open world; the
+  player wakes with its starting town at `site` ("Open worlds" below).
+- `SlotReset(player)` (task 260): a defeated slot of an open world is dormant again, as fresh as
+  when the world was made.
 
 Built in task 85: `rom_match::MatchCore` (`lead`, `follow`, `apply`), `Input`, `Journal`,
 `Entry`; `World::record_accepted` and `World::take_accepted` in `rom-sim`; `rom_match::core`
@@ -310,6 +314,7 @@ location /ascension/ {
 | TLS | `rustls` (ring) with the operating system's root certificates (`rustls-native-certs`, already in the app's lock file), behind `rom-net`'s `tls` feature. `rom-cli` builds without it unless `--features tls` |
 | `--resume` | continues the folder's match (in the lobby or under way) with its seats; a folder without one gets a new match, so a systemd unit can always pass it. Without `--resume` the folder's match is replaced (keys stay) |
 | Drop-in (task 238) | `MatchSetup.drop_in` (absent is the lobby); `Hello.seat` (the free seat a key takes); S → C `Seats { seats: [{seat, player, faction, race, age, age_ordinal, score, cities}] }` (the free seats to pick from, the key not yet used); C → S `Vacate` (leave the seat at once; answered by `Bye` "you left your seat …") and `FreeSeat { seat }` (host only: the integrated host frees an away person's seat; `Notice` or `Denied`); `RefuseReason::SeatTaken` (a token whose freed seat someone else has taken); `SeatInfo.away_ticks` (game ticks its person has been disconnected) and `SeatInfo.free`; `/status` `drop_in`, `free_seats`, `seat_free_after` (ticks); a client without a seat may `Ping` while it picks. "Drop-in matches" below |
+| Open world (task 260) | `MatchSetup.open_world` (absent is off; implies `drop_in`); journal entries `{"slot_taken": {"player", "site"}}` and `{"slot_reset": {"player"}}`; `Seats` entries add `fresh` (a dormant slot: a fresh start) and `home` (the slot's home planet; open worlds only); `RefuseReason::NoRoom` (no room for a new start on the slot's home); `Bye` "You were defeated. Your slot is open again."; seat state `idle` for an away person's or a freed slot; `/status` and `GET /s/` `open_world`, `active_players`. "Open worlds" below |
 
 `server.db` is the server's own bookkeeping (`net_key`, `net_seat`, `net_match`), not the game
 database: no rules or simulation state live in it, and the game schema is unchanged.
@@ -336,8 +341,9 @@ default), `--home-size`, `--start-placement separate|together`, `--city-area on|
 on by default), `--gather-rate <pct>` and `--research-speed <pct>` (tasks 159, 166 and 183: 100 by default, 1 the slowest), `--curfew "<roster>"` (task 184: weekly UTC hours without attacks, `"mon-fri 22:00-07:00; sat,sun 00:00-10:00"`; none by default), `--age`, `--humans N`,
 `--ai profile:difficulty,…|none`, `--factions key,…`, `--speed P`, `--on-disconnect
 pause-then-computer|idle|computer`, `--wait-seconds` (120), `--takeover profile:difficulty`,
-`--autosave-minutes` (5; 0 for none), `--countdown-seconds` (5), `--drop-in` and
-`--seat-free-after <game minutes>` (30; task 238, "Drop-in matches"). It prints one line per event
+`--autosave-minutes` (5; 0 for none), `--countdown-seconds` (5), `--drop-in`,
+`--open-world` (task 260, "Open worlds") and `--seat-free-after <game minutes>` (30; task 238,
+"Drop-in matches"). It prints one line per event
 (joins, drops, saves, desyncs). On a terminal it reads `status`, `keys N`, `start`, `pause`,
 `resume`, `speed P`, `save [name]`, `free <seat>` (task 238), `stop`. SIGTERM and Ctrl-C save and
 stop.
@@ -470,8 +476,8 @@ the status code. POST bodies are JSON objects of at most 64 KiB.
 difficulty}]`), `age`, `speed`, `start_placement`, `on_disconnect`, `wait_seconds`,
 `autosave_minutes`, `countdown_seconds`, `curfew`, `home_size` (null for the map's own),
 `city_area`, `gather_rate`, `research_speed`, `factions` (by seat, blank for the default),
-`takeover` (`{profile, difficulty}`), `drop_in` (false) and `seat_free_after` (game minutes, 30;
-task 238). A key left out takes its default.
+`takeover` (`{profile, difficulty}`), `drop_in` (false), `open_world` (false; task 260, implies
+`drop_in`) and `seat_free_after` (game minutes, 30; task 238). A key left out takes its default.
 
 **A new match** is set up in the running process: the current match is saved, everyone is told
 and disconnected, the state folder is moved into the folder of earlier matches under its UTC
@@ -868,6 +874,78 @@ fixed when it is built.
 Tests: `crates/rom-net/tests/net.rs`, `a_drop_in_match_starts_at_once_and_people_take_free_seats`
 (a match that plays 600 ticks with nobody connected, a pick, the hashes compared, a free refused
 then allowed, a vacated seat reclaimed and then refused once taken, "match full", a resume).
+
+## Open worlds (task 260)
+
+Owner, 2026-12-31: "i want to be able to have an open-world style of the network game, the game
+starts immediately, only when a player takes an open slot the player will become
+visible/interactive …". An open world **never ends**; access is open and it is listed in the
+launcher (task 263; this task still admits people with keys).
+
+**The setting.** *Open world*, off by default, and it implies drop-in: `rom serve --open-world`,
+the launcher's Host and Run a server forms (**Joining: Lobby | Drop-in | Open world**;
+`--open-world` in the advanced Network group), the admin page's and the fleet's new-match
+options (`open_world`; the admin page's `choices` list it). It travels in
+`MatchSetup.open_world` and is kept in the world (`match.open_world` in the save), so `--resume`
+continues an open world as one. Off, nothing changes: the world and its hashes are those of
+before.
+
+**Free slots are dormant.** The human seats of an open world are its slots. A slot nobody has
+taken is a *dormant* player (`PlayerStatus::Dormant`): no units, buildings, territory, score,
+tallies or vision, and it gives no orders. No computer plays a slot, before or after someone
+held it. Computer players named with `--ai` are ordinary players from tick 0.
+
+**Start sites are planned with the map.** Map generation plans a start site for every slot (the
+universe's starts, one per player) and the world keeps them (`open_world_site` in the save), with
+each slot's fresh record (team, faction, age, resources, technologies; `open_world_slot*`) to
+reset to.
+
+**Taking a slot.** The seat pick lists the free slots with their race or nation and home planet,
+and says whether each is **a fresh start** or **an abandoned domain** (its age, score and
+cities as its last player left them). Taking a fresh slot: the server journals
+`SlotTaken { player, site }` as its own input of the next tick, and every machine applies it
+alike: the player wakes (`World::wake_slot`) and gets its starting town at `site`, which is the
+first planned site on its home planet that is *free* (no other player's building within the
+city spacing), else the nearest open ground around the planned sites (rings a city spacing
+apart), else the server refuses the pick with `no_room` ("no room for a new start on <home>").
+Everyone reads "<name> enters the world as <race>". Taking an abandoned slot takes over its
+domain as it stands; nothing is journalled.
+
+**Away means idle.** A person who disconnects keeps the slot and *nothing* plays it: no takeover,
+no automatic play (the seat shows *Idle*), whatever the disconnect policy says. Their seat token
+takes it back. The admin may free it after `seat_free_after` and the player may vacate it, as in
+a drop-in match; a freed or vacated slot keeps its domain idle until its token takes it back or
+someone takes it over.
+
+**Defeat ejects.** When a slot's player is defeated (the ordinary defeat rule), the server tells
+its client "You were defeated. Your slot is open again." (`Bye`), ends the session, withdraws
+the seat token (it is refused as unknown from then on) and journals `SlotReset(player)`: the
+player is dormant again, its entities are gone, its score, technologies, age, resources and
+tallies are those of a fresh slot. The slot is offered again as a fresh start; everyone reads
+"<race> is free to take again: a fresh start".
+
+**Never ends.** No human left, last standing, conquest and territory end nothing in an open
+world. An ascended victory is announced ("<name> has won as good or evil. The world goes on."),
+recorded in the world (`open_world_win`) and in the match report (`ascended_wins`), and the
+world goes on. It runs until the operator stops it or starts a new match.
+
+**What the others see.** Dormant players are left out of the HUD's rankings, the diplomacy panel,
+the chat's recipients and the match report. `/status` adds `open_world` and `active_players`
+(players neither dormant nor defeated) beside `free_seats`; the public server list (`GET /s/`)
+carries both, and the launcher's list reads "open world · 3 free slots · 2 active".
+
+Tests: `crates/rom-match/tests/open_world.rs` (six slots, three taken at different ticks, one
+defeated and reset, one taken again, run twice with the hashes compared; a follower kept in step;
+a save of the end loads the same world), `crates/rom-net/tests/net.rs`,
+`an_open_world_wakes_slots_idles_the_away_and_ejects_the_defeated` (600 ticks with nobody and
+nothing in the slots; a drop-in seen in step by another client; 6000 ticks with no orders for
+the away player; a defeat in a scripted fight, the message, the slot offered again and taken
+fresh; the world goes on with nobody connected).
+
+Pictures: `docs/img/260-seat-pick.png` (the seat pick of an open world) and
+`docs/img/260-newcomer-start.png` (a newcomer's town beside the computer's older city), made by
+`docs/tasks/260-open-world-script.txt`. The app builds the match before the snapshot with the
+newcomer's town comes, so a free slot's camera starts at its planned site (`shell::own_start`).
 
 ## Later (not in tasks 85–88)
 

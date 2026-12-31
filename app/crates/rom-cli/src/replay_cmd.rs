@@ -32,7 +32,10 @@ pub fn replay(settings: &MatchSettings, ticks: u64) -> Result<Replay, String> {
             match entry {
                 rom_match::Entry::Order(_) => orders += 1,
                 rom_match::Entry::SurfaceAdded { .. } => surfaces += 1,
-                rom_match::Entry::Curfew(_) | rom_match::Entry::CurfewRoster(_) => {}
+                rom_match::Entry::Curfew(_)
+                | rom_match::Entry::CurfewRoster(_)
+                | rom_match::Entry::SlotTaken { .. }
+                | rom_match::Entry::SlotReset(_) => {}
             }
         }
         follower.follow(&journal).map_err(|e| e.to_string())?;
@@ -77,6 +80,7 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::er
         cooperative_building: false,
         teams: Vec::new(),
         fixed_teams: false,
+        open_world: false,
         elimination: Default::default(),
     };
     let (mut seed, mut ticks) = (None, None);
@@ -157,6 +161,7 @@ mod tests {
             cooperative_building: false,
             teams: Vec::new(),
             fixed_teams: false,
+            open_world: false,
             elimination: Default::default(),
         };
         let first = replay(&settings, 600).unwrap();

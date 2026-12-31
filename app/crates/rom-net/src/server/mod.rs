@@ -98,6 +98,10 @@ pub struct MatchPlan {
     /// A drop-in match (task 238): no lobby; the match starts at once, computers play every
     /// human seat nobody holds, and people take free seats at any moment.
     pub drop_in: bool,
+    /// An open world (task 260), which implies drop-in: free seats hold nothing until a person
+    /// takes one, nothing plays an away person's side, a defeated person is ejected and the
+    /// slot reset, and the match never ends.
+    pub open_world: bool,
     /// Every player starts in the age of this ordinal.
     pub age: Option<i64>,
     /// Script setup lines (tests).
@@ -126,6 +130,7 @@ impl Default for MatchPlan {
             teams: Vec::new(),
             fixed_teams: false,
             drop_in: false,
+            open_world: false,
             age: None,
             script: String::new(),
             humans: 2,

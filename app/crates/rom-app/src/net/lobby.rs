@@ -316,8 +316,11 @@ impl LobbyView {
     }
 
     /// A drop-in server's free seats (task 238): each one's race or nation, age, score and
-    /// cities, and a button that takes it.
+    /// cities, and a button that takes it. An open world's free slots (task 260) also say their
+    /// home planet and whether they are a fresh start or an abandoned domain.
     fn seat_pick(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
+        // Only an open world names its slots' homes.
+        let open_world = self.state.free_seats.iter().any(|s| !s.home.is_empty());
         let header = |text: &str, width: f32| {
             div()
                 .w(px(width))
@@ -336,14 +339,32 @@ impl LobbyView {
             div()
                 .flex()
                 .gap_2()
-                .child(header("Seat", 50.))
+                .child(header(if open_world { "Slot" } else { "Seat" }, 50.))
                 .child(header("Race or nation", 220.))
-                .child(header("Age", 220.))
+                .when(open_world, |row| row.child(header("Home", 160.)))
+                .child(header(if open_world { "Domain" } else { "Age" }, 220.))
                 .child(header("Score", 90.))
                 .child(header("Cities", 70.)),
         );
         for (index, seat) in self.state.free_seats.iter().enumerate() {
             let pick = seat.seat;
+            let age = format!("{}. {}", seat.age_ordinal + 1, seat.age);
+            let (domain, score, cities) = if open_world && seat.fresh {
+                ("A fresh start".to_owned(), "—".to_owned(), "—".to_owned())
+            } else if open_world {
+                (
+                    format!("Abandoned: {age}"),
+                    seat.score.to_string(),
+                    seat.cities.to_string(),
+                )
+            } else {
+                (age, seat.score.to_string(), seat.cities.to_string())
+            };
+            let label = if open_world {
+                "Take this slot"
+            } else {
+                "Take this seat"
+            };
             table = table.child(
                 div()
                     .flex()
@@ -355,17 +376,16 @@ impl LobbyView {
                     .text_color(rgb(style::TEXT))
                     .child(cell(format!("{}", seat.seat + 1), 50.))
                     .child(cell(seat.race.clone(), 220.))
-                    .child(cell(
-                        format!("{}. {}", seat.age_ordinal + 1, seat.age),
-                        220.,
-                    ))
-                    .child(cell(seat.score.to_string(), 90.))
-                    .child(cell(seat.cities.to_string(), 70.))
+                    .when(open_world, |row| row.child(cell(seat.home.clone(), 160.)))
+                    .child(cell(domain, 220.))
+                    .child(cell(score, 90.))
+                    .child(cell(cities, 70.))
                     .child(
-                        style::button(("take-seat", index), "Take this seat", Look::Gold, true)
-                            .on_click(cx.listener(move |view, _, _, _| {
+                        style::button(("take-seat", index), label, Look::Gold, true).on_click(
+                            cx.listener(move |view, _, _, _| {
                                 view.session.send(LobbyCommand::PickSeat(pick));
-                            })),
+                            }),
+                        ),
                     ),
             );
         }
@@ -373,11 +393,19 @@ impl LobbyView {
             .flex()
             .flex_col()
             .gap(px(10.))
-            .child(style::heading("Free seats"))
-            .child(style::hint(
+            .child(style::heading(if open_world {
+                "Free slots"
+            } else {
+                "Free seats"
+            }))
+            .child(style::hint(if open_world {
+                "An open world: a fresh slot gives you a new town on its home planet; an abandoned \
+                 one gives you the domain its last player left, as it stands. Nothing plays your \
+                 side while you are away; if you are defeated, the slot is offered again."
+            } else {
                 "A computer has played each of these seats until now. The seat you take stays \
-                 yours, also while you are away; you may leave it from the game menu.",
-            ))
+                 yours, also while you are away; you may leave it from the game menu."
+            }))
             .child(table)
             .into_any_element()
     }
@@ -624,6 +652,10 @@ impl Render for LobbyView {
         // A drop-in server has no lobby (task 238): the seat pick, then the match.
         let drop_in = state.phase == Phase::PickSeat
             || state.lobby.as_ref().is_some_and(|l| l.settings.drop_in);
+        // An open world (task 260): its free slots name their homes.
+        let open_world = state.lobby.as_ref().is_some_and(|l| l.settings.open_world)
+            || (state.phase == Phase::PickSeat
+                && state.free_seats.iter().any(|s| !s.home.is_empty()));
         let mut page = div()
             .flex()
             .flex_col()
@@ -634,7 +666,13 @@ impl Render for LobbyView {
                     .flex()
                     .items_end()
                     .gap(px(16.))
-                    .child(style::title(if drop_in { "Drop in" } else { "Lobby" }))
+                    .child(style::title(if open_world {
+                        "Open world"
+                    } else if drop_in {
+                        "Drop in"
+                    } else {
+                        "Lobby"
+                    }))
                     .child(style::hint(SharedString::from(format!(
                         "{} · {}",
                         crate::args::window_title(),

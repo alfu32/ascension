@@ -472,6 +472,8 @@ pub struct VictorySnapshot {
     pub humans: Vec<PlayerId>,
     /// The end of the match, once reached.
     pub end: Option<crate::MatchEnd>,
+    /// The open-world state (task 260); empty in other matches.
+    pub open: crate::OpenWorld,
 }
 
 /// Complete simulation state.
@@ -984,6 +986,7 @@ impl World {
                 ownable_tiles: self.victory.ownable_tiles,
                 humans: self.victory.humans.iter().copied().collect(),
                 end: self.victory.end,
+                open: self.victory.open.clone(),
             },
             systems: self.universe.systems.clone(),
             bodies: self.universe.bodies.clone(),
@@ -1567,7 +1570,19 @@ impl World {
                 .collect(),
             humans: victory.humans.iter().copied().collect(),
             end: victory.end,
+            open: victory.open,
         };
+        let open = &world.victory.open;
+        if open
+            .sites
+            .iter()
+            .map(|(p, _)| p)
+            .chain(open.fresh.keys())
+            .chain(open.wins.iter().map(|(p, _)| p))
+            .any(|p| *p == PlayerId(0) || !world.players.contains_key(p))
+        {
+            return Err(bad("open-world slot of an unknown player"));
+        }
         if victory
             .humans
             .iter()
