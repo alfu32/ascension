@@ -38,9 +38,22 @@ pub struct PublicServer {
     pub open_world: bool,
     /// Players in the world now (an open world): neither dormant nor defeated.
     pub active_players: u64,
+    /// How people without a key are admitted (task 263): `key`, `open` or `password`; a host
+    /// from before says nothing, which is keys.
+    pub admission: String,
 }
 
 impl PublicServer {
+    /// Whether anyone may join it without a key (task 263): open, or with its password.
+    pub fn keyless(&self) -> bool {
+        matches!(self.admission.as_str(), "open" | "password")
+    }
+
+    /// Whether it asks for a password (task 263).
+    pub fn needs_password(&self) -> bool {
+        self.admission == "password"
+    }
+
     /// The address to join it at, on the host the list came from: `https://<host>/s/<name>/`.
     pub fn address(&self, host: &ServerUrl) -> String {
         let scheme = if host.secure { "https" } else { "http" };
@@ -185,7 +198,7 @@ mod tests {
     #[test]
     fn a_listing_is_read_and_its_addresses_are_made() {
         let body = br#"{"servers":[
-            {"name":"main","title":"Ascension","version":"0.167.0","players":3,"phase":"playing","drop_in":true,"free_seats":2,"open_world":true,"active_players":4,"path":"/s/main/"},
+            {"name":"main","title":"Ascension","version":"0.167.0","players":3,"phase":"playing","drop_in":true,"free_seats":2,"open_world":true,"active_players":4,"admission":"password","path":"/s/main/"},
             {"name":"old","title":"","version":"0.160.0","players":0,"phase":null},
             {"name":"../x","title":"bad","version":"0.167.0"}
         ]}"#;
@@ -199,6 +212,9 @@ mod tests {
         // Task 260: an open world and its active players.
         assert!(list[0].open_world && list[0].active_players == 4);
         assert!(!list[1].open_world && list[1].active_players == 0);
+        // Task 263: the admission; a host that does not say is keys.
+        assert!(list[0].keyless() && list[0].needs_password());
+        assert!(!list[1].keyless() && !list[1].needs_password());
         let host = host_url("ascension.example.org").unwrap();
         assert_eq!(
             list[0].address(&host),

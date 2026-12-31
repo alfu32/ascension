@@ -184,6 +184,17 @@ pub fn match_args(options: &Value) -> Result<MatchArgs, FleetError> {
         Some(Value::Bool(true)) => args.push(OPEN_WORLD.into()),
         Some(_) => return Err(bad("open_world")),
     }
+    // How people without a key are admitted (task 263); blank is the match's default.
+    match options.get("admission") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(text)) if text.is_empty() => {}
+        Some(_) => {
+            if let Some(value) = choice(options, "admission", &["key", "open", "password"])? {
+                args.push("--admission".into());
+                args.push(value);
+            }
+        }
+    }
     let curfew = match options.get("curfew") {
         None | Some(Value::Null) => String::new(),
         Some(v) => check_roster(v.as_str().ok_or_else(|| bad("curfew"))?)?,
@@ -200,7 +211,7 @@ const OPEN_WORLD: &str = "--open-world";
 /// is only flags the fleet writes, each with a plain value (`--drop-in` and `--open-world`
 /// have none).
 pub fn split_args(text: &str) -> Result<Vec<String>, FleetError> {
-    const FLAGS: [&str; 17] = [
+    const FLAGS: [&str; 18] = [
         "--style",
         "--seed",
         "--humans",
@@ -218,6 +229,7 @@ pub fn split_args(text: &str) -> Result<Vec<String>, FleetError> {
         "--city-area",
         "--ai",
         "--factions",
+        "--admission",
     ];
     let words: Vec<String> = text.split_whitespace().map(str::to_owned).collect();
     let mut rest = words.iter();
@@ -266,13 +278,20 @@ mod tests {
             "drop_in": true,
             "open_world": true,
             "seat_free_after": 45,
+            "admission": "password",
         }))
         .unwrap();
         assert_eq!(
             m.args.join(" "),
             "--style map.solar --seed 9 --humans 2 --seat-free-after 45 --on-disconnect idle \
              --ai balanced:easiest --factions ,nation.romans --takeover balanced:moderate \
-             --drop-in --open-world"
+             --drop-in --open-world --admission password"
+        );
+        assert!(
+            match_args(&json!({"admission": ""}))
+                .unwrap()
+                .args
+                .is_empty()
         );
         assert_eq!(m.curfew, "mon-fri 22:00-07:00");
         assert_eq!(split_args(&m.args.join(" ")).unwrap(), m.args);
@@ -292,6 +311,8 @@ mod tests {
             json!({"curfew": "every day"}),
             json!({"drop_in": "yes"}),
             json!({"open_world": 1}),
+            json!({"admission": "free"}),
+            json!({"admission": 2}),
             json!({"seat_free_after": 0}),
             json!([1]),
         ] {

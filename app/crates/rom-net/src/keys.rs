@@ -69,6 +69,47 @@ pub fn digest(text: &str) -> String {
     hash.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Bytes in hex, lower case.
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Hex back into bytes; `None` for anything that is not an even run of hex digits.
+pub fn from_hex(text: &str) -> Option<Vec<u8>> {
+    if !text.len().is_multiple_of(2) {
+        return None;
+    }
+    (0..text.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(text.get(at..at + 2)?, 16).ok())
+        .collect()
+}
+
+/// SHA-256 of the salt followed by `text`, in hex (task 263: join passwords, addresses).
+pub fn salted_digest(salt: &[u8], text: &[u8]) -> String {
+    let mut hash = Sha256::new();
+    hash.update(salt);
+    hash.update(text);
+    hex(&hash.finalize())
+}
+
+/// The salted digest of a network address; an IPv4 address seen through IPv6 is the IPv4 one.
+pub fn address_digest(salt: &[u8], ip: std::net::IpAddr) -> String {
+    salted_digest(salt, ip.to_canonical().to_string().as_bytes())
+}
+
+/// Equal texts, compared without leaving a trace in the time taken (only the lengths show).
+pub fn same_text(a: &str, b: &str) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0_u8;
+    for (x, y) in a.bytes().zip(b.bytes()) {
+        diff |= x ^ y;
+    }
+    std::hint::black_box(diff) == 0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -93,6 +134,18 @@ mod tests {
         );
         assert_ne!(new_key().unwrap(), key);
         assert_eq!(new_token().unwrap().len(), 48);
+    }
+
+    #[test]
+    fn hex_salt_and_constant_time_comparison() {
+        assert_eq!(hex(&[0, 15, 255]), "000fff");
+        assert_eq!(from_hex("000fff"), Some(vec![0, 15, 255]));
+        assert_eq!(from_hex("0g"), None);
+        assert_eq!(from_hex("abc"), None);
+        assert_ne!(salted_digest(b"a", b"pw"), salted_digest(b"b", b"pw"));
+        assert!(same_text("abc", "abc"));
+        assert!(!same_text("abc", "abd"));
+        assert!(!same_text("abc", "abcd"));
     }
 
     #[test]

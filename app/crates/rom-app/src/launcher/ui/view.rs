@@ -578,6 +578,40 @@ impl Launcher {
         .into_any_element()
     }
 
+    /// How a hosted or served match admits people without a key (task 263), and for a password
+    /// match the password box.
+    fn admission_field(&self, cx: &mut Context<Self>) -> AnyElement {
+        let current = self.config.simple.get("admission").to_owned();
+        let choices = super::super::simple::admission_choices();
+        let sentence = choices
+            .iter()
+            .find(|(key, _, _)| *key == current)
+            .map_or("", |(_, _, sentence)| sentence);
+        let items = choices
+            .iter()
+            .map(|(key, label, _)| ((*key).to_owned(), (*label).to_owned()))
+            .collect();
+        let mut column = div().flex().flex_col().gap(px(12.)).child(style::field(
+            "Admission",
+            Some(sentence.to_owned().into()),
+            self.segmented(
+                "admission",
+                items,
+                &current,
+                Rc::new(|this, key, _, cx| this.simple_change("admission", key.to_owned(), cx)),
+                cx,
+            ),
+        ));
+        if current == "password" {
+            column = column.child(style::field(
+                "Password",
+                Some("6 characters or more; tell it to your players. It is not saved.".into()),
+                self.text_input("password", Some(320.)),
+            ));
+        }
+        column.into_any_element()
+    }
+
     /// A hosted or served match's wait for a dropped player and its autosave interval (task
     /// 183), side by side.
     fn network_times(&self) -> AnyElement {
@@ -1108,7 +1142,8 @@ impl Launcher {
                         )
                         .child(self.drop_field(cx))
                         .child(self.network_times())
-                        .child(self.drop_in_field(cx));
+                        .child(self.drop_in_field(cx))
+                        .child(self.admission_field(cx));
                 }
             }
             Mode::Serve => {
@@ -1136,7 +1171,7 @@ impl Launcher {
                             .gap(px(28.))
                             .child(style::field(
                                 "Human seats",
-                                Some("Join with keys.".into()),
+                                Some("People on other computers.".into()),
                                 self.stepper("humans", cx),
                             ))
                             .child(style::field(
@@ -1149,9 +1184,15 @@ impl Launcher {
                     .child(self.teams_field(mode, cx))
                     .child(self.drop_field(cx))
                     .child(self.network_times())
-                    .child(self.drop_in_field(cx));
+                    .child(self.drop_in_field(cx))
+                    .child(self.admission_field(cx));
             }
             Mode::Join => {
+                // Task 263: a listed server that needs no key hides the key field; one with a
+                // password shows the password box; an address typed by hand shows both.
+                let chosen = self.chosen_server().map(|row| row.admission);
+                let key = chosen.as_deref().is_none_or(|a| a == "key");
+                let password = chosen.as_deref().is_none_or(|a| a == "password");
                 column = column
                     .child(self.public_servers(cx))
                     .child(style::heading("The server"))
@@ -1160,14 +1201,35 @@ impl Launcher {
                         Some("Starts with http:// or https://, as the host gave it.".into()),
                         self.text_input("url", None),
                     ))
-                    .child(style::field(
-                        "Key",
-                        Some("The key the host gave you.".into()),
-                        self.text_input("key", None),
-                    ))
+                    .when(key, |column| {
+                        column.child(style::field(
+                            "Key",
+                            Some(if chosen.is_some() {
+                                "The key the host gave you.".into()
+                            } else {
+                                "The key the host gave you; blank for an open server.".into()
+                            }),
+                            self.text_input("key", None),
+                        ))
+                    })
+                    .when(password, |column| {
+                        column.child(style::field(
+                            "Password",
+                            Some(if chosen.is_some() {
+                                "This server asks for a password. It is not saved.".into()
+                            } else {
+                                "Only for a server that asks for one. It is not saved.".into()
+                            }),
+                            self.text_input("password", Some(320.)),
+                        ))
+                    })
                     .child(style::field(
                         "Your name",
-                        Some("What the other players see.".into()),
+                        Some(if key {
+                            "What the other players see.".into()
+                        } else {
+                            "What the other players see: 1 to 24 characters.".into()
+                        }),
                         self.text_input("name", Some(320.)),
                     ));
             }
@@ -1231,6 +1293,36 @@ impl Launcher {
                                     .child(line),
                             )
                             .into_any_element(),
+                        // Task 263: one that needs no key has a Join button beside its card.
+                        None if row.keyless() => {
+                            let (address, join) = (row.address.clone(), row.address);
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(10.))
+                                .child(
+                                    div().flex_1().min_w_0().child(
+                                        style::option_card(
+                                            ("server", index),
+                                            row.title,
+                                            line,
+                                            chosen,
+                                        )
+                                        .on_click(
+                                            cx.listener(move |this, _, window, cx| {
+                                                this.choose_server(address.clone(), window, cx)
+                                            }),
+                                        ),
+                                    ),
+                                )
+                                .child(
+                                    style::button(("server-join", index), "Join", Look::Gold, true)
+                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                            this.join_server(join.clone(), window, cx)
+                                        })),
+                                )
+                                .into_any_element()
+                        }
                         None => {
                             let address = row.address;
                             style::option_card(("server", index), row.title, line, chosen)

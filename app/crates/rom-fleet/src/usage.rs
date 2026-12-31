@@ -84,6 +84,11 @@ impl Sampler {
                     .and_then(Value::as_bool)
                     .unwrap_or(false),
                 active_players: s.get("active_players").and_then(Value::as_u64).unwrap_or(0),
+                admission: s
+                    .get("admission")
+                    .and_then(Value::as_str)
+                    .unwrap_or("key")
+                    .to_owned(),
             });
             let sample = Sample {
                 at,

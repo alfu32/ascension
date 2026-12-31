@@ -30,10 +30,10 @@ pub use protocol::{
     RefuseReason, SeatInfo, SeatKind, SeatState, ServerMessage, VERSION, WireCommand, WireEntry,
 };
 pub use server::{
-    AdminConfig, AdminSecret, DisconnectPolicy, Limits, Log, MatchPlan, Operator, SEAT_FREE_AFTER,
-    Server, ServerConfig, ServerHandle, Status,
+    AdminConfig, AdminSecret, Admission, DisconnectPolicy, JoinPassword, Limits, Log, MatchPlan,
+    Operator, SEAT_FREE_AFTER, Server, ServerConfig, ServerHandle, Status,
 };
-pub use state::{KeyCounts, StateDb};
+pub use state::{Ban, KeyCounts, StateDb};
 pub use url::ServerUrl;
 
 /// Everything that can go wrong in network play.

@@ -678,9 +678,9 @@ impl WorldView {
                             .child("Give up your seat in this match now?"),
                     )
                     .child(div().text_xs().text_color(rgb(MUTED)).child(
-                        "A computer plays your side from now on, and anyone with a key may take \
-                         the seat. While nobody has, you may take it back by joining again; once \
-                         someone has, drop in with a key to another free seat.",
+                        "A computer plays your side from now on, and anyone the server admits may \
+                         take the seat. While nobody has, you may take it back by joining again; \
+                         once someone has, drop in again to another free seat.",
                     ))
                     .child(
                         div()

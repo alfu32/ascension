@@ -152,6 +152,22 @@ pub enum Credential {
     Key(String),
     /// A seat token, to rejoin.
     Token(String),
+    /// Neither: an open server admits anyone to a free slot (task 263).
+    Open,
+    /// A password server's password (task 263).
+    Password(String),
+}
+
+impl std::fmt::Display for Credential {
+    /// The kind of credential, never its secret.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Key(_) => "a key",
+            Self::Token(_) => "a seat token",
+            Self::Open => "no key",
+            Self::Password(_) => "a password",
+        })
+    }
 }
 
 /// What the server said when it admitted us.
@@ -174,9 +190,11 @@ pub fn hello_message(credential: &Credential, name: &str) -> ClientMessage {
 
 /// The `Hello` that takes `seat` in a drop-in match (task 238); `None` lets the server choose.
 pub fn hello_for_seat(credential: &Credential, name: &str, seat: Option<u32>) -> ClientMessage {
-    let (key, seat_token) = match credential {
-        Credential::Key(key) => (Some(key.clone()), None),
-        Credential::Token(token) => (None, Some(token.clone())),
+    let (key, seat_token, password) = match credential {
+        Credential::Key(key) => (Some(key.clone()), None, None),
+        Credential::Token(token) => (None, Some(token.clone()), None),
+        Credential::Open => (None, None, None),
+        Credential::Password(password) => (None, None, Some(password.clone())),
     };
     ClientMessage::Hello {
         protocol: PROTOCOL,
@@ -186,6 +204,7 @@ pub fn hello_for_seat(credential: &Credential, name: &str, seat: Option<u32>) ->
         key,
         seat_token,
         seat,
+        password,
     }
 }
 

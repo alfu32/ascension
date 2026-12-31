@@ -4,6 +4,8 @@
 //! frames between its socket and the hub. `GET <path>status` answers JSON; `<path>ws` is the
 //! WebSocket; `<path>admin/` is the operator's page when a password or a token is set (task
 //! 187). Behind a proxy that takes `<path>` off, the same addresses answer without it (task 188).
+//! Task 263: how strangers are admitted ([`Admission`]), limits per network address, kicks and
+//! bans.
 
 mod admin;
 mod hub;
@@ -31,6 +33,83 @@ pub use hub::Status;
 /// How long a seat's person must have been disconnected before the admin may free the seat
 /// (task 238): 30 game minutes, in ticks; it follows the game's speed.
 pub const SEAT_FREE_AFTER: u64 = 30 * 60 * 20;
+
+/// How a server admits people who have neither a key nor a seat token (task 263). A key and a
+/// seat token admit in every mode.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Admission {
+    /// One-time keys only.
+    #[default]
+    Key,
+    /// Anyone may take a free slot; the seat token they get brings them back.
+    Open,
+    /// Like open, with the password the operator set.
+    Password,
+}
+
+impl Admission {
+    /// Reads `key`, `open` or `password`.
+    pub fn parse(text: &str) -> Option<Self> {
+        match text.trim() {
+            "key" => Some(Self::Key),
+            "open" => Some(Self::Open),
+            "password" => Some(Self::Password),
+            _ => None,
+        }
+    }
+
+    /// The name [`Admission::parse`] reads.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Key => "key",
+            Self::Open => "open",
+            Self::Password => "password",
+        }
+    }
+
+    /// The mode a match takes when none is chosen: open for an open world, keys otherwise.
+    pub fn default_for(open_world: bool) -> Self {
+        if open_world { Self::Open } else { Self::Key }
+    }
+
+    /// Whether people may come in without a key.
+    pub fn keyless(self) -> bool {
+        self != Self::Key
+    }
+}
+
+/// A join password as the operator gives it (task 263): never printed; the server keeps only
+/// its salted digest.
+#[derive(Clone, PartialEq, Eq)]
+pub struct JoinPassword(String);
+
+impl JoinPassword {
+    /// A password of [`crate::state::PASSWORD_MIN`] characters or more, without its line end.
+    pub fn new(text: &str) -> Result<Self, String> {
+        let text = text.trim_end_matches(['\r', '\n']);
+        if text.chars().count() < crate::state::PASSWORD_MIN
+            || text.len() > crate::state::PASSWORD_MAX
+        {
+            return Err(format!(
+                "a join password has {} to {} characters",
+                crate::state::PASSWORD_MIN,
+                crate::state::PASSWORD_MAX
+            ));
+        }
+        Ok(Self(text.to_owned()))
+    }
+
+    /// The password's text.
+    pub fn text(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for JoinPassword {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("JoinPassword(hidden)")
+    }
+}
 
 /// What happens to a person's seat when their connection drops during play.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -102,6 +181,9 @@ pub struct MatchPlan {
     /// takes one, nothing plays an away person's side, a defeated person is ejected and the
     /// slot reset, and the match never ends.
     pub open_world: bool,
+    /// How people without a key are admitted (task 263); `None` takes
+    /// [`Admission::default_for`] the match.
+    pub admission: Option<Admission>,
     /// Every player starts in the age of this ordinal.
     pub age: Option<i64>,
     /// Script setup lines (tests).
@@ -131,6 +213,7 @@ impl Default for MatchPlan {
             fixed_teams: false,
             drop_in: false,
             open_world: false,
+            admission: None,
             age: None,
             script: String::new(),
             humans: 2,
@@ -159,6 +242,9 @@ pub struct Limits {
     pub burst: u32,
     /// Connections open at once.
     pub max_connections: usize,
+    /// Slots people admitted without a key may hold from one network address (task 263); 0
+    /// for no limit.
+    pub slots_per_address: u32,
 }
 
 impl Default for Limits {
@@ -172,6 +258,7 @@ impl Default for Limits {
             messages_per_second: 200,
             burst: 2_000,
             max_connections: 64,
+            slots_per_address: 2,
         }
     }
 }
@@ -220,6 +307,12 @@ pub struct ServerConfig {
     pub log: Log,
     /// The admin page at `<path>admin/` (task 187); off (404) when `None`.
     pub admin: Option<AdminConfig>,
+    /// Believe `X-Real-IP` and `X-Forwarded-For` from any peer, not only from this machine
+    /// (task 263): a proxy on another machine.
+    pub trust_proxy: bool,
+    /// A password server's password (task 263): stored as a salted digest at start, replacing
+    /// the one kept from before.
+    pub join_password: Option<JoinPassword>,
 }
 
 impl Default for ServerConfig {
@@ -242,6 +335,8 @@ impl Default for ServerConfig {
             limits: Limits::default(),
             log: Arc::new(|_| {}),
             admin: None,
+            trust_proxy: false,
+            join_password: None,
         }
     }
 }
@@ -288,6 +383,19 @@ pub(crate) enum Event {
         seat: u32,
         reply: Sender<Result<String, String>>,
     },
+    /// End the session of a seat's person; the seat stays theirs (task 263).
+    Kick {
+        seat: u32,
+        reply: Sender<Result<String, String>>,
+    },
+    /// Ban a seat's person: their seat token and network address are refused from then on and
+    /// the seat is freed (task 263).
+    Ban {
+        seat: u32,
+        length: Option<Duration>,
+        reason: String,
+        reply: Sender<Result<String, String>>,
+    },
     /// Replace the curfew roster (the admin page, task 188); the reply says whether a curfew
     /// is in force under the new roster.
     Curfew {
@@ -332,6 +440,10 @@ impl Server {
             admin::resume_settings(&mut config);
         }
         let db = StateDb::open(&config.state_dir)?;
+        // Only the password's salted digest is kept, in the state folder (task 263).
+        if let Some(password) = config.join_password.take() {
+            db.set_join_password(password.text())?;
+        }
         let status = Arc::new(Mutex::new(Status::default()));
         let (tx, rx) = mpsc::channel();
         let hub = hub::Hub::new(config.clone(), db, Arc::clone(&status), Arc::clone(&rules))?;
@@ -437,6 +549,40 @@ impl ServerHandle {
         free_seat(&self.tx, seat)
     }
 
+    /// Ends the session of a seat's person (task 263): their slot stays theirs and is played as
+    /// away; their seat token brings them back.
+    pub fn kick(&self, seat: u32) -> Result<String, String> {
+        kick(&self.tx, seat)
+    }
+
+    /// Bans a seat's person (task 263): the seat token is withdrawn, the person sent away, and
+    /// the token and their network address refused for `length` (for ever when `None`); the
+    /// seat is freed as if vacated.
+    pub fn ban(&self, seat: u32, length: Option<Duration>, reason: &str) -> Result<String, String> {
+        ban(&self.tx, seat, length, reason)
+    }
+
+    /// The bans in force.
+    pub fn bans(&self) -> Result<Vec<crate::state::Ban>, NetError> {
+        StateDb::open(&self.state_dir)?.bans()
+    }
+
+    /// Lifts a ban; false when there is none with that number.
+    pub fn unban(&self, id: i64) -> Result<bool, NetError> {
+        StateDb::open(&self.state_dir)?.remove_ban(id)
+    }
+
+    /// Lifts every ban; returns how many.
+    pub fn unban_all(&self) -> Result<usize, NetError> {
+        StateDb::open(&self.state_dir)?.remove_all_bans()
+    }
+
+    /// Sets the join password of a password server (task 263); it takes effect at the next
+    /// `Hello`.
+    pub fn set_join_password(&self, password: &JoinPassword) -> Result<(), NetError> {
+        StateDb::open(&self.state_dir)?.set_join_password(password.text())
+    }
+
     /// Whether the server has stopped (by `Operator::Stop`).
     pub fn is_finished(&self) -> bool {
         self.hub.as_ref().is_none_or(|h| h.is_finished())
@@ -495,6 +641,68 @@ pub(crate) fn free_seat(tx: &Sender<Event>, seat: u32) -> Result<String, String>
     answer
         .recv_timeout(Duration::from_secs(10))
         .map_err(|_| "the server did not answer in time".to_owned())?
+}
+
+/// Asks the hub to kick a seat's person and waits for its answer.
+pub(crate) fn kick(tx: &Sender<Event>, seat: u32) -> Result<String, String> {
+    let (reply, answer) = mpsc::channel();
+    if tx.send(Event::Kick { seat, reply }).is_err() {
+        return Err("the server has stopped".into());
+    }
+    answer
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|_| "the server did not answer in time".to_owned())?
+}
+
+/// Asks the hub to ban a seat's person and waits for its answer.
+pub(crate) fn ban(
+    tx: &Sender<Event>,
+    seat: u32,
+    length: Option<Duration>,
+    reason: &str,
+) -> Result<String, String> {
+    let (reply, answer) = mpsc::channel();
+    let reason = clean_reason(reason);
+    if tx
+        .send(Event::Ban {
+            seat,
+            length,
+            reason,
+            reply,
+        })
+        .is_err()
+    {
+        return Err("the server has stopped".into());
+    }
+    answer
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|_| "the server did not answer in time".to_owned())?
+}
+
+/// A ban's reason as kept and shown: trimmed, printable, at most 200 characters.
+pub(crate) fn clean_reason(text: &str) -> String {
+    text.trim()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(200)
+        .collect()
+}
+
+/// The person's address of a request: the peer's, or a trusted proxy's word for it (task 263):
+/// `X-Real-IP`, else the last address of `X-Forwarded-For` (the one the proxy itself saw; the
+/// ones before it are whatever the person sent).
+fn client_ip(head: &transport::Head, peer: IpAddr, trusted: bool) -> IpAddr {
+    if !trusted {
+        return peer;
+    }
+    head.header("x-real-ip")
+        .and_then(|v| v.trim().parse().ok())
+        .or_else(|| {
+            head.header("x-forwarded-for")
+                .and_then(|v| v.rsplit(',').next())
+                .and_then(|v| v.trim().parse().ok())
+        })
+        .unwrap_or(peer)
 }
 
 /// Accepts connections until stopped, one thread each.
@@ -589,14 +797,10 @@ fn serve(
     let peer = stream
         .peer_addr()
         .map_or(IpAddr::from([127, 0, 0, 1]), |a| a.ip());
-    // Behind nginx on the same machine, the person's address is in X-Real-IP.
-    let ip = if peer.is_loopback() {
-        head.header("x-real-ip")
-            .and_then(|v| v.trim().parse().ok())
-            .unwrap_or(peer)
-    } else {
-        peer
-    };
+    // Behind nginx on the same machine (or a proxy the operator trusts, task 263), the
+    // person's address is in X-Real-IP or X-Forwarded-For.
+    let trusted = peer.is_loopback() || config.trust_proxy;
+    let ip = client_ip(&head, peer, trusted);
     let upgrade = head
         .header("upgrade")
         .is_some_and(|v| v.eq_ignore_ascii_case("websocket"));
@@ -612,8 +816,9 @@ fn serve(
     }
     if local == "admin" || local.starts_with("admin/") {
         match admin {
-            // Forwarded headers are believed only from nginx on this machine.
-            Some(admin) => admin.serve(&mut stream, &head, local, ip, peer.is_loopback()),
+            // Forwarded headers are believed only from nginx on this machine, or a proxy the
+            // operator trusts.
+            Some(admin) => admin.serve(&mut stream, &head, local, ip, trusted),
             None => transport::respond(&mut stream, "404 Not Found", "text/plain", "not found\n"),
         }
         return;
@@ -688,6 +893,44 @@ pub fn fetch_status(url: &crate::ServerUrl) -> Result<Status, NetError> {
 #[cfg(test)]
 mod tests {
     use super::local_path;
+
+    #[test]
+    fn a_forwarded_address_is_believed_only_from_a_trusted_proxy() {
+        use super::client_ip;
+        let head = |extra: &str| {
+            let (name, value) = extra.trim_end().split_once(": ").unwrap();
+            crate::transport::Head {
+                bytes: Vec::new(),
+                method: "GET".into(),
+                path: "/ws".into(),
+                headers: vec![(name.to_ascii_lowercase(), value.into())],
+            }
+        };
+        let peer: std::net::IpAddr = "127.0.0.1".parse().unwrap();
+        let real = head("X-Real-IP: 198.51.100.4\r\n");
+        assert_eq!(client_ip(&real, peer, true).to_string(), "198.51.100.4");
+        assert_eq!(client_ip(&real, peer, false), peer);
+        // The last address of the chain is the one the proxy saw; the first is the person's word.
+        let chain = head("X-Forwarded-For: 10.9.9.9, 203.0.113.5\r\n");
+        assert_eq!(client_ip(&chain, peer, true).to_string(), "203.0.113.5");
+        let junk = head("X-Forwarded-For: nonsense\r\n");
+        assert_eq!(client_ip(&junk, peer, true), peer);
+    }
+
+    #[test]
+    fn admission_modes_read_and_default() {
+        use super::Admission;
+        for mode in [Admission::Key, Admission::Open, Admission::Password] {
+            assert_eq!(Admission::parse(mode.key()), Some(mode));
+        }
+        assert_eq!(Admission::parse("free"), None);
+        assert_eq!(Admission::default_for(true), Admission::Open);
+        assert_eq!(Admission::default_for(false), Admission::Key);
+        assert!(super::JoinPassword::new("12345").is_err());
+        let password = super::JoinPassword::new("123456\n").unwrap();
+        assert_eq!(password.text(), "123456");
+        assert!(!format!("{password:?}").contains("123456"));
+    }
 
     #[test]
     fn a_path_is_read_with_its_prefix_or_without_it() {

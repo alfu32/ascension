@@ -126,7 +126,7 @@ controls! {
     ("script", 0, "", "A setup script: a rich start, a big battle, or your own file.", false),
     ("host", 5, "", "Play and let others join: the port to listen on (1–65535, usually 7400). With --serve, the server's port (default 7400). Blank: standalone.", false),
     ("remote-players", 5, "1", "Other people's seats in a hosted or served match, 1–8.", false),
-    ("connect", 5, "", "Join the server at this http:// or https:// address; needs a key or a token. Excludes host and serve.", false),
+    ("connect", 5, "", "Join the server at this http:// or https:// address with a key, a token, or neither for an open server. Excludes host and serve.", false),
     ("key", 5, "", "The key that admits you to the server you connect to.", false),
     ("token", 5, "", "The seat token the server gave you, to take the same seat again.", false),
     ("name", 5, "", "The name the other players see.", false),
@@ -138,6 +138,7 @@ controls! {
     ("drop-in", 5, "false", "A hosted or served match without a lobby: it starts at once and people take free seats at any moment.", true),
     ("open-world", 5, "false", "A hosted or served open world, drop-in too: a free slot holds nothing until someone takes it, a defeated person is sent away and the slot offered again, and the match never ends.", true),
     ("seat-free-after", 5, "30", "Drop-in: game minutes a person must be away before the server may free their seat, 1–10080.", false),
+    ("admission", 5, "", "How a hosted or served match admits people without a key: key, open (anyone, listed) or password (the password comes from ROM_JOIN_PASSWORD). Blank: open for an open world, keys otherwise.", false),
     ("volume", 8, "100", "Master volume, 0–100 percent of the game's gentle mix.", false),
     ("music-volume", 8, "100", "The music: the launcher's, each age's theme and its interlude's fragments, 0–100 percent.", false),
     ("units-volume", 8, "100", "Units: their voices, shots, blows and movement, 0–100 percent.", false),
@@ -716,6 +717,7 @@ mod tests {
             ("drop-in", "true"),
             ("open-world", "true"),
             ("seat-free-after", "45"),
+            ("admission", "open"),
             ("autosave-minutes", "9"),
             ("volume", "60"),
             ("music-volume", "40"),
@@ -789,7 +791,7 @@ mod tests {
             );
         }
         assert!(CONTROLS.iter().any(|c| c.flag == "script"));
-        assert_eq!(CONTROLS.len(), 95);
+        assert_eq!(CONTROLS.len(), 96);
     }
 
     #[test]

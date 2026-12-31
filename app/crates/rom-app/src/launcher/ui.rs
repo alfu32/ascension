@@ -23,6 +23,7 @@ use super::form::{CONTROLS, Config, Form, GROUPS, command_line, preset};
 use super::models;
 use super::presets::{self, Preset};
 use super::scripts;
+use super::servers;
 use super::simple::{Mode, Simple};
 use super::tour::{self, Step};
 use super::{Catalog, Choice};
@@ -127,6 +128,9 @@ pub(super) struct Launcher {
     /// why it could not be read; `None` until asked.
     servers: Option<(String, Result<Vec<rom_net::PublicServer>, String>)>,
     servers_loading: bool,
+    /// The join password typed into the Join form or the Host and Run a server forms (task
+    /// 263): never saved; the game it starts gets it in `ROM_JOIN_PASSWORD`.
+    join_password: String,
     /// The control a tour rings (task 198), by field key.
     highlight: Option<String>,
     /// The scroll position of the simple forms, which a tour moves.
@@ -231,6 +235,7 @@ impl Launcher {
             curfew_refused: None,
             servers: None,
             servers_loading: false,
+            join_password: String::new(),
             highlight: None,
             form_scroll: ScrollHandle::new(),
         };
@@ -549,6 +554,16 @@ impl Launcher {
                 return;
             }
         }
+        // The join password (task 263) goes into its box only: it is never saved.
+        if key == "password" {
+            if let Some(input) = self.simple_inputs.get("password").cloned() {
+                let text = value.clone();
+                input.update(cx, |input, cx| input.set_value(text, window, cx));
+            }
+            self.join_password = value;
+            cx.notify();
+            return;
+        }
         if key == "age"
             && let Some(select) = self.age_select.clone()
         {
@@ -802,11 +817,25 @@ impl Launcher {
 
     /// Starts one game (or server) process with these arguments.
     fn spawn_game(&mut self, arguments: Vec<String>, cx: &mut Context<Self>) {
-        match Command::new(&self.executable)
-            .args(&arguments)
-            .env_remove("WAYLAND_DISPLAY")
-            .spawn()
-        {
+        self.spawn_with(arguments, None, cx);
+    }
+
+    /// Starts one game (or server) process with these arguments and, for a password server
+    /// (task 263), its join password in `ROM_JOIN_PASSWORD`: the command line, which the
+    /// process list shows, never carries it.
+    fn spawn_with(
+        &mut self,
+        arguments: Vec<String>,
+        password: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let mut command = Command::new(&self.executable);
+        command.args(&arguments).env_remove("WAYLAND_DISPLAY");
+        match password {
+            Some(password) => command.env("ROM_JOIN_PASSWORD", password),
+            None => command.env_remove("ROM_JOIN_PASSWORD"),
+        };
+        match command.spawn() {
             Ok(child) => {
                 eprintln!(
                     "launcher: started pid {} {}",
@@ -973,13 +1002,63 @@ impl Launcher {
         .detach();
     }
 
-    /// Puts a public server's address into the Join form.
+    /// Puts a public server's address into the Join form. One that needs no key (task 263)
+    /// clears the key field, which it hides.
     fn choose_server(&mut self, address: String, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(input) = self.simple_inputs.get("url").cloned() {
             let value = address.clone();
             input.update(cx, |input, cx| input.set_value(value, window, cx));
         }
         self.simple_change("url", address, cx);
+        if self.chosen_server().is_some_and(|row| row.keyless()) {
+            if let Some(input) = self.simple_inputs.get("key").cloned() {
+                input.update(cx, |input, cx| input.set_value("", window, cx));
+            }
+            self.simple_change("key", String::new(), cx);
+        }
+    }
+
+    /// A listed server's Join button (task 263): an open one is joined at once; a password one
+    /// is chosen, and joined once its password is typed.
+    fn join_server(&mut self, address: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.choose_server(address, window, cx);
+        let password = self
+            .chosen_server()
+            .is_some_and(|row| row.admission == "password");
+        if password && self.join_password.is_empty() {
+            self.message = Some("Type the server's password, then press Join.".into());
+            cx.notify();
+            return;
+        }
+        self.start(Mode::Join, cx);
+    }
+
+    /// The listed server whose address is in the Join form, if it can be joined (task 263).
+    fn chosen_server(&self) -> Option<servers::Row> {
+        let (host, Ok(found)) = self.servers.as_ref()? else {
+            return None;
+        };
+        let url = self.config.simple.get("url").trim();
+        servers::rows(host, found, rom_net::VERSION)
+            .into_iter()
+            .find(|row| row.refusal.is_none() && row.address == url)
+    }
+
+    /// Whether the form starts a game that needs the typed join password (task 263): a Join
+    /// without a key to a password server (or a typed address, when a password is given), a
+    /// hosted or served password match.
+    fn sends_password(&self, mode: Mode) -> bool {
+        match mode {
+            Mode::Join => {
+                self.config.simple.get("key").trim().is_empty()
+                    && match self.chosen_server() {
+                        Some(row) => row.admission == "password",
+                        None => !self.join_password.is_empty(),
+                    }
+            }
+            Mode::Host | Mode::Serve => self.config.simple.get("admission") == "password",
+            Mode::Play => false,
+        }
     }
 
     /// Moves a count of the simple forms by one (a stepper's − or +).
@@ -1031,6 +1110,24 @@ impl Launcher {
             ));
             self.simple_inputs.insert(key, input);
         }
+        // The join password (task 263): masked, and kept only while the launcher runs.
+        let password = cx.new(|cx| {
+            InputState::new(window, cx)
+                .masked(true)
+                .placeholder("The server's password")
+        });
+        self.join_password.clear();
+        self.simple_subscriptions.push(cx.subscribe_in(
+            &password,
+            window,
+            |this, input, event: &InputEvent, _, cx| {
+                if matches!(event, InputEvent::Change) {
+                    this.join_password = input.read(cx).value().to_string();
+                    cx.notify();
+                }
+            },
+        ));
+        self.simple_inputs.insert("password", password);
         let chosen = self.config.simple.get("race").to_owned();
         for race in &self.catalog.races {
             if race.nations.len() <= SEGMENTS {
@@ -1294,6 +1391,12 @@ impl Launcher {
         let seed = Self::random_seed();
         let form = self.config.simple.form(mode, &self.catalog.mix, seed)?;
         form.validate()?;
+        if self.sends_password(mode) && self.join_password.chars().count() < 6 {
+            return Err(match mode {
+                Mode::Join => "Password: the server's password".into(),
+                _ => "Password: 6 characters or more, for your players".into(),
+            });
+        }
         Ok(form.arguments())
     }
 
@@ -1320,7 +1423,10 @@ impl Launcher {
                 }
                 self.last_start = Some(Instant::now());
                 self.message = None;
-                self.spawn_game(arguments, cx);
+                let password = self
+                    .sends_password(mode)
+                    .then(|| self.join_password.clone());
+                self.spawn_with(arguments, password, cx);
             }
             Err(error) => {
                 self.message = Some(error);

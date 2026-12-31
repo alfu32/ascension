@@ -103,6 +103,9 @@ pub(super) const FIELDS: &[(&str, &str)] = &[
     // Host and Run a server: a drop-in match, no lobby (task 238): off or on; or an open world
     // (task 260), drop-in too: open.
     ("drop_in", "off"),
+    // Host and Run a server: how people without a key come in (task 263): blank for the match's
+    // default, key, open or password.
+    ("admission", ""),
     // Host and Run a server.
     ("remote", "1"),
     ("port", "7400"),
@@ -291,10 +294,13 @@ impl Simple {
         let mut form = Form::default();
         if mode == Mode::Join {
             form.set("connect", self.url()?);
-            if self.get("key").trim().is_empty() {
-                return Err("Key: the server's key for you".into());
+            let key = self.get("key").trim();
+            if key.is_empty() {
+                // An open or password server (task 263) takes a name by its rules.
+                open_name(self.get("name"))?;
+            } else {
+                form.set("key", key);
             }
-            form.set("key", self.get("key").trim());
             self.name_into(&mut form)?;
             return Ok(form);
         }
@@ -449,6 +455,11 @@ impl Simple {
             "off" => {}
             _ => return Err("Joining: lobby, drop-in or open world".into()),
         }
+        match self.get("admission") {
+            "" => {}
+            mode @ ("key" | "open" | "password") => form.set("admission", mode),
+            _ => return Err("Admission: keys, open or password".into()),
+        }
         form.set(
             "wait-seconds",
             self.number("wait", "Wait for a dropped player", 1, 86_400)?
@@ -492,6 +503,48 @@ impl Simple {
     ) -> Result<args::Options, String> {
         self.form(mode, mix, random_seed)?.validate()
     }
+}
+
+/// The name rules of an open or password server (task 263), checked before joining: 1 to 24
+/// printable characters, not one kept for the server. The server also refuses a name another
+/// player has.
+pub(super) fn open_name(name: &str) -> Result<(), String> {
+    let name = name.trim();
+    let count = name.chars().count();
+    if count == 0 || count > 24 || name.chars().any(char::is_control) {
+        return Err("Your name: 1 to 24 characters, needed to join without a key".into());
+    }
+    if ["server", "admin", "host"].contains(&name.to_lowercase().as_str()) {
+        return Err(format!("Your name: \"{name}\" is kept for the server"));
+    }
+    Ok(())
+}
+
+/// The admission choices the Host and Run a server forms offer (task 263): value, label and the
+/// sentence shown under it.
+pub(super) fn admission_choices() -> [(&'static str, &'static str, &'static str); 4] {
+    [
+        (
+            "",
+            "Default",
+            "Keys for an ordinary match; open for an open world.",
+        ),
+        (
+            "key",
+            "Keys",
+            "Only people with a key you hand out come in.",
+        ),
+        (
+            "open",
+            "Open",
+            "Anyone may take a free slot; the server is listed where public servers are.",
+        ),
+        (
+            "password",
+            "Password",
+            "Like open, with a password you tell your players.",
+        ),
+    ]
 }
 
 /// The disconnect choices the forms offer: command-line value, a short label for the choice
@@ -633,7 +686,25 @@ mod tests {
         let mut simple = Simple::default();
         assert!(simple.options(Mode::Join, &mix(), 1).is_err());
         simple.set("url", "https://play.example.org/ascension/");
-        assert!(simple.options(Mode::Join, &mix(), 1).is_err(), "no key yet");
+        // Task 263: no key joins an open server, with a name by its rules.
+        assert!(
+            simple.options(Mode::Join, &mix(), 1).is_err(),
+            "no name yet"
+        );
+        for bad in ["Admin", "host", &"x".repeat(25)] {
+            simple.set("name", bad);
+            assert!(simple.options(Mode::Join, &mix(), 1).is_err(), "{bad}");
+        }
+        simple.set("name", "Bo");
+        assert_eq!(
+            simple.options(Mode::Join, &mix(), 1).unwrap(),
+            parse(&[
+                "--connect",
+                "https://play.example.org/ascension/",
+                "--name",
+                "Bo"
+            ])
+        );
         simple.set("key", " k-1 ");
         simple.set("name", "Ana");
         assert_eq!(
@@ -708,7 +779,8 @@ mod tests {
         for url in ["ftp://x", "play.example.org", "http://", "https:///x", ""] {
             assert!(bad(Mode::Join, "url", url), "{url}");
         }
-        assert!(bad(Mode::Join, "key", "  "));
+        assert!(bad(Mode::Join, "name", &"y".repeat(33)));
+        assert!(bad(Mode::Host, "admission", "free"));
         for port in ["0", "65536", "abc", ""] {
             assert!(bad(Mode::Host, "port", port), "{port}");
             assert!(bad(Mode::Serve, "port", port), "{port}");

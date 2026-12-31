@@ -15,6 +15,13 @@
     computer: ["Computer at once", "A computer plays their side at once."],
   };
   const PLACEMENT = { separate: "Own home worlds", together: "Together on one planet" };
+  // How people without a key come in (task 263).
+  const ADMISSION = {
+    "": ["Match default", "Open for an open world, keys otherwise."],
+    key: ["Keys", "Only people with a key you hand out (or a seat token) come in."],
+    open: ["Open", "Anyone may take a free slot from the launcher's server list; the seat token on their computer brings them back."],
+    password: ["Password", "Like open, with the password you set on the Keys tab."],
+  };
   const TABS = [
     ["overview", "Overview", "cities"],
     ["setup", "New match", "flag"],
@@ -36,6 +43,8 @@
     keys: null,
     newKeys: [],
     keyCount: 1,
+    bans: null,
+    joinPassword: "",
     saves: null,
     log: [],
     busy: false,
@@ -189,6 +198,8 @@
     if (o.team_switching === "forbidden") parts.push("no team switching");
     if (o.open_world) parts.push("open world: free slots hold nothing until someone takes one; it never ends");
     else if (o.drop_in) parts.push(`drop-in, seats freed after ${o.seat_free_after} game min away`);
+    const admission = o.admission || (o.open_world ? "open" : "key");
+    if (admission !== "key") parts.push(admission === "open" ? "open to anyone, listed" : "joining with a password");
     const t = o.takeover;
     if (t && (t.profile !== "balanced" || t.difficulty !== "moderate")) {
       parts.push(`takeover: ${nameOf(c.profiles, t.profile) || t.profile} ${(nameOf(c.difficulties, t.difficulty) || t.difficulty).toLowerCase()}`);
@@ -200,7 +211,7 @@
 
   async function refresh() {
     state.busy = true; state.error = ""; render();
-    const calls = [["Server", "status"], ["Keys", "keys"], ["Saves", "saves"], ["Log", "log"], ["Metrics", "metrics"]];
+    const calls = [["Server", "status"], ["Keys", "keys"], ["Saves", "saves"], ["Log", "log"], ["Metrics", "metrics"], ["Bans", "bans"]];
     const results = await Promise.allSettled(calls.map(([, path]) => api(path)));
     const failures = [];
     results.forEach((result, index) => {
@@ -214,6 +225,7 @@
       if (index === 2) state.saves = value;
       if (index === 3) state.log = value.lines || [];
       if (index === 4) state.history = value.points || [];
+      if (index === 5) state.bans = value.bans || [];
     });
     if (failures.length) state.error = failures.join(" · ");
     state.busy = false;
@@ -238,6 +250,7 @@
       state.history = metrics.points || [];
       if (state.tab === "log") state.log = (await api("log")).lines || [];
       if (state.tab === "keys") state.keys = await api("keys");
+      if (state.tab === "keys" || state.tab === "match") state.bans = (await api("bans")).bans || [];
       render();
     } catch (failure) {
       if (failure instanceof Unauthorized) render();
@@ -338,6 +351,38 @@
       state.newKeys = [];
       state.notice = `${data.withdrawn} unused key(s) withdrawn.`;
     });
+  }
+
+  // Task 263: kick (the seat stays theirs) and ban (token and address refused, the seat freed).
+  function kick(seat) {
+    if (!window.confirm(`End ${seat.name}'s session? The seat stays theirs and is played as away; they may come back with their seat token.`)) return;
+    action("match/kick", { seat: seat.seat }, (data) => { state.notice = data.text; });
+  }
+
+  function ban(seat) {
+    const hours = window.prompt(`Ban ${seat.name}: their seat token and network address are refused and the seat is freed.\nHow many hours? Leave blank or 0 to ban for good.`, "");
+    if (hours === null) return;
+    const count = hours.trim() === "" ? 0 : Number(hours);
+    if (!Number.isInteger(count) || count < 0 || count > 8784) { state.error = "Hours: a whole number from 0 (for good) to 8784."; render(); return; }
+    const reason = window.prompt("A reason they are told (may be blank):", "");
+    if (reason === null) return;
+    action("match/ban", { seat: seat.seat, hours: count, reason }, (data) => { state.notice = data.text; });
+  }
+
+  function unban(ban) {
+    if (!window.confirm(`Lift the ban on ${ban.name || "this player"}?`)) return;
+    action("bans/remove", { id: ban.id }, () => { state.notice = `The ban on ${ban.name || "this player"} is lifted.`; });
+  }
+
+  async function setJoinPassword() {
+    const password = state.joinPassword;
+    state.busy = true; state.error = ""; state.notice = ""; render();
+    try {
+      await api("admission/password", { password });
+      state.joinPassword = "";
+      state.notice = "The join password is set. It takes effect at once; the server keeps only a salted hash.";
+    } catch (failure) { if (failure instanceof Unauthorized) return render(); state.error = failure.message; }
+    state.busy = false; render();
   }
 
   async function downloadReport() {
@@ -570,7 +615,8 @@
             type: "button", role: "switch", "aria-checked": form.open_world ? "true" : "false", class: "asc-toggle",
             onclick: () => setField("open_world", !form.open_world),
           }, el("img", { src: `art/chrome/${form.open_world ? "toggle_on" : "toggle_off"}.svg`, alt: "" }), form.open_world ? "Open world" : "Off"),
-          form.open_world ? "Drop-in too: a free slot holds nothing until someone takes it; nothing plays an away person's side; a defeated person is sent away and the slot offered again; the match never ends." : "An ordinary match.", "span"))));
+          form.open_world ? "Drop-in too: a free slot holds nothing until someone takes it; nothing plays an away person's side; a defeated person is sent away and the slot offered again; the match never ends." : "An ordinary match.", "span"),
+          group("Admission", segments("Admission", (c.admission || Object.keys(ADMISSION)).map((a) => [a, ADMISSION[a]?.[0] || a]), form.admission || "", (v) => setField("admission", v)), ADMISSION[form.admission || ""]?.[1], "span"))));
 
     return el("section", { class: "asc-panel asc-wide", "aria-labelledby": "asc-setup-title" },
       el("div", { class: "asc-editor-head" },
@@ -672,7 +718,7 @@
     return el("section", { class: "asc-panel" }, heading("population", "Seats"),
       el("p", { class: "asc-muted" }, `Phase ${status.phase} · tick ${status.tick} · speed ${status.speed} % · when someone drops: ${DROP[status.on_disconnect]?.[0] || status.on_disconnect} · hash checks ${status.hash_checks} · snapshots sent ${status.snapshots_sent}${status.last_save ? ` · last save ${status.last_save}` : ""}`),
       el("div", { class: "asc-table-wrap" }, el("table", { class: "asc-table" },
-        el("thead", {}, el("tr", {}, ["Seat", "Name", "Faction", "Team", "Kind", "State", status.drop_in ? "Away" : "Ready", status.drop_in ? "" : null].filter((h) => h !== null).map((h) => el("th", {}, h)))),
+        el("thead", {}, el("tr", {}, ["Seat", "Name", "Faction", "Team", "Kind", "State", status.drop_in ? "Away" : "Ready", status.drop_in ? "" : null, "Player"].filter((h) => h !== null).map((h) => el("th", {}, h)))),
         el("tbody", {}, status.seats.map((seat) => el("tr", {},
           el("td", {}, `${seat.seat}${seat.host ? " (host)" : ""}`), el("td", {}, seat.free ? "free to take" : seat.name), el("td", {}, nameOf(factions, seat.faction) || seat.faction),
           el("td", {}, seat.team ? `Team ${seat.team}` : "—"),
@@ -684,7 +730,11 @@
               title: seat.away_ticks >= status.seat_free_after ? `Free ${seat.name}'s seat: a computer plays it and anyone may take it` : `${seat.name} may lose the seat after ${gameTime(status.seat_free_after)} away`,
               onclick: () => { if (window.confirm(`Free ${seat.name}'s seat? A computer plays it and anyone with a key may take it; ${seat.name} takes it back only while it is still free.`)) action("match/free-seat", { seat: seat.seat }, (data) => { state.notice = data.text; }); },
             }, "Free seat") : null),
-          ] : el("td", {}, seat.ready ? "yes" : "—")))))),
+          ] : el("td", {}, seat.ready ? "yes" : "—"),
+          el("td", {}, seat.held ? el("div", { class: "asc-actions nowrap" },
+            el("button", { class: "asc-button small", type: "button", disabled: state.busy || !seat.connected, title: seat.connected ? `End ${seat.name}'s session; the seat stays theirs` : `${seat.name} is not connected`, onclick: () => kick(seat) }, "Kick"),
+            el("button", { class: "asc-button small danger", type: "button", disabled: state.busy, title: `Ban ${seat.name}: their seat token and address are refused and the seat is freed`, onclick: () => ban(seat) }, "Ban")) : "—")))))),
+      bansList(),
       status.open_world ? el("p", { class: "asc-muted" }, `Open world: ${status.free_seats} free ${status.free_seats === 1 ? "slot" : "slots"}, ${status.active_players} active ${status.active_players === 1 ? "player" : "players"}. It never ends.`) : null,
       status.drop_in ? el("p", { class: "asc-muted" }, `Drop-in: ${status.free_seats} free ${status.free_seats === 1 ? "seat" : "seats"}. A taken seat stays taken; you may free it once its person has been away for ${gameTime(status.seat_free_after)} of game time.`) : null,
       status.waiting_for?.length ? el("p", { class: "asc-muted" }, `Waiting for: ${status.waiting_for.join(", ")}`) : null,
@@ -699,9 +749,35 @@
       el("p", { class: "asc-muted" }, "A new match with other settings is started on the New match tab."));
   }
 
+  function bansList() {
+    const bans = state.bans || [];
+    return [
+      el("h3", { class: "asc-heading asc-spaced" }, `Bans (${bans.length})`),
+      bans.length ? el("div", { class: "asc-table-wrap" }, el("table", { class: "asc-table" },
+        el("thead", {}, el("tr", {}, ["Ban", "Player", "Reason", "Made (UTC)", "Ends", ""].map((h) => el("th", {}, h)))),
+        el("tbody", {}, bans.map((b) => el("tr", {},
+          el("td", {}, String(b.id)), el("td", {}, b.name || "—"), el("td", {}, b.reason || "—"), el("td", {}, b.created),
+          el("td", {}, b.until ? `${b.until} UTC (${b.hoursLeft} h left)` : "never"),
+          el("td", {}, el("button", { class: "asc-button small", type: "button", disabled: state.busy, onclick: () => unban(b) }, "Lift"))))))) :
+        el("p", { class: "asc-muted" }, "Nobody is banned. A ban refuses the person's seat token and network address (the server keeps only salted hashes of them) and frees their seat."),
+    ];
+  }
+
+  function admissionPanel() {
+    const status = state.server?.status;
+    const mode = status?.admission || "key";
+    return el("section", { class: "asc-panel" }, heading("pic_shield", "Admission"),
+      el("p", {}, "This match: ", el("strong", {}, ADMISSION[mode]?.[0] || mode), ` · at most ${status?.slots_per_address || "any number of"} slot${status?.slots_per_address === 1 ? "" : "s"} per network address for people without a key · ${status?.bans ?? 0} ban(s)`),
+      el("p", { class: "asc-muted" }, ADMISSION[mode]?.[1] || ""),
+      el("div", { class: "asc-actions" },
+        el("label", { class: "asc-actions" }, el("span", {}, "Join password"), el("input", { id: "join-password", class: "asc-input", type: "password", autocomplete: "new-password", minlength: 6, value: state.joinPassword, oninput: (e) => { state.joinPassword = e.target.value; } })),
+        el("button", { class: "asc-button", type: "button", disabled: state.busy || state.joinPassword.length < 6, onclick: setJoinPassword }, "Set password")),
+      el("p", { class: "asc-muted" }, "Used when the admission is Password: 6 characters or more, told to your players however you like. The server keeps only a salted hash; wrong passwords are limited per address as sign-ins here are. Keys and seat tokens work in every mode."));
+  }
+
   function keysView() {
     const keys = state.keys;
-    return el("section", { class: "asc-panel" }, heading("pic_person", "Join keys"),
+    return el("div", { class: "asc-grid" }, admissionPanel(), el("section", { class: "asc-panel" }, heading("pic_person", "Join keys"),
       el("p", { class: "asc-muted" }, "One key admits one person once; it does not reserve a seat. The server keeps only a hash: a new key is shown here once, so copy it now and hand it on privately."),
       el("p", {}, "Unused: ", el("strong", {}, String(keys?.unused ?? "—")), " · used: ", el("strong", {}, String(keys?.used ?? "—"))),
       el("div", { class: "asc-actions" },
@@ -714,7 +790,7 @@
         el("div", { class: "asc-keys" }, state.newKeys.map((k) => el("div", {}, k))),
         el("div", { class: "asc-actions asc-spaced" },
           el("button", { class: "asc-button", type: "button", onclick: () => navigator.clipboard?.writeText(state.newKeys.join("\n")) }, "Copy"),
-          el("button", { class: "asc-button", type: "button", onclick: () => { state.newKeys = []; render(); } }, "Hide"))) : null);
+          el("button", { class: "asc-button", type: "button", onclick: () => { state.newKeys = []; render(); } }, "Hide"))) : null));
   }
 
   function savesView() {
