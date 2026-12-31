@@ -18,10 +18,12 @@ use tungstenite::{Bytes, Message};
 
 use super::{Admission, DisconnectPolicy, Event, MatchPlan, NewMatch, Operator, ServerConfig};
 use crate::NetError;
+use crate::adviser::{AwayAdvisers, AwaySeat};
 use crate::keys;
 use crate::protocol::{
-    CHAT_LIMIT, Channel, ClientMessage, FreeSeat, HASH_EVERY, Lobby, MatchSetup, PROTOCOL,
-    RefuseReason, SeatInfo, SeatKind, SeatPlayer, SeatState, ServerMessage, VERSION, encode, turn,
+    AwayAdviser, CHAT_LIMIT, Channel, ClientMessage, FreeSeat, HASH_EVERY, Lobby, MatchSetup,
+    PROTOCOL, RefuseReason, SeatInfo, SeatKind, SeatPlayer, SeatState, ServerMessage, VERSION,
+    encode, turn,
 };
 use crate::state::{Ban, KeyCheck, KeyCounts, MatchRow, NewBan, SeatRow, StateDb};
 use crate::transport::Out;
@@ -152,6 +154,8 @@ struct Person {
     host: bool,
     /// The salted digest of the address they were admitted from (task 263); never the address.
     address: Option<String>,
+    /// An open world (task 261): what the server's adviser runs for them while they are away.
+    adviser: AwayAdviser,
 }
 
 /// A seat of the match.
@@ -293,6 +297,8 @@ pub(crate) struct Hub {
     password_strikes: BTreeMap<IpAddr, Strikes>,
     /// Bans in force, as last counted.
     ban_count: u32,
+    /// An open world's away advisers (task 261), made at the first tick led.
+    advisers: Option<AwayAdvisers>,
 }
 
 /// The playable factions' keys.
@@ -455,6 +461,7 @@ impl Hub {
             salt: Vec::new(),
             password_strikes: BTreeMap::new(),
             ban_count: 0,
+            advisers: None,
         };
         hub.salt = hub.db.salt()?;
         if hub.config.resume && hub.db.match_row()?.is_some() {
@@ -575,6 +582,7 @@ impl Hub {
                     name: row.name.clone(),
                     host: row.host,
                     address: row.address_digest.clone(),
+                    adviser: row.adviser,
                 }),
                 conn: None,
                 ready: false,
@@ -586,6 +594,7 @@ impl Hub {
                     name: row.former_name.clone(),
                     host: row.former_host,
                     address: None,
+                    adviser: AwayAdviser::default(),
                 }),
             })
             .collect();
@@ -663,6 +672,7 @@ impl Hub {
                     .unwrap_or_default(),
                 former_host: seat.former.as_ref().is_some_and(|p| p.host),
                 address_digest: seat.person.as_ref().and_then(|p| p.address.clone()),
+                adviser: seat.person.as_ref().map(|p| p.adviser).unwrap_or_default(),
             })
             .collect()
     }
@@ -870,9 +880,20 @@ impl Hub {
 
     /// One tick of the leader: the inputs, the journal to everyone following, the hash.
     fn lead(&mut self) {
+        let away = self.away_seats();
         let Some(core) = self.core.as_mut() else {
             return;
         };
+        // An open world's away advisers give their orders first, as the players' own (task 261).
+        if self.setup.open_world {
+            let advisers = self.advisers.get_or_insert_with(|| {
+                AwayAdvisers::new(Arc::clone(core.world().rules()), self.setup.seed)
+            });
+            let advice = advisers.advise(core.world_mut(), &away);
+            for problem in advice.problems {
+                log(&self.config, &problem);
+            }
+        }
         let mut pending = std::mem::take(&mut self.inputs);
         // Seat by seat, each in the order it arrived.
         pending.sort_by_key(|p| p.seat);
@@ -899,6 +920,17 @@ impl Hub {
                 );
             }
         }
+        // What the people present ordered is left alone by their advisers for a minute.
+        if let Some(advisers) = self.advisers.as_mut() {
+            for entry in &outcome.journal.entries {
+                if let rom_match::Entry::Order(command) = entry
+                    && let Some(seat) = self.seats.get(command.player.0.wrapping_sub(1) as usize)
+                    && seat.conn.is_some()
+                {
+                    advisers.heard(command, outcome.journal.tick);
+                }
+            }
+        }
         let frame = Message::text(encode(&turn(&outcome.journal)));
         for conn in self.conns.values().filter(|c| c.following) {
             let _ = conn.tx.send(Out::Frame(frame.clone()));
@@ -923,6 +955,62 @@ impl Hub {
             self.open_world_tick();
         }
         self.check_finished();
+    }
+
+    /// An open world's held seats and their people's away advisers (task 261), in seat order.
+    fn away_seats(&self) -> Vec<AwaySeat> {
+        if !self.setup.open_world || self.phase != Phase::Playing {
+            return Vec::new();
+        }
+        self.seats
+            .iter()
+            .filter(|s| s.human)
+            .filter_map(|s| {
+                s.person.as_ref().map(|p| AwaySeat {
+                    player: s.player(),
+                    choice: p.adviser,
+                    away: s.conn.is_none(),
+                })
+            })
+            .collect()
+    }
+
+    /// How the seat lists show an open world's seat whose person is away (task 261).
+    fn away_label(&self, seat: &Seat) -> String {
+        if !self.setup.open_world || self.phase != Phase::Playing || seat.conn.is_some() {
+            return String::new();
+        }
+        match &seat.person {
+            Some(person) if person.adviser.any() => "away · adviser".into(),
+            Some(_) => "away · idle".into(),
+            None => String::new(),
+        }
+    }
+
+    /// A person sets what the away adviser runs for them (task 261): kept with the seat (and in
+    /// `server.db`), and told back to them.
+    fn set_away_adviser(&mut self, id: u64, seat: u32, choice: AwayAdviser) -> Result<(), String> {
+        if !self.setup.open_world {
+            return Err("only an open world has the away adviser".into());
+        }
+        let index = seat as usize;
+        let Some(person) = self.seats[index].person.as_mut() else {
+            return Err("nobody holds this seat".into());
+        };
+        if person.adviser == choice {
+            send(&self.conns, id, &ServerMessage::AwayAdviser(choice));
+            return Ok(());
+        }
+        person.adviser = choice;
+        let name = person.name.clone();
+        log(
+            &self.config,
+            &format!("{name}'s away adviser: {}", choice.describe()),
+        );
+        send(&self.conns, id, &ServerMessage::AwayAdviser(choice));
+        self.store_or_log();
+        self.lobby_changed();
+        Ok(())
     }
 
     /// The state of a seat nobody holds during play: a computer's, or in an open world
@@ -1539,6 +1627,11 @@ impl Hub {
                     }
                 }
             }
+            ClientMessage::AwayAdviser(choice) => {
+                if let Err(reason) = self.set_away_adviser(id, seat, choice) {
+                    denied(self, "AwayAdviser", &reason);
+                }
+            }
             ClientMessage::Pause => {
                 if playing {
                     self.pause(self.seats[index].name());
@@ -1962,7 +2055,12 @@ impl Hub {
             },
             host,
             address: Some(address),
+            adviser: AwayAdviser::default(),
         });
+        // A new person: the last one's away adviser goes with them (task 261).
+        if let Some(advisers) = self.advisers.as_mut() {
+            advisers.forget(self.seats[index].player());
+        }
         self.seats[index].ready = false;
         self.seats[index].away_since = None;
         self.failures.remove(&ip);
@@ -2402,6 +2500,12 @@ impl Hub {
             conn.following = true;
             conn.done = 0;
         }
+        // An open world (task 261): the away adviser's affairs kept for this person.
+        if self.setup.open_world
+            && let Some(person) = &self.seats[index].person
+        {
+            send(&self.conns, id, &ServerMessage::AwayAdviser(person.adviser));
+        }
         self.broadcast(&ServerMessage::Seat {
             seat,
             state: SeatState::Connected,
@@ -2588,6 +2692,7 @@ impl Hub {
                 .unwrap_or(0),
             away_ticks: self.away_ticks(seat),
             free: self.is_free(seat.index as usize),
+            away_label: self.away_label(seat),
             ..seat_info(seat)
         }
     }
@@ -3064,6 +3169,7 @@ fn seat_info(seat: &Seat) -> SeatInfo {
         away_ticks: None,
         free: false,
         held: seat.person.is_some(),
+        away_label: String::new(),
     }
 }
 

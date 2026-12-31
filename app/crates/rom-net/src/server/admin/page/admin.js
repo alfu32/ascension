@@ -722,7 +722,7 @@
         el("tbody", {}, status.seats.map((seat) => el("tr", {},
           el("td", {}, `${seat.seat}${seat.host ? " (host)" : ""}`), el("td", {}, seat.free ? "free to take" : seat.name), el("td", {}, nameOf(factions, seat.faction) || seat.faction),
           el("td", {}, seat.team ? `Team ${seat.team}` : "—"),
-          el("td", {}, seat.kind), el("td", {}, el("span", { class: `asc-pill ${seat.state}` }, seat.state)),
+          el("td", {}, seat.kind), el("td", {}, el("span", { class: `asc-pill ${seat.state}`, title: seat.away_label === "away · adviser" ? "Away: the server's adviser keeps the domain running" : "" }, seat.away_label || seat.state)),
           status.drop_in ? [
             el("td", {}, seat.away_ticks != null ? `${gameTime(seat.away_ticks)} game time` : "—"),
             el("td", {}, seat.away_ticks != null ? el("button", {

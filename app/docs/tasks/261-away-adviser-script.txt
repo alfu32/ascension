@@ -1,0 +1,30 @@
+# Task 261: docs/img/261-away-adviser-panel.png (the ASSISTANT panel of an open world with its
+# "While I am away" row: civilian and defence affairs on). Run from app/ after
+# `cargo build --locked -p rom-app -p rom-cli`; loopback only. `rom serve` hosts an open world of
+# two slots (admission open: no key); Ada connects, ROM_NET_SEAT=0 takes the first slot, her
+# script presses the row's Civilian and Defense toggles (`hud assist 6`, `hud assist 8`) and the
+# game window saves its own frame (--screenshot) and ends itself. The server then shows her seat
+# as "away · adviser" (`/status`) and its log names her choice; it is stopped by its PID.
+T=${T:-$PWD/target/t261-run}
+rm -rf "$T" && mkdir -p "$T"
+systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 \
+  target/debug/rom serve --open-world --humans 2 --port 7462 --state-dir "$T/server" \
+  --style solar --seed 3 --speed 100 > "$T/server.log" 2>&1 &
+server=$!
+until curl -sf http://127.0.0.1:7462/status > /dev/null; do sleep 0.5; done
+# The script's ticks follow the world's: the presses come some 15 s after Ada joins.
+tick=$(curl -sf http://127.0.0.1:7462/status | python3 -c 'import json,sys; print(json.load(sys.stdin)["tick"])')
+cat > "$T/ada-script.txt" <<EOF
+$((tick + 300)) hud assist 6
+$((tick + 340)) hud assist 8
+EOF
+env -u WAYLAND_DISPLAY XDG_CONFIG_HOME="$T/ada" XDG_DATA_HOME="$T/ada" ROM_NET_SEAT=0 \
+  systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 \
+  target/debug/rise-of-man --connect http://127.0.0.1:7462/ --name Ada --size 1280x800 \
+  --script "$T/ada-script.txt" --screenshot docs/img/261-away-adviser-panel.png --after 40 \
+  > "$T/ada.log" 2>&1
+sleep 3
+curl -sf http://127.0.0.1:7462/status | python3 -c \
+  'import json,sys; print([s.get("away_label", s["state"]) for s in json.load(sys.stdin)["seats"]])'
+grep "away adviser" "$T/server.log"
+kill "$server"

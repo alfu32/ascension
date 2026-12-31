@@ -569,9 +569,16 @@ impl Render for ServerView {
             for seat in &status.seats {
                 let state = format!("{:?}", seat.state).to_lowercase();
                 let colour = match state.as_str() {
+                    // An open world's away person whose domain the adviser runs (task 261).
+                    _ if seat.away_label == "away · adviser" => style::MUTED,
                     "connected" => style::GOOD,
                     "waiting" | "idle" => style::BAD,
                     _ => style::MUTED,
+                };
+                let state = if seat.away_label.is_empty() {
+                    state
+                } else {
+                    seat.away_label.clone()
                 };
                 seats = seats.child(
                     div()

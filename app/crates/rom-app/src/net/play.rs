@@ -72,6 +72,8 @@ pub enum NetEvent {
     },
     /// The world was replaced by the server's snapshot.
     Reloaded,
+    /// An open world (task 261): the away adviser's affairs the server keeps for this seat.
+    AwayAdviser(rom_net::AwayAdviser),
 }
 
 /// What the follower measured: the turns it kept in hand after each loop turn and how long the
@@ -682,6 +684,7 @@ impl NetPlay {
             }
             ServerMessage::Denied { reason, .. } => self.notice(sentence(&reason)),
             ServerMessage::Notice { text } => self.notice(sentence(&text)),
+            ServerMessage::AwayAdviser(choice) => self.events.push(NetEvent::AwayAdviser(choice)),
             ServerMessage::Ping { nonce } => self.send(&ClientMessage::Pong { nonce }),
             ServerMessage::Pong { nonce } => {
                 if let Some((sent, at)) = self.probe
@@ -995,6 +998,19 @@ impl NetPlay {
     /// 238); the server's notice or refusal shows on the event line.
     pub fn free_seat(&self, seat: u32) {
         self.send(&ClientMessage::FreeSeat { seat });
+    }
+
+    /// Whether the match is an open world (task 260): the server's adviser may run the domain
+    /// while the person is away (task 261).
+    #[cfg_attr(not(feature = "assist"), allow(dead_code))] // the free build has no assistant
+    pub fn open_world(&self) -> bool {
+        self.follower.setup().open_world
+    }
+
+    /// Tells the server what its adviser runs while the person is away (task 261).
+    #[cfg_attr(not(feature = "assist"), allow(dead_code))] // the free build has no assistant
+    pub fn away_adviser(&self, choice: rom_net::AwayAdviser) {
+        self.send(&ClientMessage::AwayAdviser(choice));
     }
 
     /// The person leaves the drop-in seat at once (task 238); the server lets us go.

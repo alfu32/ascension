@@ -157,6 +157,10 @@ fn summary(status: &Status) -> String {
             if s.free {
                 line.push_str(" free");
             }
+            // An open world's away person: the adviser runs the domain, or nothing does (261).
+            if !s.away_label.is_empty() {
+                line.push_str(&format!(" ({})", s.away_label));
+            }
             line
         })
         .collect();

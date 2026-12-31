@@ -10,6 +10,11 @@
 //! the journal. It leaves alone what the person ordered in the last game minute (heard from the
 //! journal) and the person's control groups. It moves no camera and drives no HUD. Built with
 //! the `assist` feature (on by default, free for everyone: docs/editions.md).
+//!
+//! In an open-world network match (task 261) the panel has a third row, "While I am away": the
+//! same two affairs (and new cities), off by default, which the server's adviser runs for the
+//! person while they are disconnected. The choice goes to the server (`AwayAdviser`), which
+//! keeps it with the seat and tells it back when the person comes into the match.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -42,6 +47,9 @@ pub struct AssistSettings {
     pub reserve: i64,
     /// Only the title of the panel is shown.
     pub folded: bool,
+    /// An open-world network match (task 261): what the server's adviser runs while the person
+    /// is away; `None` elsewhere (the row is not shown).
+    pub away: Option<rom_net::AwayAdviser>,
 }
 
 impl Default for AssistSettings {
@@ -51,6 +59,7 @@ impl Default for AssistSettings {
             pace: crate::computer::Spec::default().difficulty,
             reserve: 0,
             folded: false,
+            away: None,
         }
     }
 }
@@ -70,6 +79,22 @@ pub enum AssistAction {
     Pace,
     /// The next reserve, none after the largest.
     Reserve,
+    /// While away (task 261): the server's adviser runs civilian affairs, or not.
+    AwayCivilian,
+    /// While away: new cities too, or not.
+    AwayCities,
+    /// While away: the server's adviser runs defence affairs, or not.
+    AwayDefense,
+}
+
+impl AssistAction {
+    /// Whether it sets what the server's adviser runs while the person is away (task 261).
+    pub fn away(self) -> bool {
+        matches!(
+            self,
+            AssistAction::AwayCivilian | AssistAction::AwayCities | AssistAction::AwayDefense
+        )
+    }
 }
 
 /// The difficulty rows in rank order: the paces the panel offers.
@@ -150,6 +175,15 @@ impl AssistSettings {
                 self.reserve = next;
                 format!("The assistant keeps {next} of every resource")
             }
+            AssistAction::AwayCivilian | AssistAction::AwayCities | AssistAction::AwayDefense => {
+                let away = self.away.get_or_insert_with(Default::default);
+                match action {
+                    AssistAction::AwayCivilian => away.civilian = !away.civilian,
+                    AssistAction::AwayCities => away.new_cities = !away.new_cities,
+                    _ => away.defence = !away.defence,
+                }
+                away_line(*away)
+            }
         }
     }
 
@@ -157,8 +191,12 @@ impl AssistSettings {
     pub fn panel(&self, rules: &Rules) -> (HudAssist, Vec<AssistAction>) {
         let d = self.duties;
         let title = if self.folded {
+            let away = match self.away {
+                Some(away) if away.any() => " · AWAY ADVISER ON",
+                _ => "",
+            };
             format!(
-                "ASSISTANT · CIVIL {} · DEFENSE {}",
+                "ASSISTANT · CIVIL {} · DEFENSE {}{away}",
                 on_off(d.civilian),
                 on_off(d.defense)
             )
@@ -180,7 +218,7 @@ impl AssistSettings {
             value,
             on,
         };
-        let rows = vec![
+        let mut rows = vec![
             vec![
                 toggle("Civilian", on_off(d.civilian).into(), d.civilian),
                 toggle("Research", yes_no(d.research).into(), d.research),
@@ -192,7 +230,7 @@ impl AssistSettings {
                 toggle("Reserve", self.reserve.to_string(), false),
             ],
         ];
-        let actions = vec![
+        let mut actions = vec![
             AssistAction::Civilian,
             AssistAction::Research,
             AssistAction::Cities,
@@ -200,6 +238,27 @@ impl AssistSettings {
             AssistAction::Pace,
             AssistAction::Reserve,
         ];
+        // What the server's adviser runs while the person is away (an open world, task 261).
+        if let Some(away) = self.away {
+            rows.push(vec![
+                toggle(
+                    "While I am away",
+                    format!("CIVIL {}", on_off(away.civilian)),
+                    away.civilian,
+                ),
+                toggle(
+                    "New cities",
+                    yes_no(away.new_cities).into(),
+                    away.new_cities,
+                ),
+                toggle("Defense", on_off(away.defence).into(), away.defence),
+            ]);
+            actions.extend([
+                AssistAction::AwayCivilian,
+                AssistAction::AwayCities,
+                AssistAction::AwayDefense,
+            ]);
+        }
         (
             HudAssist {
                 title,
@@ -208,6 +267,18 @@ impl AssistSettings {
             },
             actions,
         )
+    }
+}
+
+/// The event line for what the server's adviser runs while the person is away (task 261).
+pub fn away_line(away: rom_net::AwayAdviser) -> String {
+    if away.any() {
+        format!(
+            "While you are away the server's adviser runs: {}",
+            away.describe()
+        )
+    } else {
+        "While you are away nothing plays your domain".to_owned()
     }
 }
 
@@ -223,6 +294,8 @@ pub struct AssistPanel {
     pub actions: Vec<AssistAction>,
     /// Civilian affairs wait for a new city the person has not allowed.
     pub wants_city: bool,
+    /// The person changed the away adviser's affairs (task 261): to be told to the server.
+    pub away_changed: bool,
 }
 
 impl AssistPanel {
@@ -492,5 +565,38 @@ mod tests {
         let (folded, actions) = settings.panel(&rules);
         assert!(folded.rows.is_empty() && actions.is_empty());
         assert!(folded.title.contains("CIVIL ON"));
+    }
+
+    /// An open world's panel (task 261) has the "While I am away" row, every affair off; its
+    /// toggles set what the server's adviser runs and are told apart from the others.
+    #[test]
+    fn the_away_row_sets_what_the_server_runs() {
+        let rules = crate::terrain::load_rules().unwrap();
+        let mut settings = AssistSettings {
+            away: Some(rom_net::AwayAdviser::default()),
+            ..AssistSettings::default()
+        };
+        let (panel, actions) = settings.panel(&rules);
+        assert_eq!(panel.rows.len(), 3);
+        assert_eq!(panel.rows[2][0].label, "While I am away");
+        assert!(panel.rows[2].iter().all(|t| !t.on));
+        assert_eq!(actions.len(), 9);
+        assert_eq!(actions.iter().filter(|a| a.away()).count(), 3);
+        let line = settings.press(AssistAction::AwayCivilian, &rules);
+        assert!(line.contains("civilian"), "{line}");
+        settings.press(AssistAction::AwayDefense, &rules);
+        assert_eq!(
+            settings.away,
+            Some(rom_net::AwayAdviser {
+                civilian: true,
+                defence: true,
+                new_cities: false,
+            })
+        );
+        // The person's own assistant is untouched.
+        assert!(!settings.duties.any());
+        assert!(settings.panel(&rules).0.rows[2][0].on);
+        settings.folded = true;
+        assert!(settings.panel(&rules).0.title.contains("AWAY ADVISER ON"));
     }
 }
