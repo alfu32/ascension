@@ -54,6 +54,13 @@ The current state of every task is in `app/docs/tasks/STATUS.md`.
   defeated; ascended humans still count), with an end dialog and a match
   report; when only humans are left they may keep playing. Matches without
   humans never end this way (owner, 2026-11-21, task 117).
+- **Open worlds (owner, 2026-12-31, tasks 260–263):** an open-world network match starts at
+  once and never ends (only the operator stops it; an ascended win is announced, the world goes
+  on). A free slot holds nothing until a person takes it; start sites are planned before play.
+  An away player's domain is idle unless they opted in to the server-side adviser. A defeated
+  player is ejected and the slot is reset for the next person. Admission is open and listed in
+  the launcher (no keys; seat tokens, per-address limits, kick and ban, optional password); up
+  to 64 slots if the measurements allow.
 - The directional light that represents the sun orbits the planet orb by
   default (day and night for everyone); night stays playable. Presentation
   only for now. Say it this way: the star does not orbit the planet.
