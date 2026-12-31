@@ -318,6 +318,7 @@ location /ascension/ {
 | TLS | `rustls` (ring) with the operating system's root certificates (`rustls-native-certs`, already in the app's lock file), behind `rom-net`'s `tls` feature. `rom-cli` builds without it unless `--features tls` |
 | `--resume` | continues the folder's match (in the lobby or under way) with its seats; a folder without one gets a new match, so a systemd unit can always pass it. Without `--resume` the folder's match is replaced (keys stay) |
 | Drop-in (task 238) | `MatchSetup.drop_in` (absent is the lobby); `Hello.seat` (the free seat a key takes); S → C `Seats { seats: [{seat, player, faction, race, age, age_ordinal, score, cities}] }` (the free seats to pick from, the key not yet used); C → S `Vacate` (leave the seat at once; answered by `Bye` "you left your seat …") and `FreeSeat { seat }` (host only: the integrated host frees an away person's seat; `Notice` or `Denied`); `RefuseReason::SeatTaken` (a token whose freed seat someone else has taken); `SeatInfo.away_ticks` (game ticks its person has been disconnected) and `SeatInfo.free`; `/status` `drop_in`, `free_seats`, `seat_free_after` (ticks); a client without a seat may `Ping` while it picks. "Drop-in matches" below |
+| Away adviser (task 261) | C → S `AwayAdviser { civilian, defence, new_cities }` (an open world's person sets what the server's adviser runs while they are away; `Denied` elsewhere); S → C `AwayAdviser { … }` (what the server keeps, sent on coming into the match and after each change); `SeatInfo.away_label` ("away · adviser", "away · idle"); `net_seat.adviser_civilian`, `adviser_defence`, `adviser_cities`. "The away adviser" below |
 | Open world (task 260) | `MatchSetup.open_world` (absent is off; implies `drop_in`); journal entries `{"slot_taken": {"player", "site"}}` and `{"slot_reset": {"player"}}`; `Seats` entries add `fresh` (a dormant slot: a fresh start) and `home` (the slot's home planet; open worlds only); `RefuseReason::NoRoom` (no room for a new start on the slot's home); `Bye` "You were defeated. Your slot is open again."; seat state `idle` for an away person's or a freed slot; `/status` and `GET /s/` `open_world`, `active_players`. "Open worlds" below |
 
 `server.db` is the server's own bookkeeping (`net_key`, `net_seat`, `net_match`), not the game
@@ -925,7 +926,8 @@ Everyone reads "<name> enters the world as <race>". Taking an abandoned slot tak
 domain as it stands; nothing is journalled.
 
 **Away means idle.** A person who disconnects keeps the slot and *nothing* plays it: no takeover,
-no automatic play (the seat shows *Idle*), whatever the disconnect policy says. Their seat token
+no automatic play (the seat shows *Idle*), whatever the disconnect policy says, unless they opted
+in to the away adviser (task 261, below). Their seat token
 takes it back. The admin may free it after `seat_free_after` and the player may vacate it, as in
 a drop-in match; a freed or vacated slot keeps its domain idle until its token takes it back or
 someone takes it over.
@@ -959,6 +961,52 @@ Pictures: `docs/img/260-seat-pick.png` (the seat pick of an open world) and
 `docs/img/260-newcomer-start.png` (a newcomer's town beside the computer's older city), made by
 `docs/tasks/260-open-world-script.txt`. The app builds the match before the snapshot with the
 newcomer's town comes, so a free slot's camera starts at its planned site (`shell::own_start`).
+
+## The away adviser (task 261)
+
+Owner, 2026-12-30 (issue #258): "when they get out of the game nothing should happen ( no
+automated build or dence ) unless they do opt in for an automatic adviser for the domain."
+
+**Opting in.** In an open world the HUD's ASSISTANT panel has a third row, **While I am away**
+(`docs/hud.md`), with the two affairs of the person's own assistant (task 193): **civilian**
+(economy, buildings, traders, research and the ages; **new cities** when ticked) and **defence**
+(militia, intruders in the territory, repairs, towers). Each is off by default. A press sends
+`AwayAdviser { civilian, defence, new_cities }`; the server keeps it with the seat's person
+(`net_seat.adviser_*` in `server.db`, so it lasts across reconnects and `--resume`) and answers
+with the same message, which it also sends whenever the person comes into the match. Outside an
+open world the message is `Denied`. A new person in the seat starts with every affair off; a
+person who vacates or is freed and takes the seat back with their token keeps their choice while
+the server runs.
+
+**The server runs it.** While a seat's person who opted in is disconnected, the leader runs
+`rom_ai::Assistant` for that player (`rom_net::AwayAdvisers`, `crates/rom-net/src/adviser.rs`)
+with those affairs (research goes with civilian affairs), the profile of a default computer
+player and the pace of the **easiest** difficulty (lowest `ai_difficulty.rank`: its thought
+interval and order budget, task 182), with no reserve and no control groups. Its orders go through
+`World::submit` as that player's own before the tick's other inputs, so the journal carries them
+like anyone's and followers replay them (hard rules 1 and 3); nobody else needs anything. It
+stops the moment the person reconnects: from then on the assistant only hears their orders (what
+they ordered in the last game minute is left alone once they go again), and their own game's
+assistant settings apply. The assistant's memory lives on the leader only and starts afresh after
+a restart.
+
+**Nothing else plays it.** Without an opt-in an away domain stays idle (task 260). Drop-in matches
+that are not open worlds keep their takeover profile.
+
+**Visible.** The seat lists (the admin page's seats table, the app's server window, `/status`
+`seats[].away_label`, `rom serve`'s console line) show an open world's away person as **away ·
+adviser** or **away · idle**. In the match others see nothing special: the seat state is *Idle*
+either way, and the domain's orders look like anyone's.
+
+Tests: `crates/rom-net/tests/adviser.rs` (an open world of two slots; one opts in to civilian
+affairs and leaves, the other does not; over 12,000 ticks the leader journals orders for the first
+(constructions placed, buildings 1 → 11, gathering going on) and none for the second, a follower's
+hash matches at every 500 ticks, and two runs end alike), `crates/rom-net/tests/net.rs`,
+`the_away_adviser_runs_an_opted_in_domain_on_the_server` (the message confirmed, the labels, a
+watching client sees orders for the advised player and none for the other with no desync, the
+choice survives `--resume` and is told back on rejoining), unit tests in `state.rs` and the app's
+`assist_view.rs`. Picture: `docs/img/261-away-adviser-panel.png`
+(`docs/tasks/261-away-adviser-script.txt`).
 
 ## Open admission (task 263)
 

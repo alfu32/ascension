@@ -1298,3 +1298,123 @@ fn open_admission_limits_names_bans_and_passwords() {
     assert!(refused_for(&keyless, RefuseReason::BadHello), "{keyless}");
     server.stop();
 }
+
+/// Task 261: in an open world a person opts in to the away adviser; while they are away the
+/// server plays their domain with ordinary orders a watching follower replays in step, while a
+/// person who did not opt in stays idle. The seat lists say which, and the choice outlives a
+/// restart.
+#[test]
+fn the_away_adviser_runs_an_opted_in_domain_on_the_server() {
+    let _one = one_at_a_time();
+    let mut config = config(
+        "away-adviser",
+        MatchPlan {
+            open_world: true,
+            ..plan(3, "map.solar")
+        },
+    );
+    config.speed = 2_000;
+    let state_dir = config.state_dir.clone();
+    let server = Server::start(config.clone()).unwrap();
+    until(&server, "the world under way", |s| s.tick >= 100);
+    let keys = server.add_keys(3, false).unwrap();
+    // Bo takes slot two and watches.
+    let bo_until = server.status().tick + 6_000;
+    let bo = spawn(ClientOptions {
+        seat: Some(1),
+        bot: None,
+        ticks: Some(bo_until),
+        ..client(&server, "Bo", Credential::Key(keys[1].clone()))
+    });
+    until(&server, "Bo in the world", |s| {
+        s.seats[1].state == SeatState::Connected
+    });
+    // Ada takes slot one and opts in to civilian affairs; Cy takes slot three and does not.
+    let civilian = rom_net::AwayAdviser {
+        civilian: true,
+        ..rom_net::AwayAdviser::default()
+    };
+    let at = server.status().tick + 60;
+    let ada = spawn(ClientOptions {
+        seat: Some(0),
+        bot: None,
+        // Long enough for the confirmation to come back behind the turns the server led
+        // meanwhile.
+        ticks: Some(at + 1_500),
+        actions: vec![(at, ClientMessage::AwayAdviser(civilian))],
+        ..client(&server, "Ada", Credential::Key(keys[0].clone()))
+    })
+    .join()
+    .unwrap();
+    assert_eq!(ada.seat, 0, "{ada:?}");
+    assert!(
+        ada.events
+            .iter()
+            .any(|e| e.contains("AwayAdviser") && e.contains("civilian: true")),
+        "the server did not confirm the choice: {:?}",
+        ada.events
+    );
+    let ada_left = until(&server, "Ada away", |s| s.seats[0].state == SeatState::Idle).tick;
+    let cy = spawn(ClientOptions {
+        seat: Some(2),
+        bot: None,
+        ticks: Some(server.status().tick + 200),
+        ..client(&server, "Cy", Credential::Key(keys[2].clone()))
+    })
+    .join()
+    .unwrap();
+    assert_eq!(cy.seat, 2, "{cy:?}");
+    let status = until(&server, "Cy away", |s| s.seats[2].state == SeatState::Idle);
+    let cy_left = status.tick;
+    assert_eq!(status.seats[0].away_label, "away · adviser", "{status:?}");
+    assert_eq!(status.seats[2].away_label, "away · idle", "{status:?}");
+    assert_eq!(status.seats[1].away_label, "", "Bo is present: {status:?}");
+    // Bo sees the server's orders for Ada's player, none for Cy's, and stays in step.
+    let bo = bo.join().unwrap();
+    assert!(bo.tick >= ada_left + 3_000, "{bo:?}");
+    assert_eq!(bo.desyncs, 0, "{bo:?}");
+    let advised = bo
+        .others_orders
+        .iter()
+        .filter(|&&(tick, player)| player == 1 && tick > ada_left)
+        .count();
+    assert!(advised > 0, "no orders for Ada's domain while she was away");
+    let idle: Vec<_> = bo
+        .others_orders
+        .iter()
+        .filter(|&&(tick, player)| player == 3 && tick > cy_left + 20)
+        .collect();
+    assert!(
+        idle.is_empty(),
+        "orders for Cy, who did not opt in: {idle:?}"
+    );
+    let status = until(&server, "the hashes", |s| s.hash_checks >= 20);
+    assert_eq!(status.desyncs, 0, "{status:?}");
+    // The choice is kept with the seat in server.db and outlives a restart.
+    server.stop();
+    let resumed = Server::start(ServerConfig {
+        resume: true,
+        ..config
+    })
+    .unwrap();
+    let status = resumed.status();
+    assert_eq!(status.seats[0].away_label, "away · adviser", "{status:?}");
+    assert_eq!(status.seats[2].away_label, "away · idle", "{status:?}");
+    // Ada comes back: she is told her choice, and her seat is hers again.
+    let back = spawn(ClientOptions {
+        bot: None,
+        ticks: Some(status.tick + 300),
+        ..client(&resumed, "Ada", Credential::Token(ada.seat_token.clone()))
+    })
+    .join()
+    .unwrap();
+    assert!(
+        back.events
+            .iter()
+            .any(|e| e.contains("AwayAdviser") && e.contains("civilian: true")),
+        "{:?}",
+        back.events
+    );
+    assert!(state_dir.join("server.db").exists());
+    resumed.stop();
+}

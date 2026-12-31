@@ -10,6 +10,7 @@
 //! outside the match. People change the world only through orders the leader submits
 //! (`app/docs/network.md`, rules 1 and 3).
 
+pub mod adviser;
 pub mod client;
 pub mod keys;
 pub mod listing;
@@ -20,14 +21,16 @@ pub mod state;
 mod transport;
 pub mod url;
 
+pub use adviser::{AwayAdvisers, AwaySeat};
 pub use client::{
     ClientOptions, ClientReport, Connection, Credential, Follower, Incoming, Welcome, hello,
     hello_picking, run_client,
 };
 pub use listing::{PublicServer, fetch_public_servers};
 pub use protocol::{
-    Channel, ClientMessage, FreeSeat, HASH_EVERY, Lobby, MapSpec, MatchSetup, PROTOCOL,
-    RefuseReason, SeatInfo, SeatKind, SeatState, ServerMessage, VERSION, WireCommand, WireEntry,
+    AwayAdviser, Channel, ClientMessage, FreeSeat, HASH_EVERY, Lobby, MapSpec, MatchSetup,
+    PROTOCOL, RefuseReason, SeatInfo, SeatKind, SeatState, ServerMessage, VERSION, WireCommand,
+    WireEntry,
 };
 pub use server::{
     AdminConfig, AdminSecret, Admission, DisconnectPolicy, JoinPassword, Limits, Log, MatchPlan,

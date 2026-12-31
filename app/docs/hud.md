@@ -861,6 +861,7 @@ folded) at its right, then two rows of three toggles, each a label and a button 
 | --- | --- |
 | 1 | **Civilian** ON/OFF · **Research** YES/NO (research and the ages too) · **New cities** YES/NO |
 | 2 | **Defense** ON/OFF · **Pace** the difficulty's name (each press the next, by rank) · **Reserve** 0, 100, 200, 500, 1000, 2000, 5000, 10000 of every resource |
+| 3 (open-world network matches only, task 261) | **While I am away** CIVIL ON/OFF · **New cities** YES/NO · **Defense** ON/OFF: what the server's adviser runs for the person while they are disconnected; every affair off by default |
 
 A button whose value is on is drawn lit green, a label of a toggle that is on white, the rest
 muted; the hovered button is brighter. A press changes the setting at once and the event line says
@@ -875,6 +876,13 @@ A script closes the new-age dialog with `age-close`. Pictures: `img/193-assistan
 panel with civilian affairs on), `img/193-assistant-wants-city.png` (the title asking for new
 cities, `tasks/193-assistant-hint-script.txt`) and `img/193-assistant-town.png` (two towns the
 assistant built and the Classical Age it reached in sixteen game minutes).
+
+The third row (task 261, `docs/network.md`, "The away adviser") does not set this machine's
+assistant: each press goes to the server (`AwayAdviser`), which keeps it with the seat and tells it
+back when the person comes into the match, so the row shows what the server will do. The event
+line says "While you are away the server's adviser runs: civilian, defence" (or "nothing plays your
+domain"); folded, the title adds "· AWAY ADVISER ON". Its toggles are `hud assist 6` to `8`.
+Picture: `img/261-away-adviser-panel.png`.
 
 ## Capital succession and Make capital (task 221)
 

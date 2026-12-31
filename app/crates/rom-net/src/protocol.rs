@@ -118,6 +118,9 @@ pub enum ClientMessage {
         /// The seat, from 0.
         seat: u32,
     },
+    /// An open world (task 261): what the server's adviser runs for this seat's player while
+    /// its person is away; every affair off by default. The server keeps it with the seat.
+    AwayAdviser(AwayAdviser),
     /// Pause the match (anyone).
     Pause,
     /// Resume the match (anyone).
@@ -284,6 +287,9 @@ pub enum ServerMessage {
         /// Echoed.
         nonce: u64,
     },
+    /// An open world (task 261): the away adviser's affairs the server keeps for this seat,
+    /// sent when the person comes into the match and after every change.
+    AwayAdviser(AwayAdviser),
     /// The server closes this connection (it stops, or the seat was taken over by a newer
     /// connection).
     Bye {
@@ -357,6 +363,58 @@ pub enum SeatState {
     Idle,
 }
 
+/// The affairs the server's adviser runs for a person's player while they are away from an
+/// open world (task 261), each off by default: the same two as the assistant in the person's own
+/// game. It plays at the pace of the easiest computer player and gives ordinary orders.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AwayAdviser {
+    /// Civilian affairs: the economy, the buildings, traders, research and the ages.
+    #[serde(default)]
+    pub civilian: bool,
+    /// Defence affairs: militia, intruders in the territory, repairs, towers.
+    #[serde(default)]
+    pub defence: bool,
+    /// New cities and colonies too (with `civilian`).
+    #[serde(default)]
+    pub new_cities: bool,
+}
+
+impl AwayAdviser {
+    /// Whether any affair is on.
+    pub fn any(self) -> bool {
+        self.civilian || self.defence
+    }
+
+    /// The assistant's duties for these affairs: research goes with civilian affairs.
+    pub fn duties(self) -> rom_ai::Duties {
+        rom_ai::Duties {
+            civilian: self.civilian,
+            research: self.civilian,
+            cities: self.civilian && self.new_cities,
+            defense: self.defence,
+        }
+    }
+
+    /// The affairs in words: "civilian, new cities, defence", or "nothing".
+    pub fn describe(self) -> String {
+        let mut parts = Vec::new();
+        if self.civilian {
+            parts.push("civilian");
+            if self.new_cities {
+                parts.push("new cities");
+            }
+        }
+        if self.defence {
+            parts.push("defence");
+        }
+        if parts.is_empty() {
+            "nothing".into()
+        } else {
+            parts.join(", ")
+        }
+    }
+}
+
 /// Who a seat is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -401,6 +459,11 @@ pub struct SeatInfo {
     /// A person holds the seat, connected or not (task 263: the admin may kick or ban them).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub held: bool,
+    /// An open world's seat whose person is away (task 261): "away · adviser" while the
+    /// server's adviser keeps the domain running, "away · idle" while nothing plays it; empty
+    /// otherwise. The seat lists show it in place of the state.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub away_label: String,
 }
 
 /// A seat a person may take in a drop-in match (task 238), as the seat pick shows it.

@@ -13,6 +13,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::NetError;
 use crate::keys;
+use crate::protocol::AwayAdviser;
 
 const TABLES: &str = "
 CREATE TABLE IF NOT EXISTS net_key (
@@ -125,6 +126,9 @@ pub struct SeatRow {
     /// The salted digest of the network address its person was admitted from (task 263): kept
     /// while they hold the seat, for the limit of slots per address; never the address.
     pub address_digest: Option<String>,
+    /// An open world (task 261): what the server's adviser runs for its person while they are
+    /// away.
+    pub adviser: AwayAdviser,
 }
 
 /// The match as the state database keeps it.
@@ -194,13 +198,16 @@ impl StateDb {
         // `rom keys add` writes while the server runs.
         conn.busy_timeout(Duration::from_secs(5))?;
         conn.execute_batch(TABLES)?;
-        // Task 238's and 263's columns, for a folder made before them.
+        // Task 238's, 261's and 263's columns, for a folder made before them.
         for (table, column, kind) in [
             ("net_seat", "away_since", "INTEGER"),
             ("net_seat", "former_digest", "TEXT"),
             ("net_seat", "former_name", "TEXT NOT NULL DEFAULT ''"),
             ("net_seat", "former_host", "INTEGER NOT NULL DEFAULT 0"),
             ("net_seat", "address_digest", "TEXT"),
+            ("net_seat", "adviser_civilian", "INTEGER NOT NULL DEFAULT 0"),
+            ("net_seat", "adviser_defence", "INTEGER NOT NULL DEFAULT 0"),
+            ("net_seat", "adviser_cities", "INTEGER NOT NULL DEFAULT 0"),
             ("net_match", "admission", "TEXT NOT NULL DEFAULT 'key'"),
         ] {
             let present: bool = conn.query_row(
@@ -298,8 +305,9 @@ impl StateDb {
         for seat in seats {
             tx.execute(
                 "INSERT INTO net_seat(seat, token_digest, name, host, faction, human, spec, \
-                 away_since, former_digest, former_name, former_host, address_digest) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                 away_since, former_digest, former_name, former_host, address_digest, \
+                 adviser_civilian, adviser_defence, adviser_cities) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
                 params![
                     seat.seat,
                     seat.token_digest,
@@ -312,7 +320,10 @@ impl StateDb {
                     seat.former_digest,
                     seat.former_name,
                     seat.former_host,
-                    seat.address_digest
+                    seat.address_digest,
+                    seat.adviser.civilian,
+                    seat.adviser.defence,
+                    seat.adviser.new_cities
                 ],
             )?;
         }
@@ -324,7 +335,8 @@ impl StateDb {
     pub fn seats(&self) -> Result<Vec<SeatRow>, NetError> {
         let mut statement = self.conn.prepare(
             "SELECT seat, token_digest, name, host, faction, human, spec, away_since, \
-             former_digest, former_name, former_host, address_digest FROM net_seat ORDER BY seat",
+             former_digest, former_name, former_host, address_digest, adviser_civilian, \
+             adviser_defence, adviser_cities FROM net_seat ORDER BY seat",
         )?;
         let rows = statement.query_map([], |row| {
             Ok(SeatRow {
@@ -340,6 +352,11 @@ impl StateDb {
                 former_name: row.get(9)?,
                 former_host: row.get(10)?,
                 address_digest: row.get(11)?,
+                adviser: AwayAdviser {
+                    civilian: row.get(12)?,
+                    defence: row.get(13)?,
+                    new_cities: row.get(14)?,
+                },
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
@@ -747,6 +764,11 @@ mod tests {
                 former_name: "Bo".into(),
                 former_host: false,
                 address_digest: Some("ad".into()),
+                adviser: AwayAdviser {
+                    civilian: true,
+                    defence: false,
+                    new_cities: true,
+                },
             },
             SeatRow {
                 seat: 1,
@@ -761,6 +783,7 @@ mod tests {
                 former_name: String::new(),
                 former_host: false,
                 address_digest: None,
+                adviser: AwayAdviser::default(),
             },
         ];
         db.save_seats(&seats).unwrap();

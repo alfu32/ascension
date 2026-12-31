@@ -828,9 +828,43 @@ impl SimLink {
             }
             Some(index) => {
                 let action = *panel.actions.get(index)?;
+                panel.away_changed |= action.away();
                 Some(panel.settings.press(action, rules))
             }
         }
+    }
+
+    /// An open-world network match (task 261): the panel shows the "While I am away" row, every
+    /// affair off until the server tells what it keeps.
+    #[cfg(feature = "assist")]
+    fn show_away_adviser(&self) {
+        if let Ok(mut panel) = self.assist.lock() {
+            panel.settings.away.get_or_insert_with(Default::default);
+        }
+    }
+
+    /// What the server keeps for the away adviser (task 261), shown on the panel; returns
+    /// whether it differs from what the panel showed.
+    #[cfg(feature = "assist")]
+    fn server_away_adviser(&self, choice: rom_net::AwayAdviser) -> bool {
+        let Ok(mut panel) = self.assist.lock() else {
+            return false;
+        };
+        // A change the person made and has not sent yet stands.
+        if panel.away_changed {
+            return false;
+        }
+        panel.settings.away.replace(choice) != Some(choice)
+    }
+
+    /// The away adviser's affairs the person changed since the last call (task 261).
+    #[cfg(feature = "assist")]
+    fn take_away_change(&self) -> Option<rom_net::AwayAdviser> {
+        let mut panel = self.assist.lock().ok()?;
+        if !std::mem::take(&mut panel.away_changed) {
+            return None;
+        }
+        panel.settings.away
     }
 
     /// Puts the assistant's panel in the HUD (task 193).
@@ -1234,6 +1268,12 @@ fn run(
     #[cfg(feature = "assist")]
     let mut assist = autopilot.is_none().then(|| {
         link.show_assist();
+        // An open world's server may run the domain while the person is away (task 261).
+        if let Game::Follow(net) = &game
+            && net.open_world()
+        {
+            link.show_away_adviser();
+        }
         crate::assist_view::AssistRunner::new(game.world().rules(), me, game.world().hash())
     });
     let mut event_log = event_log.and_then(|path| {
@@ -1379,6 +1419,15 @@ fn run(
                             text,
                         } => ascension.hear(world, from, channel, &text),
                         NetEvent::Reloaded => reloaded = true,
+                        // The away adviser's affairs the server keeps (task 261).
+                        #[cfg(feature = "assist")]
+                        NetEvent::AwayAdviser(choice) => {
+                            if link.server_away_adviser(choice) && choice.any() {
+                                controller.notify(world, crate::assist_view::away_line(choice));
+                            }
+                        }
+                        #[cfg(not(feature = "assist"))]
+                        NetEvent::AwayAdviser(_) => {}
                     }
                 }
                 if reloaded {
@@ -1583,6 +1632,13 @@ fn run(
             // The seat goes back to the server (task 238); the window closes the match.
             net.vacate();
             link.request_stop();
+        }
+        // The away adviser's affairs go to the server when the person changes them (task 261).
+        #[cfg(feature = "assist")]
+        if let Game::Follow(net) = &game
+            && let Some(choice) = link.take_away_change()
+        {
+            net.away_adviser(choice);
         }
         if let Game::Follow(net) = &game {
             let asked = link
