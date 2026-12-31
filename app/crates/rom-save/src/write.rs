@@ -47,6 +47,7 @@ pub fn status_key(status: PlayerStatus) -> &'static str {
         PlayerStatus::Defeated => "defeated",
         PlayerStatus::Won => "won",
         PlayerStatus::Ascended => "ascended",
+        PlayerStatus::Dormant => "dormant",
     }
 }
 
@@ -90,7 +91,7 @@ fn write_all(
     };
     let st = &s.stats;
     tx.execute(
-        &format!("INSERT INTO match VALUES (1,{})", marks(33)),
+        &format!("INSERT INTO match VALUES (1,{})", marks(34)),
         params![
             FORMAT,
             crate::rules_version(rules),
@@ -125,6 +126,7 @@ fn write_all(
             s.curfew,
             s.victory.options.cooperative_building,
             s.victory.options.fixed_teams,
+            s.victory.options.open_world,
         ],
     )?;
     for (key, value) in &info.settings {
@@ -180,6 +182,7 @@ fn write_all(
     }
     write_surfaces(tx, s)?;
     write_players(tx, s, info, ai)?;
+    write_open_world(tx, &s.victory.open)?;
     for ((victory, team), end) in &s.victory.timers {
         tx.execute(
             "INSERT INTO victory_timer VALUES (?,?,?)",
@@ -546,6 +549,42 @@ fn write_surfaces(tx: &Transaction, s: &Snapshot) -> Result<(), SaveError> {
                 params![body, tile, id.0],
             )?;
         }
+    }
+    Ok(())
+}
+
+/// The open-world state (task 260, format 45): planned sites, fresh records and wins.
+fn write_open_world(tx: &Transaction, open: &rom_sim::OpenWorld) -> Result<(), SaveError> {
+    for (player, site) in &open.sites {
+        let [x, y, face, body] = pos(*site);
+        tx.execute(
+            "INSERT INTO open_world_site VALUES (?,?,?,?,?)",
+            params![player.0, x, y, face, body],
+        )?;
+    }
+    for (player, fresh) in &open.fresh {
+        tx.execute(
+            "INSERT INTO open_world_slot VALUES (?,?,?,?)",
+            params![player.0, fresh.team, fresh.faction.0, fresh.age.0],
+        )?;
+        for (resource, amount) in &fresh.resources {
+            tx.execute(
+                "INSERT INTO open_world_slot_resource VALUES (?,?,?)",
+                params![player.0, resource.0, amount],
+            )?;
+        }
+        for (tech, times) in &fresh.techs {
+            tx.execute(
+                "INSERT INTO open_world_slot_tech VALUES (?,?,?)",
+                params![player.0, tech.0, times],
+            )?;
+        }
+    }
+    for (seq, (player, tick)) in open.wins.iter().enumerate() {
+        tx.execute(
+            "INSERT INTO open_world_win VALUES (?,?,?)",
+            params![seq as i64, player.0, w(*tick)],
+        )?;
     }
     Ok(())
 }

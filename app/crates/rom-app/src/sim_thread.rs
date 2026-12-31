@@ -4858,7 +4858,10 @@ mod leader_tests {
                     Entry::SurfaceAdded { body, revealed_for } => {
                         visited |= *body == target && revealed_for == &vec![PLAYER];
                     }
-                    Entry::Curfew(_) | Entry::CurfewRoster(_) => {}
+                    Entry::Curfew(_)
+                    | Entry::CurfewRoster(_)
+                    | Entry::SlotTaken { .. }
+                    | Entry::SlotReset(_) => {}
                 }
             }
             follower.follow(&journal).expect("in step");

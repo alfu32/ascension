@@ -4,7 +4,7 @@
 //! Types are chosen by their component rows (a territory marked as a city, a builder
 //! component), never by key or name.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use rom_mapgen::{GeneratedMap, SpherePlanet, Universe};
@@ -259,6 +259,29 @@ pub fn build_match_with_setup(
     age_ordinal: Option<i64>,
     setup: &ScriptSetup,
 ) -> Result<Match, SetupError> {
+    build_flat(
+        rules,
+        map,
+        factions,
+        seed,
+        age_ordinal,
+        setup,
+        &BTreeSet::new(),
+    )
+    .map(|(m, _)| m)
+}
+
+/// [`build_match_with_setup`] without a start for the players of `dormant` (an open world's
+/// free slots, task 260); also returns the start site planned for every player, in order.
+pub(crate) fn build_flat(
+    rules: &Arc<Rules>,
+    map: &GeneratedMap,
+    factions: &[DefId],
+    seed: u64,
+    age_ordinal: Option<i64>,
+    setup: &ScriptSetup,
+    dormant: &BTreeSet<PlayerId>,
+) -> Result<(Match, Vec<Pos>), SetupError> {
     let city = city_type(rules).ok_or(SetupError::NoCity)?;
     let builder = builder_type(rules).ok_or(SetupError::NoBuilder)?;
     let builder_id = builder.id;
@@ -272,6 +295,7 @@ pub fn build_match_with_setup(
     world.set_surface_generator(map.style, rom_mapgen::generate_surface);
 
     let mut starts = Vec::new();
+    let mut sites = Vec::new();
     for (index, start) in map.starts.iter().enumerate() {
         let city_pos = Pos {
             x: snap(start.x, city.footprint_w),
@@ -279,6 +303,10 @@ pub fn build_match_with_setup(
             face: 0,
             ..Pos::default()
         };
+        sites.push(city_pos);
+        if dormant.contains(&PlayerId(index as u32 + 1)) {
+            continue;
+        }
         starts.push(place_start(
             &mut world,
             PlayerId(index as u32 + 1),
@@ -290,11 +318,14 @@ pub fn build_match_with_setup(
     for node in &map.nodes {
         world.spawn(node.entity_type, NEUTRAL, node.pos)?;
     }
-    Ok(Match {
-        world,
-        starts,
-        builder_type: builder_id,
-    })
+    Ok((
+        Match {
+            world,
+            starts,
+            builder_type: builder_id,
+        },
+        sites,
+    ))
 }
 
 /// Builds the world on a cube-sphere planet: terrain and nodes from the planet, players as in
@@ -338,6 +369,29 @@ pub fn build_sphere_match_with_setup(
     age_ordinal: Option<i64>,
     setup: &ScriptSetup,
 ) -> Result<Match, SetupError> {
+    build_sphere(
+        rules,
+        planet,
+        factions,
+        seed,
+        age_ordinal,
+        setup,
+        &BTreeSet::new(),
+    )
+    .map(|(m, _)| m)
+}
+
+/// [`build_sphere_match_with_setup`] without a start for the players of `dormant` (task 260);
+/// also returns the start site planned for every player, in order.
+pub(crate) fn build_sphere(
+    rules: &Arc<Rules>,
+    planet: &SpherePlanet,
+    factions: &[DefId],
+    seed: u64,
+    age_ordinal: Option<i64>,
+    setup: &ScriptSetup,
+    dormant: &BTreeSet<PlayerId>,
+) -> Result<(Match, Vec<Pos>), SetupError> {
     let city = city_type(rules).ok_or(SetupError::NoCity)?;
     let builder = builder_type(rules).ok_or(SetupError::NoBuilder)?;
     let builder_id = builder.id;
@@ -361,6 +415,7 @@ pub fn build_sphere_match_with_setup(
         snapped.clamp(size * 500, side - size * 500) as i32
     };
     let mut starts = Vec::new();
+    let mut sites = Vec::new();
     for (index, start) in planet.starts.iter().enumerate() {
         // The nearest spot to the start whose whole footprint is buildable ground.
         let spot = |dx: i64, dy: i64| Pos {
@@ -369,6 +424,10 @@ pub fn build_sphere_match_with_setup(
             face: start.face,
             ..Pos::default()
         };
+        sites.push(spot(0, 0));
+        if dormant.contains(&PlayerId(index as u32 + 1)) {
+            continue;
+        }
         let city_pos = (0..=12_i64)
             .flat_map(|r| {
                 (-r..=r).flat_map(move |dx| {
@@ -390,15 +449,21 @@ pub fn build_sphere_match_with_setup(
     }
     // The world model: before the space age each player knows the terrain of its home planet.
     // Units and buildings stay hidden until they are seen.
-    for &player in &starts_players(&world) {
+    for &player in starts_players(&world)
+        .iter()
+        .filter(|p| !dormant.contains(p))
+    {
         let home = world.home_body(player).unwrap_or_default();
         world.reveal_terrain(player, home);
     }
-    Ok(Match {
-        world,
-        starts,
-        builder_type: builder_id,
-    })
+    Ok((
+        Match {
+            world,
+            starts,
+            builder_type: builder_id,
+        },
+        sites,
+    ))
 }
 
 /// The generated universe as plain data for the simulation, with its generated (home) planets.
@@ -476,6 +541,30 @@ pub fn build_universe_match(
     age_ordinal: Option<i64>,
     setup: &ScriptSetup,
 ) -> Result<Match, SetupError> {
+    build_universe(
+        rules,
+        universe,
+        factions,
+        seed,
+        age_ordinal,
+        setup,
+        &BTreeSet::new(),
+    )
+    .map(|(m, _)| m)
+}
+
+/// [`build_universe_match`] without a start for the players of `dormant` (an open world's free
+/// slots, task 260); also returns the start site planned for every player, in order: the
+/// universe's start on the player's home planet.
+pub(crate) fn build_universe(
+    rules: &Arc<Rules>,
+    universe: &Universe,
+    factions: &[DefId],
+    seed: u64,
+    age_ordinal: Option<i64>,
+    setup: &ScriptSetup,
+    dormant: &BTreeSet<PlayerId>,
+) -> Result<(Match, Vec<Pos>), SetupError> {
     let builder = builder_type(rules).ok_or(SetupError::NoBuilder)?;
     let builder_id = builder.id;
     if factions.is_empty() || factions.len() != universe.starts.len() {
@@ -498,11 +587,16 @@ pub fn build_universe_match(
     )?;
     world.set_surface_generator(universe.style, rom_mapgen::generate_surface);
     let mut starts = Vec::new();
+    let mut sites = Vec::new();
     for (index, (body, start)) in universe.starts.iter().enumerate() {
         let (player, body) = (PlayerId(index as u32 + 1), BodyId(*body));
-        world.reveal_terrain(player, body);
         let mut near = World::pos_of(*start)?;
         near.body = body;
+        sites.push(near);
+        if dormant.contains(&player) {
+            continue;
+        }
+        world.reveal_terrain(player, body);
         let city_id = world.city_type(player).ok_or(SetupError::NoCity)?;
         let site = world
             .find_city_site(player, body, near)
@@ -512,7 +606,11 @@ pub fn build_universe_match(
     }
     // Task 110: as on a single planet (`ScriptSetup::apply_grants`): research with the starting
     // city standing, then the grants.
-    for owner in &setup.research_all {
+    for owner in setup
+        .research_all
+        .iter()
+        .filter(|p| !dormant.contains(&PlayerId(**p)))
+    {
         world.complete_research_for_setup(PlayerId(*owner))?;
     }
     for (key, amount) in &setup.grants {
@@ -529,9 +627,18 @@ pub fn build_universe_match(
             .ok_or_else(|| SetupError::Setup(format!("unknown resource {key:?}")))?;
         world.drain(PLAYER_ONE, resource)?;
     }
-    setup
-        .apply_placements(&mut world, starts[0].city_pos)
-        .map_err(SetupError::Setup)?;
+    // An open world whose first slot is free (task 260) places a script's things around that
+    // slot's planned site.
+    let origin = if dormant.contains(&PLAYER_ONE) {
+        sites.first().copied()
+    } else {
+        starts.first().map(|s| s.city_pos)
+    };
+    if let Some(origin) = origin {
+        setup
+            .apply_placements(&mut world, origin)
+            .map_err(SetupError::Setup)?;
+    }
     setup
         .apply_space_placements(&mut world)
         .map_err(SetupError::Setup)?;
@@ -554,11 +661,31 @@ pub fn build_universe_match(
             .id;
         world.place_for_setup(automated, PlayerId(*owner), pos)?;
     }
-    Ok(Match {
-        world,
-        starts,
-        builder_type: builder_id,
-    })
+    Ok((
+        Match {
+            world,
+            starts,
+            builder_type: builder_id,
+        },
+        sites,
+    ))
+}
+
+/// Wakes a dormant slot of an open world at `site` (task 260: the journal's slot-taken
+/// entry): the player plays again from its setup record, and its city and builders stand as
+/// a match's start would.
+pub fn take_slot(world: &mut World, player: PlayerId, site: Pos) -> Result<PlayerStart, String> {
+    let fail = |error: SetupError| format!("player {}'s start: {error}", player.0);
+    world.wake_slot(player).map_err(|e| fail(e.into()))?;
+    let rules = Arc::clone(world.rules());
+    let builder = builder_type(&rules)
+        .ok_or(SetupError::NoBuilder)
+        .map_err(fail)?;
+    let city = world
+        .city_type(player)
+        .ok_or(SetupError::NoCity)
+        .map_err(fail)?;
+    place_start(world, player, &rules.entity_types[&city], builder.id, site).map_err(fail)
 }
 
 /// Test setup (`colony`): a finished city of `owner` on the habitable planet of player one's

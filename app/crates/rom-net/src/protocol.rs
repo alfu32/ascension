@@ -308,6 +308,8 @@ pub enum RefuseReason {
     /// A drop-in match (task 238): the seat this token held was freed and someone else has
     /// taken it; drop in with a key to take another free seat.
     SeatTaken,
+    /// An open world (task 260): the home of the slot picked has no room for a new start.
+    NoRoom,
     /// Too many failed attempts from this address; try again later.
     TooManyAttempts,
     /// Neither key nor token, or a malformed message.
@@ -402,6 +404,13 @@ pub struct FreeSeat {
     pub score: i64,
     /// The player's cities.
     pub cities: u32,
+    /// An open world (task 260): a fresh slot (nobody has played it; a new start), not an
+    /// abandoned domain.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fresh: bool,
+    /// The slot's home planet, by name (an open world).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub home: String,
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -509,6 +518,11 @@ pub struct MatchSetup {
     /// nothing differently.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub drop_in: bool,
+    /// An open world (task 260), always also drop-in: the players of `humans` are free slots
+    /// that hold nothing until a person takes one, a defeated player's slot is reset, and the
+    /// match never ends. Absent is not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub open_world: bool,
     /// Every player starts in the age of this ordinal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub age: Option<i64>,
@@ -586,6 +600,7 @@ impl MatchSetup {
             cooperative_building: self.cooperative_building,
             teams: self.teams.clone(),
             fixed_teams: self.fixed_teams,
+            open_world: self.open_world,
         })
     }
 }
@@ -705,6 +720,18 @@ pub enum WireEntry {
         /// The roster as the game spells it; empty for none.
         roster: String,
     },
+    /// An open world's free slot taken (task 260): the player wakes with its city at `site`.
+    SlotTaken {
+        /// The player.
+        player: u32,
+        /// Where its city stands.
+        site: WirePos,
+    },
+    /// An open world's defeated player reset to a free slot (task 260).
+    SlotReset {
+        /// The player.
+        player: u32,
+    },
 }
 
 impl From<&Entry> for WireEntry {
@@ -719,6 +746,11 @@ impl From<&Entry> for WireEntry {
             Entry::CurfewRoster(roster) => Self::CurfewRoster {
                 roster: roster.clone(),
             },
+            Entry::SlotTaken { player, site } => Self::SlotTaken {
+                player: player.0,
+                site: (*site).into(),
+            },
+            Entry::SlotReset(player) => Self::SlotReset { player: player.0 },
         }
     }
 }
@@ -733,6 +765,11 @@ impl From<WireEntry> for Entry {
             },
             WireEntry::Curfew { on } => Self::Curfew(on),
             WireEntry::CurfewRoster { roster } => Self::CurfewRoster(roster),
+            WireEntry::SlotTaken { player, site } => Self::SlotTaken {
+                player: PlayerId(player),
+                site: site.into(),
+            },
+            WireEntry::SlotReset { player } => Self::SlotReset(PlayerId(player)),
         }
     }
 }
@@ -809,6 +846,12 @@ mod tests {
                 // Task 184: the curfew's switch; task 188: a new roster.
                 Entry::Curfew(true),
                 Entry::CurfewRoster("sat,sun 00:00-10:00".into()),
+                // Task 260: an open world's slot taken and reset.
+                Entry::SlotTaken {
+                    player: PlayerId(4),
+                    site: Pos::on(BodyId(3), 2, 41_500, 17_000),
+                },
+                Entry::SlotReset(PlayerId(4)),
             ],
         };
         let text = encode(&turn(&journal));
@@ -867,6 +910,7 @@ mod tests {
             teams: vec![1, 0, 1],
             fixed_teams: true,
             drop_in: false,
+            open_world: false,
             age: Some(2),
             script: String::new(),
             ai: vec!["builder:tough".into()],
@@ -934,6 +978,16 @@ mod tests {
             drop_in
         );
         assert_eq!(drop_in.to_settings().unwrap(), setup.to_settings().unwrap());
+        // Task 260: an open world says so and builds one; other setups do not spell it.
+        assert!(!text.contains("open_world"), "{text}");
+        let open = MatchSetup {
+            drop_in: true,
+            open_world: true,
+            ..setup.clone()
+        };
+        assert!(encode(&open).contains("\"open_world\":true"));
+        assert!(open.to_settings().unwrap().open_world);
+        assert!(!setup.to_settings().unwrap().open_world);
         // Task 184: the roster is read and spelled as the setup spells it.
         assert_eq!(settings.curfew.text(), "mon-fri 22:00-07:00");
         assert!(

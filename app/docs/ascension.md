@@ -181,6 +181,10 @@ replaces "the match without an end" of task 76.
   the good that has created `ascended.good_star_n` = 5 stars wins the match
   (`EndReason::AscendedVictory { player }`), in any match, with or without humans. Everyone gets
   the end dialog and the report; every human not defeated may keep playing.
+- **An open world never ends** (owner, 2026-12-31, task 260; `docs/network.md`, "Open worlds").
+  None of the rules above ends it, and it has no conquest or territory winner. An ascended
+  victory is announced, recorded (`World::open_world().wins`, the report's `ascended_wins`)
+  and the world goes on; the operator stops it or starts a new match.
 
 The end is decided in the simulation after the victory checks of a tick, in integers and id
 order: `World::match_end()` returns `MatchEnd { tick, reason }`, kept as first reached, hashed

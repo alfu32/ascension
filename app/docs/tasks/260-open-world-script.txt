@@ -1,0 +1,44 @@
+# Task 260: docs/img/260-seat-pick.png (the seat pick of an open world) and
+# docs/img/260-newcomer-start.png (a newcomer's start beside an older city). Run from app/ after
+# `cargo build --locked -p rom-app`; loopback only. The server window ends itself after
+# ROM_NET_QUIT_AFTER seconds; the game window ends itself (--screenshot).
+# The server window hosts an open world of three slots and one computer (another race, on its
+# own planet) whose city stands beside the first slot's planned site (260-older-city-setup.txt).
+# Ada connects with a key: the seat pick shows the free slots (race or nation, home planet, a
+# fresh start) for ROM_NET_PICK_SECONDS, then ROM_NET_SEAT=0 takes the first slot. The seat pick
+# is a GPUI window: it is captured by its own window id only (as scripts/demo/record-movie.sh
+# records the lobby; xwininfo and xprop only read), never the screen. The site is not free, so
+# her town is placed on open ground beside the computer's city; the picture is the game window's
+# own frame. The computer is on her team (shared sight), so its city shows beside her town.
+T=${T:-$PWD/target/t260-run}
+rm -rf "$T" && mkdir -p "$T"
+env -u WAYLAND_DISPLAY XDG_CONFIG_HOME="$T/server" XDG_DATA_HOME="$T/server" \
+  ROM_NET_KEYS="$T/keys.txt" ROM_NET_QUIT_AFTER=240 \
+  systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 \
+  target/debug/rise-of-man --serve --host 7461 --remote-players 3 --players 4 \
+  --ai balanced:easiest --factions nation.romans,nation.ashscale,nation.highwind,nation.ashscale \
+  --universe --open-world --style map.solar --seed 3 --speed 200 --teams 1,0,0,1 \
+  --script docs/tasks/260-older-city-setup.txt > "$T/server.log" 2>&1 &
+until [ -s "$T/keys.txt" ]; do sleep 0.5; done
+sleep 10
+env -u WAYLAND_DISPLAY XDG_CONFIG_HOME="$T/ada" XDG_DATA_HOME="$T/ada" \
+  ROM_NET_SEAT=0 ROM_NET_PICK_SECONDS=60 \
+  systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 \
+  target/debug/rise-of-man --connect http://127.0.0.1:7461/ --key "$(head -1 "$T/keys.txt")" \
+  --name Ada --size 1280x800 --script docs/tasks/260-newcomer-camera.txt \
+  --screenshot docs/img/260-newcomer-start.png --after 12 \
+  > "$T/ada.log" 2>&1 &
+# The seat pick: Ada's lobby window, by id.
+id=
+for _ in $(seq 1 60); do
+  ada=$(pgrep -f 'rise-of-man --connect http://127.0.0.1:7461/' | head -1)
+  for w in $(xwininfo -root -tree | grep -a 'Rise of Man' | grep -a 'Lobby' | awk '{print $1}'); do
+    xprop -id "$w" _NET_WM_PID | grep -q "= $ada\$" && id=$w && break
+  done
+  [ -n "$id" ] && break
+  sleep 0.5
+done
+sleep 15
+ffmpeg -y -loglevel error -f x11grab -window_id "$id" -i "$DISPLAY" -frames:v 1 \
+  docs/img/260-seat-pick.png
+wait %2

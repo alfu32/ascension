@@ -102,12 +102,13 @@ pub trait ChatSink {
     fn deliver(&mut self, line: &ChatLine, recipients: &[PlayerId]);
 }
 
-/// The players a line to `channel` from `sender` is for, in id order (never nature, id 0).
+/// The players a line to `channel` from `sender` is for, in id order (never nature, id 0, nor
+/// an open world's free slots, task 260).
 pub fn recipients(world: &World, sender: PlayerId, channel: Channel) -> Vec<PlayerId> {
     let team = world.players().find(|p| p.id == sender).map(|p| p.team);
     world
         .players()
-        .filter(|p| p.id != PlayerId(0))
+        .filter(|p| p.id != PlayerId(0) && !world.is_dormant(p.id))
         .filter(|p| match channel {
             Channel::All => true,
             Channel::Allies => Some(p.team) == team,

@@ -163,6 +163,9 @@ pub struct MatchReport {
     pub fixed_teams: bool,
     /// The end, once reached.
     pub end: Option<MatchEnd>,
+    /// An open world's ascended wins (task 260): the winner and the tick, in the order reached;
+    /// such a world never ends.
+    pub ascended_wins: Vec<(PlayerId, u64)>,
     /// The first victory: team, rule and tick.
     pub victory: Option<(u32, String, u64)>,
     /// The players, best overall score first.
@@ -180,7 +183,8 @@ impl MatchReport {
         let known = world.humans().next().is_some();
         let mut players: Vec<ReportPlayer> = world
             .players()
-            .filter(|p| p.id != PlayerId(0))
+            // A dormant slot of an open world (task 260) is nobody yet.
+            .filter(|p| p.id != PlayerId(0) && !world.is_dormant(p.id))
             .map(|p| {
                 let tally = world.tally(p.id).cloned().unwrap_or_default();
                 let origin = world.origin_faction(p.id).unwrap_or(p.faction);
@@ -194,7 +198,8 @@ impl MatchReport {
                 // The winner of an ascended victory (task 233) won, ascended as it is.
                 let ascended_winner = world
                     .match_end()
-                    .is_some_and(|end| end.reason == EndReason::AscendedVictory { player: p.id });
+                    .is_some_and(|end| end.reason == EndReason::AscendedVictory { player: p.id })
+                    || world.open_world().wins.iter().any(|(w, _)| *w == p.id);
                 let standing = match world.player_status(p.id) {
                     _ if ascended_winner => Standing::Won,
                     Some(PlayerStatus::Won) => Standing::Won,
@@ -300,6 +305,7 @@ impl MatchReport {
             cooperative_building: world.match_options().cooperative_building,
             fixed_teams: !world.team_switching(),
             end: world.match_end(),
+            ascended_wins: world.open_world().wins.clone(),
             victory,
             players,
             charts,

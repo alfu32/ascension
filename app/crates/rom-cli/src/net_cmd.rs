@@ -22,7 +22,7 @@ const SERVE_USAGE: &str = "usage: rom serve [--bind <addr>] [--port <n>] [--path
 [--home-size <n>] [--start-placement <separate|together>] [--city-area <on|off>] [--gather-rate <pct>] [--research-speed <pct>] [--curfew \"<roster>\"] [--age <ordinal>] [--humans <n>] \
 [--ai <profile:difficulty,...|none>] [--factions <key,key,...>] [--speed <percent>] \
 [--on-disconnect <pause-then-computer|idle|computer>] [--wait-seconds <n>] [--takeover <profile:difficulty>] \
-[--autosave-minutes <n>] [--countdown-seconds <n>] [--drop-in] [--seat-free-after <game minutes>] \
+[--autosave-minutes <n>] [--countdown-seconds <n>] [--drop-in] [--open-world] [--seat-free-after <game minutes>] \
 [--admin-password-file <file>] \
 [--admin-token-file <file>] [--admin-presets <file>] [--admin-archive-dir <dir>]";
 
@@ -96,7 +96,12 @@ fn summary(status: &Status) -> String {
     format!(
         "{}{} tick {} speed {} %{}{}{}; seats: {}; keys unused {} used {}; connections {}; hash checks {} desyncs {}",
         status.phase,
-        if status.drop_in {
+        if status.open_world {
+            format!(
+                " open world ({} free slots, {} active players)",
+                status.free_seats, status.active_players
+            )
+        } else if status.drop_in {
             format!(
                 " drop-in ({} free, seats freed after {} game min away)",
                 status.free_seats,
@@ -171,6 +176,11 @@ pub fn serve(mut args: impl Iterator<Item = String>) -> Result<()> {
         // No lobby: the match starts at once and people drop in at any moment (task 238).
         if flag == "--drop-in" {
             plan.drop_in = true;
+            continue;
+        }
+        // An open world (task 260): drop-in, free slots hold nothing, the match never ends.
+        if flag == "--open-world" {
+            plan.open_world = true;
             continue;
         }
         let value = args

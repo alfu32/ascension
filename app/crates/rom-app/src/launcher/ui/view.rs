@@ -543,17 +543,26 @@ impl Launcher {
     fn drop_in_field(&self, cx: &mut Context<Self>) -> AnyElement {
         let current = match self.config.simple.get("drop_in") {
             "on" => "on",
+            "open" => "open",
             _ => "off",
         };
-        let sentence = if current == "on" {
-            "No lobby: the match starts at once, computers play the free seats and people take \
-             them at any moment. A taken seat stays taken."
-        } else {
-            "People gather in the lobby; the match starts when all are ready."
+        let sentence = match current {
+            "on" => {
+                "No lobby: the match starts at once, computers play the free seats and people take \
+                 them at any moment. A taken seat stays taken."
+            }
+            // Task 260.
+            "open" => {
+                "An open world: it starts at once and never ends. A free slot holds nothing until \
+                 someone takes it; nothing plays an away person's side; a defeated person is sent \
+                 away and the slot offered again."
+            }
+            _ => "People gather in the lobby; the match starts when all are ready.",
         };
         let items = vec![
             ("off".to_owned(), "Lobby".to_owned()),
             ("on".to_owned(), "Drop-in".to_owned()),
+            ("open".to_owned(), "Open world".to_owned()),
         ];
         style::field(
             "Joining",

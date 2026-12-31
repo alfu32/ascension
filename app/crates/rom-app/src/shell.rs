@@ -364,12 +364,7 @@ pub(crate) fn show_match(
     };
     bridge.publish_world(Arc::new(crate::world_info::world_info(&rules, seed, base)));
     let mut host = None;
-    let own = built
-        .game
-        .starts
-        .iter()
-        .find(|s| s.player == me)
-        .ok_or("the match has no start for this player")?;
+    let own = &own_start(&built.game, me).ok_or("the match has no start for this player")?;
     let scene_looks = Arc::new(match_looks(built, me, seed)?);
     match &built.generated {
         Generated::Universe(universe) => {
@@ -488,12 +483,7 @@ pub(crate) fn match_looks(
 ) -> Result<rom_render::SceneLooks, String> {
     let base = match &built.generated {
         Generated::Universe(universe) => {
-            let own = built
-                .game
-                .starts
-                .iter()
-                .find(|s| s.player == me)
-                .ok_or("the match has no start for this player")?;
+            let own = own_start(&built.game, me).ok_or("the match has no start for this player")?;
             universe
                 .planets
                 .get(&own.city_pos.body.0)
@@ -672,6 +662,29 @@ fn capital(world: &rom_sim::World, home: Option<BodyId>) -> Option<rom_sim::Pos>
         .copied()
 }
 
+/// The start `me` plays from: its starting town or, in an open world, the planned site of the
+/// free slot it is taking (task 260: its town comes with the snapshot).
+pub(crate) fn own_start(game: &Match, me: rom_sim::PlayerId) -> Option<rom_match::PlayerStart> {
+    game.starts
+        .iter()
+        .find(|s| s.player == me)
+        .cloned()
+        .or_else(|| {
+            let (_, site) = game
+                .world
+                .open_world()
+                .sites
+                .iter()
+                .find(|(player, _)| *player == me)?;
+            Some(rom_match::PlayerStart {
+                player: me,
+                city: rom_sim::EntityId(0),
+                city_pos: *site,
+                builders: Vec::new(),
+            })
+        })
+}
+
 /// Parses a `--script` file against the start of `me`, the person's player.
 pub(crate) fn read_script(
     path: &std::path::Path,
@@ -680,11 +693,7 @@ pub(crate) fn read_script(
 ) -> Result<Script, String> {
     let text = std::fs::read_to_string(path)
         .map_err(|error| format!("reading {}: {error}", path.display()))?;
-    let start = game
-        .starts
-        .iter()
-        .find(|s| s.player == me)
-        .ok_or("the match has no start for this player")?;
+    let start = &own_start(game, me).ok_or("the match has no start for this player")?;
     let offset = |dx: i64, dy: i64| {
         let at = game.world.offset(start.city_pos, dx, dy);
         SurfacePos {
@@ -794,6 +803,7 @@ mod tests {
             teams: vec![],
             fixed_teams: false,
             drop_in: false,
+            open_world: false,
             age: None,
             script: String::new(),
             ai: vec![],

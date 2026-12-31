@@ -580,18 +580,25 @@ impl World {
     /// (`ascended.good_star_n`) or destroyed the star systems that do (`ascended.evil_star_n`,
     /// task 234).
     pub(crate) fn ascended_victor(&self) -> Option<PlayerId> {
+        self.ascended_victors().into_iter().next()
+    }
+
+    /// Every ascended player that has won, in player order (task 260: an open world records
+    /// each).
+    pub(crate) fn ascended_victors(&self) -> Vec<PlayerId> {
         if self.ascension.paths.is_empty() {
-            return None;
+            return Vec::new();
         }
         let needed = self.good_constant("ascended.good_star_n", STAR_N).max(1) as u32;
         self.ascension
             .paths
             .iter()
-            .find(|(player, path)| match path.side {
+            .filter(|(player, path)| match path.side {
                 crate::Side::Good => path.stars >= needed && self.is_ascended(**player),
                 crate::Side::Evil => self.evil_won(**player),
             })
             .map(|(player, _)| *player)
+            .collect()
     }
 
     /// The good path's state for a snapshot.

@@ -116,6 +116,7 @@ mod tests {
             teams: vec![],
             fixed_teams: false,
             drop_in: false,
+            open_world: false,
             age: None,
             script: String::new(),
             ai: vec![],

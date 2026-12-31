@@ -196,7 +196,12 @@ impl World {
     pub(crate) fn record_ages(&mut self) {
         let tick = self.tick;
         for p in self.players.values().filter(|p| p.id != PlayerId(0)) {
-            if self.victory.statuses.get(&p.id) != Some(&PlayerStatus::Ascended) {
+            // Ascended players hold no age; dormant slots of an open world (task 260) count
+            // nothing.
+            if !matches!(
+                self.victory.statuses.get(&p.id),
+                Some(PlayerStatus::Ascended | PlayerStatus::Dormant)
+            ) {
                 let t = self.tally.players.entry(p.id).or_default();
                 t.ages.entry(p.age).or_insert(tick);
             }
@@ -210,7 +215,10 @@ impl World {
         let players: Vec<(PlayerId, DefId)> = self
             .players
             .values()
-            .filter(|p| p.id != PlayerId(0))
+            .filter(|p| {
+                p.id != PlayerId(0)
+                    && self.victory.statuses.get(&p.id) != Some(&PlayerStatus::Dormant)
+            })
             .map(|p| (p.id, p.age))
             .collect();
         for (player, _) in &players {

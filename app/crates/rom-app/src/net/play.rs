@@ -697,6 +697,11 @@ impl NetPlay {
                 if reason.contains("another connection") || reason.contains("left your seat") {
                     self.notice(format!("The server let us go: {reason}"));
                     self.ended = Some(reason);
+                } else if reason.contains("defeated") {
+                    // An open world sends a defeated person away and offers the slot again
+                    // (task 260): the token holds nothing any more.
+                    self.notice(reason.clone());
+                    self.ended = Some(reason);
                 } else {
                     self.notice(format!("{}: rejoining when it is back", sentence(&reason)));
                 }

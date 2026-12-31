@@ -970,6 +970,72 @@ fn tally(conn: &Connection, players: &mut [PlayerSnapshot]) -> Result<TallyTable
     Ok((humans, end, history))
 }
 
+/// The open-world state (task 260, format 45).
+fn open_world_state(conn: &Connection) -> Result<rom_sim::OpenWorld, SaveError> {
+    let sites = query_vec(
+        conn,
+        "SELECT player_id, site_x, site_y, site_face, site_body FROM open_world_site ORDER BY player_id",
+        |r| Ok((PlayerId(uint(r, 0, "player")?), pos_at(r, 1)?)),
+    )?;
+    let mut fresh: BTreeMap<PlayerId, Player> = BTreeMap::new();
+    for player in query_vec(
+        conn,
+        "SELECT player_id, team, faction_id, age_id FROM open_world_slot ORDER BY player_id",
+        |r| {
+            Ok(Player {
+                id: PlayerId(uint(r, 0, "player")?),
+                team: uint(r, 1, "team")?,
+                faction: DefId(uint(r, 2, "faction")?),
+                age: DefId(uint(r, 3, "age")?),
+                resources: BTreeMap::new(),
+                techs: BTreeMap::new(),
+            })
+        },
+    )? {
+        fresh.insert(player.id, player);
+    }
+    for (player, resource, amount) in query_vec(
+        conn,
+        "SELECT player_id, resource_id, amount FROM open_world_slot_resource",
+        |r| {
+            Ok((
+                PlayerId(uint(r, 0, "player")?),
+                DefId(uint(r, 1, "resource")?),
+                int(r, 2)?,
+            ))
+        },
+    )? {
+        fresh
+            .get_mut(&player)
+            .ok_or(bad("open-world resource of no slot"))?
+            .resources
+            .insert(resource, amount);
+    }
+    for (player, tech, times) in query_vec(
+        conn,
+        "SELECT player_id, tech_id, times FROM open_world_slot_tech",
+        |r| {
+            Ok((
+                PlayerId(uint(r, 0, "player")?),
+                DefId(uint(r, 1, "tech")?),
+                uint::<u32>(r, 2, "times")?,
+            ))
+        },
+    )? {
+        fresh
+            .get_mut(&player)
+            .ok_or(bad("open-world technology of no slot"))?
+            .techs
+            .insert(tech, times);
+    }
+    let wins = query_vec(
+        conn,
+        "SELECT player_id, tick FROM open_world_win ORDER BY seq",
+        |r| Ok((PlayerId(uint(r, 0, "player")?), u(int(r, 1)?))),
+    )?;
+    Ok(rom_sim::OpenWorld { sites, fresh, wins })
+}
+
 fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
     let (mut snap_stats, victory, scalars) = {
         let mut stmt = conn.prepare(
@@ -1079,6 +1145,7 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
                     "defeated" => PlayerStatus::Defeated,
                     "won" => PlayerStatus::Won,
                     "ascended" => PlayerStatus::Ascended,
+                    "dormant" => PlayerStatus::Dormant,
                     _ => return Err(bad("player status")),
                 },
                 land_owned: oint(row, 7)?.map(u),
@@ -1452,6 +1519,13 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
     // Teams fixed for the match (task 196, format 33): older saves let players switch.
     let fixed_teams = format >= 33
         && conn.query_row("SELECT fixed_teams FROM match", [], |r| r.get::<_, bool>(0))?;
+    // Open worlds (task 260, format 45): older saves are not open worlds.
+    let (open_world, open) = if format >= 45 {
+        let on = conn.query_row("SELECT open_world FROM match", [], |r| r.get::<_, bool>(0))?;
+        (on, open_world_state(conn)?)
+    } else {
+        (false, rom_sim::OpenWorld::default())
+    };
     // Requests to join a team, grace times and fights (task 196, format 33).
     let (team_requests, team_grace, fights) = if format >= 33 {
         let mut declined: BTreeMap<u32, Vec<PlayerId>> = BTreeMap::new();
@@ -1764,12 +1838,14 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
                 curfew: curfew_roster,
                 cooperative_building,
                 fixed_teams,
+                open_world,
             },
             timers,
             outcome,
             ownable_tiles,
             humans,
             end,
+            open,
         },
         systems,
         bodies,

@@ -11,9 +11,7 @@ use crate::content::{
 };
 use crate::core::MatchCore;
 use crate::script_setup::ScriptSetup;
-use crate::setup::{
-    Match, build_match_with_setup, build_sphere_match_with_setup, build_universe_match,
-};
+use crate::setup::{Match, build_flat, build_sphere, build_universe};
 
 /// What a match is played on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -61,6 +59,9 @@ pub struct MatchSettings {
     /// Whether the setup forbids switching teams during the match (task 196); off by default:
     /// players may ask to join another team and leave their own.
     pub fixed_teams: bool,
+    /// An open world (task 260): the players of `humans` are free slots, dormant until a person
+    /// takes one; a defeated player's slot is reset and the match never ends. Off by default.
+    pub open_world: bool,
 }
 
 /// The map, planet or universe a match was built on.
@@ -92,16 +93,23 @@ impl MatchSettings {
     pub fn build(&self) -> Result<Built, String> {
         let request = &self.content;
         let setup_error = |error| format!("setting up the match: {error}");
-        let (mut game, generated, factions) = match self.map {
+        // An open world's free slots get no start (task 260).
+        let dormant: std::collections::BTreeSet<PlayerId> = if self.open_world {
+            self.humans.iter().copied().collect()
+        } else {
+            Default::default()
+        };
+        let ((mut game, sites), generated, factions) = match self.map {
             MapKind::Universe => {
                 let content = generate_universe_content(request)?;
-                let game = build_universe_match(
+                let game = build_universe(
                     &content.rules,
                     &content.universe,
                     &content.factions,
                     request.seed,
                     self.age,
                     &self.script,
+                    &dormant,
                 )
                 .map_err(setup_error)?;
                 (
@@ -112,26 +120,28 @@ impl MatchSettings {
             }
             MapKind::Sphere(n) => {
                 let content = generate_sphere_content(request, n)?;
-                let game = build_sphere_match_with_setup(
+                let game = build_sphere(
                     &content.rules,
                     &content.planet,
                     &content.factions,
                     request.seed,
                     self.age,
                     &self.script,
+                    &dormant,
                 )
                 .map_err(setup_error)?;
                 (game, Generated::Sphere(content.planet), content.factions)
             }
             MapKind::Flat => {
                 let content = generate_content(request)?;
-                let game = build_match_with_setup(
+                let game = build_flat(
                     &content.rules,
                     &content.map,
                     &content.factions,
                     request.seed,
                     self.age,
                     &self.script,
+                    &dormant,
                 )
                 .map_err(setup_error)?;
                 (game, Generated::Flat(content.map), content.factions)
@@ -175,6 +185,13 @@ impl MatchSettings {
         game.world
             .set_humans(&self.humans)
             .map_err(|error| format!("the human players: {error}"))?;
+        // An open world (task 260): the planned sites, and the free slots dormant.
+        if self.open_world {
+            let dormant: Vec<PlayerId> = dormant.into_iter().collect();
+            game.world
+                .set_open_world(sites, &dormant)
+                .map_err(|error| format!("the open world: {error}"))?;
+        }
         let computers = match &self.ai {
             Some(specs) => {
                 ComputerPlayers::new(&mut game.world, specs, request.seed, &self.humans)?

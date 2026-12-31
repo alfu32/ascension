@@ -187,7 +187,8 @@
     const teams = (o.teams || []).map((t, i) => (t ? `seat ${i + 1} team ${t}` : null)).filter(Boolean);
     if (teams.length) parts.push(`teams: ${teams.join(", ")}`);
     if (o.team_switching === "forbidden") parts.push("no team switching");
-    if (o.drop_in) parts.push(`drop-in, seats freed after ${o.seat_free_after} game min away`);
+    if (o.open_world) parts.push("open world: free slots hold nothing until someone takes one; it never ends");
+    else if (o.drop_in) parts.push(`drop-in, seats freed after ${o.seat_free_after} game min away`);
     const t = o.takeover;
     if (t && (t.profile !== "balanced" || t.difficulty !== "moderate")) {
       parts.push(`takeover: ${nameOf(c.profiles, t.profile) || t.profile} ${(nameOf(c.difficulties, t.difficulty) || t.difficulty).toLowerCase()}`);
@@ -564,7 +565,12 @@
             onclick: () => setField("drop_in", !form.drop_in),
           }, el("img", { src: `art/chrome/${form.drop_in ? "toggle_on" : "toggle_off"}.svg`, alt: "" }), form.drop_in ? "No lobby" : "Lobby"),
           form.drop_in ? "The match starts at once; computers play the free seats and people take them at any moment. A taken seat stays taken." : "People gather in the lobby; the match starts when all are ready.", "span"),
-          field("Free a seat after (game min)", number("seat-free", "seat_free_after", 1, 10080, "narrow"), "Drop-in: how long a person must be away before you may free their seat."))));
+          field("Free a seat after (game min)", number("seat-free", "seat_free_after", 1, 10080, "narrow"), "Drop-in: how long a person must be away before you may free their seat."),
+          group("Open world", el("button", {
+            type: "button", role: "switch", "aria-checked": form.open_world ? "true" : "false", class: "asc-toggle",
+            onclick: () => setField("open_world", !form.open_world),
+          }, el("img", { src: `art/chrome/${form.open_world ? "toggle_on" : "toggle_off"}.svg`, alt: "" }), form.open_world ? "Open world" : "Off"),
+          form.open_world ? "Drop-in too: a free slot holds nothing until someone takes it; nothing plays an away person's side; a defeated person is sent away and the slot offered again; the match never ends." : "An ordinary match.", "span"))));
 
     return el("section", { class: "asc-panel asc-wide", "aria-labelledby": "asc-setup-title" },
       el("div", { class: "asc-editor-head" },
@@ -679,6 +685,7 @@
               onclick: () => { if (window.confirm(`Free ${seat.name}'s seat? A computer plays it and anyone with a key may take it; ${seat.name} takes it back only while it is still free.`)) action("match/free-seat", { seat: seat.seat }, (data) => { state.notice = data.text; }); },
             }, "Free seat") : null),
           ] : el("td", {}, seat.ready ? "yes" : "—")))))),
+      status.open_world ? el("p", { class: "asc-muted" }, `Open world: ${status.free_seats} free ${status.free_seats === 1 ? "slot" : "slots"}, ${status.active_players} active ${status.active_players === 1 ? "player" : "players"}. It never ends.`) : null,
       status.drop_in ? el("p", { class: "asc-muted" }, `Drop-in: ${status.free_seats} free ${status.free_seats === 1 ? "seat" : "seats"}. A taken seat stays taken; you may free it once its person has been away for ${gameTime(status.seat_free_after)} of game time.`) : null,
       status.waiting_for?.length ? el("p", { class: "asc-muted" }, `Waiting for: ${status.waiting_for.join(", ")}`) : null,
       status.phase === "finished" ? [

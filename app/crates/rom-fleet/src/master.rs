@@ -99,6 +99,10 @@ pub struct Live {
     pub drop_in: bool,
     /// The seats free to take now.
     pub free_seats: u64,
+    /// An open world (task 260): free slots hold nothing until someone takes one.
+    pub open_world: bool,
+    /// Players in the world now (neither dormant nor defeated).
+    pub active_players: u64,
 }
 
 /// The fleet.

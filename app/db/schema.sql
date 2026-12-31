@@ -1119,6 +1119,7 @@ CREATE TABLE match (
   curfew_on        INTEGER NOT NULL DEFAULT 0 CHECK (curfew_on IN (0,1)), -- 1 while a curfew is in force: switched by the match leader's journalled entry (task 184, format 30)
   cooperative_building INTEGER NOT NULL DEFAULT 0 CHECK (cooperative_building IN (0,1)), -- the setup option of task 192: 1 lets builders raise buildings in an ally's territory, for the ally (format 32)
   fixed_teams      INTEGER NOT NULL DEFAULT 0 CHECK (fixed_teams IN (0,1)), -- the setup option of task 196: 1 forbids switching teams during the match (format 33)
+  open_world       INTEGER NOT NULL DEFAULT 0 CHECK (open_world IN (0,1)), -- the setup option of task 260: 1 makes free slots dormant players, resets a defeated player's slot and never ends the match (format 45)
   CHECK ((outcome_team IS NULL) = (outcome_rule IS NULL) AND (outcome_rule IS NULL) = (outcome_tick IS NULL))
 ) STRICT;
 
@@ -1351,7 +1352,7 @@ CREATE TABLE player (
   age_id     INTEGER NOT NULL REFERENCES age(id),
   home_body_id INTEGER,                  -- home planet; NULL = none recorded
   capital_entity_id INTEGER,             -- first founded city
-  status     TEXT NOT NULL DEFAULT 'playing' CHECK (status IN ('playing','defeated','won','ascended')),
+  status     TEXT NOT NULL DEFAULT 'playing' CHECK (status IN ('playing','defeated','won','ascended','dormant')), -- 'dormant': a free slot of an open world (task 260, format 45)
   land_owned INTEGER,                    -- land tiles owned (territory victory)
   owned_tiles INTEGER,                   -- tiles owned over all surfaces
   hold_team  INTEGER,                    -- enemy team occupying the capital, and since when
@@ -1392,6 +1393,45 @@ CREATE TABLE player_tech (
   times     INTEGER NOT NULL,
   PRIMARY KEY (player_id, tech_id)
 ) STRICT, WITHOUT ROWID;
+
+-- Open worlds (task 260, format 45): the start site planned for every slot when the map was
+-- made, in player order; the record each slot that may be dormant starts from (its team and
+-- age, with its resources and technologies below); and the ascended wins, which an open world
+-- records instead of ending. Empty in other matches.
+CREATE TABLE open_world_site (
+  player_id INTEGER PRIMARY KEY REFERENCES player(id),
+  site_x    INTEGER NOT NULL,
+  site_y    INTEGER NOT NULL,
+  site_face INTEGER NOT NULL,
+  site_body INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE open_world_slot (
+  player_id  INTEGER PRIMARY KEY REFERENCES player(id),
+  team       INTEGER NOT NULL,
+  faction_id INTEGER NOT NULL REFERENCES faction(id),
+  age_id     INTEGER NOT NULL REFERENCES age(id)
+) STRICT;
+
+CREATE TABLE open_world_slot_resource (
+  player_id   INTEGER NOT NULL REFERENCES open_world_slot(player_id),
+  resource_id INTEGER NOT NULL REFERENCES resource(id),
+  amount      INTEGER NOT NULL,
+  PRIMARY KEY (player_id, resource_id)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE open_world_slot_tech (
+  player_id INTEGER NOT NULL REFERENCES open_world_slot(player_id),
+  tech_id   INTEGER NOT NULL REFERENCES tech(id),
+  times     INTEGER NOT NULL,
+  PRIMARY KEY (player_id, tech_id)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE open_world_win (
+  seq       INTEGER PRIMARY KEY,         -- the order the wins were reached in
+  player_id INTEGER NOT NULL REFERENCES player(id),
+  tick      INTEGER NOT NULL
+) STRICT;
 
 CREATE TABLE income_remainder (         -- fractional income carried between ticks
   player_id   INTEGER NOT NULL REFERENCES player(id),

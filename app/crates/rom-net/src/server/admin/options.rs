@@ -103,6 +103,9 @@ pub(crate) struct MatchOptions {
     pub drop_in: bool,
     /// Game minutes a seat's person must have been away before the admin may free the seat.
     pub seat_free_after: u64,
+    /// An open world (task 260), which is drop-in too: free seats hold nothing until a person
+    /// takes one, nothing plays an away person's side, and the match never ends.
+    pub open_world: bool,
 }
 
 impl Default for MatchOptions {
@@ -133,6 +136,7 @@ impl Default for MatchOptions {
             },
             drop_in: false,
             seat_free_after: SEAT_FREE_MINUTES.2,
+            open_world: false,
         }
     }
 }
@@ -174,6 +178,7 @@ impl MatchOptions {
             takeover: Computer::of(&config.takeover),
             drop_in: plan.drop_in,
             seat_free_after: config.seat_free_after / TICKS_PER_MINUTE,
+            open_world: plan.open_world,
         }
     }
 }
@@ -211,6 +216,7 @@ impl MatchOptions {
             teams: setup.teams,
             team_switching: switching_key(setup.fixed_teams).into(),
             drop_in: setup.drop_in,
+            open_world: setup.open_world,
             ..launch
         })
     }
@@ -281,6 +287,7 @@ pub(crate) fn choices(rules: &Rules) -> Value {
         "teams": rom_match::MAX_TEAMS,
         "team_switching": TEAM_SWITCHING,
         "drop_in": [false, true],
+        "open_world": [false, true],
         "seat_free_after": {
             "min": SEAT_FREE_MINUTES.0, "max": SEAT_FREE_MINUTES.1, "default": SEAT_FREE_MINUTES.2,
         },
@@ -422,6 +429,7 @@ pub(crate) fn checked(raw: &MatchOptions, rules: &Rules) -> Result<MatchOptions,
             SEAT_FREE_MINUTES.0,
             SEAT_FREE_MINUTES.1,
         )?,
+        open_world: raw.open_world,
     })
 }
 
@@ -467,7 +475,8 @@ pub(crate) fn new_match(o: &MatchOptions, rules: &Rules, archive_dir: &Path) -> 
             cooperative_building: false,
             teams: o.teams.clone(),
             fixed_teams: o.team_switching == "forbidden",
-            drop_in: o.drop_in,
+            drop_in: o.drop_in || o.open_world,
+            open_world: o.open_world,
             age: (Some(o.age) != first_age).then_some(o.age),
             script: String::new(),
             humans: o.humans,
