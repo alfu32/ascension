@@ -293,6 +293,34 @@ impl ServerView {
         }
     }
 
+    /// Suspends a seat's person for 24 hours (task 264): their domain is frozen and protected
+    /// and they may watch. The admin page and the console take another time and a reason.
+    fn suspend(&self, seat: u32) {
+        if let Ok(mut s) = self.shared.lock() {
+            let outcome = s
+                .handle
+                .as_ref()
+                .map(|h| h.suspend(seat, Some(Duration::from_secs(24 * 3600)), ""));
+            if let Some(Err(why)) = outcome {
+                s.log
+                    .push(format!("cannot suspend seat {}: {why}", seat + 1));
+            }
+        }
+    }
+
+    /// Lifts every suspension (task 264).
+    fn unsuspend_all(&self) {
+        if let Ok(mut s) = self.shared.lock() {
+            let outcome = s.handle.as_ref().map(|h| h.unsuspend(None));
+            let line = match outcome {
+                Some(Ok(text)) => text,
+                Some(Err(why)) => format!("cannot lift the suspensions: {why}"),
+                None => return,
+            };
+            s.log.push(line);
+        }
+    }
+
     /// Lifts every ban (task 263).
     fn unban_all(&self) {
         if let Ok(mut s) = self.shared.lock() {
@@ -370,6 +398,9 @@ impl Render for ServerView {
                     "password" => " · password".to_owned(),
                     _ => " · keys".to_owned(),
                 });
+                if s.suspensions > 0 {
+                    line.push_str(&format!(" · {} suspension(s)", s.suspensions));
+                }
                 if s.bans > 0 {
                     line.push_str(&format!(" · {} ban(s)", s.bans));
                 }
@@ -569,13 +600,17 @@ impl Render for ServerView {
             for seat in &status.seats {
                 let state = format!("{:?}", seat.state).to_lowercase();
                 let colour = match state.as_str() {
+                    // A suspended person (task 264).
+                    _ if seat.suspended => style::BAD,
                     // An open world's away person whose domain the adviser runs (task 261).
                     _ if seat.away_label == "away · adviser" => style::MUTED,
                     "connected" => style::GOOD,
                     "waiting" | "idle" => style::BAD,
                     _ => style::MUTED,
                 };
-                let state = if seat.away_label.is_empty() {
+                let state = if seat.suspended {
+                    "suspended".to_owned()
+                } else if seat.away_label.is_empty() {
                     state
                 } else {
                     seat.away_label.clone()
@@ -664,6 +699,22 @@ impl Render for ServerView {
                                     )),
                                 )
                             })
+                            // Task 264: a suspension of 24 hours.
+                            .when(!seat.suspended, |row| {
+                                row.child(
+                                    style::button(
+                                        ("suspend", index as usize),
+                                        "Suspend 24 h",
+                                        Look::Plain,
+                                        true,
+                                    )
+                                    .on_click(cx.listener(
+                                        move |view, _, _, _| {
+                                            view.suspend(index);
+                                        },
+                                    )),
+                                )
+                            })
                             .child(
                                 style::button(("ban", index as usize), "Ban", Look::Plain, true)
                                     .on_click(cx.listener(move |view, _, _, _| {
@@ -695,6 +746,27 @@ impl Render for ServerView {
                         .gap(px(8.))
                         .child(style::heading("Seats"))
                         .child(seats)
+                        .when(
+                            status.as_ref().is_some_and(|s| s.suspensions > 0),
+                            |panel| {
+                                panel.child(
+                                    div().flex().child(
+                                        style::button(
+                                            "unsuspend-all",
+                                            "Lift suspensions",
+                                            Look::Plain,
+                                            true,
+                                        )
+                                        .on_click(
+                                            cx.listener(|view, _, _, cx| {
+                                                view.unsuspend_all();
+                                                cx.notify();
+                                            }),
+                                        ),
+                                    ),
+                                )
+                            },
+                        )
                         .when(status.as_ref().is_some_and(|s| s.bans > 0), |panel| {
                             panel.child(
                                 div().flex().child(

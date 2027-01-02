@@ -4964,7 +4964,9 @@ mod leader_tests {
                     Entry::Curfew(_)
                     | Entry::CurfewRoster(_)
                     | Entry::SlotTaken { .. }
-                    | Entry::SlotReset(_) => {}
+                    | Entry::SlotReset(_)
+                    | Entry::Suspended { .. }
+                    | Entry::Unsuspended { .. } => {}
                 }
             }
             follower.follow(&journal).expect("in step");

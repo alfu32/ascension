@@ -134,6 +134,9 @@ For tick `T`, in the order the leader applied them before stepping to `T + 1`:
   player wakes with its starting town at `site` ("Open worlds" below).
 - `SlotReset(player)` (task 260): a defeated slot of an open world is dormant again, as fresh as
   when the world was made.
+- `Suspended { player }` (task 264): the server suspended the player (its units' orders dropped,
+  its domain frozen and protected; "Suspension" below).
+- `Unsuspended { player }` (task 264): the suspension was lifted or ran out; the domain goes on.
 
 Built in task 85: `rom_match::MatchCore` (`lead`, `follow`, `apply`), `Input`, `Journal`,
 `Entry`; `World::record_accepted` and `World::take_accepted` in `rom-sim`; `rom_match::core`
@@ -169,6 +172,7 @@ plain JSON (version, seats, state) for checks.
 | both | `Chat { channel: all \| allies, text }` | relayed; allies filtered by team on the server |
 | both | `Ping`/`Pong` | latency shown in the HUD |
 | S → C | `Seat { seat, state: connected \| waiting \| computer \| idle }` | disconnect handling |
+| S → C | `Suspension { suspended, until?, reason? }` | task 264: this seat's suspension, when it starts, when its person comes in while it lasts, and when it ends |
 
 The handshake compares protocol version, application version and the **rules fingerprint** (a
 hash of the embedded schema, seed and model files the rules are built from): a mismatch is
@@ -355,7 +359,8 @@ server), `--password-file <file>` (the join password, 6–256 characters; else `
 `X-Forwarded-For` from any peer, not only from 127.0.0.1). It prints one line per event
 (joins, drops, saves, desyncs). On a terminal it reads `status`, `keys N`, `start`, `pause`,
 `resume`, `speed P`, `save [name]`, `free <seat>` (task 238), `kick <seat>`, `ban <seat> [hours]
-[reason]`, `bans`, `unban <id>|all` (task 263), `stop`. SIGTERM and Ctrl-C save and stop.
+[reason]`, `bans`, `unban <id>|all` (task 263), `suspend <seat> [hours] [reason]`, `suspensions`,
+`unsuspend <id>|all` (task 264), `stop`. SIGTERM and Ctrl-C save and stop.
 
 A systemd unit (`/etc/systemd/system/ascension.service`):
 
@@ -473,6 +478,9 @@ the status code. POST bodies are JSON objects of at most 64 KiB.
 | `POST match/ban` | `{"seat", "hours"?, "reason"?}` | `{"ok", "id"}`: token and address refused, the seat freed; `hours` 0 or absent is for good, at most 8784 (task 263) | live |
 | `GET bans` | — | `{bans: [{id, name, reason, created, until, hoursLeft}]}`; never a digest (task 263) | |
 | `POST bans/remove` | `{"id"}` or `{"all": true}` | `{"ok", "removed"}` (task 263) | live |
+| `POST match/suspend` | `{"seat", "hours"?, "reason"?}` | `{"ok", "text"}`: the seat's person is suspended from the next tick; `hours` 0 or absent lasts until lifted, at most 8784 (task 264) | live |
+| `GET suspensions` | — | `{suspensions: [{id, name, reason, created, until, hoursLeft}]}`; never a digest (task 264) | |
+| `POST suspensions/remove` | `{"id"}` or `{"all": true}` | `{"ok", "text"}`: lifted from the next tick; 404 for no such suspension (task 264) | live |
 | `POST admission/password` | `{"password"}` | `{"ok"}`: the join password of a password server, 6–256 characters, kept as a salted digest (task 263) | live |
 | `GET match/report` | — | the report JSON, or 404 before the end | |
 | `GET presets` | — | `{presets: [{name, options, saved}]}` | |
@@ -1109,6 +1117,82 @@ hashing), the mean and longest tick of the last game minute, the hub's busy time
 snapshot's size and the time to make it. `rom bench-net` starts `rom serve` (a new flag,
 `--wait-for-clients`, steps it in strict lockstep), drops clients into an open world of N slots
 and reports; `docs/performance.md` gives the command and the results.
+
+## Suspension (task 264)
+
+Owner, 2027-01-01 (issue #261): "we should possibly have a lighter penalty : suspension. the player
+is suspended ( access denied, assets frozen, doesnt gather resources anymore, can enter the game
+and watch )"; 2027-01-02: a suspended player's assets are **protected both ways**, like a personal
+curfew, so the player comes back to the domain they left.
+
+**Where.** Every admin place that bans: the admin page (**Suspend** in the seats table, asking for
+hours and a reason; a **Suspensions** list with **Lift**; `POST api/match/suspend`, `GET
+api/suspensions`, `POST api/suspensions/remove`), the console (`suspend N [hours] [reason]`,
+`suspensions`, `unsuspend <id|all>`), the app's server window (**Suspend 24 h** on a held seat,
+**Lift suspensions** while any stands) and the fleet's instance page (the forwarded admin page).
+Without hours a suspension lasts until lifted. Any network match may suspend a player, in the
+lobby too (it holds from the first tick).
+
+**Kept.** Suspensions live in `server.db` (`net_suspension`: the seat token's and the address's
+salted digests, the name, the reason, when made and until when), survive `--resume`, and are
+carried into a new match's folder like bans; there the first person admitted from the same address
+whose old seat token nobody holds takes the suspension over. A suspension that has run out is
+deleted and ends by itself: the server reads them every second. `/status` counts them
+(`suspensions`) and marks a suspended seat (`seats[].suspended`).
+
+**One way in.** The server journals `Suspended { player }` when a suspension starts and
+`Unsuspended { player }` when it is lifted or runs out: its own entries, applied before the next
+tick's orders (`rom_match::Input::Suspend` / `Unsuspend` through `MatchCore::apply`, as the
+curfew's switch). The wall-clock decision is the server's alone; every follower, replay and save
+applies the same entry at the same tick. The world holds the suspended players (hashed only while
+there are any; `player_suspended` in the save, format 46).
+
+**Frozen.** A suspended player's status stays Playing, and in the world:
+
+- *No orders.* Every order is refused with `SimError::Suspended` ("this player is suspended"),
+  and the server tells the person so (`Rejected`). When it starts, the orders of its units and its
+  orders waiting for the next tick are dropped (a dropped order's payment is given back) and the
+  units stand where they are; a capital move under way is dropped too. Its computer (a takeover)
+  thinks nothing.
+- *No economy.* Nothing it owns works: no gathering (workers leave their slots and take no idle
+  work), no income or trade pay (a partner's share included), no training, research or
+  construction progress. Queues and sites are kept paused, not cancelled; no upkeep is charged
+  (what a field emitter or a producer had paid for, and an orbiter's life, stand still).
+  Everything goes on where it stood when the suspension ends; idle workers find work again.
+- *Protected both ways.* `World::may_harm(a, b)` is false when `a` or `b` is suspended (the
+  neutral player's animals included). That rule decides weapons and their acquisition (nothing it
+  owns picks a target, nothing picks one of its things), turrets and towers, splash and shots at
+  the ground, projectiles already in flight, mines, drone clouds, bombardment's hold over a
+  neutralised city, the inhibitor's arrival strike, taking a city and its siege (which waits), and
+  the hold of a taken capital (which waits). Attacks and abilities aimed at its things are refused
+  (`SimError::SuspendedTarget`, "that player is suspended: their domain cannot be harmed"), and the
+  evil's destruction of its city, or of a planet or system where it has anything, is refused the
+  same way. A hit that reaches its things any other way does nothing. A resource body it claims
+  stays claimed while its ship is there, and it contests no claim.
+- *Victory.* It is not defeated while frozen (the capital hold waits); its land stays its own but
+  counts toward no territory victory; it still counts as alive against a conquest victory. The away
+  adviser (task 261) does not run for it. In an open world the admin cannot free a suspended seat,
+  its person cannot vacate it, and time suspended does not count as away time (the away clock
+  starts afresh when it ends).
+
+**Watching.** The suspended person connects with their seat token as usual and sees the match
+live. The server tells them (`Suspension { suspended, until, reason }`) as it starts, whenever they
+come into the match while it lasts, and when it ends. The HUD's network line reads "Suspended until
+<UTC date and time>: <reason>" (or "Suspended: <reason>" with no end), and every order they try is
+refused in words. The seat lists (admin page, server window, console) show **suspended**. Chat
+stays open to them unless the operator also kicks them. Everyone reads "<name> was suspended by the
+admin" and "<name> is no longer suspended", with no reason.
+
+Tests: `crates/rom-sim/tests/suspension.rs` (no harm either way, towers and a stone in flight
+included, and the fight going on after; no income, training or idle work while frozen and all of
+it after; no defeat while frozen; hashed and kept by a snapshot), `crates/rom-match/tests/
+suspension.rs` (two players fighting, player 1 suspended mid-fight and lifted, a follower in step,
+a save that keeps the suspension, run twice to the same hashes), `crates/rom-net/tests/net.rs`,
+`a_suspended_player_watches_is_refused_and_protected_until_lifted` (the admin suspends a connected
+player for an hour: their orders refused, the notice reaches everyone, their gatherers stop and an
+enemy's attack does them no harm, `--resume` keeps it, lifting resumes play, a short suspension
+ends by itself), unit tests in `state.rs` and the console's words. Picture:
+`docs/img/264-suspended-view.png`.
 
 ## Later (not in tasks 85–88)
 

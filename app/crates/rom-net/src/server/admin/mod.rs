@@ -21,6 +21,10 @@
 //!
 //! Task 263: kick and ban a seat's person, list and lift bans, set a password server's join
 //! password (kept only as a salted digest in `server.db`).
+//!
+//! Task 264: suspend a seat's person (`POST api/match/suspend`), list suspensions (`GET
+//! api/suspensions`) and lift them (`POST api/suspensions/remove`) through the hub, which
+//! journals each change for the world.
 
 mod curfew;
 mod options;
@@ -44,6 +48,7 @@ use crate::state::StateDb;
 use crate::transport::Head;
 
 pub(crate) use options::resume_settings;
+pub(crate) use system::utc_text;
 pub(crate) use system::{LogRing, set_aside};
 
 /// The largest request body read.
@@ -713,6 +718,9 @@ impl Admin {
             ("POST", "match/ban") => self.ban(&body),
             ("GET", "bans") => self.bans(),
             ("POST", "bans/remove") => self.unban(&body),
+            ("POST", "match/suspend") => self.suspend(&body),
+            ("GET", "suspensions") => self.suspensions(),
+            ("POST", "suspensions/remove") => self.unsuspend(&body),
             ("POST", "admission/password") => self.join_password(&body),
             ("GET", "match/report") => self.report(),
             ("GET", "presets") => Ok(Reply::ok(
@@ -1068,15 +1076,14 @@ impl Admin {
         }
     }
 
-    /// Bans a seat's person (task 263): `hours` (blank or 0 for good) and a `reason`.
-    fn ban(&self, body: &Value) -> Result<Reply, Reply> {
-        let seat = Self::seat_of(body)?;
+    /// A ban's or a suspension's `hours` (blank or 0 for no end: `None`) and `reason`.
+    fn length_and_reason(body: &Value, none: &str) -> Result<(Option<Duration>, String), Reply> {
         let hours = match body.get("hours") {
             None | Some(Value::Null) => 0,
             Some(v) => v.as_u64().filter(|h| *h <= MAX_BAN_HOURS).ok_or_else(|| {
                 Reply::error(
                     "400 Bad Request",
-                    &format!("hours must be 0 (for good) to {MAX_BAN_HOURS}"),
+                    &format!("hours must be 0 ({none}) to {MAX_BAN_HOURS}"),
                 )
             })?,
         };
@@ -1085,7 +1092,16 @@ impl Admin {
             Some(Value::String(text)) => text.clone(),
             Some(_) => return Err(Reply::error("400 Bad Request", "reason must be text")),
         };
-        let length = (hours > 0).then(|| Duration::from_secs(hours * 3600));
+        Ok((
+            (hours > 0).then(|| Duration::from_secs(hours * 3600)),
+            reason,
+        ))
+    }
+
+    /// Bans a seat's person (task 263): `hours` (blank or 0 for good) and a `reason`.
+    fn ban(&self, body: &Value) -> Result<Reply, Reply> {
+        let seat = Self::seat_of(body)?;
+        let (length, reason) = Self::length_and_reason(body, "for good")?;
         match super::ban(&self.hub()?, seat, length, &reason) {
             Ok(text) => {
                 self.log(&format!("banned seat {seat}"));
@@ -1136,6 +1152,67 @@ impl Admin {
         }
         self.log(&format!("lifted ban {id}"));
         Ok(Reply::ok(&json!({ "lifted": 1 })))
+    }
+
+    /// Suspends a seat's person (task 264): `hours` (blank or 0 until lifted) and a `reason`.
+    fn suspend(&self, body: &Value) -> Result<Reply, Reply> {
+        let seat = Self::seat_of(body)?;
+        let (length, reason) = Self::length_and_reason(body, "until lifted")?;
+        match super::suspend(&self.hub()?, seat, length, &reason) {
+            Ok(text) => {
+                self.log(&format!("suspended seat {seat}"));
+                Ok(Reply::ok(&json!({ "ok": true, "text": text })))
+            }
+            Err(message) => Err(Reply::error("409 Conflict", &message)),
+        }
+    }
+
+    /// The suspensions in force (task 264): number, name, reason, when made and when they end;
+    /// never a digest.
+    fn suspensions(&self) -> Result<Reply, Reply> {
+        let suspensions = self.key_store()?.suspensions().map_err(|_| {
+            Reply::error(
+                "500 Internal Server Error",
+                "the suspensions cannot be read",
+            )
+        })?;
+        let now = crate::state::unix_now();
+        let list: Vec<Value> = suspensions
+            .iter()
+            .map(|s| {
+                json!({
+                    "id": s.id,
+                    "name": s.name,
+                    "reason": s.reason,
+                    "created": system::utc_text(s.created),
+                    "until": s.until.map(system::utc_text),
+                    "hoursLeft": s.until.map(|t| ((t - now).max(0) as u64).div_ceil(3600)),
+                })
+            })
+            .collect();
+        Ok(Reply::ok(&json!({ "suspensions": list })))
+    }
+
+    /// Lifts a suspension (`{"id"}`) or every suspension (`{"all": true}`) through the hub
+    /// (task 264): the domain goes on from the next tick.
+    fn unsuspend(&self, body: &Value) -> Result<Reply, Reply> {
+        let id = if body.get("all") == Some(&Value::Bool(true)) {
+            None
+        } else {
+            Some(body.get("id").and_then(Value::as_i64).ok_or_else(|| {
+                Reply::error("400 Bad Request", "id must be a suspension's number")
+            })?)
+        };
+        match super::unsuspend(&self.hub()?, id) {
+            Ok(text) => {
+                self.log(&text);
+                Ok(Reply::ok(&json!({ "ok": true, "text": text })))
+            }
+            Err(message) if message.starts_with("no suspension") => {
+                Err(Reply::error("404 Not Found", &message))
+            }
+            Err(message) => Err(Reply::error("409 Conflict", &message)),
+        }
     }
 
     /// Sets a password server's join password (task 263): its salted digest replaces the one

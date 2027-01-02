@@ -290,6 +290,19 @@ pub enum ServerMessage {
     /// An open world (task 261): the away adviser's affairs the server keeps for this seat,
     /// sent when the person comes into the match and after every change.
     AwayAdviser(AwayAdviser),
+    /// This seat's suspension (task 264): sent when it starts, when its person comes into the
+    /// match while it lasts, and when it ends. A suspended person watches; every order is
+    /// refused.
+    Suspension {
+        /// Whether the seat is suspended now.
+        suspended: bool,
+        /// When it ends, in UTC seconds; none until lifted.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        until: Option<i64>,
+        /// The admin's reason; empty for none.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        reason: String,
+    },
     /// The server closes this connection (it stops, or the seat was taken over by a newer
     /// connection).
     Bye {
@@ -464,6 +477,9 @@ pub struct SeatInfo {
     /// otherwise. The seat lists show it in place of the state.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub away_label: String,
+    /// The seat's person is suspended (task 264): the seat lists show "suspended".
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub suspended: bool,
 }
 
 /// A seat a person may take in a drop-in match (task 238), as the seat pick shows it.
@@ -813,6 +829,16 @@ pub enum WireEntry {
         /// The player.
         player: u32,
     },
+    /// A player suspended by the server (task 264).
+    Suspended {
+        /// The player.
+        player: u32,
+    },
+    /// A player's suspension lifted or run out (task 264).
+    Unsuspended {
+        /// The player.
+        player: u32,
+    },
 }
 
 impl From<&Entry> for WireEntry {
@@ -832,6 +858,8 @@ impl From<&Entry> for WireEntry {
                 site: (*site).into(),
             },
             Entry::SlotReset(player) => Self::SlotReset { player: player.0 },
+            Entry::Suspended { player } => Self::Suspended { player: player.0 },
+            Entry::Unsuspended { player } => Self::Unsuspended { player: player.0 },
         }
     }
 }
@@ -851,6 +879,12 @@ impl From<WireEntry> for Entry {
                 site: site.into(),
             },
             WireEntry::SlotReset { player } => Self::SlotReset(PlayerId(player)),
+            WireEntry::Suspended { player } => Self::Suspended {
+                player: PlayerId(player),
+            },
+            WireEntry::Unsuspended { player } => Self::Unsuspended {
+                player: PlayerId(player),
+            },
         }
     }
 }
@@ -933,6 +967,13 @@ mod tests {
                     site: Pos::on(BodyId(3), 2, 41_500, 17_000),
                 },
                 Entry::SlotReset(PlayerId(4)),
+                // Task 264: a suspension and its end.
+                Entry::Suspended {
+                    player: PlayerId(2),
+                },
+                Entry::Unsuspended {
+                    player: PlayerId(2),
+                },
             ],
         };
         let text = encode(&turn(&journal));

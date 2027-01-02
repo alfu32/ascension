@@ -553,7 +553,8 @@ impl World {
         }
         let mut traders: BTreeMap<PlayerId, Vec<EntityId>> = BTreeMap::new();
         for ((player, type_id), ids) in &self.types.by_type {
-            if *player != PlayerId(0) && self.runs_routes(*type_id) {
+            // A suspended player's traders take no route (task 264).
+            if *player != PlayerId(0) && !self.is_suspended(*player) && self.runs_routes(*type_id) {
                 traders
                     .entry(*player)
                     .or_default()
@@ -748,13 +749,16 @@ impl World {
     fn pay_delivery(&mut self, order: &Order, route: &RouteState, partner: PlayerId) {
         let payment =
             self.delivery_income(order.player, route.resource, route.info.per_trip_income);
-        for player in [
+        // No trade pay reaches a suspended partner (task 264).
+        let paid_to: Vec<PlayerId> = [
             Some(order.player),
             (partner != order.player).then_some(partner),
         ]
         .into_iter()
         .flatten()
-        {
+        .filter(|p| !self.is_suspended(*p))
+        .collect();
+        for player in paid_to {
             let paid = self.credit_gathered(player, route.resource, payment);
             self.count_gathered(player, route.resource, paid);
         }

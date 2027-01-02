@@ -238,6 +238,25 @@ impl World {
     fn allies_there(&self, player: PlayerId, bodies: &[BodyId], system: Option<u32>) -> bool {
         let ally =
             |owner: PlayerId| owner != PlayerId(0) && owner != player && self.allied(player, owner);
+        self.owned_there(bodies, system, ally)
+    }
+
+    /// Whether a suspended player (task 264) has anything on the bodies `bodies`, in their
+    /// orbits, in transit to or from `system`, or holds a claim on one of them: its domain is
+    /// protected.
+    fn suspended_there(&self, bodies: &[BodyId], system: Option<u32>) -> bool {
+        !self.suspended.is_empty()
+            && self.owned_there(bodies, system, |owner| self.suspended.contains(&owner))
+    }
+
+    /// Whether an owner for whom `ally` holds has anything on the bodies `bodies`, in their
+    /// orbits, in transit to or from `system`, or holds a claim on one of them.
+    fn owned_there(
+        &self,
+        bodies: &[BodyId],
+        system: Option<u32>,
+        ally: impl Fn(PlayerId) -> bool,
+    ) -> bool {
         self.entities().any(|e| {
             ally(e.owner)
                 && (bodies.contains(&e.pos.body)
@@ -273,6 +292,9 @@ impl World {
         if self.allied(player, e.owner) {
             return Err(SimError::AlliedTarget);
         }
+        if self.is_suspended(e.owner) {
+            return Err(SimError::SuspendedTarget);
+        }
         Ok(())
     }
 
@@ -299,6 +321,9 @@ impl World {
             .ok_or(SimError::NotDestructible)?;
         if self.allies_there(player, &[body.id], None) {
             return Err(SimError::AlliedTarget);
+        }
+        if self.suspended_there(&[body.id], None) {
+            return Err(SimError::SuspendedTarget);
         }
         Ok(body.id)
     }
@@ -330,6 +355,9 @@ impl World {
         }
         if self.allies_there(player, &bodies, Some(system)) {
             return Err(SimError::AlliedTarget);
+        }
+        if self.suspended_there(&bodies, Some(system)) {
+            return Err(SimError::SuspendedTarget);
         }
         Ok(system)
     }

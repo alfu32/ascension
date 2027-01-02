@@ -1319,7 +1319,8 @@ fn the_away_adviser_runs_an_opted_in_domain_on_the_server() {
     until(&server, "the world under way", |s| s.tick >= 100);
     let keys = server.add_keys(3, false).unwrap();
     // Bo takes slot two and watches.
-    let bo_until = server.status().tick + 6_000;
+    // Bo stays 3 000 ticks beyond Ada's leaving (checked below).
+    let bo_until = server.status().tick + 9_000;
     let bo = spawn(ClientOptions {
         seat: Some(1),
         bot: None,
@@ -1339,8 +1340,9 @@ fn the_away_adviser_runs_an_opted_in_domain_on_the_server() {
         seat: Some(0),
         bot: None,
         // Long enough for the confirmation to come back behind the turns the server led
-        // meanwhile.
-        ticks: Some(at + 1_500),
+        // meanwhile: building the world on joining leaves her client some 1 500 ticks behind
+        // the server at speed 2000 %, and the reply comes after them.
+        ticks: Some(at + 3_000),
         actions: vec![(at, ClientMessage::AwayAdviser(civilian))],
         ..client(&server, "Ada", Credential::Key(keys[0].clone()))
     })
@@ -1416,5 +1418,278 @@ fn the_away_adviser_runs_an_opted_in_domain_on_the_server() {
         back.events
     );
     assert!(state_dir.join("server.db").exists());
+    resumed.stop();
+}
+
+/// Task 264: the leader's world in the save made under `name`.
+fn saved_world(state_dir: &std::path::Path, name: &str) -> rom_sim::World {
+    let rules = Arc::new(rom_match::load_rules().unwrap());
+    let path = state_dir.join("saves").join(format!("{name}.rom"));
+    rom_match::load_match(&path, &rules)
+        .expect("the save loads")
+        .0
+}
+
+/// Task 264: what a save says of a player: the tick, the total of its stock, the hit points
+/// and number of its things, and how many things of `enemy` stand within five tiles of them.
+fn saved_domain(
+    state_dir: &std::path::Path,
+    name: &str,
+    player: u32,
+    enemy: u32,
+) -> (u64, i64, i64, usize, usize) {
+    let world = saved_world(state_dir, name);
+    let player = rom_sim::PlayerId(player);
+    assert!(world.player_status(player).is_some());
+    let stock: i64 = world
+        .players()
+        .find(|p| p.id == player)
+        .map_or(0, |p| p.resources.values().sum());
+    let owned: Vec<_> = world.entities().filter(|e| e.owner == player).collect();
+    let hp = owned.iter().map(|e| e.hp).sum();
+    let near = world
+        .entities()
+        .filter(|e| e.owner == rom_sim::PlayerId(enemy))
+        .filter(|e| {
+            owned.iter().any(|o| {
+                o.pos.body == e.pos.body
+                    && o.pos.face == e.pos.face
+                    && (o.pos.x - e.pos.x).abs() + (o.pos.y - e.pos.y).abs() < 5_000
+            })
+        })
+        .count();
+    (world.tick(), stock, hp, owned.len(), near)
+}
+
+/// Saves under `name` and waits for the save.
+fn save_now(server: &ServerHandle, name: &str) {
+    assert!(server.command(rom_net::Operator::Save(Some(name.into()))));
+    let file = format!("{name}.rom");
+    until(server, "the save", |s| {
+        s.last_save.as_deref() == Some(&file)
+    });
+}
+
+fn is_suspended_in(state_dir: &std::path::Path, name: &str, player: u32) -> bool {
+    saved_world(state_dir, name).is_suspended(rom_sim::PlayerId(player))
+}
+
+/// Task 264: the admin suspends a connected person for an hour. They stay connected and watch;
+/// their orders are refused in words; everyone reads the notice; their domain earns nothing
+/// and the enemy's spearmen around their town do it no harm; `--resume` keeps the suspension;
+/// lifted, the domain earns again. A short suspension ends by itself.
+#[test]
+fn a_suspended_player_watches_is_refused_and_protected_until_lifted() {
+    let _one = one_at_a_time();
+    let mut script = String::new();
+    for (dx, dy) in [(-4, 0), (4, 0), (0, 4), (0, -4)] {
+        script.push_str(&format!("0 place 4 unit.spearman @{dx},{dy}\n"));
+    }
+    let mut first = config(
+        "suspension",
+        MatchPlan {
+            open_world: true,
+            ai: vec![Spec::parse("balanced:easiest").unwrap()],
+            script,
+            ..plan(3, "map.solar")
+        },
+    );
+    // Slow while Ada's town is being attacked and trains; faster once she is suspended.
+    first.speed = 100;
+    first.limits = Limits {
+        failures_allowed: 1_000,
+        idle_timeout: Duration::from_secs(600),
+        ..Limits::default()
+    };
+    let state_dir = first.state_dir.clone();
+    let again = ServerConfig {
+        resume: true,
+        ..first.clone()
+    };
+    let server = Server::start(first).unwrap();
+    let url = server.local_url();
+    until(&server, "the world under way", |s| s.tick >= 40);
+    let (ada_link, ada) = hello(&url, &Credential::Open, "Ada").unwrap();
+    assert_eq!(ada.seat, 0);
+    let (bo_link, bo) = hello(&url, &Credential::Open, "Bo").unwrap();
+    let ada_player = ada.seat + 1;
+    until(&server, "both in the world", |s| {
+        s.seats[0].state == SeatState::Connected
+            && s.seats[bo.seat as usize].state == SeatState::Connected
+            && s.active_players == 3
+    });
+    // Ada's town starts training two citizens.
+    save_now(&server, "start");
+    let start = saved_world(&state_dir, "start");
+    let citizen = start.rules().id_of("unit.citizen").unwrap();
+    let town = start
+        .entities()
+        .filter(|e| e.owner == rom_sim::PlayerId(ada_player))
+        .max_by_key(|e| e.max_hp)
+        .unwrap()
+        .id;
+    for seq in [1, 2] {
+        let train = rom_net::WireCommand {
+            player: ada_player,
+            executor: town.0,
+            kind: "train".into(),
+            subject: Some(citizen.0),
+            target_entity: None,
+            target_pos: None,
+            queue: true,
+            text: None,
+            facing: None,
+        };
+        assert!(ada_link.send(&ClientMessage::Order {
+            seq,
+            command: train
+        }));
+    }
+    let trained_from = server.status().tick;
+    until(&server, "training under way", |s| {
+        s.tick >= trained_from + 10
+    });
+    // Only a held seat may be suspended.
+    let free = (0..3).find(|s| *s != ada.seat && *s != bo.seat).unwrap();
+    assert!(server.suspend(free, None, "nobody").is_err());
+    let text = server
+        .suspend(ada.seat, Some(Duration::from_secs(3_600)), "spamming chat")
+        .unwrap();
+    assert!(text.contains("Ada was suspended for 1 h"), "{text}");
+    assert!(server.suspend(ada.seat, None, "again").is_err());
+    let status = until(&server, "Ada suspended", |s| s.seats[0].suspended);
+    assert!(server.command(rom_net::Operator::Speed(400)));
+    assert_eq!(status.suspensions, 1);
+    assert_eq!(status.seats[0].state, SeatState::Connected, "she watches");
+    // She is told, with the end and the reason; Bo reads the notice without the reason.
+    let told = wait_for(&ada_link, |m| matches!(m, ServerMessage::Suspension { .. }));
+    assert!(
+        matches!(&told, Some(ServerMessage::Suspension { suspended: true, until: Some(_), reason }) if reason == "spamming chat"),
+        "{told:?}"
+    );
+    let notice = wait_for(
+        &bo_link,
+        |m| matches!(m, ServerMessage::Notice { text } if text.contains("suspended")),
+    );
+    assert!(
+        matches!(&notice, Some(ServerMessage::Notice { text }) if text == "Ada was suspended by the admin"),
+        "{notice:?}"
+    );
+    // Her orders are refused in words.
+    let leave = rom_net::WireCommand {
+        player: ada_player,
+        executor: 0,
+        kind: "leave_team".into(),
+        subject: None,
+        target_entity: None,
+        target_pos: None,
+        queue: false,
+        text: None,
+        facing: None,
+    };
+    assert!(ada_link.send(&ClientMessage::Order {
+        seq: 7,
+        command: leave,
+    }));
+    let refused = wait_for(&ada_link, |m| matches!(m, ServerMessage::Rejected { .. }));
+    assert!(
+        matches!(&refused, Some(ServerMessage::Rejected { seq: 7, reason }) if reason.contains("suspended")),
+        "{refused:?}"
+    );
+    // Her domain earns and trains nothing, and takes no harm from the computer's spearmen
+    // standing beside her citizens.
+    save_now(&server, "suspended-a");
+    let a = saved_domain(&state_dir, "suspended-a", ada_player, 4);
+    until(&server, "a while suspended", |s| s.tick >= a.0 + 600);
+    save_now(&server, "suspended-b");
+    let b = saved_domain(&state_dir, "suspended-b", ada_player, 4);
+    assert!(is_suspended_in(&state_dir, "suspended-b", ada_player));
+    assert!(a.3 > 0, "Ada has a domain: {a:?}");
+    assert!(b.4 >= 1, "enemies beside her things: {b:?}");
+    assert_eq!(
+        (a.1, a.2, a.3),
+        (b.1, b.2, b.3),
+        "frozen and protected: {a:?} {b:?}"
+    );
+    // The suspension outlives a restart.
+    drop(ada_link);
+    drop(bo_link);
+    server.stop();
+    let resumed = Server::start(again).unwrap();
+    let url = resumed.local_url();
+    let status = until(&resumed, "the world resumed", |s| s.phase == "playing");
+    assert!(resumed.command(rom_net::Operator::Speed(400)));
+    assert_eq!(status.suspensions, 1, "{status:?}");
+    assert!(status.seats[0].suspended, "{status:?}");
+    let (ada_link, back) = hello(&url, &Credential::Token(ada.seat_token.clone()), "Ada").unwrap();
+    assert_eq!(back.seat, ada.seat);
+    let told = wait_for(&ada_link, |m| matches!(m, ServerMessage::Suspension { .. }));
+    assert!(
+        matches!(
+            &told,
+            Some(ServerMessage::Suspension {
+                suspended: true,
+                ..
+            })
+        ),
+        "{told:?}"
+    );
+    let (bo_link, _) = hello(&url, &Credential::Token(bo.seat_token.clone()), "Bo").unwrap();
+    // Lifted: she is told, everyone reads it, and her domain earns again.
+    let lifted = resumed.suspensions().unwrap();
+    assert_eq!(
+        (
+            lifted.len(),
+            lifted[0].name.as_str(),
+            lifted[0].reason.as_str()
+        ),
+        (1, "Ada", "spamming chat")
+    );
+    let text = resumed.unsuspend(Some(lifted[0].id)).unwrap();
+    assert!(text.contains("lifted"), "{text}");
+    let told = wait_for(&ada_link, |m| matches!(m, ServerMessage::Suspension { .. }));
+    assert!(
+        matches!(
+            &told,
+            Some(ServerMessage::Suspension {
+                suspended: false,
+                ..
+            })
+        ),
+        "{told:?}"
+    );
+    let notice = wait_for(
+        &bo_link,
+        |m| matches!(m, ServerMessage::Notice { text } if text.contains("suspended")),
+    );
+    assert!(
+        matches!(&notice, Some(ServerMessage::Notice { text }) if text == "Ada is no longer suspended"),
+        "{notice:?}"
+    );
+    let status = until(&resumed, "Ada free", |s| !s.seats[0].suspended);
+    assert_eq!(status.suspensions, 0);
+    save_now(&resumed, "lifted-c");
+    let c = saved_domain(&state_dir, "lifted-c", ada_player, 4);
+    assert!(!is_suspended_in(&state_dir, "lifted-c", ada_player));
+    until(&resumed, "a while free", |s| s.tick >= c.0 + 1_200);
+    save_now(&resumed, "lifted-d");
+    let d = saved_domain(&state_dir, "lifted-d", ada_player, 4);
+    assert!(d.3 > c.3, "her town trains again: {c:?} {d:?}");
+    // A short suspension ends by itself.
+    resumed
+        .suspend(bo.seat, Some(Duration::from_secs(2)), "cool down")
+        .unwrap();
+    until(&resumed, "Bo suspended", |s| {
+        s.seats[bo.seat as usize].suspended
+    });
+    let status = until(&resumed, "Bo's suspension over", |s| {
+        !s.seats[bo.seat as usize].suspended && s.suspensions == 0
+    });
+    assert_eq!(status.desyncs, 0, "{status:?}");
+    let notice = wait_for(
+        &ada_link,
+        |m| matches!(m, ServerMessage::Notice { text } if text == "Bo is no longer suspended"),
+    );
+    assert!(notice.is_some());
     resumed.stop();
 }

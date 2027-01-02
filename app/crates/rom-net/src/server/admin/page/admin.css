@@ -104,6 +104,7 @@ select.asc-input option, select.asc-input optgroup { background: var(--navy1); c
 .asc-pill { font-size: 11px; padding: 3px 8px; background: var(--slot); border: 1px solid var(--line); white-space: nowrap; }
 .asc-pill.connected, .asc-pill.computer { color: var(--good); border-color: #2b6b2b; }
 .asc-pill.waiting { color: var(--warn); border-color: #7a5a17; }
+.asc-pill.suspended { color: var(--warn); border-color: #7a5a17; }
 .asc-keys { font-family: var(--mono); font-size: 15px; background: var(--slot); border: 1px solid var(--line); padding: 12px; user-select: all; overflow-wrap: anywhere; }
 .asc-log {
   font-family: var(--mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--slot);

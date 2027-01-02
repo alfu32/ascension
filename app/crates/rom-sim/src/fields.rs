@@ -137,6 +137,10 @@ impl World {
                 continue;
             }
             let owner = e.owner;
+            // No upkeep is charged to a suspended player (task 264).
+            if self.is_suspended(owner) {
+                continue;
+            }
             let spec = self.rules.entity_types[&e.type_id]
                 .field_emitter
                 .clone()

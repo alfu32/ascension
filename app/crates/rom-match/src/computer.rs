@@ -198,7 +198,8 @@ impl ComputerPlayers {
         let tick = world.tick();
         let mut report = TickReport::default();
         for brain in &mut self.brains {
-            if !brain.thinks_at(tick) {
+            // A suspended player's computer thinks nothing (task 264).
+            if !brain.thinks_at(tick) || world.is_suspended(brain.player()) {
                 continue;
             }
             let start = Instant::now();

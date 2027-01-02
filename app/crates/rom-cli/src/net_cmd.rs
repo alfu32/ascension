@@ -34,7 +34,8 @@ const CLIENT_USAGE: &str = "usage: rom client <url> [--key <key> | --token <toke
 (neither key nor token joins an open server; a password server's password comes from --password-file or ROM_JOIN_PASSWORD)";
 
 const CONSOLE_HELP: &str = "commands: status | keys <n> | start | pause | resume | speed <percent> \
-| save [name] | free <seat> | kick <seat> | ban <seat> [hours] [reason] | bans | unban <ban|all> | stop";
+| save [name] | free <seat> | kick <seat> | suspend <seat> [hours] [reason] | suspensions \
+| unsuspend <suspension|all> | ban <seat> [hours] [reason] | bans | unban <ban|all> | stop";
 
 /// A join password (task 263): from a file or `ROM_JOIN_PASSWORD`, never from a command-line
 /// value, which the process list would show. `None` when neither is given.
@@ -53,23 +54,75 @@ fn join_password(file: Option<&PathBuf>) -> Result<Option<JoinPassword>> {
 
 /// The console's `ban <seat> [hours] [reason …]` (task 263): hours 0 or none for good.
 fn ban_words<'a>(
-    mut words: impl Iterator<Item = &'a str>,
+    words: impl Iterator<Item = &'a str>,
 ) -> std::result::Result<(u32, Option<Duration>, String), String> {
-    const USAGE: &str = "ban <seat> [hours] [reason]";
+    seat_hours_reason(
+        words,
+        "ban <seat> [hours] [reason]",
+        "a ban with an end lasts at most 8784 hours; 0 bans for good",
+    )
+}
+
+/// The console's `suspend <seat> [hours] [reason …]` (task 264): hours 0 or none until lifted.
+fn suspend_words<'a>(
+    words: impl Iterator<Item = &'a str>,
+) -> std::result::Result<(u32, Option<Duration>, String), String> {
+    seat_hours_reason(
+        words,
+        "suspend <seat> [hours] [reason]",
+        "a suspension with an end lasts at most 8784 hours; 0 suspends until lifted",
+    )
+}
+
+/// A seat, optional hours (0 or none for no end) and the rest as the reason.
+fn seat_hours_reason<'a>(
+    mut words: impl Iterator<Item = &'a str>,
+    usage: &str,
+    too_long: &str,
+) -> std::result::Result<(u32, Option<Duration>, String), String> {
     let seat = words
         .next()
         .and_then(|w| w.parse::<u32>().ok())
-        .ok_or(USAGE)?;
+        .ok_or(usage)?;
     let rest: Vec<&str> = words.collect();
     let (hours, reason) = match rest.first().map(|w| w.parse::<u64>()) {
         Some(Ok(hours)) => (hours, &rest[1..]),
         _ => (0, &rest[..]),
     };
     if hours > 24 * 366 {
-        return Err("a ban with an end lasts at most 8784 hours; 0 bans for good".into());
+        return Err(too_long.into());
     }
     let length = (hours > 0).then(|| Duration::from_secs(hours * 3600));
     Ok((seat, length, reason.join(" ")))
+}
+
+/// The suspensions in force, one line each (task 264).
+fn print_suspensions(server: &ServerHandle) {
+    match server.suspensions() {
+        Ok(list) if list.is_empty() => println!("nobody is suspended"),
+        Ok(list) => {
+            let now = rom_net::state::unix_now();
+            for suspension in list {
+                let ends = match suspension.until {
+                    Some(until) => {
+                        format!("{} h left", ((until - now).max(0) as u64).div_ceil(3600))
+                    }
+                    None => "until lifted".into(),
+                };
+                println!(
+                    "suspension {}: {} ({ends}){}",
+                    suspension.id,
+                    suspension.name,
+                    if suspension.reason.is_empty() {
+                        String::new()
+                    } else {
+                        format!(": {}", suspension.reason)
+                    }
+                );
+            }
+        }
+        Err(error) => println!("cannot read the suspensions: {error}"),
+    }
 }
 
 /// The bans in force, one line each.
@@ -160,6 +213,10 @@ fn summary(status: &Status) -> String {
             // An open world's away person: the adviser runs the domain, or nothing does (261).
             if !s.away_label.is_empty() {
                 line.push_str(&format!(" ({})", s.away_label));
+            }
+            // Task 264.
+            if s.suspended {
+                line.push_str(" suspended");
             }
             line
         })
@@ -424,8 +481,37 @@ pub fn serve(mut args: impl Iterator<Item = String>) -> Result<()> {
         };
         let mut words = line.split_whitespace();
         let command = words.next().unwrap_or("");
-        // Task 263: kicks, bans and lifting them.
+        // Task 263: kicks, bans and lifting them; task 264: suspensions.
         match command {
+            "suspend" => {
+                match suspend_words(words) {
+                    Ok((seat, length, reason)) => match server.suspend(seat, length, &reason) {
+                        Ok(done) => println!("{done}"),
+                        Err(why) => println!("cannot suspend seat {seat}: {why}"),
+                    },
+                    Err(usage) => println!("{usage}"),
+                }
+                continue;
+            }
+            "suspensions" => {
+                print_suspensions(&server);
+                continue;
+            }
+            "unsuspend" => {
+                let id = match words.next() {
+                    Some("all") => Ok(None),
+                    Some(id) => id.parse::<i64>().map(Some).map_err(|_| ()),
+                    None => Err(()),
+                };
+                match id {
+                    Ok(id) => match server.unsuspend(id) {
+                        Ok(done) => println!("{done}"),
+                        Err(why) => println!("cannot lift: {why}; `suspensions` lists them"),
+                    },
+                    Err(()) => println!("unsuspend <suspension|all>"),
+                }
+                continue;
+            }
             "kick" => {
                 match words.next().map(str::parse::<u32>) {
                     Some(Ok(seat)) => match server.kick(seat) {
@@ -651,5 +737,14 @@ mod tests {
         assert!(words("").is_err());
         assert!(words("x 2").is_err());
         assert!(words("1 9000").is_err());
+        // Task 264: the suspension reads the same words; without hours it lasts until lifted.
+        let suspend = |text: &'static str| suspend_words(text.split_whitespace());
+        assert_eq!(suspend("4").unwrap(), (4, None, String::new()));
+        assert_eq!(
+            suspend("4 24 insults").unwrap(),
+            (4, Some(Duration::from_secs(24 * 3600)), "insults".into())
+        );
+        assert!(suspend("x").unwrap_err().starts_with("suspend <seat>"));
+        assert!(suspend("1 9000").is_err());
     }
 }

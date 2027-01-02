@@ -332,8 +332,11 @@ impl World {
         self.victory.statuses.get(&player).copied()
     }
 
-    /// Refuses orders from a defeated or ascended player.
+    /// Refuses orders from a defeated, ascended, dormant or suspended player.
     pub(crate) fn check_orders_open(&self, player: PlayerId) -> Result<(), SimError> {
+        if self.is_suspended(player) {
+            return Err(SimError::Suspended);
+        }
         // A victory is a notice, not an end: the match goes on (task 76). The defeated give no
         // orders, nor do the ascended to anything material.
         if matches!(
@@ -449,6 +452,14 @@ impl World {
                     Some(PlayerStatus::Playing | PlayerStatus::Won)
                 )
             {
+                continue;
+            }
+            // A suspended player is not defeated while frozen (task 264): the hold of its taken
+            // capital waits, as it waits out a curfew.
+            if self.is_suspended(player.id) {
+                if let Some(hold) = self.capture.holds.get_mut(&player.id) {
+                    hold.1 = hold.1.saturating_add(1);
+                }
                 continue;
             }
             if conquest || (destroyed && !forces.contains(&player.id)) {
@@ -606,9 +617,11 @@ impl World {
                 VictoryRule::Territory => {
                     let mut shares: BTreeMap<u32, u64> = BTreeMap::new();
                     for (player, tiles) in &self.victory.land_owned {
+                        // A suspended player's land stays its own but wins nothing (task 264).
                         if *player != PlayerId(0)
                             && alive.contains(&self.players[player].team)
                             && self.player_status(*player) != Some(PlayerStatus::Defeated)
+                            && !self.is_suspended(*player)
                         {
                             *shares.entry(self.players[player].team).or_default() += tiles;
                         }

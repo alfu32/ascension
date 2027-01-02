@@ -10,9 +10,11 @@ const SPAWN_REACH: i64 = 10_000;
 impl World {
     pub(crate) fn advance_executor(&mut self, id: EntityId) {
         let e = self.entity(id).expect("executor");
+        // A suspended player's queues and sites wait where they stand (task 264).
         if e.orders.is_empty()
             || e.neutralised
             || self.player_status(e.owner) == Some(crate::PlayerStatus::Defeated)
+            || self.is_suspended(e.owner)
         {
             return;
         }

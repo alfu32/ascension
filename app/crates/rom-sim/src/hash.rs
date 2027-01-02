@@ -264,6 +264,14 @@ impl World {
         if self.curfew {
             hash.bytes(b"curfew_on");
         }
+        // Only while someone is suspended (task 264), so other worlds keep their hashes.
+        if !self.suspended.is_empty() {
+            hash.bytes(b"suspended");
+            hash.u64(self.suspended.len() as u64);
+            for player in &self.suspended {
+                hash.u32(player.0);
+            }
+        }
         // Only while a request to join a team stands or a grace time runs (task 196), so worlds
         // without switches keep their hashes. The fights are not hashed: only the computer
         // players read them.

@@ -357,6 +357,9 @@ pub struct NetPlay {
     seq: u64,
     speed: u32,
     paused_by: Option<String>,
+    /// This seat's suspension while it lasts (task 264): when it ends (UTC seconds; none until
+    /// lifted) and the admin's reason.
+    suspension: Option<(Option<i64>, String)>,
     seats: Vec<SeatInfo>,
     waiting: BTreeMap<u32, Instant>,
     latency: Option<Duration>,
@@ -403,6 +406,7 @@ impl NetPlay {
             seq: 0,
             speed: joined.speed.max(1),
             paused_by: None,
+            suspension: None,
             seats: joined.seats,
             waiting: BTreeMap::new(),
             latency: None,
@@ -685,6 +689,21 @@ impl NetPlay {
             ServerMessage::Denied { reason, .. } => self.notice(sentence(&reason)),
             ServerMessage::Notice { text } => self.notice(sentence(&text)),
             ServerMessage::AwayAdviser(choice) => self.events.push(NetEvent::AwayAdviser(choice)),
+            ServerMessage::Suspension {
+                suspended,
+                until,
+                reason,
+            } => {
+                if suspended {
+                    self.notice(format!(
+                        "You are suspended: you may watch, and every order is refused. {}",
+                        suspension_text(until, &reason)
+                    ));
+                    self.suspension = Some((until, reason));
+                } else if self.suspension.take().is_some() {
+                    self.notice("Your suspension is over: your domain goes on");
+                }
+            }
             ServerMessage::Ping { nonce } => self.send(&ClientMessage::Pong { nonce }),
             ServerMessage::Pong { nonce } => {
                 if let Some((sent, at)) = self.probe
@@ -1056,6 +1075,9 @@ impl NetPlay {
         if self.lost {
             return ("Catching up with the server …".into(), AMBER);
         }
+        if let Some((until, reason)) = &self.suspension {
+            return (suspension_text(*until, reason), AMBER);
+        }
         if let Some((seat, until)) = self.waiting.iter().next() {
             let left = until.saturating_duration_since(Instant::now()).as_secs();
             return (
@@ -1075,6 +1097,23 @@ impl NetPlay {
         }
         (line, GREY)
     }
+}
+
+/// The HUD's words for a suspension (task 264): "Suspended until <UTC date and time>:
+/// <reason>", or "Suspended: <reason>" with no end.
+fn suspension_text(until: Option<i64>, reason: &str) -> String {
+    let mut text = match until {
+        Some(at) => {
+            let when = rom_net::utc_text(at);
+            // Minutes are enough on the HUD.
+            format!("Suspended until {} UTC", when.get(..16).unwrap_or(&when))
+        }
+        None => "Suspended".to_owned(),
+    };
+    if !reason.is_empty() {
+        text.push_str(&format!(": {reason}"));
+    }
+    text
 }
 
 /// Whether a message is a turn.

@@ -37,8 +37,13 @@ pub use server::{
     AdminConfig, AdminSecret, Admission, DisconnectPolicy, JoinPassword, Limits, Log, MatchPlan,
     Operator, SEAT_FREE_AFTER, Server, ServerConfig, ServerHandle, ServerPerf, Status,
 };
-pub use state::{Ban, KeyCounts, StateDb};
+pub use state::{Ban, KeyCounts, StateDb, Suspension};
 pub use url::ServerUrl;
+
+/// Unix seconds as `2026-11-30 21:05:09` (UTC), as the seat lists and the HUD show a time.
+pub fn utc_text(at: i64) -> String {
+    server::utc_text(at)
+}
 
 /// Everything that can go wrong in network play.
 #[derive(Debug, thiserror::Error)]

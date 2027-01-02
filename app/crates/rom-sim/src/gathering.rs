@@ -294,6 +294,15 @@ impl World {
         let mut claims: Option<BTreeMap<EntityId, BTreeSet<EntityId>>> = None;
         let idle: Vec<_> = self.economy.idle.iter().copied().collect();
         for id in idle {
+            // A suspended player's workers stand (task 264).
+            if self.is_suspended(
+                self.entities[id.0 as usize]
+                    .as_ref()
+                    .expect("idle worker")
+                    .owner,
+            ) {
+                continue;
+            }
             let worker = self.entities[id.0 as usize].as_mut().expect("idle worker");
             worker.idle_ticks += 1;
             let (owner, ticks) = (worker.owner, worker.idle_ticks);

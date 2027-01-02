@@ -44,6 +44,7 @@
     newKeys: [],
     keyCount: 1,
     bans: null,
+    suspensions: null,
     joinPassword: "",
     saves: null,
     log: [],
@@ -211,7 +212,7 @@
 
   async function refresh() {
     state.busy = true; state.error = ""; render();
-    const calls = [["Server", "status"], ["Keys", "keys"], ["Saves", "saves"], ["Log", "log"], ["Metrics", "metrics"], ["Bans", "bans"]];
+    const calls = [["Server", "status"], ["Keys", "keys"], ["Saves", "saves"], ["Log", "log"], ["Metrics", "metrics"], ["Bans", "bans"], ["Suspensions", "suspensions"]];
     const results = await Promise.allSettled(calls.map(([, path]) => api(path)));
     const failures = [];
     results.forEach((result, index) => {
@@ -226,6 +227,7 @@
       if (index === 3) state.log = value.lines || [];
       if (index === 4) state.history = value.points || [];
       if (index === 5) state.bans = value.bans || [];
+      if (index === 6) state.suspensions = value.suspensions || [];
     });
     if (failures.length) state.error = failures.join(" · ");
     state.busy = false;
@@ -251,6 +253,7 @@
       if (state.tab === "log") state.log = (await api("log")).lines || [];
       if (state.tab === "keys") state.keys = await api("keys");
       if (state.tab === "keys" || state.tab === "match") state.bans = (await api("bans")).bans || [];
+      if (state.tab === "match") state.suspensions = (await api("suspensions")).suspensions || [];
       render();
     } catch (failure) {
       if (failure instanceof Unauthorized) render();
@@ -372,6 +375,22 @@
   function unban(ban) {
     if (!window.confirm(`Lift the ban on ${ban.name || "this player"}?`)) return;
     action("bans/remove", { id: ban.id }, () => { state.notice = `The ban on ${ban.name || "this player"} is lifted.`; });
+  }
+
+  // Task 264: suspend (the domain frozen and protected, the person may watch) and lift.
+  function suspend(seat) {
+    const hours = window.prompt(`Suspend ${seat.name}: their domain is frozen and cannot harm or be harmed; they keep the seat and may watch.\nHow many hours? Leave blank or 0 to suspend until lifted.`, "24");
+    if (hours === null) return;
+    const count = hours.trim() === "" ? 0 : Number(hours);
+    if (!Number.isInteger(count) || count < 0 || count > 8784) { state.error = "Hours: a whole number from 0 (until lifted) to 8784."; render(); return; }
+    const reason = window.prompt("A reason they are told (may be blank; the others see only the name):", "");
+    if (reason === null) return;
+    action("match/suspend", { seat: seat.seat, hours: count, reason }, (data) => { state.notice = data.text; });
+  }
+
+  function unsuspend(suspension) {
+    if (!window.confirm(`Lift the suspension of ${suspension.name || "this player"}? Their domain goes on at the next tick.`)) return;
+    action("suspensions/remove", { id: suspension.id }, (data) => { state.notice = data.text; });
   }
 
   async function setJoinPassword() {
@@ -722,7 +741,7 @@
         el("tbody", {}, status.seats.map((seat) => el("tr", {},
           el("td", {}, `${seat.seat}${seat.host ? " (host)" : ""}`), el("td", {}, seat.free ? "free to take" : seat.name), el("td", {}, nameOf(factions, seat.faction) || seat.faction),
           el("td", {}, seat.team ? `Team ${seat.team}` : "—"),
-          el("td", {}, seat.kind), el("td", {}, el("span", { class: `asc-pill ${seat.state}`, title: seat.away_label === "away · adviser" ? "Away: the server's adviser keeps the domain running" : "" }, seat.away_label || seat.state)),
+          el("td", {}, seat.kind), el("td", {}, el("span", { class: `asc-pill ${seat.suspended ? "suspended" : seat.state}`, title: seat.suspended ? "Suspended: the domain is frozen and protected; its person may watch" : seat.away_label === "away · adviser" ? "Away: the server's adviser keeps the domain running" : "" }, seat.suspended ? "suspended" : seat.away_label || seat.state)),
           status.drop_in ? [
             el("td", {}, seat.away_ticks != null ? `${gameTime(seat.away_ticks)} game time` : "—"),
             el("td", {}, seat.away_ticks != null ? el("button", {
@@ -733,7 +752,9 @@
           ] : el("td", {}, seat.ready ? "yes" : "—"),
           el("td", {}, seat.held ? el("div", { class: "asc-actions nowrap" },
             el("button", { class: "asc-button small", type: "button", disabled: state.busy || !seat.connected, title: seat.connected ? `End ${seat.name}'s session; the seat stays theirs` : `${seat.name} is not connected`, onclick: () => kick(seat) }, "Kick"),
+            el("button", { class: "asc-button small", type: "button", disabled: state.busy || seat.suspended, title: seat.suspended ? `${seat.name} is suspended; lift it in the list below` : `Suspend ${seat.name}: the domain is frozen and protected; they may watch`, onclick: () => suspend(seat) }, "Suspend"),
             el("button", { class: "asc-button small danger", type: "button", disabled: state.busy, title: `Ban ${seat.name}: their seat token and address are refused and the seat is freed`, onclick: () => ban(seat) }, "Ban")) : "—")))))),
+      suspensionsList(),
       bansList(),
       status.open_world ? el("p", { class: "asc-muted" }, `Open world: ${status.free_seats} free ${status.free_seats === 1 ? "slot" : "slots"}, ${status.active_players} active ${status.active_players === 1 ? "player" : "players"}. It never ends.`) : null,
       status.drop_in ? el("p", { class: "asc-muted" }, `Drop-in: ${status.free_seats} free ${status.free_seats === 1 ? "seat" : "seats"}. A taken seat stays taken; you may free it once its person has been away for ${gameTime(status.seat_free_after)} of game time.`) : null,
@@ -747,6 +768,20 @@
       ] : null,
       el("div", { class: "asc-actions asc-spaced" }, el("button", { class: "asc-button", type: "button", disabled: state.busy, onclick: downloadReport }, "Download the match report (JSON)")),
       el("p", { class: "asc-muted" }, "A new match with other settings is started on the New match tab."));
+  }
+
+  function suspensionsList() {
+    const suspensions = state.suspensions || [];
+    return [
+      el("h3", { class: "asc-heading asc-spaced" }, `Suspensions (${suspensions.length})`),
+      suspensions.length ? el("div", { class: "asc-table-wrap" }, el("table", { class: "asc-table" },
+        el("thead", {}, el("tr", {}, ["Suspension", "Player", "Reason", "Made (UTC)", "Ends", ""].map((h) => el("th", {}, h)))),
+        el("tbody", {}, suspensions.map((s) => el("tr", {},
+          el("td", {}, String(s.id)), el("td", {}, s.name || "—"), el("td", {}, s.reason || "—"), el("td", {}, s.created),
+          el("td", {}, s.until ? `${s.until} UTC (${s.hoursLeft} h left)` : "when lifted"),
+          el("td", {}, el("button", { class: "asc-button small", type: "button", disabled: state.busy, onclick: () => unsuspend(s) }, "Lift"))))))) :
+        el("p", { class: "asc-muted" }, "Nobody is suspended. A suspension freezes the person's domain (no orders, no gathering, nothing harms it and it harms nothing); they keep the seat and may watch."),
+    ];
   }
 
   function bansList() {
