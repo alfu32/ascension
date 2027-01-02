@@ -1668,13 +1668,37 @@ fn a_suspended_player_watches_is_refused_and_protected_until_lifted() {
     );
     let status = until(&resumed, "Ada free", |s| !s.seats[0].suspended);
     assert_eq!(status.suspensions, 0);
+    // Her orders count again: one more citizen, whatever her queue still held.
+    assert!(ada_link.send(&ClientMessage::Order {
+        seq: 3,
+        command: rom_net::WireCommand {
+            player: ada_player,
+            executor: town.0,
+            kind: "train".into(),
+            subject: Some(citizen.0),
+            target_entity: None,
+            target_pos: None,
+            queue: true,
+            text: None,
+            facing: None,
+        },
+    }));
     save_now(&resumed, "lifted-c");
     let c = saved_domain(&state_dir, "lifted-c", ada_player, 4);
     assert!(!is_suspended_in(&state_dir, "lifted-c", ada_player));
     until(&resumed, "a while free", |s| s.tick >= c.0 + 1_200);
     save_now(&resumed, "lifted-d");
     let d = saved_domain(&state_dir, "lifted-d", ada_player, 4);
-    assert!(d.3 > c.3, "her town trains again: {c:?} {d:?}");
+    // Counted by what she trained, not by what she holds: the enemies beside her fight again.
+    let trained = |name: &str| {
+        saved_world(&state_dir, name)
+            .tally(rom_sim::PlayerId(ada_player))
+            .map_or(0, |t| t.units_trained)
+    };
+    assert!(
+        trained("lifted-d") > trained("lifted-c"),
+        "her town trains again: {c:?} {d:?}"
+    );
     // A short suspension ends by itself.
     resumed
         .suspend(bo.seat, Some(Duration::from_secs(2)), "cool down")
