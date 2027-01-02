@@ -4809,3 +4809,16 @@ views stay empty, the seed loads):
   end nothing in an open world). Formats 13 to 44 load as matches that are not open worlds.
 - **State hash.** The open world (sites, fresh records, wins) is hashed only when the option is
   on, and the `dormant` status hashes as 4; worlds that are not open worlds keep their hashes.
+
+## Suspension (task 264)
+
+The rules are in `docs/network.md`, "Suspension". Save only (PART B; no seed change, both lint
+views stay empty, the seed loads):
+
+- **Save format 46.** New table `player_suspended(player_id)`: the players the server suspended,
+  frozen and protected until it lifts the suspension; empty while nobody is. Formats 13 to 45
+  load with nobody suspended.
+- **State hash.** The suspended players are hashed only while there are any, so worlds without a
+  suspension keep their hashes.
+- The server's own bookkeeping (`server.db`, not the game database) gains `net_suspension` (the
+  same columns as `net_ban`).

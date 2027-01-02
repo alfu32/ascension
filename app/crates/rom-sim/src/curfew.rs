@@ -50,16 +50,19 @@ impl World {
         self.curfew = on;
     }
 
-    /// Whether what `attacker` owns may harm what `victim` owns now: enemies, and not two
-    /// players while a curfew is in force. The neutral player's animals may always be hunted
-    /// and always fight back.
+    /// Whether what `attacker` owns may harm what `victim` owns now: enemies, not two players
+    /// while a curfew is in force, and neither of them suspended (task 264). The neutral
+    /// player's animals may otherwise always be hunted and always fight back.
     pub fn may_harm(&self, attacker: PlayerId, victim: PlayerId) -> bool {
         self.enemies(attacker, victim) && !self.spared(attacker, victim)
     }
 
-    /// Whether the curfew stands between two owners: it is in force and both are players.
+    /// Whether the curfew stands between two owners (it is in force and both are players), or
+    /// a suspension does (task 264: either of them is suspended, animals' owner included).
     pub(crate) fn spared(&self, a: PlayerId, b: PlayerId) -> bool {
-        self.curfew && self.is_player(a) && self.is_player(b)
+        (self.curfew && self.is_player(a) && self.is_player(b))
+            || (!self.suspended.is_empty()
+                && (self.suspended.contains(&a) || self.suspended.contains(&b)))
     }
 
     /// Whether `id` is a player rather than the neutral owner of the animals.
@@ -71,7 +74,20 @@ impl World {
 
     /// Refuses, during a curfew, the orders that would harm another player: an attack on
     /// another player's unit or building, an ability aimed at one, and any shot at the ground.
+    /// Task 264: an attack or an ability aimed at a suspended enemy's unit or building is
+    /// refused at any time.
     pub(crate) fn validate_curfew(&self, command: &Command) -> Result<(), SimError> {
+        if !self.suspended.is_empty()
+            && matches!(command.kind.as_str(), "attack" | "ability")
+            && command
+                .target_entity
+                .and_then(|id| self.entity(id))
+                .is_some_and(|t| {
+                    self.suspended.contains(&t.owner) && self.enemies(command.player, t.owner)
+                })
+        {
+            return Err(SimError::SuspendedTarget);
+        }
         if !self.curfew {
             return Ok(());
         }

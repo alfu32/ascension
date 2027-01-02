@@ -1526,6 +1526,16 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
     } else {
         (false, rom_sim::OpenWorld::default())
     };
+    // The suspended players (task 264, format 46): older saves have none.
+    let suspended = if format >= 46 {
+        query_vec(
+            conn,
+            "SELECT player_id FROM player_suspended ORDER BY player_id",
+            |r| Ok(PlayerId(uint(r, 0, "player")?)),
+        )?
+    } else {
+        Vec::new()
+    };
     // Requests to join a team, grace times and fights (task 196, format 33).
     let (team_requests, team_grace, fights) = if format >= 33 {
         let mut declined: BTreeMap<u32, Vec<PlayerId>> = BTreeMap::new();
@@ -1829,6 +1839,7 @@ fn snapshot(conn: &Connection, rules: &Rules) -> Result<Snapshot, SaveError> {
         income_remainders,
         gather_remainders,
         curfew,
+        suspended,
         victory: VictorySnapshot {
             options: MatchOptions {
                 elimination,

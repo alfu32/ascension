@@ -1,8 +1,8 @@
 // Copyright (c) 2026 alfu32. All rights reserved. See LICENSE in the repository root.
 //! A server's state folder: `server.db` (SQLite: key and seat-token digests, seats, the match
 //! setup, the current save's name; task 263: the admission mode, the join password's salted
-//! digest, bans, and salted digests of the network addresses of seats held and of bans) and
-//! `saves/`. It is the server's own bookkeeping, not the game database: no rules or simulation
+//! digest, bans, and salted digests of the network addresses of seats held and of bans; task
+//! 264: suspensions) and `saves/`. It is the server's own bookkeeping, not the game database: no rules or simulation
 //! state live here.
 
 use std::net::IpAddr;
@@ -48,6 +48,15 @@ CREATE TABLE IF NOT EXISTS net_setting (
     value TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS net_ban (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    token_digest TEXT,
+    address_digest TEXT,
+    name TEXT NOT NULL DEFAULT '',
+    reason TEXT NOT NULL DEFAULT '',
+    created INTEGER NOT NULL,
+    until INTEGER
+);
+CREATE TABLE IF NOT EXISTS net_suspension (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     token_digest TEXT,
     address_digest TEXT,
@@ -176,6 +185,24 @@ pub struct NewBan {
     pub reason: String,
     /// How long it lasts; `None` for ever.
     pub length: Option<Duration>,
+}
+
+/// A suspension as the admin sees it (task 264): never its digests.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Suspension {
+    /// Its number, to lift it.
+    pub id: i64,
+    /// The name the suspended person played under.
+    pub name: String,
+    /// The admin's reason; empty for none.
+    pub reason: String,
+    /// When it was made, in Unix seconds.
+    pub created: i64,
+    /// When it ends, in Unix seconds; `None` until lifted.
+    pub until: Option<i64>,
+    /// The seat token's digest of the person it holds.
+    #[serde(skip)]
+    pub(crate) token_digest: Option<String>,
 }
 
 /// Unix seconds now.
@@ -569,11 +596,106 @@ impl StateDb {
         Ok(self.conn.execute("DELETE FROM net_ban", [])?)
     }
 
-    /// Copies the salt, the join password and the bans in force into another state folder's
-    /// database (a new match set up from the admin page, which starts a fresh folder): the bans
-    /// and the password outlive the match.
+    /// Records a suspension (task 264; the same fields as a ban) and returns its number.
+    pub fn add_suspension(&self, suspension: &NewBan) -> Result<i64, NetError> {
+        let created = now();
+        let until = suspension
+            .length
+            .map(|d| created.saturating_add(d.as_secs().min(i64::MAX as u64) as i64));
+        self.conn.execute(
+            "INSERT INTO net_suspension(token_digest, address_digest, name, reason, created, \
+             until) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                suspension.token_digest,
+                suspension.address_digest,
+                suspension.name,
+                suspension.reason,
+                created,
+                until
+            ],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// Forgets the suspensions that have run out.
+    fn prune_suspensions(&self) -> Result<(), NetError> {
+        self.conn.execute(
+            "DELETE FROM net_suspension WHERE until IS NOT NULL AND until <= ?1",
+            params![now()],
+        )?;
+        Ok(())
+    }
+
+    /// The suspensions in force, oldest first (task 264).
+    pub fn suspensions(&self) -> Result<Vec<Suspension>, NetError> {
+        self.prune_suspensions()?;
+        let mut statement = self.conn.prepare(
+            "SELECT id, name, reason, created, until, token_digest FROM net_suspension ORDER BY id",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(Suspension {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                reason: row.get(2)?,
+                created: row.get(3)?,
+                until: row.get(4)?,
+                token_digest: row.get(5)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Lifts a suspension; false when there is none with that number.
+    pub fn remove_suspension(&self, id: i64) -> Result<bool, NetError> {
+        Ok(self
+            .conn
+            .execute("DELETE FROM net_suspension WHERE id = ?1", params![id])?
+            == 1)
+    }
+
+    /// Lifts every suspension; returns how many.
+    pub fn remove_all_suspensions(&self) -> Result<usize, NetError> {
+        Ok(self.conn.execute("DELETE FROM net_suspension", [])?)
+    }
+
+    /// A new person admitted from `address_digest` with the seat token `token_digest` takes
+    /// over the suspensions made from that address whose token nobody in this match holds (a
+    /// suspension carried over from an earlier match, task 264). Returns whether any did.
+    pub fn rebind_suspensions(
+        &self,
+        address_digest: &str,
+        token_digest: &str,
+        held: &[&str],
+    ) -> Result<bool, NetError> {
+        self.prune_suspensions()?;
+        let mut statement = self.conn.prepare(
+            "SELECT id, token_digest FROM net_suspension WHERE address_digest = ?1 ORDER BY id",
+        )?;
+        let rows: Vec<(i64, Option<String>)> = statement
+            .query_map(params![address_digest], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?
+            .collect::<Result<_, _>>()?;
+        let mut any = false;
+        for (id, token) in rows {
+            if token.as_deref().is_some_and(|t| held.contains(&t)) {
+                continue;
+            }
+            self.conn.execute(
+                "UPDATE net_suspension SET token_digest = ?1 WHERE id = ?2",
+                params![token_digest, id],
+            )?;
+            any = true;
+        }
+        Ok(any)
+    }
+
+    /// Copies the salt, the join password, the bans and the suspensions in force into another
+    /// state folder's database (a new match set up from the admin page, which starts a fresh
+    /// folder): they outlive the match.
     pub fn carry_over(&self, to: &StateDb) -> Result<(), NetError> {
         self.prune_bans()?;
+        self.prune_suspensions()?;
         for key in [SALT, JOIN_PASSWORD] {
             if let Some(value) = self.setting(key)? {
                 to.set_setting(key, &value)?;
@@ -597,6 +719,29 @@ impl StateDb {
             to.conn.execute(
                 "INSERT INTO net_ban(token_digest, address_digest, name, reason, created, until) \
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![token, address, name, reason, created, until],
+            )?;
+        }
+        // Task 264: suspensions, taken over by their person's next seat from the same address.
+        let mut statement = self.conn.prepare(
+            "SELECT token_digest, address_digest, name, reason, created, until \
+             FROM net_suspension ORDER BY id",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok((
+                row.get::<_, Option<String>>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, i64>(4)?,
+                row.get::<_, Option<i64>>(5)?,
+            ))
+        })?;
+        for row in rows {
+            let (token, address, name, reason, created, until) = row?;
+            to.conn.execute(
+                "INSERT INTO net_suspension(token_digest, address_digest, name, reason, \
+                 created, until) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![token, address, name, reason, created, until],
             )?;
         }
@@ -740,6 +885,50 @@ mod tests {
         assert!(!db.remove_ban(id).unwrap());
         assert_eq!(db.ban_on(None, &digest).unwrap(), None);
         assert_eq!(other.remove_all_bans().unwrap(), 1);
+        drop((db, other));
+        std::fs::remove_dir_all(dir).unwrap();
+        std::fs::remove_dir_all(other_dir).unwrap();
+    }
+
+    #[test]
+    fn suspensions_end_by_themselves_carry_over_and_pass_to_the_next_seat() {
+        let dir = folder("suspensions");
+        let db = StateDb::open(&dir).unwrap();
+        let suspension = |token: &str, address: &str, length| NewBan {
+            token_digest: Some(token.into()),
+            address_digest: Some(address.into()),
+            name: "Mallory".into(),
+            reason: "spamming chat".into(),
+            length,
+        };
+        let id = db
+            .add_suspension(&suspension("tok", "addr", Some(Duration::from_secs(3_600))))
+            .unwrap();
+        db.add_suspension(&suspension("old", "addr", Some(Duration::ZERO)))
+            .unwrap();
+        let kept = db.suspensions().unwrap();
+        assert_eq!(kept.len(), 1, "the one that ran out is gone");
+        assert_eq!((kept[0].id, kept[0].reason.as_str()), (id, "spamming chat"));
+        assert_eq!(kept[0].until, Some(kept[0].created + 3_600));
+        assert_eq!(kept[0].token_digest.as_deref(), Some("tok"));
+        // The digest never leaves the server.
+        let json = serde_json::to_string(&kept[0]).unwrap();
+        assert!(!json.contains("tok"), "{json}");
+        // A new match's fresh folder keeps it; there the next person from the address takes it
+        // over, unless the old token is still held.
+        let other_dir = folder("suspensions-other");
+        let other = StateDb::open(&other_dir).unwrap();
+        db.carry_over(&other).unwrap();
+        assert!(!other.rebind_suspensions("addr", "new", &["tok"]).unwrap());
+        assert!(!other.rebind_suspensions("elsewhere", "new", &[]).unwrap());
+        assert!(other.rebind_suspensions("addr", "new", &[]).unwrap());
+        let moved = other.suspensions().unwrap();
+        assert_eq!(moved[0].token_digest.as_deref(), Some("new"));
+        // Lifted one by one or all at once.
+        assert!(db.remove_suspension(id).unwrap());
+        assert!(!db.remove_suspension(id).unwrap());
+        assert_eq!(other.remove_all_suspensions().unwrap(), 1);
+        assert!(other.suspensions().unwrap().is_empty());
         drop((db, other));
         std::fs::remove_dir_all(dir).unwrap();
         std::fs::remove_dir_all(other_dir).unwrap();

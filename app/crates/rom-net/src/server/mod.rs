@@ -5,7 +5,7 @@
 //! WebSocket; `<path>admin/` is the operator's page when a password or a token is set (task
 //! 187). Behind a proxy that takes `<path>` off, the same addresses answer without it (task 188).
 //! Task 263: how strangers are admitted ([`Admission`]), limits per network address, kicks and
-//! bans.
+//! bans. Task 264: suspensions.
 
 mod admin;
 mod hub;
@@ -27,6 +27,7 @@ use crate::protocol::{ClientMessage, MapSpec, decode_client};
 use crate::state::{KeyCounts, StateDb};
 use crate::transport::{self, Out, Prefixed};
 
+pub(crate) use admin::utc_text;
 pub use admin::{AdminConfig, AdminSecret, check_curfew, page_file as admin_page_file};
 pub use hub::{ServerPerf, Status};
 
@@ -397,6 +398,19 @@ pub(crate) enum Event {
         reason: String,
         reply: Sender<Result<String, String>>,
     },
+    /// Suspend a seat's person (task 264): their domain is frozen and protected, they may
+    /// watch; `length` `None` until lifted.
+    Suspend {
+        seat: u32,
+        length: Option<Duration>,
+        reason: String,
+        reply: Sender<Result<String, String>>,
+    },
+    /// Lift a suspension by its number, or every suspension with `None` (task 264).
+    Unsuspend {
+        id: Option<i64>,
+        reply: Sender<Result<String, String>>,
+    },
     /// Replace the curfew roster (the admin page, task 188); the reply says whether a curfew
     /// is in force under the new roster.
     Curfew {
@@ -578,6 +592,28 @@ impl ServerHandle {
         StateDb::open(&self.state_dir)?.remove_all_bans()
     }
 
+    /// Suspends a seat's person (task 264) for `length` (until lifted when `None`): their
+    /// domain is frozen and protected from the next tick, and they may still watch.
+    pub fn suspend(
+        &self,
+        seat: u32,
+        length: Option<Duration>,
+        reason: &str,
+    ) -> Result<String, String> {
+        suspend(&self.tx, seat, length, reason)
+    }
+
+    /// The suspensions in force.
+    pub fn suspensions(&self) -> Result<Vec<crate::state::Suspension>, NetError> {
+        StateDb::open(&self.state_dir)?.suspensions()
+    }
+
+    /// Lifts a suspension by its number, or every one with `None` (task 264): the domain goes
+    /// on from the next tick. Returns what was done, in words.
+    pub fn unsuspend(&self, id: Option<i64>) -> Result<String, String> {
+        unsuspend(&self.tx, id)
+    }
+
     /// Sets the join password of a password server (task 263); it takes effect at the next
     /// `Hello`.
     pub fn set_join_password(&self, password: &JoinPassword) -> Result<(), NetError> {
@@ -680,7 +716,44 @@ pub(crate) fn ban(
         .map_err(|_| "the server did not answer in time".to_owned())?
 }
 
-/// A ban's reason as kept and shown: trimmed, printable, at most 200 characters.
+/// Asks the hub to suspend a seat's person and waits for its answer (task 264).
+pub(crate) fn suspend(
+    tx: &Sender<Event>,
+    seat: u32,
+    length: Option<Duration>,
+    reason: &str,
+) -> Result<String, String> {
+    let (reply, answer) = mpsc::channel();
+    let reason = clean_reason(reason);
+    if tx
+        .send(Event::Suspend {
+            seat,
+            length,
+            reason,
+            reply,
+        })
+        .is_err()
+    {
+        return Err("the server has stopped".into());
+    }
+    answer
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|_| "the server did not answer in time".to_owned())?
+}
+
+/// Asks the hub to lift a suspension (every one with `None`) and waits for its answer.
+pub(crate) fn unsuspend(tx: &Sender<Event>, id: Option<i64>) -> Result<String, String> {
+    let (reply, answer) = mpsc::channel();
+    if tx.send(Event::Unsuspend { id, reply }).is_err() {
+        return Err("the server has stopped".into());
+    }
+    answer
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|_| "the server did not answer in time".to_owned())?
+}
+
+/// A ban's (or a suspension's) reason as kept and shown: trimmed, printable, at most 200
+/// characters.
 pub(crate) fn clean_reason(text: &str) -> String {
     text.trim()
         .chars()

@@ -1433,6 +1433,12 @@ CREATE TABLE open_world_win (
   tick      INTEGER NOT NULL
 ) STRICT;
 
+-- Suspension (task 264, format 46): the players the server suspended, frozen and protected
+-- until it lifts the suspension. Empty while nobody is suspended.
+CREATE TABLE player_suspended (
+  player_id INTEGER PRIMARY KEY REFERENCES player(id)
+) STRICT;
+
 CREATE TABLE income_remainder (         -- fractional income carried between ticks
   player_id   INTEGER NOT NULL REFERENCES player(id),
   resource_id INTEGER NOT NULL REFERENCES resource(id),

@@ -987,6 +987,16 @@ impl World {
         if !self.may_wound(hit.owner, target) {
             return;
         }
+        // Nothing a suspended player owns harms or is harmed (task 264), whatever brought the
+        // blow here.
+        if !self.suspended.is_empty()
+            && (self.suspended.contains(&hit.owner)
+                || self
+                    .entity(target)
+                    .is_some_and(|t| self.suspended.contains(&t.owner)))
+        {
+            return;
+        }
         // Shields' pools that cover the target take the damage first (task 157); the blow is
         // felt all the same.
         let through = self.absorb(target, damage, hit.attacker);

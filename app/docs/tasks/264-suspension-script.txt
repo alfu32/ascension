@@ -1,0 +1,35 @@
+# Task 264: docs/img/264-suspended-view.png (a suspended player's own game window: the HUD's
+# network line "Suspended until <UTC date and time>: <reason>" and the notices). Run from app/
+# after `cargo build --locked -p rom-app -p rom-cli`; loopback only. `rom serve` hosts an open
+# world of two slots (admission open: no key) with its admin API on a token; Ada connects,
+# ROM_NET_SEAT=0 takes the first slot, and once she is in the world the admin suspends her for
+# 24 hours through the API (the admin page's Suspend button sends the same request). Her game
+# window saves its own frame (--screenshot) and ends itself; the server is stopped by its PID.
+T=${T:-$PWD/target/t264-run}
+rm -rf "$T" && mkdir -p "$T"
+head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$T/token" && chmod 600 "$T/token"
+systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 \
+  target/debug/rom serve --open-world --humans 2 --port 7464 --state-dir "$T/server" \
+  --style solar --seed 3 --speed 100 --admin-token-file "$T/token" > "$T/server.log" 2>&1 &
+server=$!
+until curl -sf http://127.0.0.1:7464/status > /dev/null; do sleep 0.5; done
+env -u WAYLAND_DISPLAY XDG_CONFIG_HOME="$T/ada" XDG_DATA_HOME="$T/ada" ROM_NET_SEAT=0 \
+  systemd-run --user --scope -q -p MemoryMax=6G -p MemorySwapMax=0 \
+  target/debug/rise-of-man --connect http://127.0.0.1:7464/ --name Ada --size 1280x800 \
+  --screenshot docs/img/264-suspended-view.png --after 45 \
+  > "$T/ada.log" 2>&1 &
+ada=$!
+until curl -sf http://127.0.0.1:7464/status | python3 -c \
+  'import json,sys; sys.exit(json.load(sys.stdin)["seats"][0]["state"] != "connected")'; do
+  sleep 0.5
+done
+sleep 10
+curl -sf -H "Authorization: Bearer $(cat "$T/token")" -H 'Content-Type: application/json' \
+  -d '{"seat": 0, "hours": 24, "reason": "spamming the chat"}' \
+  http://127.0.0.1:7464/admin/api/match/suspend
+echo
+curl -sf http://127.0.0.1:7464/status | python3 -c \
+  'import json,sys; s=json.load(sys.stdin); print(s["suspensions"], [x.get("suspended", False) for x in s["seats"]])'
+wait "$ada"
+grep "suspended" "$T/server.log"
+kill "$server"

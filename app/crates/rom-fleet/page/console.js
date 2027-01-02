@@ -773,7 +773,7 @@
         group("Admission", segments("Admission", ADMISSION, o.admission || "", (v) => setOption("admission", v)),
           o.admission === "key" ? "Only people with a key from the instance page (or a seat token) come in."
             : o.admission === "password" ? "Like open, with the password set on the instance page's Keys tab."
-            : o.admission === "open" || o.open_world ? "Anyone may take a free slot from the launcher's server list; at most 2 slots per network address; the instance page kicks and bans."
+            : o.admission === "open" || o.open_world ? "Anyone may take a free slot from the launcher's server list; at most 2 slots per network address; the instance page kicks, suspends and bans."
             : "Keys for an ordinary match, open for an open world.")),
       group("Computer players", el("div", { class: "fleet-computers" },
         computers.map((x, index) => el("div", { class: "fleet-computer" },

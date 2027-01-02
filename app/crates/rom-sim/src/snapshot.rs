@@ -497,6 +497,8 @@ pub struct Snapshot {
     pub gather_remainders: Vec<((PlayerId, DefId), i64)>,
     /// Whether a curfew is in force (task 184).
     pub curfew: bool,
+    /// The suspended players, in id order (task 264).
+    pub suspended: Vec<PlayerId>,
     /// Victory state.
     pub victory: VictorySnapshot,
     /// Star systems.
@@ -979,6 +981,7 @@ impl World {
                 .collect(),
             gather_remainders: self.gather_remainders().collect(),
             curfew: self.curfew,
+            suspended: self.suspended.iter().copied().collect(),
             victory: VictorySnapshot {
                 options: self.victory.options.clone(),
                 timers: self.victory.timers.iter().map(|(k, v)| (*k, *v)).collect(),
@@ -1152,6 +1155,7 @@ impl World {
             income_remainders,
             gather_remainders,
             curfew,
+            suspended,
             victory,
             systems,
             bodies,
@@ -1214,6 +1218,7 @@ impl World {
         world.income_remainders = income_remainders.into_iter().collect();
         world.gather_remainders = gather_remainders.into_iter().collect();
         world.curfew = curfew;
+        world.suspended = suspended.into_iter().collect();
         world.universe = crate::universe::UniverseData {
             systems,
             bodies,

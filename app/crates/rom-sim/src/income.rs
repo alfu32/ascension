@@ -233,7 +233,13 @@ impl World {
             .rules
             .constant("economy.income_period_ticks")
             .expect("validated income period");
-        let players: Vec<_> = self.players.keys().copied().collect();
+        // No income reaches a suspended player (task 264).
+        let players: Vec<_> = self
+            .players
+            .keys()
+            .copied()
+            .filter(|p| !self.is_suspended(*p))
+            .collect();
         let resources: Vec<_> = self
             .rules
             .resources

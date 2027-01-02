@@ -183,6 +183,9 @@ fn write_all(
     write_surfaces(tx, s)?;
     write_players(tx, s, info, ai)?;
     write_open_world(tx, &s.victory.open)?;
+    for player in &s.suspended {
+        tx.execute("INSERT INTO player_suspended VALUES (?)", params![player.0])?;
+    }
     for ((victory, team), end) in &s.victory.timers {
         tx.execute(
             "INSERT INTO victory_timer VALUES (?,?,?)",

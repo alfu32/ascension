@@ -64,6 +64,7 @@ mod stance;
 mod stellarator;
 mod succession;
 mod surface;
+mod suspension;
 mod swimming;
 mod tactics;
 mod tally;
@@ -186,6 +187,12 @@ pub enum SimError {
     /// No player may harm another while a curfew is in force (task 184).
     #[error("no attacks between players during the curfew")]
     Curfew,
+    /// The server suspended the issuing player (task 264): every order is refused.
+    #[error("this player is suspended")]
+    Suspended,
+    /// The target belongs to a suspended player (task 264), whose domain cannot be harmed.
+    #[error("that player is suspended: their domain cannot be harmed")]
+    SuspendedTarget,
     /// Healing requires another friendly entity with the supported tag.
     #[error("invalid heal target")]
     InvalidHealTarget,

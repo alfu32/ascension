@@ -35,7 +35,9 @@ pub fn replay(settings: &MatchSettings, ticks: u64) -> Result<Replay, String> {
                 rom_match::Entry::Curfew(_)
                 | rom_match::Entry::CurfewRoster(_)
                 | rom_match::Entry::SlotTaken { .. }
-                | rom_match::Entry::SlotReset(_) => {}
+                | rom_match::Entry::SlotReset(_)
+                | rom_match::Entry::Suspended { .. }
+                | rom_match::Entry::Unsuspended { .. } => {}
             }
         }
         follower.follow(&journal).map_err(|e| e.to_string())?;

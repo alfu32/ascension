@@ -25,7 +25,7 @@ use crate::protocol::{
     PROTOCOL, RefuseReason, SeatInfo, SeatKind, SeatPlayer, SeatState, ServerMessage, VERSION,
     encode, turn,
 };
-use crate::state::{Ban, KeyCheck, KeyCounts, MatchRow, NewBan, SeatRow, StateDb};
+use crate::state::{Ban, KeyCheck, KeyCounts, MatchRow, NewBan, SeatRow, StateDb, Suspension};
 use crate::transport::Out;
 
 /// Hashes the leader keeps for comparison (one every [`HASH_EVERY`] ticks).
@@ -143,6 +143,9 @@ pub struct Status {
     /// Bans in force.
     #[serde(default)]
     pub bans: u32,
+    /// Suspensions in force (task 264).
+    #[serde(default)]
+    pub suspensions: u32,
     /// What the server's work costs (task 262).
     #[serde(default)]
     pub perf: ServerPerf,
@@ -342,6 +345,9 @@ struct Pending {
     input: Input,
 }
 
+/// How often the server reads its suspensions and ends those that ran out (task 264).
+const SUSPENSIONS_EVERY: Duration = Duration::from_secs(1);
+
 /// The `seq` of an input the server gives itself (an open world's slot entries, task 260):
 /// a refusal goes to the log, not to a client.
 const SERVER_SEQ: u64 = u64::MAX;
@@ -398,6 +404,10 @@ pub(crate) struct Hub {
     password_strikes: BTreeMap<IpAddr, Strikes>,
     /// Bans in force, as last counted.
     ban_count: u32,
+    /// The suspensions in force (task 264), as last read from `server.db`.
+    suspensions: Vec<Suspension>,
+    /// When they were last read and the world made to follow them.
+    suspensions_at: Option<Instant>,
     /// An open world's away advisers (task 261), made at the first tick led.
     advisers: Option<AwayAdvisers>,
     /// What the work costs (task 262).
@@ -564,6 +574,8 @@ impl Hub {
             salt: Vec::new(),
             password_strikes: BTreeMap::new(),
             ban_count: 0,
+            suspensions: Vec::new(),
+            suspensions_at: None,
             advisers: None,
             perf: Perf::default(),
         };
@@ -739,6 +751,9 @@ impl Hub {
         self.core = Some(core);
         self.phase = Phase::Playing;
         self.check_finished();
+        // Task 264: the save holds the suspended players; the suspensions that ran out while
+        // the server was down end now.
+        self.follow_suspensions();
         for index in 0..self.seats.len() {
             let seat = &self.seats[index];
             if seat.human && seat.person.is_some() {
@@ -1079,9 +1094,15 @@ impl Hub {
         if !self.setup.open_world || self.phase != Phase::Playing {
             return Vec::new();
         }
+        // A suspended player's domain is frozen: no adviser runs for it (task 264).
+        let suspended = |s: &Seat| {
+            self.core
+                .as_ref()
+                .is_some_and(|c| c.world().is_suspended(s.player()))
+        };
         self.seats
             .iter()
-            .filter(|s| s.human)
+            .filter(|s| s.human && !suspended(s))
             .filter_map(|s| {
                 s.person.as_ref().map(|p| AwaySeat {
                     player: s.player(),
@@ -1317,6 +1338,12 @@ impl Hub {
             close(&self.conns, id, "silent for too long");
         }
         self.follow_curfew_clock();
+        if self
+            .suspensions_at
+            .is_none_or(|t| now.duration_since(t) >= SUSPENSIONS_EVERY)
+        {
+            self.follow_suspensions();
+        }
         if self.phase == Phase::Playing
             && let Some(every) = self.config.autosave
             && now.duration_since(self.last_save) >= every
@@ -1417,6 +1444,19 @@ impl Hub {
                 reply,
             } => {
                 let outcome = self.ban(seat, length, &reason);
+                let _ = reply.send(outcome);
+            }
+            Event::Suspend {
+                seat,
+                length,
+                reason,
+                reply,
+            } => {
+                let outcome = self.suspend(seat, length, &reason);
+                let _ = reply.send(outcome);
+            }
+            Event::Unsuspend { id, reply } => {
+                let outcome = self.unsuspend(id);
                 let _ = reply.send(outcome);
             }
         }
@@ -2178,6 +2218,9 @@ impl Hub {
         if let Some(advisers) = self.advisers.as_mut() {
             advisers.forget(self.seats[index].player());
         }
+        // A suspension carried over from an earlier match holds the same person's new seat
+        // (task 264).
+        self.rebind_suspensions(index);
         self.seats[index].ready = false;
         self.seats[index].away_since = None;
         self.failures.remove(&ip);
@@ -2347,6 +2390,12 @@ impl Hub {
         if self.phase != Phase::Playing {
             return Err("the match is not under way".into());
         }
+        // A suspended domain waits for its person (task 264).
+        if self.seat_suspension(index).is_some() {
+            return Err(
+                "you are suspended: your seat stays yours until the suspension ends".into(),
+            );
+        }
         let was_running = self.running();
         let name = self.seats[index].name();
         let race = self.race(index);
@@ -2402,6 +2451,12 @@ impl Hub {
         let name = held.name();
         if held.conn.is_some() {
             return Err(format!("{name} is connected: seat {seat} stays theirs"));
+        }
+        // A suspended seat is not freed: its person comes back to it (task 264).
+        if self.seat_suspension(index).is_some() {
+            return Err(format!(
+                "{name} is suspended: seat {seat} stays theirs until the suspension ends"
+            ));
         }
         let away = self.away_ticks(held).unwrap_or(0);
         let after = self.config.seat_free_after;
@@ -2557,6 +2612,215 @@ impl Hub {
         Ok(text)
     }
 
+    /// The suspension in force on a seat's person (task 264), as last read.
+    fn seat_suspension(&self, index: usize) -> Option<&Suspension> {
+        let person = self.seats.get(index)?.person.as_ref()?;
+        self.suspensions
+            .iter()
+            .find(|s| s.token_digest.as_deref() == Some(person.token_digest.as_str()))
+    }
+
+    /// What a seat's person is told of their suspension while it lasts (task 264).
+    fn suspension_message(&self, index: usize) -> Option<ServerMessage> {
+        let suspension = self.seat_suspension(index)?;
+        let suspended = self
+            .core
+            .as_ref()
+            .is_some_and(|c| c.world().is_suspended(self.seats[index].player()));
+        suspended.then(|| ServerMessage::Suspension {
+            suspended: true,
+            until: suspension.until,
+            reason: suspension.reason.clone(),
+        })
+    }
+
+    /// Suspends a seat's person (task 264): the suspension (their seat token's and address's
+    /// digests, their name, the reason, how long) goes into `server.db`, and during play the
+    /// world is told at once: the entry is in the next turn's journal. They keep their seat and
+    /// may watch.
+    fn suspend(
+        &mut self,
+        seat: u32,
+        length: Option<Duration>,
+        reason: &str,
+    ) -> Result<String, String> {
+        let index = seat as usize;
+        let Some(held) = self.seats.get(index) else {
+            return Err(format!("there is no seat {seat}"));
+        };
+        let Some(person) = held.person.clone() else {
+            return Err(format!("nobody holds seat {seat}"));
+        };
+        if let Some(already) = self.seat_suspension(index) {
+            return Err(format!(
+                "{} is suspended already (suspension {})",
+                person.name, already.id
+            ));
+        }
+        let address = person.address.clone().or_else(|| {
+            held.conn
+                .and_then(|id| self.conns.get(&id))
+                .map(|c| c.address.clone())
+        });
+        let id = self
+            .db
+            .add_suspension(&NewBan {
+                token_digest: Some(person.token_digest.clone()),
+                address_digest: address,
+                name: person.name.clone(),
+                reason: reason.to_owned(),
+                length,
+            })
+            .map_err(|e| format!("the suspension could not be stored: {e}"))?;
+        let lasting = match length {
+            Some(length) => format!("for {} h", length.as_secs().div_ceil(3600)),
+            None => "until lifted".into(),
+        };
+        let text = format!("{} was suspended {lasting} (suspension {id})", person.name);
+        log(&self.config, &text);
+        self.follow_suspensions();
+        Ok(text)
+    }
+
+    /// Lifts a suspension by its number, or every one (task 264); during play the world is
+    /// told at once.
+    fn unsuspend(&mut self, id: Option<i64>) -> Result<String, String> {
+        let failed = |e: NetError| format!("the suspensions could not be changed: {e}");
+        let text = match id {
+            Some(id) => {
+                if !self.db.remove_suspension(id).map_err(failed)? {
+                    return Err(format!("no suspension {id}"));
+                }
+                format!("lifted suspension {id}")
+            }
+            None => {
+                let lifted = self.db.remove_all_suspensions().map_err(failed)?;
+                format!("lifted {lifted} suspension(s)")
+            }
+        };
+        log(&self.config, &text);
+        self.follow_suspensions();
+        Ok(text)
+    }
+
+    /// Reads the suspensions in force (forgetting those that ran out) and, during play, makes
+    /// the world follow them (task 264): a held seat whose person is suspended is suspended in
+    /// the world, any other player is not. Each change is the server's entry in the next turn's
+    /// journal; everyone reads a notice with the player's name (never the reason), and the
+    /// person is told.
+    fn follow_suspensions(&mut self) {
+        self.suspensions_at = Some(Instant::now());
+        match self.db.suspensions() {
+            Ok(rows) => self.suspensions = rows,
+            Err(error) => {
+                log(
+                    &self.config,
+                    &format!("the suspensions cannot be read: {error}"),
+                );
+                return;
+            }
+        }
+        if self.phase != Phase::Playing {
+            return;
+        }
+        let wanted: std::collections::BTreeSet<PlayerId> = (0..self.seats.len())
+            .filter(|i| self.seats[*i].human && self.seat_suspension(*i).is_some())
+            .map(|i| self.seats[i].player())
+            .collect();
+        let Some(core) = self.core.as_mut() else {
+            return;
+        };
+        let now_suspended: Vec<PlayerId> = core.world().suspended_players().collect();
+        let mut changes = Vec::new();
+        for player in now_suspended {
+            if !wanted.contains(&player) {
+                changes.push((player, core.apply(Input::Unsuspend(player)), false));
+            }
+        }
+        for player in &wanted {
+            if !core.world().is_suspended(*player) {
+                changes.push((*player, core.apply(Input::Suspend(*player)), true));
+            }
+        }
+        if changes.is_empty() {
+            return;
+        }
+        let tick = core.world().tick();
+        for (player, outcome, on) in changes {
+            let index = self
+                .seats
+                .iter()
+                .position(|s| s.player() == player)
+                .unwrap_or(usize::MAX);
+            let name = self
+                .seats
+                .get(index)
+                .map_or_else(|| format!("Player {}", player.0), Seat::name);
+            if let Err(error) = outcome {
+                log(
+                    &self.config,
+                    &format!("tick {tick}: {name}'s suspension could not change: {error}"),
+                );
+                continue;
+            }
+            let text = if on {
+                format!("{name} was suspended by the admin")
+            } else {
+                format!("{name} is no longer suspended")
+            };
+            log(&self.config, &format!("tick {tick}: {text}"));
+            self.broadcast(&ServerMessage::Notice { text });
+            let Some(seat) = self.seats.get_mut(index) else {
+                continue;
+            };
+            // Time suspended does not count as away time: the away clock starts afresh.
+            if !on && seat.person.is_some() && seat.conn.is_none() {
+                seat.away_since = Some(tick);
+            }
+            let message = if on {
+                self.suspension_message(index)
+            } else {
+                Some(ServerMessage::Suspension {
+                    suspended: false,
+                    until: None,
+                    reason: String::new(),
+                })
+            };
+            if let (Some(id), Some(message)) = (self.seats[index].conn, message) {
+                send(&self.conns, id, &message);
+            }
+        }
+        self.store_or_log();
+        self.lobby_changed();
+    }
+
+    /// A new person in a seat takes over the suspensions made from their address whose seat
+    /// token nobody here holds (task 264: a suspension carried over from an earlier match).
+    fn rebind_suspensions(&mut self, index: usize) {
+        let Some(person) = self.seats[index].person.as_ref() else {
+            return;
+        };
+        let Some(address) = person.address.clone() else {
+            return;
+        };
+        let token = person.token_digest.clone();
+        let held: Vec<&str> = self
+            .seats
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != index)
+            .filter_map(|(_, s)| s.person.as_ref().map(|p| p.token_digest.as_str()))
+            .collect();
+        match self.db.rebind_suspensions(&address, &token, &held) {
+            Ok(true) => self.follow_suspensions(),
+            Ok(false) => {}
+            Err(error) => log(
+                &self.config,
+                &format!("the suspensions cannot be read: {error}"),
+            ),
+        }
+    }
+
     /// Seats an admitted connection and, during play, brings it into the match.
     fn admit(&mut self, id: u64, seat: u32, token: String) {
         let index = seat as usize;
@@ -2622,6 +2886,10 @@ impl Hub {
             && let Some(person) = &self.seats[index].person
         {
             send(&self.conns, id, &ServerMessage::AwayAdviser(person.adviser));
+        }
+        // A suspended person watches (task 264): they are told so as they come in.
+        if let Some(message) = self.suspension_message(index) {
+            send(&self.conns, id, &message);
         }
         self.broadcast(&ServerMessage::Seat {
             seat,
@@ -2810,6 +3078,7 @@ impl Hub {
             away_ticks: self.away_ticks(seat),
             free: self.is_free(seat.index as usize),
             away_label: self.away_label(seat),
+            suspended: self.seat_suspension(seat.index as usize).is_some(),
             ..seat_info(seat)
         }
     }
@@ -2896,6 +3165,8 @@ impl Hub {
             ),
         );
         self.next_tick = Instant::now();
+        // Suspensions made in the lobby hold from the first tick (task 264).
+        self.follow_suspensions();
         self.lobby_changed();
     }
 
@@ -3263,6 +3534,7 @@ impl Hub {
             admission: self.admission.key().into(),
             slots_per_address: self.config.limits.slots_per_address,
             bans: self.ban_count,
+            suspensions: self.suspensions.len() as u32,
             perf: self.perf.view(),
         };
         if let Ok(mut shared) = self.status.lock() {
@@ -3291,6 +3563,7 @@ fn seat_info(seat: &Seat) -> SeatInfo {
         free: false,
         held: seat.person.is_some(),
         away_label: String::new(),
+        suspended: false,
     }
 }
 

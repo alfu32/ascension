@@ -14,7 +14,7 @@
 //!    clicks, camera visits and script lines, through [`MatchCore::apply`] or straight into the
 //!    world (`World::submit` records every accepted command), and the curfew's switch when the
 //!    host's clock calls for it ([`MatchCore::curfew_due`], task 184), or a new curfew roster
-//!    from the operator (task 188);
+//!    from the operator (task 188), and the server's suspensions starting and ending (task 264);
 //! 3. the `inputs` given to [`MatchCore::lead`], in order;
 //! 4. the computer players, in player id order;
 //! 5. the colony governors;
@@ -58,6 +58,12 @@ pub enum Input {
     TakeSlot(PlayerId),
     /// An open world's defeated player is reset to a free slot (task 260).
     ResetSlot(PlayerId),
+    /// The server suspends a player (task 264): frozen and protected until lifted. Nothing is
+    /// journalled when the player is suspended already.
+    Suspend(PlayerId),
+    /// The server lifts a player's suspension, or it ran out (task 264). Nothing is journalled
+    /// when the player is not suspended.
+    Unsuspend(PlayerId),
 }
 
 /// One change of the world in a journal.
@@ -87,6 +93,16 @@ pub enum Entry {
     },
     /// An open world's defeated player reset to a free slot (task 260).
     SlotReset(PlayerId),
+    /// A player suspended by the server (task 264).
+    Suspended {
+        /// The player.
+        player: PlayerId,
+    },
+    /// A player's suspension lifted or run out (task 264).
+    Unsuspended {
+        /// The player.
+        player: PlayerId,
+    },
 }
 
 /// Everything that changed the world at one tick before it stepped.
@@ -275,6 +291,24 @@ impl MatchCore {
                 self.pending.push(Entry::SlotReset(player));
                 Ok(())
             }
+            Input::Suspend(player) => {
+                if !self.world.is_suspended(player) {
+                    self.drain();
+                    self.world
+                        .suspend(player)
+                        .map_err(|error| format!("player {}: {error}", player.0))?;
+                    self.pending.push(Entry::Suspended { player });
+                }
+                Ok(())
+            }
+            Input::Unsuspend(player) => {
+                if self.world.is_suspended(player) {
+                    self.drain();
+                    self.world.unsuspend(player);
+                    self.pending.push(Entry::Unsuspended { player });
+                }
+                Ok(())
+            }
         }
     }
 
@@ -367,6 +401,15 @@ impl MatchCore {
                             player.0
                         ))
                     })?;
+                }
+                // A snapshot taken between the change and its turn already has it: no error.
+                Entry::Suspended { player } => {
+                    self.world.suspend(*player).map_err(|error| {
+                        desync(format!("entry {index}: player {}: {error}", player.0))
+                    })?;
+                }
+                Entry::Unsuspended { player } => {
+                    self.world.unsuspend(*player);
                 }
             }
         }

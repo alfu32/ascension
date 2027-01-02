@@ -100,6 +100,9 @@ pub struct World {
     pub(crate) gather_remainders: BTreeMap<(PlayerId, DefId), i64>,
     /// Whether a curfew is in force (task 184): switched only by the leader's host entry.
     pub(crate) curfew: bool,
+    /// Players suspended by the server (task 264): frozen, protected both ways; switched only
+    /// by the leader's entries (hashed, saved).
+    pub(crate) suspended: BTreeSet<PlayerId>,
     pub(crate) avoid: Avoidance,
     pub(crate) economy: EconomyIndex,
     /// Positions by entity id as they stood when the order phase began; empty
@@ -405,6 +408,7 @@ impl World {
             income_remainders: BTreeMap::new(),
             gather_remainders: BTreeMap::new(),
             curfew: false,
+            suspended: BTreeSet::new(),
             territory: Territory::default(),
             vision: Vision::default(),
             rallies: BTreeMap::new(),
@@ -926,6 +930,10 @@ impl World {
     }
 
     fn submit_now(&mut self, mut command: Command) -> Result<OrderId, SimError> {
+        // A suspended player gives no order at all (task 264).
+        if self.is_suspended(command.player) {
+            return Err(SimError::Suspended);
+        }
         // A city's new name is a setting given at once (task 144).
         if command.kind == crate::city_names::RENAME_CITY {
             return self.submit_rename(command);
@@ -1334,6 +1342,9 @@ impl World {
                     self.relocate(id, old, new);
                 }
                 continue;
+            } else if self.is_suspended(self.entity(id).expect("executor").owner) {
+                // What a suspended player owns stands frozen (task 264).
+                false
             } else {
                 self.advance_executor(id);
                 self.fire_turret(id);
@@ -1391,6 +1402,8 @@ impl World {
         self.arrive_transits();
         self.update_victory();
         self.record_tally();
+        // A suspended player's paid upkeep stands still (task 264).
+        self.freeze_upkeep();
         // Last, so a world restored between two ticks blocks the same field tiles (task 156).
         self.power_fields();
         self.refresh_fields();

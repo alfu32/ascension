@@ -1060,9 +1060,22 @@ impl World {
                 self.space.claims.remove(&body);
                 continue;
             };
-            let Some(owners) = self.presence_owners(entity) else {
+            let Some(mut owners) = self.presence_owners(entity) else {
                 continue;
             };
+            // A suspended player's claim stays its own while its ship is there, and a suspended
+            // player contests no claim (task 264).
+            if !self.suspended.is_empty() {
+                if self
+                    .space
+                    .claims
+                    .get(&body)
+                    .is_some_and(|p| self.suspended.contains(p) && owners.contains(p))
+                {
+                    continue;
+                }
+                owners.retain(|p| !self.suspended.contains(p));
+            }
             if owners.is_empty() {
                 continue;
             }

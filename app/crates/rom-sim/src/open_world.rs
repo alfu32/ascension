@@ -241,6 +241,7 @@ impl World {
         self.gather_remainders.retain(|(p, _), _| *p != player);
         self.market.retain(|(p, _), _| *p != player);
         self.failures.remove(&player);
+        self.suspended.remove(&player);
         self.hide_terrain(player);
         Ok(())
     }
